@@ -1,0 +1,59 @@
+---
+name: tycho-extension-api
+description: Tycho MVP2 extension runtime guidance using `@codingame/monaco-vscode-api` (real `vscode.*` API), VS Code extension manifests/lifecycle, and Tauri bridge integration via workspace filesystem and commands. Use for extension platform tasks.
+---
+
+# Tycho Extension API Skill
+
+Use this skill for plugin/extension work in MVP2 and later.
+
+## Use This Skill When
+
+- Implementing extension runtime or loader behavior
+- Adding support for `vscode.*` namespaces
+- Creating built-in extensions for Tycho
+- Bridging `workspace.fs` and command execution to Tauri
+- Evaluating extension compatibility risks
+
+## Core Direction
+
+Tycho uses `@codingame/monaco-vscode-api` for VS Code API compatibility.
+
+- Use standard extension manifests (`package.json`)
+- Use real activation lifecycle (`activate(context: vscode.ExtensionContext)`)
+- Avoid designing a custom plugin host API unless explicitly requested
+
+## Required References
+
+- `docs/MVP2/README.md`
+- `docs/DECISIONS.md` (ADR-006, ADR-012)
+- `docs/ARCHITECTURE.md`
+
+## Integration Principles
+
+1. Keep extension APIs aligned with supported `vscode.*` surface.
+2. Bridge filesystem and OS operations through explicit Tauri IPC.
+3. Keep unsupported VS Code APIs clearly documented.
+4. Use allowlisted extension capabilities for safety.
+5. Preserve MVP1 shell compatibility.
+
+## Extension Authoring Expectations
+
+- Standard VS Code contribution points where supported
+- Command registration via `vscode.commands.registerCommand`
+- Cleanup via `context.subscriptions`
+- Typed, explicit interactions with workspace/file APIs
+
+## Risk Checks
+
+- API surface mismatch between extension expectation and supported namespaces
+- Performance overhead from IPC-heavy extension operations
+- Security exposure from over-broad extension permissions
+- Version lag between VS Code API updates and runtime support
+
+## Verification Checklist
+
+- `bun run build` passes
+- Extension activation/deactivation path works reliably
+- Unsupported APIs fail clearly and safely
+- Docs updated when compatibility surface changes

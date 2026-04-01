@@ -8,14 +8,16 @@
     "dev": "vite",
     "build": "vite build",
     "serve": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:arch": "NO_STRIP=true tauri build"
   },
   "license": "MIT",
   "dependencies": {
-    "@tycho/solid-tree": "workspace:*",
-    "solid-js": "^1.9.3",
+    "@tailwindcss/vite": "^4.2.2",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2"
+    "@tauri-apps/plugin-opener": "^2",
+    "solid-js": "^1.9.3",
+    "tailwindcss": "^4.2.2"
   },
   "devDependencies": {
     "typescript": "~5.6.2",

@@ -29,6 +29,8 @@ function App() {
       </div>
       <p>Click on the Tauri, Vite, and Solid logos to learn more.</p>
 
+      <h1 class="text-3xl font-bold underline">Hello world!</h1>
+
       <form
         class="row"
         onSubmit={(e) => {

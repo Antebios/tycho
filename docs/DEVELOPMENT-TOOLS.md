@@ -15,6 +15,7 @@ Tycho currently uses:
 - Build tool: Vite
 - Package manager/scripts: Bun
 - Styling: Tailwind CSS v4 via Vite plugin
+- Icons: `solid-icons`
 
 ## Preferred Toolchain
 
@@ -116,7 +117,7 @@ The matrix below defines default package decisions by category.
 | UI framework | `solid-js` | none | React/Vue/Svelte for main app shell |
 | Styling | `tailwindcss`, `@tailwindcss/vite` | small utility CSS helpers | replacing Tailwind mid-milestone |
 | Component primitives | app-owned components | minimal focused primitives if needed | full alternative component framework stacks |
-| Icons | lightweight icon sets or local SVGs | icon subsets only | heavy all-in icon bundles |
+| Icons | `solid-icons` | local SVGs and tightly scoped icon subsets | heavy all-in icon bundles |
 
 ### State And Data Flow
 
@@ -171,6 +172,7 @@ From `package.json` (at time of writing):
 Dependencies:
 
 - `solid-js`
+- `solid-icons`
 - `@tauri-apps/api`
 - `@tauri-apps/plugin-opener`
 - `tailwindcss`

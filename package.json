@@ -6,8 +6,17 @@
   "scripts": {
     "start": "vite",
     "dev": "vite",
+    "dev:hot": "vite",
+    "dev:web": "vite",
+    "dev:web:host": "vite --host",
+    "dev:web:strict": "vite --host --strictPort --port 1420",
+    "dev:tauri": "tauri dev",
+    "dev:tauri:host": "TAURI_DEV_HOST=0.0.0.0 tauri dev",
     "build": "vite build",
+    "build:web": "vite build",
+    "build:tauri": "tauri build",
     "serve": "vite preview",
+    "serve:host": "vite preview --host",
     "tauri": "tauri",
     "tauri:arch": "NO_STRIP=true tauri build"
   },
@@ -16,6 +25,7 @@
     "@tailwindcss/vite": "^4.2.2",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
+    "solid-icons": "^1.2.0",
     "solid-js": "^1.9.3",
     "tailwindcss": "^4.2.2"
   },

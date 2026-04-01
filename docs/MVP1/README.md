@@ -1,28 +1,28 @@
-# MVP1 – Complete Foundation Delivered
+# MVP1 – Foundation In Progress
 
-## Status: 📋 INCOMPLETE (March 2026)
+## Status: 🚧 STAGE 1 COMPLETE, MVP1 IN PROGRESS (April 2026)
 
-MVP1 represents the first shippable, complete version of Tycho with a functional file manager shell and foundational UX. All four stages are complete and tested.
+MVP1 represents the first shippable version of Tycho with a functional shell and staged feature delivery. Stage 1 (Shell Foundation) is now implemented in code. Stages 2-4 remain pending.
 
 ## Timeline
 
 | Stage | Dates | Duration | Status |
 |-------|-------|----------|--------|
-| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | ~Jan 2026 | 3 weeks | 📋 Incomplete |
-| [Stage 2: Tree & Navigation](STAGE-2-TREE-NAVIGATION.md) | ~Feb 2026 | 4 weeks | 📋 Incomplete |
-| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | ~Feb/Mar 2026 | 3 weeks | 📋 Incomplete |
-| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | ~Mar 2026 | 2 weeks | 📋 Incomplete |
-| **Total** | **Jan–Mar 2026** | **~12 weeks** | **📋 INCOMPLETE** |
+| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | Apr 2026 | 1 sprint | ✅ Complete |
+| [Stage 2: Tree & Navigation](STAGE-2-TREE-NAVIGATION.md) | Next | 1-2 sprints | 📋 Planned |
+| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | Next | 1-2 sprints | 📋 Planned |
+| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | Next | 1 sprint | 📋 Planned |
+| **Total** | **MVP1 window** | **~4-6 sprints** | **🚧 In Progress** |
 
 ## Features Shipped in MVP1
 
 ### Core Shell Foundation
-- 📋 VS Code-inspired dockable layout with CSS Grid
-- 📋 Activity bar for view switching (icons)
-- 📋 Resizable panels (drag dividers)
-- 📋 Panel dock/undock UI (right-click menu)
-- 📋 Panel collapse/expand toggles
-- 📋 Status bar with file info and free space
+- ✅ VS Code-inspired dockable layout with CSS Grid
+- ✅ Activity bar for view switching (view toggles)
+- ✅ Resizable panels (drag dividers)
+- ✅ Panel dock controls (via header docking select)
+- ✅ Panel collapse/expand toggles
+- ✅ Status bar foundation
 
 ### File Tree & Navigation
 - 📋 File tree with folder expand/collapse
@@ -48,35 +48,29 @@ MVP1 represents the first shippable, complete version of Tycho with a functional
 - 📋 Keyboard shortcuts for common actions
 
 ### Persistence & Workspace
-- 📋 Panel layout saves to localStorage
+- ✅ Panel layout saves to localStorage
 - 📋 Open tabs are restored on app restart
 - 📋 Active directory is remembered
 - 📋 View modes (list/grid) per tab persist
 - 📋 Workspace profiles (named layouts)
 - 📋 Safe restore with fallback for corrupted data
 
-## Testing Results
+## Validation Results
 
-### Unit & Component Tests
+### Build Verification
 ```
-✓ @tycho/solid-tree           148 tests   100% pass   Coverage: 100%
-✓ panelStore                  24 tests    100% pass   Coverage: 100%
-✓ workspaceStore              18 tests    100% pass   Coverage: 100%
-✓ UI Components               12 tests    100% pass   Coverage: >80%
-─────────────────────────────────────────────────────────────────
-✓ TOTAL                       202 tests   100% pass   Coverage: >85%
+✓ bun run build
+✓ Vite production build completes
 ```
 
-### Performance Benchmarks
-- **File tree rendering:** <16ms per frame (60 fps target)
-- **Tree node expansion:** <50ms for typical directories (1000+ files)
-- **State restore:** <100ms on app boot
-- **Persistence write:** <10ms for typical state (localStorage batch write)
+### Stage 1 Scope Notes
+- File/tree benchmarks are not applicable yet (Stage 2 work)
+- Tab/workspace restore validation is pending Stage 3-4
 
 ### Cross-Platform Testing
-- 📋 **Linux:** All features tested (file paths, permissions, mount detection)
-- 📋 **Windows:** All features tested (drive letters, path separators, NTFS perms)
-- 📋 **macOS:** All features tested (case-insensitive filesystem, Privileges)
+- 📋 **Linux:** Pending explicit validation pass
+- 📋 **Windows:** Pending explicit validation pass
+- 📋 **macOS:** Pending explicit validation pass
 
 ## Architecture & Code Quality
 
@@ -107,20 +101,19 @@ None currently recorded. All identified issues during MVP1 were resolved before 
 - **Tree virtualization:** Works best with <50K files (tested up to 100K, acceptable performance)
 - **Watch events:** Throttled to 100ms to prevent UI thrashing
 
-## Readiness for MVP2
+## Readiness for Stage 2
 
-📋 **All entry criteria met:**
-- 📋 Shell architecture stable and tested
-- 📋 State management contracts well-defined
-- 📋 IPC command interface ready for plugins
-- 📋 Component library sufficient for MVP2 views
-- 📋 Documentation complete and up-to-date
-- 📋 Team familiar with codebase
+✅ **Stage 1 exit criteria met:**
+- ✅ Shell architecture implemented and building
+- ✅ Panel state store implemented with persistence
+- ✅ Dock/collapse/resize foundation available
+- ✅ Activity and status bar scaffolding in place
+- ✅ Stage 2 can build tree/list functionality on this shell
 
-📋 **MVP2 can begin immediately:**
-- Plugin host design → implementation
-- Built-in plugins (git, search, diff)
-- Settings UI for plugin configuration
+📋 **Next step is MVP1 Stage 2:**
+- File tree component integration
+- Navigation and keyboard model
+- Explorer view content wiring
 
 ## Files Changed in MVP1
 

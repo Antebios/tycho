@@ -1,0 +1,153 @@
+# Script Commands Reference
+
+## Purpose
+
+This document explains each script in `package.json`, when to use it, and example executions.
+
+## Quick Start
+
+Most common workflows:
+
+```bash
+# Web-only hot reload
+bun run dev:web
+
+# Full desktop app hot reload (frontend + Rust backend)
+bun run dev:tauri
+
+# Production web build
+bun run build:web
+
+# Production desktop build
+bun run build:tauri
+```
+
+## Script Catalog
+
+### Development (Hot Reload)
+
+- `start`
+  - Command: `vite`
+  - Purpose: Alias for basic Vite dev server with HMR.
+
+- `dev`
+  - Command: `vite`
+  - Purpose: Default web development server with hot reload.
+
+- `dev:hot`
+  - Command: `vite`
+  - Purpose: Explicit hot-reload alias for clarity in docs/automation.
+
+- `dev:web`
+  - Command: `vite`
+  - Purpose: Web-only development (no Tauri shell), fastest feedback loop.
+
+- `dev:web:host`
+  - Command: `vite --host`
+  - Purpose: Expose dev server on local network for external device/browser testing.
+
+- `dev:web:strict`
+  - Command: `vite --host --strictPort --port 1420`
+  - Purpose: Enforce fixed port and host behavior used by Tauri integration.
+
+- `dev:tauri`
+  - Command: `tauri dev`
+  - Purpose: Full desktop hot reload workflow (Tauri + Vite).
+
+- `dev:tauri:host`
+  - Command: `TAURI_DEV_HOST=0.0.0.0 tauri dev`
+  - Purpose: Full desktop hot reload with explicit host binding for environments that require it.
+
+### Build
+
+- `build`
+  - Command: `vite build`
+  - Purpose: Default production web build.
+
+- `build:web`
+  - Command: `vite build`
+  - Purpose: Explicit web build alias.
+
+- `build:tauri`
+  - Command: `tauri build`
+  - Purpose: Build desktop binaries/installers.
+
+- `tauri:arch`
+  - Command: `NO_STRIP=true tauri build`
+  - Purpose: Desktop build without stripping symbols (useful for debugging/profiling).
+
+### Preview / Serve
+
+- `serve`
+  - Command: `vite preview`
+  - Purpose: Serve built `dist` output locally.
+
+- `serve:host`
+  - Command: `vite preview --host`
+  - Purpose: Expose preview server over network.
+
+### Utility
+
+- `tauri`
+  - Command: `tauri`
+  - Purpose: Direct access to Tauri CLI commands.
+
+## Execution Examples
+
+### 1. Web UI iteration with hot reload
+
+```bash
+bun install
+bun run dev:web
+```
+
+Open the printed local URL and edit files under `src/`.
+
+### 2. Desktop app iteration with hot reload
+
+```bash
+bun install
+bun run dev:tauri
+```
+
+This starts Vite dev server and launches the Tauri window.
+
+### 3. Network-accessible web dev
+
+```bash
+bun run dev:web:host
+```
+
+Useful for testing from another machine on the same LAN.
+
+### 4. Production web build + preview
+
+```bash
+bun run build:web
+bun run serve
+```
+
+### 5. Production desktop build
+
+```bash
+bun run build:tauri
+```
+
+### 6. Symbol-preserving desktop build
+
+```bash
+bun run tauri:arch
+```
+
+## Notes
+
+- Hot reload is provided by Vite HMR for frontend changes.
+- In `dev:tauri`, Rust/backend changes are handled by Tauri dev workflow.
+- `dev:web:*` scripts are best for pure UI work when native APIs are not required.
+
+## Related Files
+
+- `package.json`
+- `vite.config.ts`
+- `src-tauri/tauri.conf.json`
+- `docs/QUICK-START.md`

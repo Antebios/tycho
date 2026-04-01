@@ -12,6 +12,7 @@
 - **[Quick Start Guide](QUICK-START.md)** – Clone, install, and run dev server in 5 minutes
 - **[Architecture Overview](ARCHITECTURE.md)** – High-level component relationships and data flow
 - **[Development Tools And Packages](DEVELOPMENT-TOOLS.md)** – Preferred toolchain and dependency guidance
+- **[Script Commands Reference](SCRIPT-COMMANDS.md)** – Script purpose and execution examples
 - **[Contributing Guide](CONTRIBUTING.md)** – Code style, PR process, commit conventions
 
 ### For Product Owners / Planning
@@ -104,6 +105,7 @@ Plugins are runtime-loaded JavaScript modules that register views, commands, and
 - **[DECISIONS.md](DECISIONS.md)** – Architecture decisions (ADR-style) for future reference
 - **[ROADMAP.md](ROADMAP.md)** – Full timeline and feature roadmap MVP1 through MVP4
 - **[DEVELOPMENT-TOOLS.md](DEVELOPMENT-TOOLS.md)** – Preferred development tools, packages, and dependency policy
+- **[SCRIPT-COMMANDS.md](SCRIPT-COMMANDS.md)** – Script descriptions and run examples
 - **[MVP1/](MVP1/)** – Historical documentation for completed MVP1
   - [Stage 1: Shell Foundation](MVP1/STAGE-1-SHELL-FOUNDATION.md)
   - [Stage 2: Tree & Navigation](MVP1/STAGE-2-TREE-NAVIGATION.md)
@@ -121,7 +123,7 @@ Plugins are runtime-loaded JavaScript modules that register views, commands, and
 | `src/App.tsx` | Root SolidJS component; launches WorkspaceShell |
 | `src-tauri/src/lib.rs` | Rust command registration and Tauri setup |
 | `src-tauri/Cargo.toml` | Rust dependencies (chokidar, simple-git, etc.) |
-| `package.json` | Frontend dependencies (SolidJS, Vite, @tanstack/solid-virtual) |
+| `package.json` | Frontend dependencies (SolidJS, solid-icons, Vite, Tailwind, Tauri web APIs) |
 | `docs-old/` | Legacy documentation (being migrated to `/docs`) |
 | `docs/` | Current source of truth for all documentation |
 

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kinetic Console - Developer View</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "on-primary-fixed-variant": "#004395",
+              "on-primary": "#002e6a",
+              "primary-fixed": "#d8e2ff",
+              "surface-bright": "#31394d",
+              "secondary": "#b9c8de",
+              "surface-container-lowest": "#060e20",
+              "surface-tint": "#adc6ff",
+              "on-primary-fixed": "#001a42",
+              "on-tertiary-container": "#00311f",
+              "primary": "#adc6ff",
+              "inverse-on-surface": "#283044",
+              "on-surface": "#dae2fd",
+              "on-error-container": "#ffdad6",
+              "primary-container": "#4d8eff",
+              "surface-container": "#171f33",
+              "on-background": "#dae2fd",
+              "surface-container-high": "#222a3d",
+              "tertiary-fixed-dim": "#4edea3",
+              "background": "#0b1326",
+              "on-secondary-fixed": "#0d1c2d",
+              "on-tertiary-fixed-variant": "#005236",
+              "error": "#ffb4ab",
+              "surface-dim": "#0b1326",
+              "tertiary": "#4edea3",
+              "on-secondary-container": "#a7b6cc",
+              "on-tertiary-fixed": "#002113",
+              "error-container": "#93000a",
+              "outline": "#8b90a0",
+              "tertiary-fixed": "#6ffbbe",
+              "on-error": "#690005",
+              "primary-fixed-dim": "#adc6ff",
+              "tertiary-container": "#00a572",
+              "on-secondary": "#233143",
+              "surface": "#0b1326",
+              "surface-container-highest": "#2d3449",
+              "on-secondary-fixed-variant": "#39485a",
+              "secondary-container": "#39485a",
+              "on-tertiary": "#003824",
+              "outline-variant": "#414755",
+              "surface-variant": "#2d3449",
+              "on-primary-container": "#00285d",
+              "secondary-fixed": "#d4e4fa",
+              "surface-container-low": "#131b2e",
+              "on-surface-variant": "#c1c6d7",
+              "secondary-fixed-dim": "#b9c8de",
+              "inverse-primary": "#005ac2",
+              "inverse-surface": "#dae2fd"
+            },
+            fontFamily: {
+              "headline": ["Inter"],
+              "body": ["Inter"],
+              "label": ["Inter"],
+              "mono": ["JetBrains Mono"]
+            },
+            borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        .glass-panel {
+            background: rgba(45, 52, 73, 0.6);
+            backdrop-filter: blur(16px);
+        }
+        .kinetic-gradient {
+            background: linear-gradient(135deg, #adc6ff 0%, #4d8eff 100%);
+        }
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #414755; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #adc6ff; }
+        .tab-active { background: #171f33; border-top: 2px solid #adc6ff; }
+        .tab-inactive { background: #060e20; border-top: 2px solid transparent; }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body overflow-hidden">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center w-full px-6 py-2 bg-[#0b1326] fixed top-0 z-50 border-none h-12">
+<div class="flex items-center space-x-8">
+<span class="text-lg font-bold tracking-tighter text-[#dae2fd]">Kinetic Console</span>
+<nav class="hidden md:flex items-center space-x-6 font-['Inter'] text-[0.875rem] leading-tight">
+<a class="text-[#c1c6d7] hover:text-[#dae2fd] hover:bg-[#222a3d] rounded-md transition-colors duration-200 px-2 py-1 cursor-pointer active:scale-95 transition-transform" href="#">Explorer</a>
+<a class="text-[#adc6ff] border-b-2 border-[#adc6ff] pb-1 cursor-pointer active:scale-95 transition-transform" href="#">Search</a>
+<a class="text-[#c1c6d7] hover:text-[#dae2fd] hover:bg-[#222a3d] rounded-md transition-colors duration-200 px-2 py-1 cursor-pointer active:scale-95 transition-transform" href="#">Git</a>
+<a class="text-[#c1c6d7] hover:text-[#dae2fd] hover:bg-[#222a3d] rounded-md transition-colors duration-200 px-2 py-1 cursor-pointer active:scale-95 transition-transform" href="#">Plugins</a>
+</nav>
+</div>
+<!-- Ripgrep Search Bar -->
+<div class="flex-1 max-w-2xl px-8">
+<div class="relative group">
+<div class="absolute inset-y-0 left-3 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">search</span>
+</div>
+<input class="w-full bg-surface-container-lowest text-on-surface font-mono text-[0.75rem] py-1.5 pl-10 pr-4 rounded-md focus:outline-none focus:ring-1 focus:ring-primary/20 transition-all border-none" placeholder="rg --type rust 'match_pattern' ./" type="text"/>
+<div class="absolute inset-y-0 right-3 flex items-center space-x-2">
+<span class="text-[0.625rem] font-mono text-outline px-1.5 py-0.5 bg-surface-container-high rounded border border-outline-variant/15">-g</span>
+<span class="text-[0.625rem] font-mono text-outline px-1.5 py-0.5 bg-surface-container-high rounded border border-outline-variant/15">-i</span>
+</div>
+</div>
+</div>
+<div class="flex items-center space-x-4">
+<button class="p-1.5 hover:bg-[#222a3d] rounded-md transition-colors duration-200 text-[#c1c6d7]">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+</button>
+<button class="p-1.5 hover:bg-[#222a3d] rounded-md transition-colors duration-200 text-[#c1c6d7]">
+<span class="material-symbols-outlined text-[20px]">fullscreen</span>
+</button>
+<button class="p-1.5 hover:bg-[#222a3d] rounded-md transition-colors duration-200 text-[#c1c6d7]">
+<span class="material-symbols-outlined text-[20px]">account_circle</span>
+</button>
+</div>
+</header>
+<!-- New Activity Bar (Modern Sidebar) -->
+<aside class="flex flex-col h-screen fixed left-0 top-0 pt-12 pb-4 bg-[#131b2e] w-16 border-r border-outline-variant/10 z-40 items-center">
+<nav class="flex-1 w-full space-y-4 pt-4">
+<div class="flex justify-center relative group">
+<span class="material-symbols-outlined text-[24px] text-primary cursor-pointer hover:text-primary transition-colors">folder_open</span>
+<div class="absolute left-0 w-1 h-6 bg-primary rounded-r top-1/2 -translate-y-1/2"></div>
+</div>
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">search</span>
+</div>
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">star</span>
+</div>
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">computer</span>
+</div>
+<div class="flex justify-center group relative">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">lan</span>
+<span class="absolute top-0 right-4 w-2 h-2 bg-primary rounded-full"></span>
+</div>
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">extension</span>
+</div>
+</nav>
+<div class="mt-auto space-y-4 pb-4">
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">list_alt</span>
+</div>
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">terminal</span>
+</div>
+<div class="flex justify-center group">
+<span class="material-symbols-outlined text-[24px] text-on-surface-variant cursor-pointer hover:text-on-surface transition-colors">settings</span>
+</div>
+</div>
+</aside>
+<!-- Side Drawer (File Tree) -->
+<aside class="flex flex-col h-screen fixed left-16 top-0 pt-16 pb-4 bg-[#0b1326] w-48 border-none z-30">
+<div class="px-4 mb-4">
+<div class="font-['JetBrains_Mono'] text-[0.625rem] uppercase tracking-wider text-outline mb-2">Explorer</div>
+<div class="flex items-center space-x-2 text-on-surface-variant hover:text-on-surface cursor-pointer">
+<span class="material-symbols-outlined text-sm">keyboard_arrow_down</span>
+<span class="text-[0.6875rem] font-bold uppercase tracking-widest">KINETIC-CORE</span>
+</div>
+</div>
+<nav class="flex-1 space-y-0.5 px-2">
+<div class="flex items-center px-2 py-1 text-on-surface-variant hover:bg-surface-container-high rounded cursor-pointer transition-colors">
+<span class="material-symbols-outlined text-[16px] mr-2 text-on-surface-variant">folder</span>
+<span class="font-['JetBrains_Mono'] text-[0.6875rem]">assets</span>
+</div>
+<div class="flex items-center px-2 py-1 bg-surface-container-high/40 text-on-surface rounded cursor-pointer transition-colors">
+<span class="material-symbols-outlined text-[16px] mr-2 text-primary">code</span>
+<span class="font-['JetBrains_Mono'] text-[0.6875rem]">main.rs</span>
+</div>
+<div class="flex items-center px-2 py-1 text-on-surface-variant hover:bg-surface-container-high rounded cursor-pointer transition-colors">
+<span class="material-symbols-outlined text-[16px] mr-2 text-tertiary">description</span>
+<span class="font-['JetBrains_Mono'] text-[0.6875rem]">config.yaml</span>
+</div>
+</nav>
+<div class="mt-auto px-4">
+<button class="w-full kinetic-gradient text-on-primary font-bold text-[0.625rem] py-1.5 rounded shadow-lg active:scale-95 transition-transform uppercase tracking-widest">
+            New
+        </button>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="ml-[16rem] pt-12 h-screen bg-background flex">
+<!-- Center Pane: Tabbed Editor -->
+<section class="flex-1 flex flex-col border-r border-outline-variant/15 overflow-hidden">
+<!-- Browser-style Tab Bar -->
+<div class="h-9 flex items-center bg-surface-container-lowest border-b border-outline-variant/15 overflow-x-auto no-scrollbar">
+<!-- Pinned Tab -->
+<div class="flex items-center px-3 py-2 tab-inactive border-r border-outline-variant/10 min-w-fit cursor-pointer hover:bg-surface-container-low transition-colors group">
+<span class="material-symbols-outlined text-[16px] text-primary-fixed-dim mr-2">push_pin</span>
+<span class="text-[0.6875rem] font-medium whitespace-nowrap">README.md</span>
+</div>
+<!-- Grouped Tab 1 -->
+<div class="flex items-center px-3 py-2 tab-active border-r border-outline-variant/10 min-w-fit cursor-pointer relative">
+<div class="absolute top-0 left-0 right-0 h-[2px] bg-primary"></div>
+<span class="material-symbols-outlined text-[16px] text-primary-fixed-dim mr-2">code</span>
+<span class="text-[0.6875rem] font-bold text-on-surface whitespace-nowrap">main.rs</span>
+<div class="ml-2 w-1.5 h-1.5 rounded-full bg-primary/40"></div>
+<span class="material-symbols-outlined text-[14px] ml-2 text-outline hover:text-on-surface transition-colors">close</span>
+</div>
+<!-- Grouped Tab 2 (Git Modified) -->
+<div class="flex items-center px-3 py-2 tab-inactive border-r border-outline-variant/10 min-w-fit cursor-pointer hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-[16px] text-tertiary mr-2">description</span>
+<span class="text-[0.6875rem] font-medium text-tertiary whitespace-nowrap">config.yaml</span>
+<span class="text-[0.625rem] ml-2 px-1 rounded bg-tertiary/10 text-tertiary border border-tertiary/20">GIT</span>
+<span class="material-symbols-outlined text-[14px] ml-2 text-outline">close</span>
+</div>
+<!-- Dev View Tab -->
+<div class="flex items-center px-3 py-2 tab-inactive border-r border-outline-variant/10 min-w-fit cursor-pointer hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-[16px] text-secondary mr-2">visibility</span>
+<span class="text-[0.6875rem] font-medium whitespace-nowrap">Live Preview</span>
+<span class="material-symbols-outlined text-[14px] ml-2 text-outline">close</span>
+</div>
+<!-- Temp/Search Tab -->
+<div class="flex items-center px-3 py-2 tab-inactive border-r border-outline-variant/10 min-w-fit cursor-pointer italic opacity-80 hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-[16px] mr-2">search</span>
+<span class="text-[0.6875rem] font-medium whitespace-nowrap">Search: "match_pattern"</span>
+<span class="material-symbols-outlined text-[14px] ml-2 text-outline">close</span>
+</div>
+<button class="px-3 hover:bg-surface-container-high h-full transition-colors">
+<span class="material-symbols-outlined text-[18px] text-outline">add</span>
+</button>
+</div>
+<!-- Breadcrumbs (Sticky beneath tabs) -->
+<div class="h-8 flex items-center px-4 bg-surface-container-low/30 text-[0.75rem] space-x-2 border-b border-outline-variant/10">
+<span class="text-on-surface-variant hover:underline cursor-pointer">project</span>
+<span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span>
+<span class="text-on-surface-variant hover:underline cursor-pointer">src</span>
+<span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span>
+<span class="text-on-surface font-medium">main.rs</span>
+<div class="ml-auto flex items-center space-x-3">
+<div class="flex items-center space-x-1 px-2 py-0.5 rounded bg-tertiary/10 border border-tertiary/20">
+<span class="material-symbols-outlined text-tertiary text-[14px]">history</span>
+<span class="font-mono text-[0.625rem] text-tertiary">14m ago</span>
+</div>
+<span class="font-mono text-[0.625rem] text-outline">@architect</span>
+</div>
+</div>
+<!-- File List with GitLens Integration -->
+<div class="flex-1 overflow-y-auto p-1.5 space-y-1 bg-[#0b1326]">
+<!-- File Item: Modified -->
+<div class="group flex items-center p-2 rounded hover:bg-surface-container-low relative">
+<div class="absolute left-0 h-full w-[2px] bg-tertiary opacity-0 group-hover:opacity-100"></div>
+<span class="material-symbols-outlined text-tertiary mr-3 text-[20px]">description</span>
+<div class="flex-1 grid grid-cols-12 items-center">
+<div class="col-span-4 text-on-surface text-[0.8125rem] font-medium">config.yaml</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-on-surface-variant">M +12 -4</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-tertiary">Refactor auth schema</div>
+<div class="col-span-2 text-right font-mono text-[0.625rem] text-outline">v2.4.1-rc</div>
+</div>
+</div>
+<!-- File Item: Selected -->
+<div class="group flex items-center p-2 rounded bg-surface-container-high/40 relative">
+<div class="absolute left-0 h-full w-[2px] bg-primary"></div>
+<span class="material-symbols-outlined text-primary-fixed-dim mr-3 text-[20px]">code</span>
+<div class="flex-1 grid grid-cols-12 items-center">
+<div class="col-span-4 text-on-surface text-[0.8125rem] font-bold">main.rs</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-on-surface-variant">-- unchanged</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-outline">Initial core init</div>
+<div class="col-span-2 text-right font-mono text-[0.625rem] text-outline">8 KB</div>
+</div>
+</div>
+<!-- File Item: Deleted -->
+<div class="group flex items-center p-2 rounded hover:bg-surface-container-low/50 opacity-60">
+<span class="material-symbols-outlined text-error mr-3 text-[20px]">delete_outline</span>
+<div class="flex-1 grid grid-cols-12 items-center">
+<div class="col-span-4 text-on-surface text-[0.8125rem] line-through">legacy_parser.rs</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-error">D -450</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-outline">Cleanup tech debt</div>
+<div class="col-span-2 text-right font-mono text-[0.625rem] text-outline">0 B</div>
+</div>
+</div>
+<!-- More Files -->
+<div class="group flex items-center p-2 rounded hover:bg-surface-container-low">
+<span class="material-symbols-outlined text-on-surface-variant mr-3 text-[20px]">folder</span>
+<div class="flex-1 grid grid-cols-12 items-center">
+<div class="col-span-4 text-on-surface text-[0.8125rem]">assets/</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-on-surface-variant">--</div>
+<div class="col-span-3 font-mono text-[0.6875rem] text-outline">4 items</div>
+<div class="col-span-2 text-right font-mono text-[0.625rem] text-outline">1.2 MB</div>
+</div>
+</div>
+</div>
+<!-- Integrated Terminal -->
+<div class="h-48 bg-surface-container-lowest border-t border-outline-variant/20 flex flex-col">
+<div class="h-8 flex items-center px-4 bg-surface-container/30 justify-between">
+<div class="flex space-x-4">
+<span class="text-[0.625rem] font-bold uppercase tracking-widest text-primary border-b border-primary">zsh: node</span>
+<span class="text-[0.625rem] font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface cursor-pointer">python</span>
+<span class="text-[0.625rem] font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface cursor-pointer">git-log</span>
+</div>
+<div class="flex space-x-2">
+<span class="material-symbols-outlined text-sm cursor-pointer hover:text-primary">expand_less</span>
+<span class="material-symbols-outlined text-sm cursor-pointer hover:text-error">close</span>
+</div>
+</div>
+<div class="flex-1 p-3 font-mono text-[0.75rem] overflow-y-auto leading-relaxed">
+<div class="text-tertiary">➜ kinetic-console git:(main) ✗ <span class="text-on-surface">npm run dev</span></div>
+<div class="text-on-surface-variant mt-1">
+                        [10:42:01] Starting compilation in watch mode...<br/>
+                        [10:42:05] Found 0 errors. Watching for file changes.<br/>
+                        [10:42:10] Hot module replacement ready.<br/>
+<span class="bg-primary/10 text-primary px-1">INF</span> Service initialized on port 3000
+                    </div>
+<div class="mt-2 text-tertiary">➜ kinetic-console git:(main) ✗ <span class="animate-pulse bg-on-surface h-4 w-2 inline-block align-middle"></span></div>
+</div>
+</div>
+</section>
+<!-- Right Pane: Extensions & Metadata (Integrated with Tabs) -->
+<aside class="w-80 bg-surface-container-low/30 overflow-y-auto hidden lg:flex flex-col border-l border-outline-variant/15">
+<!-- Pane Tabs -->
+<div class="h-9 flex bg-surface-container-lowest border-b border-outline-variant/15">
+<div class="flex-1 flex items-center justify-center border-r border-outline-variant/10 text-[0.625rem] font-bold uppercase tracking-widest text-primary bg-background/50">Details</div>
+<div class="flex-1 flex items-center justify-center border-r border-outline-variant/10 text-[0.625rem] font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface cursor-pointer">Changes</div>
+<div class="flex-1 flex items-center justify-center text-[0.625rem] font-bold uppercase tracking-widest text-on-surface-variant hover:text-on-surface cursor-pointer">Plugins</div>
+</div>
+<!-- Metadata Panel -->
+<div class="p-6 border-b border-outline-variant/15">
+<h3 class="text-[0.6875rem] font-bold uppercase tracking-widest text-on-surface-variant mb-4">File Metadata</h3>
+<div class="space-y-4">
+<div class="bg-surface-container-lowest p-3 rounded-lg border border-outline-variant/10">
+<div class="text-[0.625rem] text-outline mb-1 uppercase tracking-tighter">MD5 Hash</div>
+<div class="font-mono text-[0.6875rem] break-all text-on-surface">d41d8cd98f00b204e9800998ecf8427e</div>
+</div>
+<div class="grid grid-cols-2 gap-2">
+<div class="bg-surface-container-lowest p-2 rounded-lg border border-outline-variant/10">
+<div class="text-[0.625rem] text-outline mb-1">Owner</div>
+<div class="font-mono text-[0.6875rem] text-primary">root:sys</div>
+</div>
+<div class="bg-surface-container-lowest p-2 rounded-lg border border-outline-variant/10">
+<div class="text-[0.625rem] text-outline mb-1">Perms</div>
+<div class="font-mono text-[0.6875rem] text-tertiary">-rwxr-xr-x</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Extensions Panel -->
+<div class="p-6">
+<div class="flex items-center justify-between mb-4">
+<h3 class="text-[0.6875rem] font-bold uppercase tracking-widest text-on-surface-variant">Active Plugins</h3>
+<span class="material-symbols-outlined text-sm text-on-surface-variant hover:text-primary cursor-pointer">refresh</span>
+</div>
+<div class="space-y-3">
+<!-- Extension Item -->
+<div class="flex items-start space-x-3 p-2 rounded hover:bg-surface-container-high transition-colors">
+<div class="w-10 h-10 rounded bg-[#2d3449] flex items-center justify-center border border-outline-variant/20">
+<img class="w-5 h-5 opacity-80" data-alt="Extension marketplace icon" src="https://lh3.googleusercontent.com/aida-public/AB6AXuACnmvdcoSFZLPa2jlQzS8lvdeeMumOoEX0ifqeZJJT59otwOr67SKRgmTCWewqh-LXx375vOjh4YjTdpOQ-Ph2v0ccFUWQ_VsAJehiLuDs4hp5swOgQCwkefoaWgpZTp2OaAdXxRTx0XAUHmryjBqCViXuFbdUlvuS39KxY2SpNGebaI6prl7Jt2mhKwDv33dGG6JKJQ92KSbuFas71RtWyHBdbRAXZTqWYg0Fz-d2vugZc_BauhGeNdufXT6UrC_2Utetilos"/>
+</div>
+<div class="flex-1 overflow-hidden">
+<div class="text-[0.75rem] font-semibold text-on-surface truncate">GitLens Engine</div>
+<div class="text-[0.625rem] text-outline">v14.2.0 • Enabled</div>
+</div>
+<span class="material-symbols-outlined text-sm text-tertiary">check_circle</span>
+</div>
+<!-- Extension Item -->
+<div class="flex items-start space-x-3 p-2 rounded hover:bg-surface-container-high transition-colors">
+<div class="w-10 h-10 rounded bg-[#2d3449] flex items-center justify-center border border-outline-variant/20">
+<span class="material-symbols-outlined text-primary">terminal</span>
+</div>
+<div class="flex-1 overflow-hidden">
+<div class="text-[0.75rem] font-semibold text-on-surface truncate">Rust-Analyzer</div>
+<div class="text-[0.625rem] text-outline">v0.3.17 • Building...</div>
+</div>
+<div class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse mt-2"></div>
+</div>
+</div>
+</div>
+</aside>
+</main>
+<!-- Bottom Status Bar -->
+<footer class="fixed bottom-0 w-full z-50 flex justify-between items-center px-4 py-1 bg-[#0b1326] border-t border-[#414755]/15 h-8">
+<div class="flex space-x-4 font-['JetBrains_Mono'] text-[0.6875rem] text-[#c1c6d7]">
+<div class="flex items-center space-x-2 text-[#4edea3]">
+<span class="material-symbols-outlined text-[14px]">info</span>
+<span>Items: 142</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Selected: 2</span>
+</div>
+</div>
+<div class="flex space-x-6 font-['JetBrains_Mono'] text-[0.6875rem] text-[#c1c6d7]">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-[14px]">speed</span>
+<span>Speed: 45MB/s</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-[14px] animate-spin">sync</span>
+<span>Indexing...</span>
+</div>
+<div class="flex items-center space-x-2 text-primary">
+<span class="material-symbols-outlined text-[14px]">account_tree</span>
+<span>main*</span>
+</div>
+<div class="flex items-center space-x-1">
+<span class="material-symbols-outlined text-[14px]">translate</span>
+<span>UTF-8</span>
+</div>
+</div>
+</footer>
+</body></html>

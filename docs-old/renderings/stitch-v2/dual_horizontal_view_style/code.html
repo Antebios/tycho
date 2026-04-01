@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Space+Grotesk:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "outline": "#6d758c",
+              "on-secondary": "#475266",
+              "surface-container-low": "#091328",
+              "on-error-container": "#ffa8a3",
+              "on-secondary-fixed": "#354053",
+              "on-background": "#dee5ff",
+              "primary-fixed": "#00e3fd",
+              "on-surface": "#dee5ff",
+              "surface-dim": "#060e20",
+              "surface-container-lowest": "#000000",
+              "tertiary-fixed-dim": "#aaee3d",
+              "on-secondary-fixed-variant": "#515c70",
+              "on-secondary-container": "#c5d1e8",
+              "surface-tint": "#81ecff",
+              "error-container": "#9f0519",
+              "on-surface-variant": "#a3aac4",
+              "inverse-primary": "#006976",
+              "surface-container-highest": "#192540",
+              "primary": "#81ecff",
+              "on-tertiary-fixed": "#304a00",
+              "tertiary-container": "#b8fd4b",
+              "error": "#ff716c",
+              "inverse-surface": "#faf8ff",
+              "on-tertiary-fixed-variant": "#456900",
+              "on-primary-container": "#004d57",
+              "secondary-fixed-dim": "#cad5ed",
+              "background": "#060e20",
+              "outline-variant": "#40485d",
+              "error-dim": "#d7383b",
+              "secondary-fixed": "#d8e3fb",
+              "tertiary-dim": "#aaee3d",
+              "primary-container": "#00e3fd",
+              "on-primary": "#005762",
+              "on-error": "#490006",
+              "primary-dim": "#00d4ec",
+              "secondary": "#d8e3fb",
+              "tertiary-fixed": "#b8fd4b",
+              "surface-variant": "#192540",
+              "on-primary-fixed": "#003840",
+              "secondary-dim": "#cad5ed",
+              "secondary-container": "#3c475a",
+              "surface-container": "#0f1930",
+              "primary-fixed-dim": "#00d4ec",
+              "on-tertiary-container": "#3d5e00",
+              "inverse-on-surface": "#4d556b",
+              "on-primary-fixed-variant": "#005762",
+              "surface-bright": "#1f2b49",
+              "surface": "#060e20",
+              "on-tertiary": "#446700",
+              "surface-container-high": "#141f38",
+              "tertiary": "#e8ffc0"
+            },
+            fontFamily: {
+              "headline": ["Space Grotesk"],
+              "body": ["Inter"],
+              "label": ["Inter"],
+              "mono": ["JetBrains Mono"]
+            },
+            borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+          },
+        },
+      }
+    </script>
+<style>
+      .glass-effect {
+        background: rgba(25, 37, 64, 0.6);
+        backdrop-filter: blur(20px);
+      }
+      .power-accent-glow {
+        box-shadow: 0 0 8px #00E5FF;
+      }
+      ::-webkit-scrollbar {
+        width: 4px;
+        height: 4px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #060e20;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #40485d;
+        border-radius: 10px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #81ecff;
+      }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body h-screen flex overflow-hidden">
+<!-- Predicted Component: SideNavBar (Rail) -->
+<aside class="w-16 h-full flex flex-col border-r-0 bg-[#091328] contrast-125 flex-shrink-0 z-50">
+<div class="flex flex-col items-center py-4 gap-8">
+<div class="text-[#00E5FF] font-bold text-xl font-['Space_Grotesk'] tracking-tight">K.</div>
+<nav class="flex flex-col items-center gap-6 w-full">
+<button class="relative text-[#00E5FF] before:absolute before:left-0 before:w-1 before:h-8 before:bg-[#00E5FF] before:shadow-[0_0_8px_#00E5FF] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150 group">
+<span class="material-symbols-outlined" data-icon="folder_open">folder_open</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined" data-icon="search">search</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined" data-icon="terminal">terminal</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined" data-icon="extension">extension</span>
+</button>
+</nav>
+</div>
+<div class="mt-auto flex flex-col items-center py-4 gap-6 w-full">
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined" data-icon="account_circle">account_circle</span>
+</button>
+</div>
+</aside>
+<div class="flex-1 flex flex-col overflow-hidden">
+<!-- Predicted Component: TopNavBar -->
+<header class="w-full h-14 sticky top-0 z-50 bg-[#060e20]/60 backdrop-blur-xl flex items-center justify-between px-6 border-b border-[#40485d]/20 shadow-[0_16px_32px_rgba(0,0,0,0.4)]">
+<div class="flex items-center gap-8">
+<span class="text-[#dee5ff] font-black italic font-['Space_Grotesk'] uppercase text-xs tracking-widest">The Kinetic Command</span>
+<nav class="hidden md:flex items-center gap-6">
+<a class="text-[#a3aac4] font-['Space_Grotesk'] uppercase text-[10px] tracking-widest hover:bg-[#192540] rounded-md transition-all px-2 py-1" href="#">Documents</a>
+<a class="text-[#00E5FF] border-b-2 border-[#00E5FF] pb-1 font-['Space_Grotesk'] uppercase text-[10px] tracking-widest px-2" href="#">Projects</a>
+<a class="text-[#a3aac4] font-['Space_Grotesk'] uppercase text-[10px] tracking-widest hover:bg-[#192540] rounded-md transition-all px-2 py-1" href="#">System</a>
+<a class="text-[#a3aac4] font-['Space_Grotesk'] uppercase text-[10px] tracking-widest hover:bg-[#192540] rounded-md transition-all px-2 py-1" href="#">Cloud</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1">
+<button class="p-2 text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all active:brightness-125">
+<span class="material-symbols-outlined text-sm" data-icon="grid_view">grid_view</span>
+</button>
+<button class="p-2 text-[#00E5FF] hover:bg-[#192540] rounded-md transition-all active:brightness-125">
+<span class="material-symbols-outlined text-sm" data-icon="view_sidebar">view_sidebar</span>
+</button>
+<button class="p-2 text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all active:brightness-125">
+<span class="material-symbols-outlined text-sm" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Workspace: Dual Horizontal View -->
+<main class="flex-1 flex flex-col bg-surface overflow-hidden">
+<!-- Pane 1: Top (Primary Engine Source) -->
+<section class="flex-1 flex flex-col min-h-0 border-b border-outline-variant/10">
+<!-- Pane Header/Tabs -->
+<div class="h-10 bg-surface-container-low flex items-center px-4 justify-between">
+<div class="flex items-center gap-1 h-full">
+<div class="px-3 py-2 bg-surface-container text-primary border-t-2 border-primary text-xs font-mono flex items-center gap-2">
+<span class="material-symbols-outlined text-xs" data-icon="terminal">terminal</span>
+                            src/engine/core
+                        </div>
+<div class="px-3 py-2 text-on-surface-variant hover:bg-surface-container-high transition-colors text-xs font-mono flex items-center gap-2 cursor-pointer">
+<span class="material-symbols-outlined text-xs" data-icon="description">description</span>
+                            main.ts
+                        </div>
+</div>
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-1 text-[10px] font-mono text-on-surface-variant">
+<span class="material-symbols-outlined text-[10px]" data-icon="history">history</span>
+                            LAST MODIFIED: 12M AGO
+                        </div>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-sm" data-icon="unfold_more">unfold_more</span>
+</button>
+</div>
+</div>
+<!-- Breadcrumbs -->
+<div class="px-4 py-1.5 bg-surface-container-lowest/50 border-b border-outline-variant/10 flex items-center gap-2 text-[10px] font-mono text-on-surface-variant">
+<span class="hover:text-primary cursor-pointer">root</span>
+<span class="text-outline">/</span>
+<span class="hover:text-primary cursor-pointer">kinetic_engine</span>
+<span class="text-outline">/</span>
+<span class="hover:text-primary cursor-pointer">production</span>
+<span class="text-outline">/</span>
+<span class="text-on-surface font-bold">src</span>
+</div>
+<!-- File Grid -->
+<div class="flex-1 overflow-y-auto p-4 custom-scrollbar">
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+<!-- Directory -->
+<div class="group flex items-center gap-3 p-3 bg-surface-container-low hover:bg-surface-container-high transition-all rounded-sm cursor-pointer border-l-2 border-transparent hover:border-tertiary">
+<span class="material-symbols-outlined text-tertiary" data-icon="folder" style="font-variation-settings: 'FILL' 1;">folder</span>
+<div class="flex flex-col">
+<span class="text-xs font-mono font-medium text-on-surface">modules</span>
+<span class="text-[9px] text-on-surface-variant uppercase tracking-tighter">12 files • 4.2mb</span>
+</div>
+</div>
+<!-- Files -->
+<div class="group flex items-center gap-3 p-3 bg-surface-container-low hover:bg-surface-container-high transition-all rounded-sm cursor-pointer border-l-2 border-transparent hover:border-primary">
+<span class="material-symbols-outlined text-primary" data-icon="javascript">javascript</span>
+<div class="flex flex-col">
+<span class="text-xs font-mono font-medium text-on-surface">compiler.ts</span>
+<span class="text-[9px] text-on-surface-variant uppercase tracking-tighter">TS SOURCE • 128KB</span>
+</div>
+</div>
+<div class="group flex items-center gap-3 p-3 bg-surface-container-low hover:bg-surface-container-high transition-all rounded-sm cursor-pointer border-l-2 border-transparent hover:border-primary">
+<span class="material-symbols-outlined text-primary" data-icon="data_object">data_object</span>
+<div class="flex flex-col">
+<span class="text-xs font-mono font-medium text-on-surface">config.json</span>
+<span class="text-[9px] text-on-surface-variant uppercase tracking-tighter">JSON DATA • 12KB</span>
+</div>
+</div>
+<div class="group flex items-center gap-3 p-3 bg-surface-container-low hover:bg-surface-container-high transition-all rounded-sm cursor-pointer border-l-2 border-transparent hover:border-error">
+<span class="material-symbols-outlined text-error" data-icon="warning">warning</span>
+<div class="flex flex-col">
+<span class="text-xs font-mono font-medium text-on-surface">legacy_core.js</span>
+<span class="text-[9px] text-on-surface-variant uppercase tracking-tighter">DEPRECATED • 84KB</span>
+</div>
+</div>
+<!-- High Density Rows -->
+<div class="col-span-full mt-4">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="text-[9px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">
+<th class="pb-2 font-medium">Name</th>
+<th class="pb-2 font-medium">Status</th>
+<th class="pb-2 font-medium">Author</th>
+<th class="pb-2 font-medium text-right">Bitrate</th>
+</tr>
+</thead>
+<tbody class="text-xs font-mono">
+<tr class="hover:bg-surface-container-high transition-colors group">
+<td class="py-2 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-sm" data-icon="article">article</span>
+                                            async_worker.ts
+                                        </td>
+<td class="py-2">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tertiary-container/10 text-tertiary-fixed text-[9px]">
+<span class="w-1 h-1 rounded-full bg-tertiary shadow-[0_0_4px_#b8fd4b]"></span>
+                                                SYNCED
+                                            </span>
+</td>
+<td class="py-2 text-on-surface-variant">K-DECK_01</td>
+<td class="py-2 text-right text-primary">12.4 GB/s</td>
+</tr>
+<tr class="hover:bg-surface-container-high transition-colors group">
+<td class="py-2 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-sm" data-icon="article">article</span>
+                                            network_socket.ts
+                                        </td>
+<td class="py-2">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary-container/30 text-secondary-dim text-[9px]">
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+                                                STAGED
+                                            </span>
+</td>
+<td class="py-2 text-on-surface-variant">K-DECK_04</td>
+<td class="py-2 text-right text-primary">8.1 GB/s</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+<!-- Resizer Handle -->
+<div class="h-1 bg-outline-variant/20 hover:bg-primary/50 cursor-ns-resize transition-colors flex items-center justify-center">
+<div class="w-12 h-0.5 bg-outline-variant rounded-full"></div>
+</div>
+<!-- Pane 2: Bottom (Deployment/Staging Mirror) -->
+<section class="flex-1 flex flex-col min-h-0 bg-surface-container-low/30">
+<!-- Pane Header/Tabs -->
+<div class="h-10 bg-surface-container-low flex items-center px-4 justify-between">
+<div class="flex items-center gap-1 h-full">
+<div class="px-3 py-2 bg-surface-container-high text-on-surface-variant border-t-2 border-transparent text-xs font-mono flex items-center gap-2 cursor-pointer">
+<span class="material-symbols-outlined text-xs" data-icon="cloud">cloud</span>
+                            aws-stage-1
+                        </div>
+<div class="px-3 py-2 bg-surface-container text-tertiary border-t-2 border-tertiary text-xs font-mono flex items-center gap-2">
+<span class="material-symbols-outlined text-xs" data-icon="hub">hub</span>
+                            deployment/v2.4
+                        </div>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2 text-[10px] font-mono text-tertiary">
+<span class="material-symbols-outlined text-[10px]" data-icon="check_circle">check_circle</span>
+                            VERIFIED: 100% MATCH
+                        </div>
+<div class="h-4 w-px bg-outline-variant/30"></div>
+<button class="bg-primary/10 text-primary px-3 py-1 rounded-sm text-[10px] font-bold uppercase tracking-widest hover:bg-primary hover:text-on-primary transition-all">
+                            Merge Diff
+                        </button>
+</div>
+</div>
+<!-- Breadcrumbs -->
+<div class="px-4 py-1.5 bg-surface-container-lowest/50 border-b border-outline-variant/10 flex items-center gap-2 text-[10px] font-mono text-on-surface-variant">
+<span class="hover:text-tertiary cursor-pointer">remote</span>
+<span class="text-outline">/</span>
+<span class="hover:text-tertiary cursor-pointer">stage-v2</span>
+<span class="text-outline">/</span>
+<span class="text-on-surface font-bold">dist</span>
+</div>
+<!-- File List (Alternative High Density Layout) -->
+<div class="flex-1 overflow-y-auto custom-scrollbar">
+<div class="flex flex-col">
+<!-- File Row -->
+<div class="flex items-center gap-4 px-6 py-3 border-b border-outline-variant/5 hover:bg-surface-container-highest/20 transition-all cursor-pointer group">
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-tertiary transition-colors" data-icon="code">code</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-xs font-mono text-on-surface">bundle.production.js</span>
+<span class="px-1.5 py-0.5 bg-surface-container-highest text-[8px] text-tertiary-fixed-dim rounded border border-tertiary-fixed-dim/20">EXECUTABLE</span>
+</div>
+<div class="text-[9px] text-on-surface-variant font-mono mt-0.5">SHA-256: 8f2a...e4d1</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="text-right">
+<div class="text-[10px] text-on-surface font-mono">1.42 MB</div>
+<div class="text-[8px] text-on-surface-variant uppercase tracking-tighter">Size on Disk</div>
+</div>
+<div class="text-right w-24">
+<div class="text-[10px] text-on-surface font-mono">2023-11-24</div>
+<div class="text-[8px] text-on-surface-variant uppercase tracking-tighter">Deployed</div>
+</div>
+<button class="p-1.5 hover:bg-surface-container-highest rounded-md text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-sm" data-icon="more_horiz">more_horiz</span>
+</button>
+</div>
+</div>
+<!-- File Row 2 -->
+<div class="flex items-center gap-4 px-6 py-3 border-b border-outline-variant/5 hover:bg-surface-container-highest/20 transition-all cursor-pointer group">
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-tertiary transition-colors" data-icon="css">css</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-xs font-mono text-on-surface">styles.optimized.css</span>
+</div>
+<div class="text-[9px] text-on-surface-variant font-mono mt-0.5">SHA-256: f410...9b2c</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="text-right">
+<div class="text-[10px] text-on-surface font-mono">248 KB</div>
+<div class="text-[8px] text-on-surface-variant uppercase tracking-tighter">Size on Disk</div>
+</div>
+<div class="text-right w-24">
+<div class="text-[10px] text-on-surface font-mono">2023-11-24</div>
+<div class="text-[8px] text-on-surface-variant uppercase tracking-tighter">Deployed</div>
+</div>
+<button class="p-1.5 hover:bg-surface-container-highest rounded-md text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-sm" data-icon="more_horiz">more_horiz</span>
+</button>
+</div>
+</div>
+<!-- File Row 3 -->
+<div class="flex items-center gap-4 px-6 py-3 border-b border-outline-variant/5 hover:bg-surface-container-highest/20 transition-all cursor-pointer group">
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-tertiary transition-colors" data-icon="image">image</span>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-xs font-mono text-on-surface">hero_background_main.webp</span>
+<span class="px-1.5 py-0.5 bg-error-container/20 text-[8px] text-error rounded border border-error/20">REMOVED ON SOURCE</span>
+</div>
+<div class="text-[9px] text-on-surface-variant font-mono mt-0.5">SHA-256: d0e1...a84f</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="text-right">
+<div class="text-[10px] text-on-surface font-mono">4.2 MB</div>
+<div class="text-[8px] text-on-surface-variant uppercase tracking-tighter">Size on Disk</div>
+</div>
+<div class="text-right w-24">
+<div class="text-[10px] text-on-surface font-mono">2023-10-12</div>
+<div class="text-[8px] text-on-surface-variant uppercase tracking-tighter">Deployed</div>
+</div>
+<button class="p-1.5 hover:bg-surface-container-highest rounded-md text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-sm" data-icon="more_horiz">more_horiz</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Footer Stats Bar -->
+<footer class="h-6 bg-surface-container-lowest flex items-center justify-between px-4 border-t border-outline-variant/20">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1.5 text-[9px] font-mono text-on-surface-variant uppercase tracking-widest">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
+                    Engine Live
+                </div>
+<div class="text-[9px] font-mono text-on-surface-variant/60 uppercase tracking-widest">
+                    Mem: 42.1%
+                </div>
+<div class="text-[9px] font-mono text-on-surface-variant/60 uppercase tracking-widest">
+                    CPU: 12%
+                </div>
+</div>
+<div class="flex items-center gap-4 text-[9px] font-mono text-on-surface-variant uppercase tracking-widest">
+<span>UTF-8</span>
+<span>Ln 142, Col 4</span>
+<span class="text-primary">TypeScript</span>
+</div>
+</footer>
+</div>
+<!-- Floating Quick Actions (FAB contextually suppressed as per mandate, but adding a subtle "Power" indicator) -->
+<div class="fixed bottom-10 right-10 flex flex-col gap-4 pointer-events-none">
+<div class="pointer-events-auto w-12 h-12 rounded-full bg-gradient-to-tr from-primary to-primary-dim flex items-center justify-center shadow-[0_8px_24px_rgba(0,227,253,0.3)] cursor-pointer active:scale-95 transition-transform group">
+<span class="material-symbols-outlined text-on-primary group-hover:rotate-90 transition-transform duration-300" data-icon="add">add</span>
+</div>
+</div>
+</body></html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kinetic Console - File Manager</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "outline": "#8b90a0",
+                        "on-background": "#dae2fd",
+                        "error": "#ffb4ab",
+                        "on-error-container": "#ffdad6",
+                        "on-tertiary": "#003824",
+                        "on-primary-fixed": "#001a42",
+                        "tertiary": "#4edea3",
+                        "surface-container-low": "#131b2e",
+                        "secondary-fixed-dim": "#b9c8de",
+                        "tertiary-fixed-dim": "#4edea3",
+                        "on-tertiary-fixed-variant": "#005236",
+                        "primary": "#adc6ff",
+                        "on-surface-variant": "#c1c6d7",
+                        "surface-container-high": "#222a3d",
+                        "on-primary-container": "#00285d",
+                        "surface-variant": "#2d3449",
+                        "on-secondary-fixed": "#0d1c2d",
+                        "surface-container": "#171f33",
+                        "on-primary": "#002e6a",
+                        "on-tertiary-container": "#00311f",
+                        "primary-fixed-dim": "#adc6ff",
+                        "secondary-container": "#39485a",
+                        "outline-variant": "#414755",
+                        "on-primary-fixed-variant": "#004395",
+                        "surface": "#0b1326",
+                        "surface-bright": "#31394d",
+                        "inverse-surface": "#dae2fd",
+                        "surface-container-highest": "#2d3449",
+                        "secondary": "#b9c8de",
+                        "on-secondary": "#233143",
+                        "inverse-on-surface": "#283044",
+                        "tertiary-fixed": "#6ffbbe",
+                        "on-secondary-fixed-variant": "#39485a",
+                        "background": "#0b1326",
+                        "surface-container-lowest": "#060e20",
+                        "on-tertiary-fixed": "#002113",
+                        "secondary-fixed": "#d4e4fa",
+                        "inverse-primary": "#005ac2",
+                        "primary-fixed": "#d8e2ff",
+                        "on-secondary-container": "#a7b6cc",
+                        "on-surface": "#dae2fd",
+                        "primary-container": "#4d8eff",
+                        "surface-dim": "#0b1326",
+                        "on-error": "#690005",
+                        "tertiary-container": "#00a572",
+                        "surface-tint": "#adc6ff",
+                        "error-container": "#93000a"
+                    },
+                    fontFamily: {
+                        "headline": ["Inter"],
+                        "body": ["Inter"],
+                        "label": ["Inter"],
+                        "mono": ["JetBrains Mono"]
+                    },
+                    borderRadius: { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" },
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            background-color: #0b1326;
+            color: #dae2fd;
+            overflow: hidden;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #2d3449;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #414755;
+        }
+        .glass-header {
+            background: rgba(45, 52, 73, 0.6);
+            backdrop-filter: blur(12px);
+        }
+    </style>
+</head>
+<body class="font-body selection:bg-primary/30">
+<!-- SIDE NAV BAR (ACTIVITY BAR) -->
+<nav class="fixed left-0 top-0 h-full z-50 flex flex-col items-center bg-slate-900 dark:bg-[#131b2e] h-screen w-16 py-4 border-none bg-[#0b1326] flat no shadows">
+<div class="mb-8">
+<span class="text-lg font-black tracking-tighter text-blue-400 dark:text-[#adc6ff]">K</span>
+</div>
+<div class="flex flex-col gap-2 flex-grow">
+<!-- Active: Explorer -->
+<button class="w-12 h-12 flex items-center justify-center rounded-md border-l-2 border-[#adc6ff] text-[#adc6ff] bg-[#222a3d] transition-all duration-150 active:scale-95">
+<span class="material-symbols-outlined" data-icon="folder_open">folder_open</span>
+</button>
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="search">search</span>
+</button>
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="star">star</span>
+</button>
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="devices">devices</span>
+</button>
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="lan">lan</span>
+</button>
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="extension">extension</span>
+</button>
+</div>
+<div class="flex flex-col gap-2">
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="manage_accounts">manage_accounts</span>
+</button>
+<button class="w-12 h-12 flex items-center justify-center rounded-md text-slate-400 dark:text-[#c1c6d7] opacity-70 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-colors duration-200 active:scale-95">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+</div>
+</nav>
+<!-- MAIN CONTENT AREA -->
+<div class="ml-16 h-screen flex flex-col bg-surface overflow-hidden">
+<!-- TOP APP BAR -->
+<header class="flex justify-between items-center w-full px-4 h-10 bg-slate-950 dark:bg-[#0b1326] border-none transition-all cubic-bezier(0.2, 0, 0, 1)">
+<div class="flex items-center gap-6">
+<span class="text-sm font-bold text-[#dae2fd]">Kinetic Console</span>
+<nav class="flex gap-4">
+<a class="text-sm font-semibold tracking-wide text-[#adc6ff] font-bold" href="#">File</a>
+<a class="text-sm font-semibold tracking-wide text-[#c1c6d7] font-normal hover:text-white hover:bg-[#222a3d] px-2 rounded-md transition-all" href="#">Edit</a>
+<a class="text-sm font-semibold tracking-wide text-[#c1c6d7] font-normal hover:text-white hover:bg-[#222a3d] px-2 rounded-md transition-all" href="#">Selection</a>
+<a class="text-sm font-semibold tracking-wide text-[#c1c6d7] font-normal hover:text-white hover:bg-[#222a3d] px-2 rounded-md transition-all" href="#">View</a>
+<a class="text-sm font-semibold tracking-wide text-[#c1c6d7] font-normal hover:text-white hover:bg-[#222a3d] px-2 rounded-md transition-all" href="#">Go</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<div class="relative flex items-center">
+<input class="bg-surface-container-lowest text-xs py-1 px-3 w-64 rounded-md border-none focus:ring-1 focus:ring-primary/20 placeholder:text-outline/50" placeholder="Search files..." type="text"/>
+<span class="material-symbols-outlined absolute right-2 text-xs text-outline/50" data-icon="search">search</span>
+</div>
+<button class="text-[#c1c6d7] hover:text-white">
+<span class="material-symbols-outlined" data-icon="split_screen">splitscreen</span>
+</button>
+<button class="text-[#c1c6d7] hover:text-white">
+<span class="material-symbols-outlined" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</header>
+<!-- HORIZONTAL SPLIT VIEW -->
+<main class="flex-grow flex flex-col p-0.5 gap-0.5 overflow-hidden">
+<!-- TOP PANE -->
+<section class="flex-1 bg-surface-container-low flex flex-col min-h-0">
+<!-- Tabs -->
+<div class="flex items-center bg-surface-container-lowest h-9 px-1 gap-px">
+<div class="flex items-center px-3 h-full bg-surface-container-low text-xs border-t-2 border-primary text-on-surface">
+<span class="material-symbols-outlined text-sm mr-2 text-tertiary" data-icon="description">description</span>
+                        index.ts
+                        <span class="material-symbols-outlined text-[10px] ml-4 opacity-40 hover:opacity-100" data-icon="close">close</span>
+</div>
+<div class="flex items-center px-3 h-full text-xs text-on-surface-variant hover:bg-surface-container-high transition-colors">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-500 mr-2"></span>
+<span class="material-symbols-outlined text-sm mr-2" data-icon="folder">folder</span>
+                        src/components
+                        <span class="material-symbols-outlined text-[10px] ml-4 opacity-40" data-icon="close">close</span>
+</div>
+<div class="flex items-center px-3 h-full text-xs text-on-surface-variant hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm mr-2" data-icon="terminal">terminal</span>
+                        debug_log.txt
+                        <span class="material-symbols-outlined text-[10px] ml-4 opacity-40" data-icon="close">close</span>
+</div>
+<div class="ml-auto flex items-center gap-2 pr-2">
+<button class="p-1 hover:bg-surface-container-high rounded transition-all">
+<span class="material-symbols-outlined text-sm" data-icon="add">add</span>
+</button>
+</div>
+</div>
+<!-- Breadcrumbs & Toolbar -->
+<div class="flex items-center h-8 px-4 bg-surface text-[11px] text-on-surface-variant/80 font-mono">
+<span class="material-symbols-outlined text-xs mr-2" data-icon="chevron_right">chevron_right</span>
+<span>projects</span>
+<span class="mx-2 opacity-30">/</span>
+<span>kinetic-console</span>
+<span class="mx-2 opacity-30">/</span>
+<span class="text-on-surface">src</span>
+<span class="mx-2 opacity-30">/</span>
+<span class="text-on-surface font-bold">index.ts</span>
+</div>
+<!-- File List / Grid -->
+<div class="flex-grow overflow-auto custom-scrollbar p-2">
+<table class="w-full text-left border-separate border-spacing-y-0.5">
+<thead class="sticky top-0 bg-surface-container-low z-10 text-[10px] font-bold uppercase tracking-widest text-outline">
+<tr>
+<th class="px-3 py-2 font-medium">Name</th>
+<th class="px-3 py-2 font-medium">Size</th>
+<th class="px-3 py-2 font-medium">Type</th>
+<th class="px-3 py-2 font-medium">Permissions</th>
+<th class="px-3 py-2 font-medium">Git</th>
+</tr>
+</thead>
+<tbody class="text-[13px] font-body">
+<!-- Folders -->
+<tr class="group hover:bg-surface-container-high transition-colors cursor-pointer">
+<td class="px-3 py-1.5 flex items-center">
+<span class="material-symbols-outlined text-lg mr-3 text-primary-container" data-icon="folder">folder</span>
+<span class="text-on-surface">assets</span>
+</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-xs">--</td>
+<td class="px-3 py-1.5 text-on-surface-variant text-xs">Directory</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-[11px]">drwxr-xr-x</td>
+<td class="px-3 py-1.5"></td>
+</tr>
+<!-- Active File -->
+<tr class="bg-secondary-container border-l-2 border-primary">
+<td class="px-3 py-1.5 flex items-center">
+<span class="material-symbols-outlined text-lg mr-3 text-tertiary" data-icon="description" style="font-variation-settings: 'FILL' 1;">description</span>
+<span class="text-on-surface font-medium">index.ts</span>
+</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-xs">12.4 KB</td>
+<td class="px-3 py-1.5 text-on-surface-variant text-xs">TypeScript</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-[11px]">-rw-r--r--</td>
+<td class="px-3 py-1.5"><span class="w-2 h-2 rounded-full bg-tertiary inline-block" title="Modified"></span></td>
+</tr>
+<!-- More Files -->
+<tr class="group hover:bg-surface-container-high transition-colors cursor-pointer">
+<td class="px-3 py-1.5 flex items-center">
+<span class="material-symbols-outlined text-lg mr-3 text-outline" data-icon="settings">settings</span>
+<span class="text-on-surface">package.json</span>
+</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-xs">1.2 KB</td>
+<td class="px-3 py-1.5 text-on-surface-variant text-xs">JSON Config</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-[11px]">-rw-r--r--</td>
+<td class="px-3 py-1.5"></td>
+</tr>
+<tr class="group hover:bg-surface-container-high transition-colors cursor-pointer">
+<td class="px-3 py-1.5 flex items-center">
+<span class="material-symbols-outlined text-lg mr-3 text-error" data-icon="lock">lock</span>
+<span class="text-on-surface">package-lock.json</span>
+</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-xs">842 KB</td>
+<td class="px-3 py-1.5 text-on-surface-variant text-xs">JSON Lock</td>
+<td class="px-3 py-1.5 font-mono text-on-surface-variant text-[11px]">-r--------</td>
+<td class="px-3 py-1.5"></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- BOTTOM PANE (Split View) -->
+<section class="flex-1 bg-surface-container flex flex-col min-h-0 border-t border-outline-variant/10">
+<!-- Tabs -->
+<div class="flex items-center bg-surface-container-lowest h-9 px-1 gap-px">
+<div class="flex items-center px-3 h-full text-xs text-on-surface-variant hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm mr-2" data-icon="terminal">terminal</span>
+                        zsh — kinetic-console
+                    </div>
+<div class="flex items-center px-3 h-full bg-surface-container text-xs border-t-2 border-tertiary text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary mr-2"></span>
+<span class="material-symbols-outlined text-sm mr-2" data-icon="database">database</span>
+                        local_storage/db_dump
+                        <span class="material-symbols-outlined text-[10px] ml-4 opacity-40 hover:opacity-100" data-icon="close">close</span>
+</div>
+<div class="flex items-center px-3 h-full text-xs text-on-surface-variant hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm mr-2" data-icon="push_pin" style="font-variation-settings: 'FILL' 1;">push_pin</span>
+                        notes.md
+                    </div>
+</div>
+<!-- Horizontal Dual-Column View in Bottom Pane -->
+<div class="flex flex-grow overflow-hidden">
+<!-- Left: Metadata/Details -->
+<div class="w-72 bg-surface-container-high/50 p-4 overflow-auto custom-scrollbar">
+<h3 class="text-[10px] font-bold uppercase tracking-widest text-primary mb-4">File Inspector</h3>
+<div class="space-y-4">
+<div>
+<label class="text-[10px] text-outline uppercase block mb-1">Hash (SHA-256)</label>
+<code class="text-[11px] font-mono text-on-surface-variant break-all">f2ca1bb6c7e907d06dafe4687e579fce76b377f62c7d</code>
+</div>
+<div>
+<label class="text-[10px] text-outline uppercase block mb-1">Created</label>
+<span class="text-xs text-on-surface font-mono">2023-10-12 14:22:01</span>
+</div>
+<div>
+<label class="text-[10px] text-outline uppercase block mb-1">Encoding</label>
+<div class="flex items-center gap-2 mt-1">
+<span class="bg-secondary-container px-2 py-0.5 rounded text-[10px] text-on-secondary-container">UTF-8</span>
+<span class="bg-secondary-container px-2 py-0.5 rounded text-[10px] text-on-secondary-container">LF</span>
+</div>
+</div>
+<div class="pt-4 border-t border-outline-variant/10">
+<label class="text-[10px] text-outline uppercase block mb-2">Access History</label>
+<div class="space-y-2">
+<div class="flex justify-between items-center text-[10px]">
+<span class="text-tertiary">Modified</span>
+<span class="text-outline">2m ago</span>
+</div>
+<div class="flex justify-between items-center text-[10px]">
+<span class="text-on-surface-variant">Read</span>
+<span class="text-outline">45m ago</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right: Quick Preview (Glassmorphic Container) -->
+<div class="flex-grow bg-surface p-4 font-mono text-[12px] text-on-surface-variant overflow-auto custom-scrollbar">
+<div class="mb-4 flex items-center justify-between">
+<span class="text-[10px] text-outline uppercase font-bold">Quick Preview: index.ts</span>
+<span class="text-[10px] text-primary">TypeScript SDK v4.2</span>
+</div>
+<div class="opacity-80">
+<p><span class="text-primary-container">import</span> { Console } <span class="text-primary-container">from</span> <span class="text-tertiary">"@kinetic/core"</span>;</p>
+<p class="mt-2"><span class="text-outline">// Initialize the engine</span></p>
+<p><span class="text-primary-container">const</span> engine = <span class="text-primary-container">new</span> <span class="text-on-primary-fixed-variant">Console</span>({</p>
+<p class="pl-4">mode: <span class="text-tertiary">"ultra-performance"</span>,</p>
+<p class="pl-4">threading: <span class="text-secondary">true</span>,</p>
+<p class="pl-4">memoryLimit: <span class="text-secondary">"2GB"</span></p>
+<p>});</p>
+<p class="mt-4"><span class="text-primary-container">export default</span> engine;</p>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- STATUS BAR -->
+<footer class="h-6 bg-surface-container-lowest flex items-center px-3 justify-between text-[10px] font-mono text-outline select-none">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="text-on-surface-variant">System Ready</span>
+</div>
+<div class="flex items-center gap-1.5 border-l border-outline-variant/20 pl-4">
+<span class="material-symbols-outlined text-[12px]" data-icon="cloud_sync">cloud_sync</span>
+<span>Sync Complete</span>
+</div>
+<div class="flex items-center gap-1.5 border-l border-outline-variant/20 pl-4">
+<span>INDEXING: </span>
+<span class="text-on-surface">1,204,551 files</span>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[12px]" data-icon="speed">speed</span>
+<span class="text-primary font-bold">4.2 GB/s</span>
+</div>
+<div class="flex items-center gap-3">
+<span>UTF-8</span>
+<span>Spaces: 4</span>
+<span>TS: 5.2.2</span>
+<span class="material-symbols-outlined text-[14px]" data-icon="notifications">notifications</span>
+</div>
+</div>
+</footer>
+</div>
+<!-- FLOATING ACTION BUTTON (Contextual) -->
+<div class="fixed bottom-10 right-8">
+<button class="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-primary-container shadow-2xl flex items-center justify-center text-on-primary-container hover:scale-110 transition-transform active:scale-95 group">
+<span class="material-symbols-outlined font-bold" data-icon="add">add</span>
+<!-- Tooltip -->
+<span class="absolute right-14 bg-surface-container-highest px-3 py-1 rounded-md text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none border border-outline-variant/10">New Operation</span>
+</button>
+</div>
+</body></html>

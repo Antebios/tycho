@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kinetic Command - CyberDeck Pro</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;family=Inter:wght@300;400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "outline": "#6d758c",
+                        "on-secondary": "#475266",
+                        "surface-container-low": "#091328",
+                        "on-error-container": "#ffa8a3",
+                        "on-secondary-fixed": "#354053",
+                        "on-background": "#dee5ff",
+                        "primary-fixed": "#00e3fd",
+                        "on-surface": "#dee5ff",
+                        "surface-dim": "#060e20",
+                        "surface-container-lowest": "#000000",
+                        "tertiary-fixed-dim": "#aaee3d",
+                        "on-secondary-fixed-variant": "#515c70",
+                        "on-secondary-container": "#c5d1e8",
+                        "surface-tint": "#81ecff",
+                        "error-container": "#9f0519",
+                        "on-surface-variant": "#a3aac4",
+                        "inverse-primary": "#006976",
+                        "surface-container-highest": "#192540",
+                        "primary": "#81ecff",
+                        "on-tertiary-fixed": "#304a00",
+                        "tertiary-container": "#b8fd4b",
+                        "error": "#ff716c",
+                        "inverse-surface": "#faf8ff",
+                        "on-tertiary-fixed-variant": "#456900",
+                        "on-primary-container": "#004d57",
+                        "secondary-fixed-dim": "#cad5ed",
+                        "background": "#060e20",
+                        "outline-variant": "#40485d",
+                        "error-dim": "#d7383b",
+                        "secondary-fixed": "#d8e3fb",
+                        "tertiary-dim": "#aaee3d",
+                        "primary-container": "#00e3fd",
+                        "on-primary": "#005762",
+                        "on-error": "#490006",
+                        "primary-dim": "#00d4ec",
+                        "secondary": "#d8e3fb",
+                        "tertiary-fixed": "#b8fd4b",
+                        "surface-variant": "#192540",
+                        "on-primary-fixed": "#003840",
+                        "secondary-dim": "#cad5ed",
+                        "secondary-container": "#3c475a",
+                        "surface-container": "#0f1930",
+                        "primary-fixed-dim": "#00d4ec",
+                        "on-tertiary-container": "#3d5e00",
+                        "inverse-on-surface": "#4d556b",
+                        "on-primary-fixed-variant": "#005762",
+                        "surface-bright": "#1f2b49",
+                        "surface": "#060e20",
+                        "on-tertiary": "#446700",
+                        "surface-container-high": "#141f38",
+                        "tertiary": "#e8ffc0"
+                    },
+                    fontFamily: {
+                        "headline": ["Space Grotesk"],
+                        "body": ["Inter"],
+                        "label": ["Inter"],
+                        "mono": ["JetBrains Mono"]
+                    },
+                    borderRadius: { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" },
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            display: inline-block;
+            line-height: 1;
+        }
+        body {
+            background-color: #060e20;
+            color: #dee5ff;
+            font-family: 'Inter', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(25, 37, 64, 0.6);
+            backdrop-filter: blur(20px);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #40485d;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #81ecff;
+        }
+    </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col">
+<!-- TopNavBar Logic Implementation -->
+<header class="flex items-center justify-between px-6 w-full h-14 sticky top-0 z-50 bg-[#060e20]/60 backdrop-blur-xl border-b border-[#40485d]/20 shadow-[0_16px_32px_rgba(0,0,0,0.4)]">
+<div class="flex items-center gap-8">
+<span class="text-[#dee5ff] font-black italic font-headline uppercase text-xs tracking-widest">The Kinetic Command</span>
+<nav class="hidden md:flex items-center gap-6">
+<a class="font-headline uppercase text-xs tracking-widest text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all px-2 py-1" href="#">Documents</a>
+<a class="font-headline uppercase text-xs tracking-widest text-[#00E5FF] border-b-2 border-[#00E5FF] pb-1 px-2" href="#">Projects</a>
+<a class="font-headline uppercase text-xs tracking-widest text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all px-2 py-1" href="#">System</a>
+<a class="font-headline uppercase text-xs tracking-widest text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all px-2 py-1" href="#">Cloud</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<button class="p-2 text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all active:brightness-125">
+<span class="material-symbols-outlined">grid_view</span>
+</button>
+<button class="p-2 text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all active:brightness-125">
+<span class="material-symbols-outlined">view_sidebar</span>
+</button>
+<button class="p-2 text-[#a3aac4] hover:bg-[#192540] rounded-md transition-all active:brightness-125">
+<span class="material-symbols-outlined">more_vert</span>
+</button>
+</div>
+</header>
+<div class="flex flex-1 overflow-hidden">
+<!-- SideNavBar Rail Implementation -->
+<aside class="w-16 h-full flex flex-col items-center py-4 bg-[#091328] contrast-125 border-r-0 font-['Space_Grotesk'] tracking-tight">
+<div class="mb-8">
+<span class="material-symbols-outlined text-[#00E5FF] text-2xl font-bold">terminal</span>
+</div>
+<div class="flex flex-col gap-6 flex-1">
+<button class="relative text-[#00E5FF] before:absolute before:left-0 before:w-1 before:h-8 before:bg-[#00E5FF] before:shadow-[0_0_8px_#00E5FF] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined">folder_open</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined">search</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined">terminal</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined">extension</span>
+</button>
+</div>
+<div class="flex flex-col gap-6 mt-auto pb-4">
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<button class="text-[#a3aac4] p-2 hover:text-[#dee5ff] hover:bg-[#0f1930] transition-colors active:scale-90 duration-150">
+<span class="material-symbols-outlined">account_circle</span>
+</button>
+</div>
+</aside>
+<!-- Main Workspace (The "Single Pane" View) -->
+<main class="flex-1 flex flex-col bg-surface overflow-hidden">
+<!-- Breadcrumbs and Tab Bar -->
+<div class="bg-surface-container-low flex flex-col border-b border-outline-variant/10">
+<!-- Tabs -->
+<div class="flex px-4 pt-2 gap-1 overflow-x-auto no-scrollbar">
+<div class="bg-surface-container flex items-center gap-2 px-4 py-2 rounded-t-lg border-t border-x border-outline-variant/20 min-w-[160px]">
+<span class="material-symbols-outlined text-xs text-primary">description</span>
+<span class="text-xs font-medium text-on-surface truncate">core_engine.sys</span>
+<span class="material-symbols-outlined text-[14px] ml-auto text-on-surface-variant hover:text-error cursor-pointer">close</span>
+</div>
+<div class="bg-surface-container-low flex items-center gap-2 px-4 py-2 rounded-t-lg border-t border-x border-transparent hover:bg-surface-container/50 min-w-[160px] transition-colors">
+<span class="material-symbols-outlined text-xs text-on-surface-variant">terminal</span>
+<span class="text-xs text-on-surface-variant truncate">network_trace.log</span>
+<span class="material-symbols-outlined text-[14px] ml-auto text-on-surface-variant/40">close</span>
+</div>
+<div class="bg-surface-container-low flex items-center gap-2 px-4 py-2 rounded-t-lg border-t border-x border-transparent hover:bg-surface-container/50 min-w-[160px] transition-colors">
+<span class="material-symbols-outlined text-xs text-on-surface-variant">schema</span>
+<span class="text-xs text-on-surface-variant truncate">database_schema.json</span>
+<span class="material-symbols-outlined text-[14px] ml-auto text-on-surface-variant/40">close</span>
+</div>
+</div>
+<!-- Breadcrumbs & Search -->
+<div class="flex items-center justify-between px-6 py-2 bg-surface-container/40">
+<div class="flex items-center gap-2 text-[10px] font-mono tracking-wider text-on-surface-variant">
+<span class="hover:text-primary cursor-pointer">KINETIC</span>
+<span class="material-symbols-outlined text-[10px]">chevron_right</span>
+<span class="hover:text-primary cursor-pointer">SYSTEM_V3</span>
+<span class="material-symbols-outlined text-[10px]">chevron_right</span>
+<span class="text-on-surface">CORE_ENGINE.SYS</span>
+<span class="ml-4 flex items-center gap-1 bg-tertiary-container/10 px-2 py-0.5 rounded text-tertiary text-[9px] font-bold">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+                            STABLE_BUILD
+                        </span>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center bg-surface-container-lowest px-3 py-1 rounded border border-outline-variant/20 focus-within:border-primary transition-all">
+<span class="material-symbols-outlined text-sm text-on-surface-variant mr-2">search</span>
+<input class="bg-transparent border-none text-xs text-on-surface placeholder:text-on-surface-variant/50 focus:ring-0 p-0 w-32" placeholder="Global Scan..." type="text"/>
+</div>
+</div>
+</div>
+</div>
+<!-- Content Area: Large File List / Workspace -->
+<div class="flex-1 overflow-y-auto custom-scrollbar p-6 bg-surface">
+<div class="max-w-6xl mx-auto space-y-8">
+<!-- Header Actions -->
+<div class="flex items-end justify-between border-b border-outline-variant/20 pb-4">
+<div>
+<h1 class="font-headline text-3xl font-bold tracking-tight text-on-surface">Current Directory Analysis</h1>
+<p class="text-on-surface-variant text-sm mt-1">Found 42 system files ready for modification</p>
+</div>
+<div class="flex gap-3">
+<button class="bg-surface-container-highest hover:bg-surface-bright text-on-surface text-xs font-bold py-2 px-4 rounded border border-outline-variant/30 flex items-center gap-2 transition-all">
+<span class="material-symbols-outlined text-sm">filter_list</span>
+                                FILTER
+                            </button>
+<button class="bg-gradient-to-br from-primary to-primary-dim hover:brightness-110 text-on-primary text-xs font-bold py-2 px-6 rounded shadow-[0_0_15px_rgba(129,236,255,0.3)] flex items-center gap-2 transition-all">
+<span class="material-symbols-outlined text-sm">add_box</span>
+                                NEW ENTITY
+                            </button>
+</div>
+</div>
+<!-- File List Grid -->
+<div class="grid grid-cols-1 gap-1">
+<!-- Table Header -->
+<div class="grid grid-cols-12 px-4 py-2 text-[10px] font-mono text-on-surface-variant uppercase tracking-widest border-b border-outline-variant/10">
+<div class="col-span-6">Resource Name</div>
+<div class="col-span-2">Type</div>
+<div class="col-span-2">Size</div>
+<div class="col-span-2 text-right">Modified</div>
+</div>
+<!-- Rows -->
+<div class="grid grid-cols-12 px-4 py-3 items-center group hover:bg-surface-container-high transition-colors cursor-pointer rounded">
+<div class="col-span-6 flex items-center gap-3">
+<span class="material-symbols-outlined text-primary" data-weight="fill">deployed_code</span>
+<span class="text-sm font-medium text-on-surface">kinetic_protocol_v4.dll</span>
+</div>
+<div class="col-span-2">
+<span class="text-xs bg-surface-container-highest px-2 py-0.5 rounded text-on-secondary-container font-mono">BINARY</span>
+</div>
+<div class="col-span-2 text-xs font-mono text-on-surface-variant">1,248 KB</div>
+<div class="col-span-2 text-right text-xs font-mono text-on-surface-variant">2h ago</div>
+</div>
+<div class="grid grid-cols-12 px-4 py-3 items-center group hover:bg-surface-container-high transition-colors cursor-pointer rounded">
+<div class="col-span-6 flex items-center gap-3">
+<span class="material-symbols-outlined text-tertiary">terminal</span>
+<span class="text-sm font-medium text-on-surface">bootstrap_sequence.sh</span>
+</div>
+<div class="col-span-2">
+<span class="text-xs bg-surface-container-highest px-2 py-0.5 rounded text-on-secondary-container font-mono">SCRIPT</span>
+</div>
+<div class="col-span-2 text-xs font-mono text-on-surface-variant">12 KB</div>
+<div class="col-span-2 text-right text-xs font-mono text-on-surface-variant">14m ago</div>
+</div>
+<div class="grid grid-cols-12 px-4 py-3 items-center group hover:bg-surface-container-high transition-colors cursor-pointer rounded border-l-2 border-primary bg-primary/5">
+<div class="col-span-6 flex items-center gap-3">
+<span class="material-symbols-outlined text-primary" data-weight="fill">description</span>
+<span class="text-sm font-medium text-on-surface">core_engine.sys</span>
+</div>
+<div class="col-span-2">
+<span class="text-xs bg-primary/20 px-2 py-0.5 rounded text-primary font-mono">SYSTEM</span>
+</div>
+<div class="col-span-2 text-xs font-mono text-on-surface-variant">4,512 KB</div>
+<div class="col-span-2 text-right text-xs font-mono text-on-surface-variant">Active Now</div>
+</div>
+<div class="grid grid-cols-12 px-4 py-3 items-center group hover:bg-surface-container-high transition-colors cursor-pointer rounded">
+<div class="col-span-6 flex items-center gap-3">
+<span class="material-symbols-outlined text-on-surface-variant">data_object</span>
+<span class="text-sm font-medium text-on-surface">api_config.json</span>
+</div>
+<div class="col-span-2">
+<span class="text-xs bg-surface-container-highest px-2 py-0.5 rounded text-on-secondary-container font-mono">DATA</span>
+</div>
+<div class="col-span-2 text-xs font-mono text-on-surface-variant">89 KB</div>
+<div class="col-span-2 text-right text-xs font-mono text-on-surface-variant">Yesterday</div>
+</div>
+<div class="grid grid-cols-12 px-4 py-3 items-center group hover:bg-surface-container-high transition-colors cursor-pointer rounded">
+<div class="col-span-6 flex items-center gap-3">
+<span class="material-symbols-outlined text-error">security</span>
+<span class="text-sm font-medium text-on-surface">firewall_keys.pem</span>
+</div>
+<div class="col-span-2">
+<span class="text-xs bg-error-container/20 px-2 py-0.5 rounded text-error font-mono">ENCRYPTED</span>
+</div>
+<div class="col-span-2 text-xs font-mono text-on-surface-variant">4 KB</div>
+<div class="col-span-2 text-right text-xs font-mono text-on-surface-variant">3d ago</div>
+</div>
+</div>
+<!-- Asymmetric Featured Info Section -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-12">
+<div class="lg:col-span-2 h-48 rounded-xl relative overflow-hidden group">
+<img class="absolute inset-0 w-full h-full object-cover opacity-40 group-hover:scale-105 transition-transform duration-700" data-alt="Futuristic cyber security interface with glowing lines of code and digital locks in a dark high-tech room" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAh9S0Isk0oNXLjDmW5Gf2GWhP6J1OVRp9tzXaTgN2JqdOFbWTAnVtojT2dd_k8qfoIamxqJb1Fv_pFKI98Az2o-FWko-5NbyVM6rB3OgpOjGNKRqfL5MpzYrk_FMamlpdmLg0tGNot7gci7Z45Zsqvz-yftH6dJBpNiaStA91t-w37IEhhA7rD1goaEX53B0tWJ0ZpJyYizL953oul5_Frg02W6td4d7gKd2GlyRlWcaeb9ykazYik8LHWlJiCnNia5kQMrm4vK7g"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest to-transparent"></div>
+<div class="absolute bottom-6 left-6">
+<span class="text-[10px] font-mono text-tertiary bg-tertiary/10 px-2 py-0.5 rounded uppercase mb-2 inline-block">Security Alert</span>
+<h3 class="text-xl font-headline font-bold text-on-surface">Intrusion Detection System Active</h3>
+<p class="text-sm text-on-surface-variant mt-1 max-w-md">The engine has detected 4 unauthorized access attempts on kinetic_protocol_v4.dll in the last hour.</p>
+</div>
+</div>
+<div class="bg-surface-container rounded-xl p-6 border border-outline-variant/10 flex flex-col justify-between">
+<div>
+<h4 class="text-xs font-mono uppercase tracking-widest text-on-surface-variant mb-4">System Metrics</h4>
+<div class="space-y-4">
+<div class="space-y-1">
+<div class="flex justify-between text-[10px] font-mono">
+<span>CORE_USAGE</span>
+<span class="text-primary">82%</span>
+</div>
+<div class="h-1 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[82%] shadow-[0_0_8px_#81ecff]"></div>
+</div>
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-[10px] font-mono">
+<span>MEM_BUFFER</span>
+<span class="text-tertiary">34%</span>
+</div>
+<div class="h-1 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-tertiary w-[34%] shadow-[0_0_8px_#e8ffc0]"></div>
+</div>
+</div>
+</div>
+</div>
+<button class="w-full py-2 bg-surface-container-highest hover:bg-surface-bright text-xs font-bold text-on-surface border border-outline-variant/30 rounded transition-all">
+                                VIEW LOG RECAP
+                            </button>
+</div>
+</div>
+</div>
+</div>
+<!-- Footer Taskbar -->
+<footer class="h-8 bg-surface-container-lowest border-t border-outline-variant/20 px-6 flex items-center justify-between text-[9px] font-mono text-on-surface-variant tracking-wider uppercase">
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-primary shadow-[0_0_4px_#81ecff]"></span>
+                        SYSTEM: ONLINE
+                    </div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[10px]">cloud_done</span>
+                        CLOUD_SYNC: SYNCED
+                    </div>
+<div>UTF-8</div>
+</div>
+<div class="flex items-center gap-6">
+<div>Ln 124, Col 42</div>
+<div class="text-primary hover:text-white cursor-pointer">INS (OVERWRITE)</div>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">notifications</span>
+                        2 NOTIFICATIONS
+                    </div>
+</div>
+</footer>
+</main>
+</div>
+<!-- Floating Command Pulse (Indicator) -->
+<div class="fixed bottom-12 right-12 w-12 h-12 bg-surface-container-highest border border-primary/30 rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(0,0,0,0.5)] cursor-pointer group hover:scale-110 transition-all">
+<div class="absolute inset-0 rounded-full bg-primary/10 animate-ping"></div>
+<span class="material-symbols-outlined text-primary group-hover:rotate-180 transition-transform duration-500">keyboard_command_key</span>
+</div>
+</body></html>

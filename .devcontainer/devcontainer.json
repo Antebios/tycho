@@ -1,0 +1,39 @@
+{
+  "name": "Tauri 2.0 + Bun + SolidJS",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-22.04",
+  "features": {
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "latest"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "lts"
+    },
+    "ghcr.io/oven-sh/devcontainers-features/bun:1": {
+      "version": "latest"
+    },
+    "ghcr.io/devcontainers/features/desktop-lite:1": {
+      "version": "latest",
+      "password": "vscode",
+      "webPort": 6080,
+      "vncPort": 5901
+    }
+  },
+  "overrideFeatureInstallOrder": [
+    "ghcr.io/devcontainers/features/rust",
+    "ghcr.io/devcontainers/features/desktop-lite"
+  ],
+  "containerEnv": {
+    "DISPLAY": ":1"
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [6080, 5901, 1420],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "tauri-apps.tauri-vscode"
+      ]
+    }
+  }
+}

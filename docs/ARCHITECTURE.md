@@ -25,14 +25,14 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 
 ### Architecture
 ```
-┌────────────────────────────────────────────┐
-│    Tauri Window & IPC Router               │
-├────────────────────────────────────────────┤
-│                                            │
+┌───────────────────────────────────────────┐
+│    Tauri Window & IPC Router              │
+├───────────────────────────────────────────┤
+│                                           │
 │  +─────────────────────┐                  │
 │  │ Rust Command Layer  │                  │
 │  +─────────────────────┘                  │
-│          ↓                                 │
+│          ↓                                │
 │  +─────────────────────────────────────┐  │
 │  │ Native Services Layer               │  │
 │  │                                     │  │
@@ -42,8 +42,8 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 │  │ • Device Enumerator                 │  │
 │  │ • Watch/Index Manager               │  │
 │  +─────────────────────────────────────┘  │
-│                                            │
-└────────────────────────────────────────────┘
+│                                           │
+└───────────────────────────────────────────┘
 ```
 
 ### Commands (IPC Endpoints)

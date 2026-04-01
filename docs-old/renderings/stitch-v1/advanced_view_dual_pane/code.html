@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Kinetic Console - Power Pane</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "on-primary-fixed-variant": "#004395",
+              "on-primary": "#002e6a",
+              "primary-fixed": "#d8e2ff",
+              "surface-bright": "#31394d",
+              "secondary": "#b9c8de",
+              "surface-container-lowest": "#060e20",
+              "surface-tint": "#adc6ff",
+              "on-primary-fixed": "#001a42",
+              "on-tertiary-container": "#00311f",
+              "primary": "#adc6ff",
+              "inverse-on-surface": "#283044",
+              "on-surface": "#dae2fd",
+              "on-error-container": "#ffdad6",
+              "primary-container": "#4d8eff",
+              "surface-container": "#171f33",
+              "on-background": "#dae2fd",
+              "surface-container-high": "#222a3d",
+              "tertiary-fixed-dim": "#4edea3",
+              "background": "#0b1326",
+              "on-secondary-fixed": "#0d1c2d",
+              "on-tertiary-fixed-variant": "#005236",
+              "error": "#ffb4ab",
+              "surface-dim": "#0b1326",
+              "tertiary": "#4edea3",
+              "on-secondary-container": "#a7b6cc",
+              "on-tertiary-fixed": "#002113",
+              "error-container": "#93000a",
+              "outline": "#8b90a0",
+              "tertiary-fixed": "#6ffbbe",
+              "on-error": "#690005",
+              "primary-fixed-dim": "#adc6ff",
+              "tertiary-container": "#00a572",
+              "on-secondary": "#233143",
+              "surface": "#0b1326",
+              "surface-container-highest": "#2d3449",
+              "on-secondary-fixed-variant": "#39485a",
+              "secondary-container": "#39485a",
+              "on-tertiary": "#003824",
+              "outline-variant": "#414755",
+              "surface-variant": "#2d3449",
+              "on-primary-container": "#00285d",
+              "secondary-fixed": "#d4e4fa",
+              "surface-container-low": "#131b2e",
+              "on-surface-variant": "#c1c6d7",
+              "secondary-fixed-dim": "#b9c8de",
+              "inverse-primary": "#005ac2",
+              "inverse-surface": "#dae2fd"
+            },
+            fontFamily: {
+              "headline": ["Inter"],
+              "body": ["Inter"],
+              "label": ["Inter"],
+              "mono": ["JetBrains Mono"]
+            },
+            borderRadius: {"DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem"},
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+            font-size: 1.25rem;
+        }
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #414755; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #adc6ff; }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body selection:bg-primary-container/30 overflow-hidden h-screen flex flex-col">
+<!-- TopAppBar Shared Component -->
+<header class="flex justify-between items-center w-full px-6 py-2 bg-[#0b1326] fixed top-0 z-50">
+<div class="flex items-center gap-8">
+<span class="text-lg font-bold tracking-tighter text-[#dae2fd]">Kinetic Console</span>
+<nav class="hidden md:flex items-center gap-6 font-['Inter'] text-[0.875rem] leading-tight">
+<a class="text-[#adc6ff] border-b-2 border-[#adc6ff] pb-1 cursor-pointer active:scale-95 transition-transform" href="#">Explorer</a>
+<a class="text-[#c1c6d7] hover:text-[#dae2fd] cursor-pointer active:scale-95 transition-transform" href="#">Search</a>
+<a class="text-[#c1c6d7] hover:text-[#dae2fd] cursor-pointer active:scale-95 transition-transform" href="#">Git</a>
+<a class="text-[#c1c6d7] hover:text-[#dae2fd] cursor-pointer active:scale-95 transition-transform" href="#">Plugins</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<div class="bg-surface-container-highest/40 px-3 py-1 rounded-md flex items-center gap-2">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">search</span>
+<input class="bg-transparent border-none outline-none text-xs w-48 text-on-surface placeholder:text-on-surface-variant/50" placeholder="Jump to file..." type="text"/>
+</div>
+<div class="flex gap-2">
+<button class="p-1.5 hover:bg-[#222a3d] rounded-md transition-colors duration-200 cursor-pointer active:scale-95"><span class="material-symbols-outlined text-on-surface-variant">settings</span></button>
+<button class="p-1.5 hover:bg-[#222a3d] rounded-md transition-colors duration-200 cursor-pointer active:scale-95"><span class="material-symbols-outlined text-on-surface-variant">fullscreen</span></button>
+<button class="p-1.5 hover:bg-[#222a3d] rounded-md transition-colors duration-200 cursor-pointer active:scale-95"><span class="material-symbols-outlined text-on-surface-variant">account_circle</span></button>
+</div>
+</div>
+</header>
+<!-- SideNavBar Shared Component -->
+<aside class="flex flex-col h-screen fixed left-0 top-0 pt-16 pb-4 bg-[#131b2e] w-64 z-40">
+<div class="px-4 mb-6">
+<div class="flex items-center gap-3 mb-4">
+<div class="w-8 h-8 rounded bg-primary-container flex items-center justify-center text-on-primary-container font-bold">R</div>
+<div>
+<div class="text-[0.6875rem] font-mono uppercase tracking-wider text-on-surface">Root</div>
+<div class="text-[0.6rem] font-mono text-on-surface-variant">/system/media</div>
+</div>
+</div>
+<button class="w-full py-2 px-3 bg-gradient-to-r from-primary to-primary-container text-on-primary text-[0.6875rem] font-bold rounded-md uppercase tracking-wider shadow-lg shadow-primary/10 active:scale-95 transition-transform">New Workspace</button>
+</div>
+<nav class="flex-1 space-y-1 font-['JetBrains_Mono'] text-[0.6875rem] uppercase tracking-wider">
+<div class="px-2 py-1 text-on-surface-variant/50 ml-4 mb-1">Locations</div>
+<a class="flex items-center gap-3 py-2 px-4 text-[#adc6ff] font-bold border-l-2 border-[#adc6ff] pl-2 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">star</span> Favorites
+            </a>
+<a class="flex items-center gap-3 py-2 px-4 text-[#c1c6d7] pl-2 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">computer</span> Devices
+            </a>
+<a class="flex items-center gap-3 py-2 px-4 text-[#c1c6d7] pl-2 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">lan</span> Network
+            </a>
+<a class="flex items-center gap-3 py-2 px-4 text-[#c1c6d7] pl-2 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">account_tree</span> Git
+            </a>
+<a class="flex items-center gap-3 py-2 px-4 text-[#c1c6d7] pl-2 hover:bg-[#222a3d] hover:text-[#dae2fd] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">extension</span> Extensions
+            </a>
+</nav>
+<div class="mt-auto space-y-1 font-['JetBrains_Mono'] text-[0.6875rem] uppercase tracking-wider border-t border-outline-variant/10 pt-4">
+<a class="flex items-center gap-3 py-2 px-4 text-[#c1c6d7] pl-2 hover:bg-[#222a3d] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">list_alt</span> Tasks
+            </a>
+<a class="flex items-center gap-3 py-2 px-4 text-[#c1c6d7] pl-2 hover:bg-[#222a3d] transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-sm">terminal</span> Terminal
+            </a>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="ml-64 mt-12 mb-8 flex-1 flex overflow-hidden p-0.5 gap-0.5 bg-background">
+<!-- Left Pane -->
+<section class="flex-1 flex flex-col bg-surface-container-low min-w-0">
+<!-- Pane Tabs -->
+<div class="flex bg-surface-dim items-center pr-2">
+<div class="flex-1 flex overflow-x-auto no-scrollbar">
+<div class="px-4 py-2 bg-surface-container-low text-primary text-[0.6875rem] font-mono border-t-2 border-primary flex items-center gap-2 min-w-max">
+<span class="material-symbols-outlined text-sm">folder</span> src/assets
+                        <span class="material-symbols-outlined text-[10px] cursor-pointer hover:text-on-surface">close</span>
+</div>
+<div class="px-4 py-2 text-on-surface-variant text-[0.6875rem] font-mono flex items-center gap-2 min-w-max hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm">description</span> config.yaml
+                        <span class="material-symbols-outlined text-[10px] cursor-pointer hover:text-on-surface">close</span>
+</div>
+</div>
+<button class="p-1 hover:bg-surface-container-high rounded transition-colors"><span class="material-symbols-outlined text-sm">add</span></button>
+</div>
+<!-- Pane Toolbar -->
+<div class="flex items-center gap-1 p-1.5 bg-surface-container border-b border-outline-variant/5">
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">content_copy</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Copy</span>
+</button>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">move_up</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Move</span>
+</button>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">edit</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Rename</span>
+</button>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-error/80 hover:text-error flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">delete</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Delete</span>
+</button>
+<div class="w-px h-4 bg-outline-variant/20 mx-1"></div>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">inventory_2</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Pack</span>
+</button>
+</div>
+<!-- Breadcrumbs -->
+<div class="px-3 py-1 bg-surface-container-lowest/30 flex items-center gap-2 text-[0.6rem] font-mono text-on-surface-variant overflow-hidden">
+<span class="material-symbols-outlined text-xs">dns</span>
+<span>/</span><span>system</span><span>/</span><span>usr</span><span>/</span><span class="text-primary-fixed">assets</span>
+</div>
+<!-- File List -->
+<div class="flex-1 overflow-y-auto">
+<table class="w-full text-left border-collapse">
+<thead class="sticky top-0 bg-surface-container-low shadow-sm z-10">
+<tr class="text-[0.625rem] font-mono uppercase tracking-widest text-on-surface-variant/60">
+<th class="px-4 py-2 font-medium">Name</th>
+<th class="px-4 py-2 font-medium">Size</th>
+<th class="px-4 py-2 font-medium">Type</th>
+<th class="px-4 py-2 font-medium">Perms</th>
+</tr>
+</thead>
+<tbody class="text-[0.8125rem] font-mono">
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-tertiary text-lg">folder</span>
+<span>..</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">DIR</td>
+<td class="px-4 py-1.5 text-on-surface-variant">Up</td>
+<td class="px-4 py-1.5 text-on-surface-variant">drwxr-xr-x</td>
+</tr>
+<tr class="bg-secondary-container/40 border-l-2 border-primary group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary text-lg">image</span>
+<span>hero_bg_01.webp</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">1.4 MB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">WEBP</td>
+<td class="px-4 py-1.5 text-on-surface-variant">-rw-r--r--</td>
+</tr>
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary text-lg">image</span>
+<span>profile_mask.png</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">420 KB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">PNG</td>
+<td class="px-4 py-1.5 text-on-surface-variant">-rw-r--r--</td>
+</tr>
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-tertiary text-lg">data_object</span>
+<span>theme_config.json</span>
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary inline-block ml-1" title="Modified"></span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">12 KB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">JSON</td>
+<td class="px-4 py-1.5 text-on-surface-variant">-rw-r--r--</td>
+</tr>
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary text-lg">javascript</span>
+<span>main.bundle.js</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">8.2 MB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">JS</td>
+<td class="px-4 py-1.5 text-on-surface-variant">-rwxr-xr-x</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<!-- Vertical Tools Bar (Splitter Actions) -->
+<section class="w-10 bg-surface flex flex-col items-center py-4 gap-4 z-10">
+<button class="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-container-highest text-on-surface-variant hover:text-primary transition-all active:scale-90" title="Compare Files">
+<span class="material-symbols-outlined">difference</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-container-highest text-on-surface-variant hover:text-tertiary transition-all active:scale-90" title="Sync Panes">
+<span class="material-symbols-outlined">sync_alt</span>
+</button>
+<div class="flex-1 w-px bg-outline-variant/10"></div>
+<button class="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface transition-all active:scale-90" title="Swap Panes">
+<span class="material-symbols-outlined">swap_horiz</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all active:scale-90" title="Beyond Compare">
+<span class="material-symbols-outlined">rule</span>
+</button>
+</section>
+<!-- Right Pane -->
+<section class="flex-1 flex flex-col bg-surface-container-low min-w-0">
+<!-- Pane Tabs -->
+<div class="flex bg-surface-dim items-center pr-2">
+<div class="flex-1 flex overflow-x-auto no-scrollbar">
+<div class="px-4 py-2 text-on-surface-variant text-[0.6875rem] font-mono flex items-center gap-2 min-w-max hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm">home</span> Home
+                        <span class="material-symbols-outlined text-[10px] cursor-pointer hover:text-on-surface">close</span>
+</div>
+<div class="px-4 py-2 bg-surface-container-low text-primary text-[0.6875rem] font-mono border-t-2 border-primary flex items-center gap-2 min-w-max">
+<span class="material-symbols-outlined text-sm">cloud</span> remote/backup
+                        <span class="material-symbols-outlined text-[10px] cursor-pointer hover:text-on-surface">close</span>
+</div>
+</div>
+<button class="p-1 hover:bg-surface-container-high rounded transition-colors"><span class="material-symbols-outlined text-sm">add</span></button>
+</div>
+<!-- Pane Toolbar -->
+<div class="flex items-center gap-1 p-1.5 bg-surface-container border-b border-outline-variant/5">
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">cloud_download</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Pull</span>
+</button>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">cloud_upload</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Push</span>
+</button>
+<div class="w-px h-4 bg-outline-variant/20 mx-1"></div>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">search</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Filter</span>
+</button>
+<button class="px-2 py-1 hover:bg-surface-container-high rounded text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[1.1rem]">sort</span>
+<span class="text-[0.6875rem] font-mono uppercase tracking-tighter">Sort</span>
+</button>
+</div>
+<!-- Breadcrumbs -->
+<div class="px-3 py-1 bg-surface-container-lowest/30 flex items-center gap-2 text-[0.6rem] font-mono text-on-surface-variant overflow-hidden">
+<span class="material-symbols-outlined text-xs">cloud_queue</span>
+<span>s3://</span><span>bucket-kinetic</span><span>/</span><span class="text-primary-fixed">backup</span>
+</div>
+<!-- File List -->
+<div class="flex-1 overflow-y-auto">
+<table class="w-full text-left border-collapse">
+<thead class="sticky top-0 bg-surface-container-low shadow-sm z-10">
+<tr class="text-[0.625rem] font-mono uppercase tracking-widest text-on-surface-variant/60">
+<th class="px-4 py-2 font-medium">Name</th>
+<th class="px-4 py-2 font-medium">Size</th>
+<th class="px-4 py-2 font-medium">Modified</th>
+<th class="px-4 py-2 font-medium">Attr</th>
+</tr>
+</thead>
+<tbody class="text-[0.8125rem] font-mono">
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-tertiary text-lg">folder</span>
+<span>..</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">DIR</td>
+<td class="px-4 py-1.5 text-on-surface-variant">--</td>
+<td class="px-4 py-1.5 text-on-surface-variant">d-s-</td>
+</tr>
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary text-lg">archive</span>
+<span>snapshot_v2.tar.gz</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">42.5 GB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">2h ago</td>
+<td class="px-4 py-1.5 text-on-surface-variant">---a</td>
+</tr>
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-error text-lg">description</span>
+<span>database_dump.sql</span>
+<span class="w-1.5 h-1.5 rounded-full bg-error inline-block ml-1" title="Deleted locally"></span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">1.2 GB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">1d ago</td>
+<td class="px-4 py-1.5 text-on-surface-variant">---a</td>
+</tr>
+<tr class="hover:bg-surface-container-high group cursor-default">
+<td class="px-4 py-1.5 flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary text-lg">image</span>
+<span>hero_bg_01.webp</span>
+<span class="px-1.5 py-0.5 rounded-sm bg-secondary-container text-[0.5rem] uppercase text-on-secondary-container ml-2">Synced</span>
+</td>
+<td class="px-4 py-1.5 text-on-surface-variant">1.4 MB</td>
+<td class="px-4 py-1.5 text-on-surface-variant">5m ago</td>
+<td class="px-4 py-1.5 text-on-surface-variant">---a</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<!-- BottomNavBar Shared Component -->
+<footer class="fixed bottom-0 w-full z-50 flex justify-between items-center px-4 py-1 bg-[#0b1326] border-t border-[#414755]/15 font-['JetBrains_Mono'] text-[0.6875rem] text-[#c1c6d7]">
+<div class="flex items-center gap-6">
+<div class="text-[#4edea3] flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">info</span>
+<span>Items: 142</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span>Selected: 2</span>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">speed</span>
+<span>Speed: 45MB/s</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm animate-spin" style="font-variation-settings: 'wght' 200;">sync</span>
+<span>Indexing...</span>
+</div>
+</div>
+</footer>
+<!-- Glassmorphic Info Panel (Asymmetric Detail) -->
+<div class="fixed right-6 bottom-12 w-64 bg-surface-variant/60 backdrop-blur-xl rounded-xl p-4 border border-outline-variant/15 shadow-2xl shadow-black/40 pointer-events-none transform translate-y-1 hover:translate-y-0 transition-transform">
+<div class="flex justify-between items-start mb-3">
+<h3 class="text-[0.6875rem] font-bold uppercase tracking-widest text-primary">Selection Detail</h3>
+<span class="material-symbols-outlined text-sm text-on-surface-variant">info</span>
+</div>
+<div class="space-y-3">
+<div class="flex gap-3">
+<div class="w-12 h-12 rounded bg-surface-container flex items-center justify-center">
+<span class="material-symbols-outlined text-2xl text-primary">image</span>
+</div>
+<div class="overflow-hidden">
+<p class="text-[0.75rem] font-bold truncate text-on-surface">hero_bg_01.webp</p>
+<p class="text-[0.625rem] text-on-surface-variant">Image Container • 1.4 MB</p>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-2 text-[0.625rem] font-mono">
+<div class="bg-surface-container-low p-2 rounded">
+<p class="text-on-surface-variant/50 uppercase mb-1">Created</p>
+<p class="text-on-surface">Oct 24, 2023</p>
+</div>
+<div class="bg-surface-container-low p-2 rounded">
+<p class="text-on-surface-variant/50 uppercase mb-1">MIME</p>
+<p class="text-on-surface">image/webp</p>
+</div>
+</div>
+<div class="pt-2 flex gap-1.5 overflow-x-auto no-scrollbar">
+<span class="px-1.5 py-0.5 rounded-sm bg-secondary-container text-[0.5rem] uppercase text-on-secondary-container">Asset</span>
+<span class="px-1.5 py-0.5 rounded-sm bg-secondary-container text-[0.5rem] uppercase text-on-secondary-container">Frontend</span>
+<span class="px-1.5 py-0.5 rounded-sm bg-tertiary/10 text-[0.5rem] uppercase text-tertiary border border-tertiary/20">Optimized</span>
+</div>
+</div>
+</div>
+</body></html>

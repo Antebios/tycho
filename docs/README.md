@@ -9,7 +9,7 @@
 ## Quick Navigation
 
 ### For New Developers
-- **[Quick Start Guide](../QUICK-START.md)** – Clone, install, and run dev server in 5 minutes
+- **[Quick Start Guide](QUICK-START.md)** – Clone, install, and run dev server in 5 minutes
 - **[Architecture Overview](ARCHITECTURE.md)** – High-level component relationships and data flow
 - **[Contributing Guide](CONTRIBUTING.md)** – Code style, PR process, commit conventions
 
@@ -24,30 +24,30 @@
 
 ## MVP Status by Version
 
-| Milestone | Status | Completion | Key Deliverable |
-|-----------|--------|-----------|-----------------|
-| **MVP1** | ✅ Complete | March 2026 | Shell foundation, file tree, tabs, persistence |
-| **MVP2** | 📋 Planned | Q2 2026 | Plugin system, selective VSX compatibility, git integration |
-| **MVP3** | 📋 Planned | Q3/Q4 2026 | Dual-pane, file operation queue, advanced search, deeper git |
-| **MVP4** | 📋 Planned | 2026+ | Devices, network shares, SFTP, cloud storage |
+| Milestone |   Status   | Completion |                    Key Deliverable             |
+|-----------|------------|------------|------------------------------------------------|
+| **MVP1**  | 📋 Planned | March 2026 | Shell foundation, file tree, tabs, persistence |
+| **MVP2**  | 📋 Planned | Q2 2026    | Plugin system, selective VSX compatibility, git integration |
+| **MVP3**  | 📋 Planned | Q3/Q4 2026 | Dual-pane, file operation queue, advanced search, deeper git |
+| **MVP4**  | 📋 Planned | 2026+      | Devices, network shares, SFTP, cloud storage |
 
 ## Architecture at a Glance
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                  Tauri Desktop Shell (Rust)                  │
+│                  Tauri Desktop Shell (Rust)                 │
 ├─────────────────────────────────────────────────────────────┤
-│                                                               │
+│                                                             │
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │         SolidJS Reactive UI Layer                   │    │
 │  │                                                     │    │
-│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────┐  │    │
+│  │  ┌───────────────┐  ┌──────────────┐  ┌──────────┐  │    │
 │  │  │ WorkspaceShell│  │ FileTree     │  │ FileList │  │    │
 │  │  │ (Layout)      │  │ (Tree View)  │  │ (Views)  │  │    │
-│  │  └──────────────┘  └──────────────┘  └──────────┘  │    │
+│  │  └───────────────┘  └──────────────┘  └──────────┘  │    │
 │  │                                                     │    │
 │  └─────────────────────────────────────────────────────┘    │
-│                            ↓                                 │
+│                            ↓                                │
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │    State Management (Signals & Stores)              │    │
 │  │                                                     │    │
@@ -56,7 +56,7 @@
 │  │  • Selection & navigation state                     │    │
 │  │  • Persistence (localStorage)                       │    │
 │  └─────────────────────────────────────────────────────┘    │
-│                            ↓                                 │
+│                            ↓                                │
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │  Core Libraries (@tycho/solid-tree)                 │    │
 │  │                                                     │    │
@@ -65,7 +65,7 @@
 │  │  • Keyboard navigation (WAI-ARIA)                   │    │
 │  │  • Drag-and-drop, icons, selection                  │    │
 │  └─────────────────────────────────────────────────────┘    │
-│                            ↓                                 │
+│                            ↓                                │
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │    Tauri IPC Commands (Rust Backend)                │    │
 │  │                                                     │    │
@@ -74,7 +74,7 @@
 │  │  • Git operations (simple-git)                      │    │
 │  │  • Process management & spawn                       │    │
 │  └─────────────────────────────────────────────────────┘    │
-│                                                               │
+│                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 

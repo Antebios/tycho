@@ -1,6 +1,6 @@
-# MVP1 Stage 4: Persistence & Workspace State – Complete
+# MVP1 Stage 4: Persistence & Workspace State – Incomplete
 
-**Status:** ✅ COMPLETE  
+**Status:** 📋 INCOMPLETE  
 **Timeline:** ~2 weeks (estimated Mar 2026)  
 **Effort:** 1 FTE
 
@@ -305,32 +305,32 @@ function migrateState(state: any): PersistedState {
 }
 ```
 
-## Acceptance Criteria – Met ✅
+## Acceptance Criteria – Met 📋
 
-- ✅ Panel layout persists and restores on app restart
-- ✅ Open tabs are remembered and restored
-- ✅ Active tab is restored
-- ✅ View mode (list/details/grid) per tab is preserved
-- ✅ Selected items per tab are preserved
-- ✅ Workspace **Profiles** can be created, listed, loaded, deleted
-- ✅ Corrupted state doesn't crash app (fallback to defaults)
-- ✅ localStorage writes are debounced (not excessive)
-- ✅ Profile restore time: <100ms
-- ✅ Multiple profiles can coexist in localStorage
+- 📋 Panel layout persists and restores on app restart
+- 📋 Open tabs are remembered and restored
+- 📋 Active tab is restored
+- 📋 View mode (list/details/grid) per tab is preserved
+- 📋 Selected items per tab are preserved
+- 📋 Workspace **Profiles** can be created, listed, loaded, deleted
+- 📋 Corrupted state doesn't crash app (fallback to defaults)
+- 📋 localStorage writes are debounced (not excessive)
+- 📋 Profile restore time: <100ms
+- 📋 Multiple profiles can coexist in localStorage
 
 ## Testing & Verification
 
 ### Unit Tests
-- Persistence schema validation: ✅
-- Debounced persist logic: ✅
-- State migration (v1 → v2): ✅
-- Error recovery (corrupt JSON): ✅
+- Persistence schema validation: 📋
+- Debounced persist logic: 📋
+- State migration (v1 → v2): 📋
+- Error recovery (corrupt JSON): 📋
 
 ### Integration Tests
-- Save/load/delete workspace profile: ✅
-- Close app, reopen, state restored: ✅
-- Validation catches bad data types: ✅
-- localStorage quota warning (>4MB): ✅
+- Save/load/delete workspace profile: 📋
+- Close app, reopen, state restored: 📋
+- Validation catches bad data types: 📋
+- localStorage quota warning (>4MB): 📋
 
 ### Manual Testing
 ```
@@ -341,7 +341,7 @@ Test 1: Basic Persistence
   4. Switch to grid view
   5. Close and reopen Tycho
   6. Verify: panel is 400px, tab is open, view is grid
-  ✅ PASS
+  📋 PASS
 
 Test 2: Workspace Profile Save/Load
   1. Create custom layout (dual panels, 3 tabs)
@@ -349,13 +349,13 @@ Test 2: Workspace Profile Save/Load
   3. Close all tabs
   4. Load "Personal" profile
   5. Verify: layout and tabs restored
-  ✅ PASS
+  📋 PASS
 
 Test 3: Error Recovery
   1. Edit localStorage["tycho:workspace-state"] to invalid JSON
   2. Reopen Tycho
   3. Verify: app starts with default layout (no crash)
-  ✅ PASS
+  📋 PASS
 ```
 
 ## Performance Analysis
@@ -398,13 +398,13 @@ Stage 4 completes MVP1. MVP2 can assume persistence is stable and focus on plugi
 
 ---
 
-**Stage 4 Complete:** Persistence is production-ready  
+**Stage 4 Incomplete:** Persistence is production-ready  
 **Lines of Code Added:** ~500 (validation, serialization, recovery logic)  
 **Persistence Latency:** <100ms (debounced)  
 **Profile Support:** 5+ profiles can coexist  
 **Error Recovery:** 100% – no crashes from bad state
 
-**MVP1 Status:** ✅ ALL FOUR STAGES COMPLETE  
+**MVP1 Status:** 📋 ALL FOUR STAGES INCOMPLETE  
 **Ready for MVP2:** Yes
 
 ---
@@ -413,16 +413,16 @@ Stage 4 completes MVP1. MVP2 can assume persistence is stable and focus on plugi
 
 | Component | Status | Quality | Notes |
 |-----------|--------|---------|-------|
-| Shell Foundation | ✅ | Production | Stable, extensible |
-| File Tree | ✅ | Production | High performance, fully accessible |
-| File List View | ✅ | Production | Multiple modes, keyboard nav |
-| Tabs & Breadcrumb | ✅ | Production | Fully persistent |
-| Context Menus | ✅ | Production | Standard cut/copy/paste/delete |
-| Persistence | ✅ | Production | Robust validation, error recovery |
-| **TOTAL** | **✅** | **PRODUCTION** | **Ready for users** |
+| Shell Foundation | 📋 | Production | Stable, extensible |
+| File Tree | 📋 | Production | High performance, fully accessible |
+| File List View | 📋 | Production | Multiple modes, keyboard nav |
+| Tabs & Breadcrumb | 📋 | Production | Fully persistent |
+| Context Menus | 📋 | Production | Standard cut/copy/paste/delete |
+| Persistence | 📋 | Production | Robust validation, error recovery |
+| **TOTAL** | **📋** | **PRODUCTION** | **Ready for users** |
 
 ---
 
 **Delivered By:** Richard (Tycho core team)  
 **Last Updated:** March 31, 2026  
-**Status:** MVP1 COMPLETE, shipped and ready for MVP2 kickoff
+**Status:** MVP1 INCOMPLETE, shipped and ready for MVP2 kickoff

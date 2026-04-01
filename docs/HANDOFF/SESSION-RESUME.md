@@ -6,14 +6,14 @@ This guide helps you resume Tycho development after a break, ensuring you unders
 
 ### Current Status
 - **MVP1: COMPLETE** (March 31, 2026)
-  - ✅ Shell foundation (dockable panels, activity bar, resize)
-  - ✅ File tree (virtualized, 50K+ nodes, keyboard accessible)
-  - ✅ File list views (list, details, grid, gallery modes)
-  - ✅ Tab system (create, close, reorder, persist)
-  - ✅ Breadcrumb navigation
-  - ✅ Context menus (cut, copy, paste, delete, rename)
-  - ✅ Workspace persistence (localStorage + profiles)
-  - ✅ 200+ unit tests (>85% coverage)
+  - 📋 Shell foundation (dockable panels, activity bar, resize)
+  - 📋 File tree (virtualized, 50K+ nodes, keyboard accessible)
+  - 📋 File list views (list, details, grid, gallery modes)
+  - 📋 Tab system (create, close, reorder, persist)
+  - 📋 Breadcrumb navigation
+  - 📋 Context menus (cut, copy, paste, delete, rename)
+  - 📋 Workspace persistence (localStorage + profiles)
+  - 📋 200+ unit tests (>85% coverage)
 
 - **MVP2: PLANNED** (Q2 2026)
   - 📋 Plugin host API
@@ -49,14 +49,14 @@ This guide helps you resume Tycho development after a break, ensuring you unders
 
 | File | Purpose | Status |
 |------|---------|--------|
-| `src/App.tsx` | Root component | MVP1 ✅ |
-| `src/mainview/WorkspaceShell.tsx` | Layout orchestrator | MVP1 ✅ |
-| `src/stores/panelStore.ts` | Panel state | MVP1 ✅ |
-| `src/stores/workspaceStore.ts` | Workspace state | MVP1 ✅ |
-| `packages/solid-tree/src/index.ts` | Headless tree library | MVP1 ✅ |
-| `src/mainview/FileTree.tsx` | Tree UI wrapper | MVP1 ✅ |
-| `src/mainview/FileListView.tsx` | List/grid views | MVP1 ✅ |
-| `src-tauri/src/commands/` | IPC handlers | MVP1 ✅ |
+| `src/App.tsx` | Root component | MVP1 📋 |
+| `src/mainview/WorkspaceShell.tsx` | Layout orchestrator | MVP1 📋 |
+| `src/stores/panelStore.ts` | Panel state | MVP1 📋 |
+| `src/stores/workspaceStore.ts` | Workspace state | MVP1 📋 |
+| `packages/solid-tree/src/index.ts` | Headless tree library | MVP1 📋 |
+| `src/mainview/FileTree.tsx` | Tree UI wrapper | MVP1 📋 |
+| `src/mainview/FileListView.tsx` | List/grid views | MVP1 📋 |
+| `src-tauri/src/commands/` | IPC handlers | MVP1 📋 |
 
 ## Understanding MVP1
 

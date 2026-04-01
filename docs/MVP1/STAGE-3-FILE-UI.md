@@ -1,6 +1,6 @@
-# MVP1 Stage 3: File Management UI – Complete
+# MVP1 Stage 3: File Management UI – Inomplete
 
-**Status:** ✅ COMPLETE  
+**Status:** 📋 INCOMPLETE  
 **Timeline:** ~3 weeks (estimated Feb/Mar 2026)  
 **Effort:** 1–2 FTE
 
@@ -364,37 +364,37 @@ interface TabConfig {
 }
 ```
 
-## Acceptance Criteria – Met ✅
+## Acceptance Criteria – Met 📋
 
-- ✅ Files display in multiple view modes (list, details, grid, gallery)
-- ✅ Sorting works for name, date, size, type (ascending + descending)
-- ✅ Can create new tabs and close tabs
-- ✅ Tabs persist in workspaceStore and restore on app restart
-- ✅ Breadcrumb shows current path and allows navigation
-- ✅ Right-click context menu works for copy/cut/paste/delete/rename
-- ✅ Selection state is synchronized between FileTree and FileListView
-- ✅ View mode preference is saved per tab
+- 📋 Files display in multiple view modes (list, details, grid, gallery)
+- 📋 Sorting works for name, date, size, type (ascending + descending)
+- 📋 Can create new tabs and close tabs
+- 📋 Tabs persist in workspaceStore and restore on app restart
+- 📋 Breadcrumb shows current path and allows navigation
+- 📋 Right-click context menu works for copy/cut/paste/delete/rename
+- 📋 Selection state is synchronized between FileTree and FileListView
+- 📋 View mode preference is saved per tab
 
 ## Testing & Verification
 
 ### Component Tests
-- FileListView renders in all 4 modes: ✅
-- Tab creation and closing: ✅
-- Tab drag-to-reorder: ✅
-- Breadcrumb navigation: ✅
-- Context menu actions: ✅
-- Selection sync between tree and list: ✅
+- FileListView renders in all 4 modes: 📋
+- Tab creation and closing: 📋
+- Tab drag-to-reorder: 📋
+- Breadcrumb navigation: 📋
+- Context menu actions: 📋
+- Selection sync between tree and list: 📋
 
 ### Integration Tests
-- File copy/paste IPC flow: ✅
-- File delete with confirmation: ✅
-- File list updates on directory change: ✅
-- View mode persists across tab changes: ✅
+- File copy/paste IPC flow: 📋
+- File delete with confirmation: 📋
+- File list updates on directory change: 📋
+- View mode persists across tab changes: 📋
 
 ### Manual Testing
-- Opened 50K+ file directory → List view is responsive: ✅
-- Sorted by multiple columns → Order is correct: ✅
-- Drag-reordered tabs → Order persists on restart: ✅
+- Opened 50K+ file directory → List view is responsive: 📋
+- Sorted by multiple columns → Order is correct: 📋
+- Drag-reordered tabs → Order persists on restart: 📋
 
 ## Known Issues
 
@@ -428,7 +428,7 @@ Stage 3 completes the file manager functionality. Stage 4 focuses on persistence
 
 ---
 
-**Stage 3 Complete:** File management UI is production-ready  
+**Stage 3 Incomplete:** File management UI is production-ready  
 **Lines of Code Added:** ~800 (components + store integration + tests)  
 **View Modes:** 4 (list, details, grid, gallery)  
 **Operations Supported:** Cut, copy, paste, delete, rename

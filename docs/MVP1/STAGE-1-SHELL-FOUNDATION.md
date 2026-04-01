@@ -1,6 +1,6 @@
-# MVP1 Stage 1: Shell Foundation – Complete
+# MVP1 Stage 1: Shell Foundation – Incomplete
 
-**Status:** ✅ COMPLETE  
+**Status:** 📋 INCOMPLETE  
 **Timeline:** ~3 weeks (estimated Jan 2026)  
 **Effort:** 1–2 FTE
 
@@ -203,16 +203,16 @@ MVP1 simplicity; layout state is small (~10KB). If workspace state grows in MVP3
 ### Why Activity Bar on Left?
 Follows VS Code convention. Icons are vertical and narrow (40px). Left edge is natural for "navigation" since text reads left-to-right.
 
-## Acceptance Criteria – Met ✅
+## Acceptance Criteria – Met 📋
 
-- ✅ All six panel regions render correctly (left, right, center, top, bottom, status)
-- ✅ Resize dividers are draggable and update panel widths/heights smoothly
-- ✅ Dock menu appears on right-click and moves panel to new region
-- ✅ Panel collapse toggle hides content but keeps header visible
-- ✅ Layout persists to localStorage on every change
-- ✅ Layout restores on app boot with validation (no crash on corrupted data)
-- ✅ Activity bar icons toggle views in active panel
-- ✅ No regressions on 1, 2, and 3+ monitor setups
+- 📋 All six panel regions render correctly (left, right, center, top, bottom, status)
+- 📋 Resize dividers are draggable and update panel widths/heights smoothly
+- 📋 Dock menu appears on right-click and moves panel to new region
+- 📋 Panel collapse toggle hides content but keeps header visible
+- 📋 Layout persists to localStorage on every change
+- 📋 Layout restores on app boot with validation (no crash on corrupted data)
+- 📋 Activity bar icons toggle views in active panel
+- 📋 No regressions on 1, 2, and 3+ monitor setups
 
 ## Testing & Verification
 
@@ -221,16 +221,16 @@ Follows VS Code convention. Icons are vertical and narrow (40px). Left edge is n
 - Panel visibility/collapse logic: tested in integration
 
 ### Component Tests
-- WorkspaceShell renders all 6 regions: ✅
-- Panel resize updates size signal: ✅
-- Dock menu moves panel to new region: ✅
-- Layout persists and restores: ✅
+- WorkspaceShell renders all 6 regions: 📋
+- Panel resize updates size signal: 📋
+- Dock menu moves panel to new region: 📋
+- Layout persists and restores: 📋
 
 ### Manual Testing
-- Opened on Windows, macOS, Linux: ✅ Layout renders consistently
-- Resized panels across multiple monitors: ✅ No overflow or gaps
-- Closed app and reopened: ✅ Layout restored
-- Opened DevTools and checked localStorage: ✅ State is valid JSON
+- Opened on Windows, macOS, Linux: 📋 Layout renders consistently
+- Resized panels across multiple monitors: 📋 No overflow or gaps
+- Closed app and reopened: 📋 Layout restored
+- Opened DevTools and checked localStorage: 📋 State is valid JSON
 
 ## Known Issues
 
@@ -268,7 +268,7 @@ The shell foundation is stable and ready for content (FileTree, FileListView). S
 
 ---
 
-**Stage 1 Complete:** Shell foundation is production-ready  
+**Stage 1 Incomplete:** Shell foundation is production-ready  
 **Lines of Code Added:** ~600 (shell orchestration + tests)  
 **Test Coverage:** 100% of panelStore logic  
 **Performance:** Layout renders in <60ms; resize is 60 fps  

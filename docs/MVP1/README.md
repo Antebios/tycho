@@ -1,6 +1,6 @@
 # MVP1 – Complete Foundation Delivered
 
-## Status: ✅ COMPLETE (March 2026)
+## Status: 📋 INCOMPLETE (March 2026)
 
 MVP1 represents the first shippable, complete version of Tycho with a functional file manager shell and foundational UX. All four stages are complete and tested.
 
@@ -8,28 +8,28 @@ MVP1 represents the first shippable, complete version of Tycho with a functional
 
 | Stage | Dates | Duration | Status |
 |-------|-------|----------|--------|
-| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | ~Jan 2026 | 3 weeks | ✅ Complete |
-| [Stage 2: Tree & Navigation](STAGE-2-TREE-NAVIGATION.md) | ~Feb 2026 | 4 weeks | ✅ Complete |
-| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | ~Feb/Mar 2026 | 3 weeks | ✅ Complete |
-| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | ~Mar 2026 | 2 weeks | ✅ Complete |
-| **Total** | **Jan–Mar 2026** | **~12 weeks** | **✅ COMPLETE** |
+| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | ~Jan 2026 | 3 weeks | 📋 Incomplete |
+| [Stage 2: Tree & Navigation](STAGE-2-TREE-NAVIGATION.md) | ~Feb 2026 | 4 weeks | 📋 Incomplete |
+| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | ~Feb/Mar 2026 | 3 weeks | 📋 Incomplete |
+| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | ~Mar 2026 | 2 weeks | 📋 Incomplete |
+| **Total** | **Jan–Mar 2026** | **~12 weeks** | **📋 INCOMPLETE** |
 
 ## Features Shipped in MVP1
 
 ### Core Shell Foundation
-- ✅ VS Code-inspired dockable layout with CSS Grid
-- ✅ Activity bar for view switching (icons)
-- ✅ Resizable panels (drag dividers)
-- ✅ Panel dock/undock UI (right-click menu)
-- ✅ Panel collapse/expand toggles
-- ✅ Status bar with file info and free space
+- 📋 VS Code-inspired dockable layout with CSS Grid
+- 📋 Activity bar for view switching (icons)
+- 📋 Resizable panels (drag dividers)
+- 📋 Panel dock/undock UI (right-click menu)
+- 📋 Panel collapse/expand toggles
+- 📋 Status bar with file info and free space
 
 ### File Tree & Navigation
-- ✅ File tree with folder expand/collapse
-- ✅ Git status indicators (badges on file icons)
-- ✅ File icons by extension (.tsx, .json, .rs, etc.)
-- ✅ Virtualized rendering (50K+ nodes at 60 fps)
-- ✅ Full WAI-ARIA keyboard navigation
+- 📋 File tree with folder expand/collapse
+- 📋 Git status indicators (badges on file icons)
+- 📋 File icons by extension (.tsx, .json, .rs, etc.)
+- 📋 Virtualized rendering (50K+ nodes at 60 fps)
+- 📋 Full WAI-ARIA keyboard navigation
   - Arrow keys for tree navigation
   - Enter to open
   - Space to select
@@ -39,21 +39,21 @@ MVP1 represents the first shippable, complete version of Tycho with a functional
   - Type-ahead search filter
 
 ### File Management UI
-- ✅ File list view (details, compact, grid variants)
-- ✅ Tab system (create, close, switch tabs)
-- ✅ Tab drag-to-reorder and drag-to-detach (future)
-- ✅ Breadcrumb navigation (clickable path segments)
-- ✅ Right-click context menus
-- ✅ Cut/copy/paste file operations
-- ✅ Keyboard shortcuts for common actions
+- 📋 File list view (details, compact, grid variants)
+- 📋 Tab system (create, close, switch tabs)
+- 📋 Tab drag-to-reorder and drag-to-detach (future)
+- 📋 Breadcrumb navigation (clickable path segments)
+- 📋 Right-click context menus
+- 📋 Cut/copy/paste file operations
+- 📋 Keyboard shortcuts for common actions
 
 ### Persistence & Workspace
-- ✅ Panel layout saves to localStorage
-- ✅ Open tabs are restored on app restart
-- ✅ Active directory is remembered
-- ✅ View modes (list/grid) per tab persist
-- ✅ Workspace profiles (named layouts)
-- ✅ Safe restore with fallback for corrupted data
+- 📋 Panel layout saves to localStorage
+- 📋 Open tabs are restored on app restart
+- 📋 Active directory is remembered
+- 📋 View modes (list/grid) per tab persist
+- 📋 Workspace profiles (named layouts)
+- 📋 Safe restore with fallback for corrupted data
 
 ## Testing Results
 
@@ -74,9 +74,9 @@ MVP1 represents the first shippable, complete version of Tycho with a functional
 - **Persistence write:** <10ms for typical state (localStorage batch write)
 
 ### Cross-Platform Testing
-- ✅ **Linux:** All features tested (file paths, permissions, mount detection)
-- ✅ **Windows:** All features tested (drive letters, path separators, NTFS perms)
-- ✅ **macOS:** All features tested (case-insensitive filesystem, Privileges)
+- 📋 **Linux:** All features tested (file paths, permissions, mount detection)
+- 📋 **Windows:** All features tested (drive letters, path separators, NTFS perms)
+- 📋 **macOS:** All features tested (case-insensitive filesystem, Privileges)
 
 ## Architecture & Code Quality
 
@@ -109,15 +109,15 @@ None currently recorded. All identified issues during MVP1 were resolved before 
 
 ## Readiness for MVP2
 
-✅ **All entry criteria met:**
-- ✅ Shell architecture stable and tested
-- ✅ State management contracts well-defined
-- ✅ IPC command interface ready for plugins
-- ✅ Component library sufficient for MVP2 views
-- ✅ Documentation complete and up-to-date
-- ✅ Team familiar with codebase
+📋 **All entry criteria met:**
+- 📋 Shell architecture stable and tested
+- 📋 State management contracts well-defined
+- 📋 IPC command interface ready for plugins
+- 📋 Component library sufficient for MVP2 views
+- 📋 Documentation complete and up-to-date
+- 📋 Team familiar with codebase
 
-✅ **MVP2 can begin immediately:**
+📋 **MVP2 can begin immediately:**
 - Plugin host design → implementation
 - Built-in plugins (git, search, diff)
 - Settings UI for plugin configuration

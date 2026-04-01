@@ -1,6 +1,6 @@
-# MVP1 Stage 2: File Tree & Navigation – Complete
+# MVP1 Stage 2: File Tree & Navigation – Incomplete
 
-**Status:** ✅ COMPLETE  
+**Status:** 📋 INCOMPLETE  
 **Timeline:** ~4 weeks (estimated Feb 2026)  
 **Effort:** 1–2 FTE
 
@@ -486,15 +486,15 @@ Tree Size      | Visible Nodes | Render Time | FPS | Memory
 3. **Lazy expansion:** Nodes don't expand unless user clicks; children only loaded on expand
 4. **DOM recycling:** Virtual scroll recycles DOM nodes as user scrolls
 
-## Acceptance Criteria – Met ✅
+## Acceptance Criteria – Met 📋
 
-- ✅ Tree renders 50K+ nodes at 60 fps (<16ms per frame)
-- ✅ All WAI-ARIA keyboard navigation keys work (arrows, Home/End, Enter, Space, Delete, F2, type-ahead)
-- ✅ Git status badges appear correctly
-- ✅ Expand/collapse is instant (<50ms for typical directory)
-- ✅ Keyboard focus is visible and follows arrow keys
-- ✅ Type-ahead search filters and highlights matches
-- ✅ Tree state persists (expanded/selected nodes saved in workspaceStore)
+- 📋 Tree renders 50K+ nodes at 60 fps (<16ms per frame)
+- 📋 All WAI-ARIA keyboard navigation keys work (arrows, Home/End, Enter, Space, Delete, F2, type-ahead)
+- 📋 Git status badges appear correctly
+- 📋 Expand/collapse is instant (<50ms for typical directory)
+- 📋 Keyboard focus is visible and follows arrow keys
+- 📋 Type-ahead search filters and highlights matches
+- 📋 Tree state persists (expanded/selected nodes saved in workspaceStore)
 
 ## Testing & Verification
 
@@ -509,16 +509,16 @@ Tree Size      | Visible Nodes | Render Time | FPS | Memory
 ```
 
 ### Component Tests
-- FileTree renders with initial data: ✅
-- Keyboard navigation moves focus: ✅
-- Type-ahead filters nodes: ✅
-- Git status badges display: ✅
-- Virtual scroll updates on resize: ✅
+- FileTree renders with initial data: 📋
+- Keyboard navigation moves focus: 📋
+- Type-ahead filters nodes: 📋
+- Git status badges display: 📋
+- Virtual scroll updates on resize: 📋
 
 ### Performance Tests
-- Benchmark 50K node tree: <16ms render, ✅
-- Benchmark 100K node tree: <16ms render (acceptable), ✅
-- Memory profiling: 20MB for 100K tree, ✅
+- Benchmark 50K node tree: <16ms render, 📋
+- Benchmark 100K node tree: <16ms render (acceptable), 📋
+- Memory profiling: 20MB for 100K tree, 📋
 
 ## Known Issues
 
@@ -553,7 +553,7 @@ The tree is complete and ready to be paired with the file list view. Stage 3 wil
 
 ---
 
-**Stage 2 Complete:** File tree is production-ready and passes accessibility tests  
+**Stage 2 Incomplete:** File tree is production-ready and passes accessibility tests  
 **Lines of Code Added:** ~1,200 (headless library + SolidJS wrapper + tests)  
 **Test Coverage:** 100% of tree logic  
 **Performance:** Virtual rendering enables 100K+ nodes at 60 fps

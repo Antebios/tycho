@@ -11,6 +11,7 @@
 ### For New Developers
 - **[Quick Start Guide](QUICK-START.md)** – Clone, install, and run dev server in 5 minutes
 - **[Architecture Overview](ARCHITECTURE.md)** – High-level component relationships and data flow
+- **[Development Tools And Packages](DEVELOPMENT-TOOLS.md)** – Preferred toolchain and dependency guidance
 - **[Contributing Guide](CONTRIBUTING.md)** – Code style, PR process, commit conventions
 
 ### For Product Owners / Planning
@@ -102,6 +103,7 @@ Plugins are runtime-loaded JavaScript modules that register views, commands, and
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** – Detailed architecture and design patterns
 - **[DECISIONS.md](DECISIONS.md)** – Architecture decisions (ADR-style) for future reference
 - **[ROADMAP.md](ROADMAP.md)** – Full timeline and feature roadmap MVP1 through MVP4
+- **[DEVELOPMENT-TOOLS.md](DEVELOPMENT-TOOLS.md)** – Preferred development tools, packages, and dependency policy
 - **[MVP1/](MVP1/)** – Historical documentation for completed MVP1
   - [Stage 1: Shell Foundation](MVP1/STAGE-1-SHELL-FOUNDATION.md)
   - [Stage 2: Tree & Navigation](MVP1/STAGE-2-TREE-NAVIGATION.md)

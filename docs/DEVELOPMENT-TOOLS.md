@@ -1,0 +1,208 @@
+# Tycho Preferred Development Tools And Packages
+
+## Purpose
+
+This document is the canonical reference for preferred development tools and package choices in Tycho.
+
+Use this before adding dependencies or changing the build/test toolchain.
+
+## Current Baseline
+
+Tycho currently uses:
+
+- Desktop runtime: Tauri 2 + Rust
+- Frontend framework: SolidJS + TypeScript
+- Build tool: Vite
+- Package manager/scripts: Bun
+- Styling: Tailwind CSS v4 via Vite plugin
+
+## Preferred Toolchain
+
+### Core Runtime and Build
+
+- `bun` for install and scripts
+- `vite` for dev/build frontend bundling
+- `@tauri-apps/cli` for desktop packaging and native app workflows
+- Rust `cargo` toolchain for native backend code
+
+Preferred commands:
+
+```bash
+bun install
+bun run dev
+bun run build
+bun run tauri dev
+bun run tauri build
+```
+
+### Frontend
+
+Preferred:
+
+- `solid-js` for UI and reactivity
+- `typescript` in strict mode
+- `vite-plugin-solid` for Solid integration
+
+### Styling
+
+Preferred:
+
+- `tailwindcss` v4
+- `@tailwindcss/vite` plugin
+
+Current configuration:
+
+- `tailwindcss` and `@tailwindcss/vite` are installed in `package.json`
+- Tailwind Vite plugin is enabled in `vite.config.ts`
+
+### Tauri Frontend Bridge
+
+Preferred:
+
+- `@tauri-apps/api` for calling Rust commands and app APIs
+- `@tauri-apps/plugin-opener` only where needed
+
+### Extension Runtime Direction (MVP2)
+
+Preferred:
+
+- `@codingame/monaco-vscode-api` for VS Code API compatibility
+
+Not preferred for MVP2 unless explicitly requested:
+
+- Designing a custom plugin host API from scratch
+
+## Dependency Policy
+
+Before adding a new dependency, validate all of the following:
+
+1. It solves a real, current requirement (not hypothetical).
+2. It does not conflict with Tauri security or IPC boundaries.
+3. It does not duplicate existing project capabilities.
+4. It has acceptable maintenance and ecosystem health.
+5. It aligns with `docs/DECISIONS.md` and milestone scope.
+
+## Package Selection Guidance
+
+### Prefer First
+
+- Existing packages already used in repo
+- Platform-native Rust solutions for privileged/native operations
+- Lightweight frontend libraries that preserve bundle performance
+
+### Use With Caution
+
+- Large UI frameworks that overlap with Solid/Tailwind
+- Heavy state libraries when Solid signals/stores are sufficient
+- Libraries that assume Node-only runtime semantics in frontend code
+
+### Avoid By Default
+
+- Replacing core stack components (Tauri, Solid, Vite, Bun) mid-milestone
+- Adding parallel toolchains for the same concern
+
+## Approved Package Matrix
+
+The matrix below defines default package decisions by category.
+
+`Preferred`: default choice when the category is needed.  
+`Allowed`: acceptable with rationale tied to a concrete task.  
+`Avoid`: not allowed by default unless explicitly approved.
+
+### UI And Styling
+
+| Category | Preferred | Allowed | Avoid |
+|---|---|---|---|
+| UI framework | `solid-js` | none | React/Vue/Svelte for main app shell |
+| Styling | `tailwindcss`, `@tailwindcss/vite` | small utility CSS helpers | replacing Tailwind mid-milestone |
+| Component primitives | app-owned components | minimal focused primitives if needed | full alternative component framework stacks |
+| Icons | lightweight icon sets or local SVGs | icon subsets only | heavy all-in icon bundles |
+
+### State And Data Flow
+
+| Category | Preferred | Allowed | Avoid |
+|---|---|---|---|
+| State management | Solid signals/stores | small local state helpers | global heavy state frameworks by default |
+| Schema validation | TypeScript types + focused validators | `zod` when boundaries justify it | broad runtime schema layers everywhere |
+| Data fetching | direct typed calls + Tauri invoke wrappers | thin query helpers | large data frameworks without clear need |
+
+### Desktop And Native Integration
+
+| Category | Preferred | Allowed | Avoid |
+|---|---|---|---|
+| Desktop runtime | Tauri 2 (`@tauri-apps/cli`, `@tauri-apps/api`) | Tauri plugins when justified | Electron/Theia runtime migration in MVP implementation |
+| Native backend | Rust + `cargo` toolchain | targeted Rust crates with security review | Node-only backend sidecars by default |
+| IPC | explicit typed command payloads | helper wrappers around invoke | opaque generic payload contracts |
+
+### Search, Git, Terminal, File Ops
+
+| Category | Preferred | Allowed | Avoid |
+|---|---|---|---|
+| Search backend | `ripgrep` integration (MVP roadmap) | focused index/cache libs when needed | heavyweight search servers in-app |
+| Git integration | native/backend integration + extension model | `git2`/CLI wrappers with tests | unbounded shell command composition |
+| Terminal UI | `xterm.js` (planned) | thin wrappers/extensions around xterm | custom terminal emulators from scratch |
+| File watching | native OS watch via Rust / proven watcher integration | targeted watcher libs with throttling | polling-first approaches in core flows |
+
+### Extension Runtime (MVP2)
+
+| Category | Preferred | Allowed | Avoid |
+|---|---|---|---|
+| Extension API compatibility | `@codingame/monaco-vscode-api` | curated compatibility shims around supported APIs | custom plugin host redesign as primary path |
+| Extension packaging | standard VS Code extension `package.json` model | internal allowlist/curation tooling | ad-hoc plugin manifest formats by default |
+
+### Quality And Tooling
+
+| Category | Preferred | Allowed | Avoid |
+|---|---|---|---|
+| Package manager | `bun` | pnpm fallback only with explicit approval | mixing multiple package managers in CI/dev |
+| Build tooling | `vite` + `vite-plugin-solid` | focused Vite plugins | replacing Vite without architectural decision |
+| Type checking | `typescript` strict mode | strict helper tooling | disabling strict checks |
+| Testing | add lightweight test stack when introduced (Vitest + focused component tests) | Playwright for E2E slices | broad test framework sprawl without adoption plan |
+
+## Notes On Introductions
+
+- If a package appears in `Allowed`, document the rationale in the PR and update this file if it becomes a repeated standard.
+- If a package in `Avoid` is truly required, record an ADR decision in `docs/DECISIONS.md` first.
+
+## Current Package Snapshot
+
+From `package.json` (at time of writing):
+
+Dependencies:
+
+- `solid-js`
+- `@tauri-apps/api`
+- `@tauri-apps/plugin-opener`
+- `tailwindcss`
+- `@tailwindcss/vite`
+
+Dev dependencies:
+
+- `typescript`
+- `vite`
+- `vite-plugin-solid`
+- `@tauri-apps/cli`
+
+## Review Checklist For New Packages
+
+When reviewing a dependency addition, include:
+
+- Why built-in/current stack is insufficient
+- Expected impact on bundle size or startup time
+- Security implications
+- Cross-platform behavior notes (Linux, Windows, macOS)
+- Rollback plan if package is removed
+
+## Related Docs
+
+- `docs/ARCHITECTURE.md`
+- `docs/DECISIONS.md`
+- `docs/ROADMAP.md`
+- `docs/MVP2/README.md`
+- `docs/QUICK-START.md`
+
+## Ownership
+
+Maintain this document whenever core tools/packages are added, removed, or replaced.
+
+Last updated: April 1, 2026

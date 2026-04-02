@@ -28,6 +28,8 @@ export function WorkspaceShell(): JSX.Element {
   const right = () => panelStore.state.panels["right-sidebar"];
   const bottom = () => panelStore.state.panels.bottom;
 
+  const panelToggleClass = (visible: boolean) => (visible ? "topbar-btn is-active" : "topbar-btn");
+
   const style = () => ({
     "--left-width": `${left().visible && !left().collapsed ? left().size : 0}px`,
     "--right-width": `${right().visible && !right().collapsed ? right().size : 0}px`,
@@ -37,6 +39,20 @@ export function WorkspaceShell(): JSX.Element {
   return (
     <main class="workspace-shell" style={style()}>
       <ActivityBar />
+
+      <header class="grid-top" aria-label="Workbench panel toggles">
+        <div class="topbar-group">
+          <button class={panelToggleClass(left().visible)} onClick={() => panelStore.toggleVisible("left-sidebar")}>
+            Left Panel
+          </button>
+          <button class={panelToggleClass(right().visible)} onClick={() => panelStore.toggleVisible("right-sidebar")}>
+            Right Panel
+          </button>
+          <button class={panelToggleClass(bottom().visible)} onClick={() => panelStore.toggleVisible("bottom")}>
+            Bottom Panel
+          </button>
+        </div>
+      </header>
 
       <Show when={left().visible}>
         <div class="grid-left">

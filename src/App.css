@@ -23,15 +23,48 @@ body,
   --bottom-height: 220px;
   display: grid;
   grid-template-areas:
+    "activity top top top"
     "activity left center right"
     "activity bottom bottom bottom"
     "activity status status status";
   grid-template-columns: 72px var(--left-width) 1fr var(--right-width);
-  grid-template-rows: 1fr var(--bottom-height) 32px;
+  grid-template-rows: 40px 1fr var(--bottom-height) 32px;
   height: 100%;
   width: 100%;
   overflow: hidden;
   background: radial-gradient(1200px 600px at 30% -20%, #1f2937 0%, #101217 60%);
+}
+
+.grid-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-bottom: 1px solid #2b3443;
+  background: #0d1422;
+}
+
+.topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-btn {
+  border: 1px solid #334155;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #d1d5db;
+  font-size: 12px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.topbar-btn.is-active {
+  border-color: #2563eb;
+  background: #1d4ed8;
+  color: #eff6ff;
 }
 
 .activity-bar {
@@ -200,11 +233,12 @@ body,
 @media (max-width: 900px) {
   .workspace-shell {
     grid-template-areas:
+      "activity top"
       "activity center"
       "activity bottom"
       "activity status";
     grid-template-columns: 64px 1fr;
-    grid-template-rows: 1fr var(--bottom-height) 32px;
+    grid-template-rows: 40px 1fr var(--bottom-height) 32px;
   }
 
   .grid-left,

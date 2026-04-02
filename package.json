@@ -11,6 +11,7 @@
     "dev:web:host": "vite --host",
     "dev:web:strict": "vite --host --strictPort --port 1420",
     "dev:tauri": "tauri dev",
+    "dev:tauri:arch": "NO_STRIP=true tauri dev",
     "dev:tauri:host": "TAURI_DEV_HOST=0.0.0.0 tauri dev",
     "build": "vite build",
     "build:web": "vite build",

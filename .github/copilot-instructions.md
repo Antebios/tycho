@@ -13,8 +13,9 @@ This repository is currently in MVP1 foundation state and still contains scaffol
 Always align implementation decisions with the docs in `docs/`:
 - `docs/ARCHITECTURE.md`
 - `docs/DECISIONS.md`
+- `docs/DEVELOPMENT-TOOLS.md`
 - `docs/ROADMAP.md`
-- `docs/MVP2/README.md` (for extension platform work)
+- `docs/MVP1/README.md` (for extension platform work)
 
 If code and docs diverge, ask for clarification before making large architecture changes.
 

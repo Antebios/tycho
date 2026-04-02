@@ -1,4 +1,5 @@
 import { For, JSX } from "solid-js";
+import { Files, Search, GitBranch, Info, Home } from "solid-icons/ri";
 import { panelStore, type ViewId } from "../state/panelStore";
 
 interface ActivityAction {
@@ -6,6 +7,19 @@ interface ActivityAction {
   label: string;
   panel: "left-sidebar" | "right-sidebar" | "center";
 }
+
+interface ActivityIcon {
+  icon: typeof Files;
+  label: string;
+}
+
+const iconMap: Record<ViewId, ActivityIcon> = {
+  "file-tree": { icon: Files, label: "Files" },
+  search: { icon: Search, label: "Search" },
+  git: { icon: GitBranch, label: "Git" },
+  details: { icon: Info, label: "Details" },
+  home: { icon: Home, label: "Home" },
+};
 
 const actions: ActivityAction[] = [
   { id: "file-tree", label: "Files", panel: "left-sidebar" },
@@ -19,14 +33,19 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <For each={actions}>
-        {(action) => (
-          <button
-            class={`activity-btn ${panelStore.state.panels[action.panel].activeView === action.id ? "is-active" : ""}`}
-            onClick={() => panelStore.setActiveView(action.panel, action.id)}
-          >
-            {action.label}
-          </button>
-        )}
+        {(action) => {
+          const Icon = iconMap[action.id].icon;
+          return (
+            <button
+              class={`activity-btn ${panelStore.state.panels[action.panel].activeView === action.id ? "is-active" : ""}`}
+              onClick={() => panelStore.setActiveView(action.panel, action.id)}
+              title={action.label}
+              aria-label={action.label}
+            >
+              <Icon size={20} />
+            </button>
+          );
+        }}
       </For>
     </nav>
   );

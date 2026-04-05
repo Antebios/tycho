@@ -28,7 +28,8 @@ export function WorkspaceShell(): JSX.Element {
   const right = () => panelStore.state.panels["right-sidebar"];
   const bottom = () => panelStore.state.panels.bottom;
 
-  const panelToggleClass = (visible: boolean) => (visible ? "topbar-btn is-active" : "topbar-btn");
+  const panelToggleClass = (collapsed: boolean) =>
+    collapsed ? "topbar-btn is-active" : "topbar-btn";
 
   const style = () => ({
     "--left-width": `${left().visible && !left().collapsed ? left().size : 0}px`,
@@ -42,13 +43,22 @@ export function WorkspaceShell(): JSX.Element {
 
       <header class="grid-top" aria-label="Workbench panel toggles">
         <div class="topbar-group">
-          <button class={panelToggleClass(left().visible)} onClick={() => panelStore.toggleVisible("left-sidebar")}>
+          <button
+            class={panelToggleClass(left().collapsed)}
+            onClick={() => panelStore.toggleCollapse("left-sidebar")}
+          >
             Left Panel
           </button>
-          <button class={panelToggleClass(right().visible)} onClick={() => panelStore.toggleVisible("right-sidebar")}>
+          <button
+            class={panelToggleClass(right().collapsed)}
+            onClick={() => panelStore.toggleCollapse("right-sidebar")}
+          >
             Right Panel
           </button>
-          <button class={panelToggleClass(bottom().visible)} onClick={() => panelStore.toggleVisible("bottom")}>
+          <button
+            class={panelToggleClass(bottom().collapsed)}
+            onClick={() => panelStore.toggleCollapse("bottom")}
+          >
             Bottom Panel
           </button>
         </div>
@@ -59,13 +69,19 @@ export function WorkspaceShell(): JSX.Element {
           <Panel
             panel={left()}
             onToggleCollapse={() => panelStore.toggleCollapse("left-sidebar")}
-            onToggleVisible={() => panelStore.toggleVisible("left-sidebar")}
-            onDockChange={(dockSide) => panelStore.setDock("left-sidebar", dockSide)}
+            onDockChange={(dockSide) =>
+              panelStore.setDock("left-sidebar", dockSide)
+            }
           >
             {viewContent(left().activeView)}
           </Panel>
           <Show when={!left().collapsed}>
-            <PanelResizeHandle axis="x" onResize={(delta) => panelStore.setSize("left-sidebar", left().size + delta)} />
+            <PanelResizeHandle
+              axis="x"
+              onResize={(delta) =>
+                panelStore.setSize("left-sidebar", left().size + delta)
+              }
+            />
           </Show>
         </div>
       </Show>
@@ -74,7 +90,6 @@ export function WorkspaceShell(): JSX.Element {
         <Panel
           panel={center()}
           onToggleCollapse={() => panelStore.toggleCollapse("center")}
-          onToggleVisible={() => panelStore.toggleVisible("center")}
         >
           {viewContent(center().activeView)}
         </Panel>
@@ -83,13 +98,19 @@ export function WorkspaceShell(): JSX.Element {
       <Show when={right().visible}>
         <div class="grid-right">
           <Show when={!right().collapsed}>
-            <PanelResizeHandle axis="x" onResize={(delta) => panelStore.setSize("right-sidebar", right().size - delta)} />
+            <PanelResizeHandle
+              axis="x"
+              onResize={(delta) =>
+                panelStore.setSize("right-sidebar", right().size - delta)
+              }
+            />
           </Show>
           <Panel
             panel={right()}
             onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
-            onToggleVisible={() => panelStore.toggleVisible("right-sidebar")}
-            onDockChange={(dockSide) => panelStore.setDock("right-sidebar", dockSide)}
+            onDockChange={(dockSide) =>
+              panelStore.setDock("right-sidebar", dockSide)
+            }
           >
             {viewContent(right().activeView)}
           </Panel>
@@ -99,12 +120,16 @@ export function WorkspaceShell(): JSX.Element {
       <Show when={bottom().visible}>
         <div class="grid-bottom">
           <Show when={!bottom().collapsed}>
-            <PanelResizeHandle axis="y" onResize={(delta) => panelStore.setSize("bottom", bottom().size - delta)} />
+            <PanelResizeHandle
+              axis="y"
+              onResize={(delta) =>
+                panelStore.setSize("bottom", bottom().size - delta)
+              }
+            />
           </Show>
           <Panel
             panel={bottom()}
             onToggleCollapse={() => panelStore.toggleCollapse("bottom")}
-            onToggleVisible={() => panelStore.toggleVisible("bottom")}
           >
             {viewContent(bottom().activeView)}
           </Panel>

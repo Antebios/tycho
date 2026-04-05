@@ -1,5 +1,11 @@
 import { For, JSX } from "solid-js";
-import { Files, Search, GitBranch, Info, Home } from "solid-icons/ri";
+import {
+  TbOutlineFiles,
+  TbOutlineSearch,
+  TbOutlineGitMerge,
+  TbOutlineListDetails,
+  TbOutlineHome,
+} from "solid-icons/tb";
 import { panelStore, type ViewId } from "../state/panelStore";
 
 interface ActivityAction {
@@ -9,16 +15,16 @@ interface ActivityAction {
 }
 
 interface ActivityIcon {
-  icon: typeof Files;
+  icon: typeof TbOutlineFiles;
   label: string;
 }
 
 const iconMap: Record<ViewId, ActivityIcon> = {
-  "file-tree": { icon: Files, label: "Files" },
-  search: { icon: Search, label: "Search" },
-  git: { icon: GitBranch, label: "Git" },
-  details: { icon: Info, label: "Details" },
-  home: { icon: Home, label: "Home" },
+  "file-tree": { icon: TbOutlineFiles, label: "Files" },
+  search: { icon: TbOutlineSearch, label: "Search" },
+  git: { icon: TbOutlineGitMerge, label: "Git" },
+  details: { icon: TbOutlineListDetails, label: "Details" },
+  home: { icon: TbOutlineHome, label: "Home" },
 };
 
 const actions: ActivityAction[] = [
@@ -50,3 +56,5 @@ export function ActivityBar(): JSX.Element {
     </nav>
   );
 }
+
+

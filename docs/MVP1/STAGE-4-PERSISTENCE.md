@@ -389,7 +389,7 @@ None. All identified persistence bugs were fixed during Stage 4.
 
 ## Handoff Notes for MVP2
 
-Stage 4 completes MVP1. MVP2 can assume persistence is stable and focus on plugins.
+Stage 4 has not started yet. MVP2 should not assume persistence is complete until MVP1 is actually finished.
 
 **Key state contracts for plugins:**
 - Plugins can read workspaceStore (getActiveWorkspace)
@@ -398,14 +398,14 @@ Stage 4 completes MVP1. MVP2 can assume persistence is stable and focus on plugi
 
 ---
 
-**Stage 4 Incomplete:** Persistence is production-ready  
+**Stage 4 Status:** Not started; this document defines the intended target state  
 **Lines of Code Added:** ~500 (validation, serialization, recovery logic)  
 **Persistence Latency:** <100ms (debounced)  
 **Profile Support:** 5+ profiles can coexist  
 **Error Recovery:** 100% – no crashes from bad state
 
-**MVP1 Status:** 📋 ALL FOUR STAGES INCOMPLETE  
-**Ready for MVP2:** Yes
+**MVP1 Status:** 📋 Stage 1 in progress; Stages 2-4 not started  
+**Ready for MVP2:** No
 
 ---
 
@@ -413,16 +413,16 @@ Stage 4 completes MVP1. MVP2 can assume persistence is stable and focus on plugi
 
 | Component | Status | Quality | Notes |
 |-----------|--------|---------|-------|
-| Shell Foundation | 📋 | Production | Stable, extensible |
-| File Tree | 📋 | Production | High performance, fully accessible |
-| File List View | 📋 | Production | Multiple modes, keyboard nav |
-| Tabs & Breadcrumb | 📋 | Production | Fully persistent |
-| Context Menus | 📋 | Production | Standard cut/copy/paste/delete |
-| Persistence | 📋 | Production | Robust validation, error recovery |
-| **TOTAL** | **📋** | **PRODUCTION** | **Ready for users** |
+| Shell Foundation | 📋 | In progress | Active shell foundation work |
+| File Tree | 📋 | Planned | Depends on Stage 1 completion |
+| File List View | 📋 | Planned | Depends on Stage 2 |
+| Tabs & Breadcrumb | 📋 | Planned | Depends on Stage 3 |
+| Context Menus | 📋 | Planned | Depends on Stage 3 |
+| Persistence | 📋 | Planned | Depends on Stage 4 |
+| **TOTAL** | **📋** | **IN PROGRESS** | **Not ready for MVP2** |
 
 ---
 
 **Delivered By:** Richard (Tycho core team)  
 **Last Updated:** March 31, 2026  
-**Status:** MVP1 INCOMPLETE, shipped and ready for MVP2 kickoff
+**Status:** MVP1 Stage 1 still in progress

@@ -1,18 +1,18 @@
 # Tycho Roadmap – MVP1 through MVP4
 
-## Current Status (March 2026)
+## Current Status (April 2026)
 
-**MVP1 is complete.** The foundation is ready for extension.
+**MVP1 is still in progress.** Stage 1, the workspace shell foundation, is still being refined before later stages begin.
 
-## MVP1: Shell Foundation + File Manager Baseline ✅
+## MVP1: Shell Foundation + File Manager Baseline 🚧
 
-**Status:** COMPLETE (March 2026)  
-**Duration:** ~12 weeks  
-**Release Date:** Ready now
+**Status:** IN PROGRESS (April 2026)  
+**Duration:** ~12 weeks total  
+**Release Date:** Not ready
 
-### Scope Delivered
+### Planned Scope
 
-#### Stage 1: Shell Architecture (Complete)
+#### Stage 1: Shell Architecture (In Progress)
 - VS Code-style dockable layout with CSS Grid
 - Activity bar for view switching
 - Left/right/center/top/bottom/status regions
@@ -20,13 +20,13 @@
 - Persistent layout with localStorage
 
 **Acceptance Criteria:**
-- ✅ All six panel regions render correctly
-- ✅ Resize handles work smoothly
-- ✅ Dock menus display and execute commands
-- ✅ Layout persists across app restart
-- ✅ No layout regressions on 3+ monitor configurations
+- 📋 All six panel regions render correctly
+- 📋 Resize handles work smoothly
+- 📋 Dock menus display and execute commands
+- 📋 Layout persists across app restart
+- 📋 No layout regressions on 3+ monitor configurations
 
-#### Stage 2: File Tree & Navigation (Complete)
+#### Stage 2: File Tree & Navigation (Planned)
 - @tycho/solid-tree library with 148 passing tests
 - Virtualized rendering for 50K+ nodes at 60 fps
 - Full WAI-ARIA keyboard navigation (arrows, Home/End, Enter, Space, Delete, F2, type-ahead)
@@ -35,13 +35,13 @@
 - Git status badges (unstaged, staged, ignored)
 
 **Acceptance Criteria:**
-- ✅ 148/148 unit tests pass
-- ✅ 0 TypeScript errors
-- ✅ Tree renders 50K+ files smoothly
-- ✅ All WAI-ARIA tree behaviors work
-- ✅ Drag-drop moves/copies files correctly
+- 📋 148/148 unit tests pass
+- 📋 0 TypeScript errors
+- 📋 Tree renders 50K+ files smoothly
+- 📋 All WAI-ARIA tree behaviors work
+- 📋 Drag-drop moves/copies files correctly
 
-#### Stage 3: File Management UI (Complete)
+#### Stage 3: File Management UI (Planned)
 - FileTree wrapper component
 - File list views (list, details, grid variants)
 - Tab system (create, close, switch tabs)
@@ -50,23 +50,23 @@
 - Context menus (right-click, cut/copy/paste)
 
 **Acceptance Criteria:**
-- ✅ Navigation between tabs is instant
-- ✅ Breadcrumbs reflect current directory
-- ✅ Context menu operations work (copy, move, delete)
-- ✅ Multiple tabs can be open simultaneously
-- ✅ Tab order persists
+- 📋 Navigation between tabs is instant
+- 📋 Breadcrumbs reflect current directory
+- 📋 Context menu operations work (copy, move, delete)
+- 📋 Multiple tabs can be open simultaneously
+- 📋 Tab order persists
 
-#### Stage 4: Persistence & Workspace State (Complete)
+#### Stage 4: Persistence & Workspace State (Planned)
 - Workspace state schema (panels, tabs, active location, view modes)
 - localStorage-based persistence
 - Safe restore on app boot with fallbacks for corrupted data
 - Workspace profiles (named layouts that can be saved/loaded)
 
 **Acceptance Criteria:**
-- ✅ Close app with custom layout → reopen → layout restored
-- ✅ Corrupted localStorage doesn't crash app
-- ✅ Can save a named workspace and restore it later
-- ✅ Workspace contains all shell settings (panels, tabs, theme)
+- 📋 Close app with custom layout → reopen → layout restored
+- 📋 Corrupted localStorage doesn't crash app
+- 📋 Can save a named workspace and restore it later
+- 📋 Workspace contains all shell settings (panels, tabs, theme)
 
 ### Known Limitations (MVP1)
 

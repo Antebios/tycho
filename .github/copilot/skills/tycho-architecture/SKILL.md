@@ -19,12 +19,16 @@ Use this skill when a task touches system boundaries, not just a local file edit
 
 Read these first and align with them:
 
+- `docs/STATUS.md`
 - `docs/ARCHITECTURE.md`
 - `docs/DECISIONS.md`
 - `docs/ROADMAP.md`
+- `docs/MVP1/README.md` while MVP1 is active
 - `docs/MVP2/README.md` for extension work
 
 If implementation and docs conflict, prefer small changes and ask before broad rewrites.
+
+While MVP1 Stage 1 is still in progress, prioritize shell foundation quality and avoid assuming later milestone readiness.
 
 ## Architecture Rules
 

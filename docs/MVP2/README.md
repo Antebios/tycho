@@ -2,7 +2,7 @@
 
 **Status:** 📋 PLANNED  
 **Estimated Timeline:** 8 weeks (Q2 2026)  
-**Entry Criteria:** MVP1 complete ✅
+**Entry Criteria:** MVP1 complete; not met yet
 
 ## Goals
 

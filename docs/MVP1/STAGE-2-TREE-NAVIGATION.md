@@ -540,7 +540,7 @@ None. All performance and accessibility issues were resolved.
 
 ## Handoff Notes for Stage 3
 
-The tree is complete and ready to be paired with the file list view. Stage 3 will:
+Stage 2 has not started yet. Once Stage 1 is complete and Stage 2 is underway, Stage 3 will:
 1. Create FileListView component (matches FileTree interaction model)
 2. Create TabBar and Breadcrumb
 3. Wire FileTree and FileListView together via workspaceStore
@@ -553,9 +553,9 @@ The tree is complete and ready to be paired with the file list view. Stage 3 wil
 
 ---
 
-**Stage 2 Incomplete:** File tree is production-ready and passes accessibility tests  
+**Stage 2 Status:** Not started; this document defines the intended target state  
 **Lines of Code Added:** ~1,200 (headless library + SolidJS wrapper + tests)  
 **Test Coverage:** 100% of tree logic  
-**Performance:** Virtual rendering enables 100K+ nodes at 60 fps
+**Performance:** Target is virtual rendering that enables 100K+ nodes at 60 fps
 
 **Next:** [Stage 3 – File Management UI](STAGE-3-FILE-UI.md)

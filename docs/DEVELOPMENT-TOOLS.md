@@ -44,6 +44,11 @@ Preferred:
 - `typescript` in strict mode
 - `vite-plugin-solid` for Solid integration
 
+Suggested component approach:
+
+- Default to app-owned components styled with Tailwind CSS
+- If accessible primitives are needed, prefer `kobalte` as a focused headless foundation rather than adopting a large Solid UI kit
+
 ### Styling
 
 Preferred:
@@ -116,7 +121,7 @@ The matrix below defines default package decisions by category.
 |---|---|---|---|
 | UI framework | `solid-js` | none | React/Vue/Svelte for main app shell |
 | Styling | `tailwindcss`, `@tailwindcss/vite` | small utility CSS helpers | replacing Tailwind mid-milestone |
-| Component primitives | app-owned components | minimal focused primitives if needed | full alternative component framework stacks |
+| Component primitives | app-owned Tailwind-styled components | `kobalte`, minimal focused primitives if needed | full alternative component framework stacks |
 | Icons | `solid-icons` | local SVGs and tightly scoped icon subsets | heavy all-in icon bundles |
 
 ### State And Data Flow
@@ -164,6 +169,18 @@ The matrix below defines default package decisions by category.
 
 - If a package appears in `Allowed`, document the rationale in the PR and update this file if it becomes a repeated standard.
 - If a package in `Avoid` is truly required, record an ADR decision in `docs/DECISIONS.md` first.
+
+## UI Component Recommendation
+
+Tycho does not currently need a large component framework for SolidJS.
+
+Recommended direction:
+
+- Use Tailwind CSS for the design system and visual consistency
+- Build Tycho-owned `Button`, `Input`, `Checkbox`, `Dialog`, and `Menu` wrappers in the app
+- Introduce `kobalte` only for accessibility-sensitive primitives where building from scratch would add risk or duplicate effort
+
+This keeps the visual system project-owned while avoiding unnecessary MVP1 dependency weight.
 
 ## Current Package Snapshot
 

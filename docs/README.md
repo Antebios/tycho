@@ -9,11 +9,17 @@
 ## Quick Navigation
 
 ### For New Developers
+- **[Current Status](STATUS.md)** – Single source of truth for active milestone status and implementation scope
 - **[Quick Start Guide](QUICK-START.md)** – Clone, install, and run dev server in 5 minutes
 - **[Architecture Overview](ARCHITECTURE.md)** – High-level component relationships and data flow
 - **[Development Tools And Packages](DEVELOPMENT-TOOLS.md)** – Preferred toolchain and dependency guidance
 - **[Script Commands Reference](SCRIPT-COMMANDS.md)** – Script purpose and execution examples
 - **[Contributing Guide](CONTRIBUTING.md)** – Code style, PR process, commit conventions
+
+### For Coding Agents
+- **[Agent Context Index](AGENTS/README.md)** – Shared markdown entry point for Copilot and other coding agents
+- **[Current Status](STATUS.md)** – Active milestone and implementation reality
+- **[Coding Guardrails](AGENTS/CODING-GUARDRAILS.md)** – Stable engineering rules for agent-driven changes
 
 ### For Product Owners / Planning
 - **[Roadmap](ROADMAP.md)** – MVP2, MVP3, MVP4 milestones with timelines and deliverables
@@ -101,11 +107,13 @@ Plugins are runtime-loaded JavaScript modules that register views, commands, and
 
 ## Document Map
 
+- **[STATUS.md](STATUS.md)** – Canonical current milestone and implementation status
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** – Detailed architecture and design patterns
 - **[DECISIONS.md](DECISIONS.md)** – Architecture decisions (ADR-style) for future reference
 - **[ROADMAP.md](ROADMAP.md)** – Full timeline and feature roadmap MVP1 through MVP4
 - **[DEVELOPMENT-TOOLS.md](DEVELOPMENT-TOOLS.md)** – Preferred development tools, packages, and dependency policy
 - **[SCRIPT-COMMANDS.md](SCRIPT-COMMANDS.md)** – Script descriptions and run examples
+- **[AGENTS/](AGENTS/)** – Shared agent-facing context and workflow guidance
 - **[MVP1/](MVP1/)** – Historical documentation for completed MVP1
   - [Stage 1: Shell Foundation](MVP1/STAGE-1-SHELL-FOUNDATION.md)
   - [Stage 2: Tree & Navigation](MVP1/STAGE-2-TREE-NAVIGATION.md)

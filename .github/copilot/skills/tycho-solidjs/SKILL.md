@@ -14,6 +14,8 @@ Use this skill for frontend components and client state updates.
 - Wiring frontend interactions to Tauri commands
 - Improving layout orchestration and panel behavior
 
+While MVP1 Stage 1 is in progress, prioritize getting the workspace shell layout, panel behavior, and overall UI foundation correct before moving on to later-stage UI work.
+
 ## State Management Rules
 
 1. Keep state close to owning component or store.

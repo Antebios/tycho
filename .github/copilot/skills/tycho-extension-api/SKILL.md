@@ -7,6 +7,8 @@ description: Tycho MVP2 extension runtime guidance using `@codingame/monaco-vsco
 
 Use this skill for plugin/extension work in MVP2 and later.
 
+Do not treat this as active implementation scope while MVP1 Stage 1 is still in progress unless the user explicitly asks for MVP2 work.
+
 ## Use This Skill When
 
 - Implementing extension runtime or loader behavior
@@ -26,6 +28,7 @@ Tycho uses `@codingame/monaco-vscode-api` for VS Code API compatibility.
 ## Required References
 
 - `docs/MVP2/README.md`
+- `docs/STATUS.md`
 - `docs/DECISIONS.md` (ADR-006, ADR-012)
 - `docs/ARCHITECTURE.md`
 

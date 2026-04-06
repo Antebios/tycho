@@ -1,6 +1,8 @@
 # MVP1 – Foundation In Progress
 
-## Status: 🚧 STAGE 1 COMPLETE, MVP1 IN PROGRESS (April 2026)
+## Status: 🚧 STAGE 1 IN PROGRESS, MVP1 IN PROGRESS (April 2026)
+
+Authoritative current milestone status is tracked in [../STATUS.md](../STATUS.md). This document focuses on MVP1 planning and detail.
 
 MVP1 represents the first shippable version of Tycho with a functional shell and staged feature delivery. Stage 1 (Shell Foundation) is currently in progress in code. Stages 2-4 remain pending.
 
@@ -14,7 +16,7 @@ MVP1 represents the first shippable version of Tycho with a functional shell and
 | [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | Next | 1 sprint | 📋 Planned |
 | **Total** | **MVP1 window** | **~4-6 sprints** | **🚧 In Progress** |
 
-## Features Shipped in MVP1
+## MVP1 Target Scope And Partial Progress
 
 ### Core Shell Foundation
 - 📋 VS Code-inspired dockable layout with CSS Grid
@@ -103,12 +105,11 @@ Work in progress.
 
 ## Readiness for Stage 2
 
-✅ **Stage 1 exit criteria met:**
-- ✅ Shell architecture implemented and building
-- ✅ Panel state store implemented with persistence
-- ✅ Dock/collapse/resize foundation available
-- ✅ Activity and status bar scaffolding in place
-- ✅ Stage 2 can build tree/list functionality on this shell
+📋 **Stage 1 exit criteria are not met yet:**
+- 📋 Workspace shell visual design and layout need refinement
+- 📋 Panel behavior and interaction model still need iteration
+- 📋 Persistence behavior should not be treated as final yet
+- 📋 Stage 2 should wait until the shell foundation is satisfactory
 
 📋 **Not yet started is MVP1 Stage 2:**
 - File tree component integration
@@ -151,7 +152,9 @@ Work in progress.
 
 ## What's Next?
 
-**MVP2 (Planned Q2 2026):**
+Current active milestone reference: [../STATUS.md](../STATUS.md)
+
+**MVP2 (Planned Q2 2026, after MVP1):**
 - Plugin platform design and implementation
 - Built-in plugins (git, search, diff, format)
 - Settings UI and per-plugin configuration
@@ -160,10 +163,10 @@ Work in progress.
 **Immediate next steps:**
 1. Review MVP1 stage docs ([Stage 1](STAGE-1-SHELL-FOUNDATION.md), [Stage 2](STAGE-2-TREE-NAVIGATION.md), [Stage 3](STAGE-3-FILE-UI.md), [Stage 4](STAGE-4-PERSISTENCE.md))
 2. Validate feature set against [ROADMAP.md](../ROADMAP.md)
-3. Begin MVP2 design (PluginHost API, plugin manifest schema)
+3. Continue refining Stage 1 shell layout, styling, and interaction quality
 
 ---
 
 **Delivered By:** Richard (Tycho core team)  
 **Last Updated:** March 31, 2026  
-**Status:** Ready for MVP2 kickoff
+**Status:** MVP1 Stage 1 still in progress

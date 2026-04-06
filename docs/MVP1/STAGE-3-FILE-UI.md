@@ -416,7 +416,7 @@ None. All UI bugs were fixed during Stage 3.
 
 ## Handoff Notes for Stage 4
 
-Stage 3 completes the file manager functionality. Stage 4 focuses on persistence:
+Stage 3 has not started yet. Once Stage 3 is underway, Stage 4 will focus on persistence:
 
 1. Save workspace state to localStorage (all panels, tabs, selections)
 2. Load workspace state on app boot
@@ -428,7 +428,7 @@ Stage 3 completes the file manager functionality. Stage 4 focuses on persistence
 
 ---
 
-**Stage 3 Incomplete:** File management UI is production-ready  
+**Stage 3 Status:** Not started; this document defines the intended target state  
 **Lines of Code Added:** ~800 (components + store integration + tests)  
 **View Modes:** 4 (list, details, grid, gallery)  
 **Operations Supported:** Cut, copy, paste, delete, rename

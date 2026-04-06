@@ -418,6 +418,6 @@ Plugins receive this interface at runtime and can:
 
 ---
 
-**Status:** MVP1 complete, architecture stable  
-**Next Changes:** Plugin host (MVP2), remote file systems (MVP4)  
+**Status:** MVP1 Stage 1 in progress; shell architecture still being refined  
+**Next Changes:** Finalize workspace shell foundation, then continue MVP1 stages 2-4  
 **Last Updated:** March 31, 2026

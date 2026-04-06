@@ -1,28 +1,28 @@
 # Documentation Baseline: COMPLETE ✅
 
 **Completed:** March 31, 2026  
-**Status:** Phase 0 (Documentation gatekeeping) NOT STARTED  
-**Next Phase:** MVP2 engineering (when approved)
+**Status:** Documentation baseline complete; implementation remains in MVP1 Stage 1  
+**Next Phase:** Continue MVP1 Stage 1 refinement
 
 ## Summary of What Was Generated
 
 A comprehensive, production-ready documentation baseline has been created under `/home/richard/dev/tycho-tauri/docs`. This docs folder is now the single source of truth for Tycho project knowledge, replacing the legacy docs-old folder as the reference.
 
 ### Root-Level Documentation (Navigation & Planning)
-- **README.md** – Overview, status board (MVP1✅, MVP2📋, MVP3📋, MVP4📋), quick navigation
+- **README.md** – Overview, status board, quick navigation
 - **ARCHITECTURE.md** – Detailed 4-layer design (Desktop Shell, UI Layer, State Layer, Core Libraries), data flows, extension points
 - **ROADMAP.md** – MVP1 through MVP4 timeline, goals, scope, acceptance criteria, risks, effort estimates
 - **DECISIONS.md** – 11 architectural decision records (ADR-style): Tauri vs Electron, SolidJS vs React, headless tree design, state management, persistence strategy, plugin architecture, git integration, sidecars, package manager, keyboard navigation, testing
 - **QUICK-START.md** – 5-minute developer onboarding (prerequisites, clone, install, run, next steps)
 
-### MVP1 Documentation (Historical Record of Completed Work)
-**MVP1 Status:** ✅ COMPLETE (Mar 2026). All 4 stages documented with detailed technical design.
+### MVP1 Documentation (Active Milestone Planning)
+**MVP1 Status:** 🚧 IN PROGRESS. Stage 1 is active; all 4 stages are documented with technical design and target-state guidance.
 
-- **MVP1/README.md** – Overall status, timeline (4 stages, ~12 weeks), features shipped, testing results, known limitations, readiness for MVP2
+- **MVP1/README.md** – Overall status, timeline (4 stages, ~12 weeks), target scope, testing notes, known limitations, and current readiness
 - **MVP1/STAGE-1-SHELL-FOUNDATION.md** – Panel system design, WorkspaceShell orchestration, panelStore state management, UX contract, CSS Grid layout, design decisions, acceptance criteria, testing, handoff notes
 - **MVP1/STAGE-2-TREE-NAVIGATION.md** – Headless tree library architecture (@tycho/solid-tree), flattenTree algorithm, createTreeState factory, createTreeKeyboard/DND/Icons addons, FileTree wrapper, virtual rendering (TanStack Virtual), git status badges, performance benchmarks, keyboard navigation spec, testing results
 - **MVP1/STAGE-3-FILE-UI.md** – File list views (DetailsList, CompactList, GridView, GalleryView), TabBar component, Breadcrumb navigation, ContextMenu, file operations integration (cut/copy/paste), workspaceStore contracts, acceptance criteria, testing
-- **MVP1/STAGE-4-PERSISTENCE.md** – Persistence architecture (real-time sync, workspace profiles, error recovery), panelStore + workspaceStore serialization, localStorage debouncing, workspace profile API, schema validation, boot sequence, migration strategy, testing, production-ready persistence
+- **MVP1/STAGE-4-PERSISTENCE.md** – Persistence architecture (real-time sync, workspace profiles, error recovery), panelStore + workspaceStore serialization, localStorage debouncing, workspace profile API, schema validation, boot sequence, migration strategy, and testing targets
 
 ### Future Milestone Documentation (MVP2–MVP4 Planning)
 **Designed for easy transition from planning to implementation.**
@@ -35,7 +35,7 @@ A comprehensive, production-ready documentation baseline has been created under 
 **Entry criteria for each phase; how to resume work.**
 
 - **HANDOFF/SESSION-RESUME.md** – Complete guide for resuming work after a break
-  - Quick orientation (5 min): current status (MVP1✅, MVP2📋), code layout, key files
+  - Quick orientation (5 min): current status (MVP1 Stage 1 in progress, MVP2 planned), code layout, key files
   - Understanding MVP1: order to read stage docs, time investment
   - Building & running: dev server, tests, production build
   - Architecture essentials: 3-layer design, data flow, key abstractions
@@ -61,11 +61,11 @@ A comprehensive, production-ready documentation baseline has been created under 
 docs/
 ├── README.md                          # Start here: overview + quick nav
 ├── ARCHITECTURE.md                    # Deep design: 4 layers, data flows
-├── ROADMAP.md                         # Timeline: MVP1✅ → MVP4 (2026+)
+├── ROADMAP.md                         # Timeline: MVP1 in progress → MVP4 (2026+)
 ├── DECISIONS.md                       # ADR log: 11 major decisions + rationale
 ├── QUICK-START.md                     # 5-min dev setup
 │
-├── MVP1/                              # Historical: MVP1 complete ✅
+├── MVP1/                              # Active milestone: MVP1 in progress
 │   ├── README.md                      # Stage timeline, features, testing results
 │   ├── STAGE-1-SHELL-FOUNDATION.md   # Dockable panels, CSS Grid, panelStore
 │   ├── STAGE-2-TREE-NAVIGATION.md    # Headless tree, virtualization, keyboard nav
@@ -89,7 +89,7 @@ docs/
 ## Quality Assurance
 
 ✅ **Content Verification:**
-- All MVP1 stage docs describe completed, tested work (200+ passing tests, >85% coverage)
+- All MVP1 stage docs describe target state and current status with enough detail to guide implementation
 - All MVP2–MVP4 docs provide detailed architecture and acceptance criteria
 - Handoff docs are actionable and comprehensive
 - Internal doc links are correct (cross-references work)
@@ -109,12 +109,12 @@ docs/
 
 ## How to Use This Documentation
 
-### For **Starting MVP2** (Next Phase):
+### For **Continuing MVP1** (Current Phase):
 1. Read [README.md](README.md) for orientation (5 min)
 2. Read [ARCHITECTURE.md](ARCHITECTURE.md) for context (30 min)
-3. Read [MVP2/README.md](MVP2/README.md) for scope and design (1 hour)
-4. Use [HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md](HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md) to verify readiness
-5. Start implementation with clear architecture and acceptance criteria
+3. Read [MVP1/README.md](MVP1/README.md) and [MVP1/STAGE-1-SHELL-FOUNDATION.md](MVP1/STAGE-1-SHELL-FOUNDATION.md) for active scope
+4. Use [STATUS.md](STATUS.md) and [AGENTS/README.md](AGENTS/README.md) to confirm current priorities
+5. Refine Stage 1 before advancing to later phases
 
 ### For **Resuming Work After Break:**
 1. Read [HANDOFF/SESSION-RESUME.md](HANDOFF/SESSION-RESUME.md) (30 min)
@@ -156,11 +156,11 @@ docs/
 
 ## Next Steps
 
-### For MVP2 Start:
+### For Ongoing MVP1 Work:
 1. ✅ Documentation complete and reviewed
-2. 📋 Use [IMPLEMENTATION-READY-CHECKLIST.md](HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md) to verify MVP2 readiness criteria
-3. 📋 Design PluginHost API in detail (kick off design phase)
-4. 📋 Begin MVP2 engineering (~8 weeks, Q2 2026)
+2. 📋 Use [IMPLEMENTATION-READY-CHECKLIST.md](HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md) only after MVP1 is actually complete
+3. 📋 Continue Stage 1 shell refinement and align docs with implementation
+4. 📋 Revisit MVP2 planning after MVP1 exit criteria are met
 
 ### For Ongoing Development:
 1. Keep docs current during implementation (update as you build)
@@ -182,10 +182,10 @@ All `/docs` files are in place, comprehensive, and production-ready.
 MVPs 1–4 are documented with clear scope, architecture, and acceptance criteria.  
 Handoff and continuity docs enable seamless team transitions and knowledge transfer.
 
-**The documentation gate for MVP2 is now open. Engineering can proceed with confidence.**
+**The documentation baseline is ready to support ongoing MVP1 work and later milestone planning.**
 
 ---
 
 **Generated:** March 31, 2026  
 **Maintained By:** Richard (Tycho core team)  
-**Next Review:** Week before MVP2 kickoff
+**Next Review:** During MVP1 Stage 1 refinement

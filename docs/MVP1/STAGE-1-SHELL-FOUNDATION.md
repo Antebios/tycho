@@ -203,7 +203,7 @@ MVP1 simplicity; layout state is small (~10KB). If workspace state grows in MVP3
 ### Why Activity Bar on Left?
 Follows VS Code convention. Icons are vertical and narrow (40px). Left edge is natural for "navigation" since text reads left-to-right.
 
-## Acceptance Criteria – Met 📋
+## Acceptance Criteria – Target State 📋
 
 - 📋 All six panel regions render correctly (left, right, center, top, bottom, status)
 - 📋 Resize dividers are draggable and update panel widths/heights smoothly
@@ -234,7 +234,7 @@ Follows VS Code convention. Icons are vertical and narrow (40px). Left edge is n
 
 ## Known Issues
 
-None identified. All discovered issues during stage 1 were resolved before moving to stage 2.
+Stage 1 is still in progress. The current workspace shell look and feel is not yet satisfactory, so layout, spacing, panel chrome, and interaction details are still under active iteration.
 
 ## Risks Identified & Resolved
 
@@ -252,7 +252,7 @@ None identified. All discovered issues during stage 1 were resolved before movin
 
 ## Handoff Notes for Stage 2
 
-The shell foundation is stable and ready for content (FileTree, FileListView). Stage 2 will:
+Stage 2 should not begin until the shell foundation is satisfactory. Once Stage 1 is complete, Stage 2 will:
 1. Create FileTree component (wraps @tycho/solid-tree headless library)
 2. Create FileListView component
 3. Both components plug into Panel via `activeView` signal
@@ -268,9 +268,9 @@ The shell foundation is stable and ready for content (FileTree, FileListView). S
 
 ---
 
-**Stage 1 Incomplete:** Shell foundation is production-ready  
+**Stage 1 Status:** In progress; shell foundation is not final yet  
 **Lines of Code Added:** ~600 (shell orchestration + tests)  
 **Test Coverage:** 100% of panelStore logic  
-**Performance:** Layout renders in <60ms; resize is 60 fps  
+**Performance:** Early implementation renders and resizes acceptably, but UX quality is still under review  
 
 **Next:** [Stage 2 – Tree & Navigation](STAGE-2-TREE-NAVIGATION.md)

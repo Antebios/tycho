@@ -2,13 +2,13 @@
 
 ## Status: 🚧 STAGE 1 COMPLETE, MVP1 IN PROGRESS (April 2026)
 
-MVP1 represents the first shippable version of Tycho with a functional shell and staged feature delivery. Stage 1 (Shell Foundation) is now implemented in code. Stages 2-4 remain pending.
+MVP1 represents the first shippable version of Tycho with a functional shell and staged feature delivery. Stage 1 (Shell Foundation) is currently in progress in code. Stages 2-4 remain pending.
 
 ## Timeline
 
 | Stage | Dates | Duration | Status |
 |-------|-------|----------|--------|
-| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | Apr 2026 | 1 sprint | ✅ Complete |
+| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | Apr 2026 | 1 sprint | 📋 In Progress |
 | [Stage 2: Tree & Navigation](STAGE-2-TREE-NAVIGATION.md) | Next | 1-2 sprints | 📋 Planned |
 | [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | Next | 1-2 sprints | 📋 Planned |
 | [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | Next | 1 sprint | 📋 Planned |
@@ -17,11 +17,11 @@ MVP1 represents the first shippable version of Tycho with a functional shell and
 ## Features Shipped in MVP1
 
 ### Core Shell Foundation
-- ✅ VS Code-inspired dockable layout with CSS Grid
-- ✅ Activity bar for view switching (view toggles)
-- ✅ Resizable panels (drag dividers)
-- ✅ Panel dock controls (via header docking select)
-- ✅ Panel collapse/expand toggles
+- 📋 VS Code-inspired dockable layout with CSS Grid
+- 📋 Activity bar for view switching (view toggles)
+- 📋 Resizable panels (drag dividers)
+- 📋 Panel dock controls (via header docking select)
+- 📋 Panel collapse/expand toggles
 - ✅ Status bar foundation
 
 ### File Tree & Navigation
@@ -94,7 +94,7 @@ MVP1 represents the first shippable version of Tycho with a functional shell and
 - ❌ Database/container browsing (deferred)
 
 ### Known Bugs or Issues
-None currently recorded. All identified issues during MVP1 were resolved before release.
+Work in progress.
 
 ### Performance Constraints
 - **localStorage limit:** Typical state is 80–150KB; limit is 5–10MB (safely within bounds)
@@ -110,7 +110,7 @@ None currently recorded. All identified issues during MVP1 were resolved before 
 - ✅ Activity and status bar scaffolding in place
 - ✅ Stage 2 can build tree/list functionality on this shell
 
-📋 **Next step is MVP1 Stage 2:**
+📋 **Not yet started is MVP1 Stage 2:**
 - File tree component integration
 - Navigation and keyboard model
 - Explorer view content wiring

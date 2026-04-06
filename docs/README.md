@@ -4,7 +4,7 @@
 
 **Tycho** is a cross-platform, modular file manager designed for power users who demand extensibility, keyboard-first navigation, and modern panel-based workflows inspired by Directory Opus, Total Commander, and VS Code.
 
-**Current Status:** MVP1 complete (March 2026). Shell foundation, file tree, tabs, and persistence all functional and tested.
+**Current Status:** MVP1 in progress (March 2026). Shell foundation, file tree, tabs, and persistence all functional and tested.
 
 ## Quick Navigation
 
@@ -28,7 +28,7 @@
 
 | Milestone |   Status   | Completion |                    Key Deliverable             |
 |-----------|------------|------------|------------------------------------------------|
-| **MVP1**  | 📋 Planned | March 2026 | Shell foundation, file tree, tabs, persistence |
+| **MVP1**  | 📋 In Progress | March 2026 | Shell foundation, file tree, tabs, persistence |
 | **MVP2**  | 📋 Planned | Q2 2026    | Plugin system, selective VSX compatibility, git integration |
 | **MVP3**  | 📋 Planned | Q3/Q4 2026 | Dual-pane, file operation queue, advanced search, deeper git |
 | **MVP4**  | 📋 Planned | 2026+      | Devices, network shares, SFTP, cloud storage |

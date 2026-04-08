@@ -1,5 +1,6 @@
 import { JSX, Show } from "solid-js";
 import { ActivityBar } from "./ActivityBar";
+import { Header } from "./Header";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { StatusBar } from "./StatusBar";
@@ -8,18 +9,60 @@ import { panelStore } from "../state/panelStore";
 function viewContent(view: string): JSX.Element {
   switch (view) {
     case "file-tree":
-      return <p>Tree View placeholder. Stage 2 will provide tree implementation.</p>;
+      return (
+        <div class="panel-placeholder">
+          <div class="panel-placeholder-text">
+            File Tree - Stage 2 work to implement virtualized tree component
+          </div>
+        </div>
+      );
     case "search":
-      return <p>Search View placeholder.</p>;
+      return (
+        <div class="panel-placeholder">
+          <div class="panel-placeholder-text">
+            Search View - Find files and content across workspace
+          </div>
+        </div>
+      );
     case "git":
-      return <p>Git View placeholder.</p>;
+      return (
+        <div class="panel-placeholder">
+          <div class="panel-placeholder-text">
+            Git View - Track changes and manage version control
+          </div>
+        </div>
+      );
     case "details":
-      return <p>Details Pane placeholder.</p>;
+      return (
+        <div class="panel-placeholder">
+          <div class="panel-placeholder-text">
+            Details Pane - File properties and metadata
+          </div>
+        </div>
+      );
     case "tasks":
-      return <p>Background tasks and terminal area placeholder.</p>;
+      return (
+        <div class="panel-placeholder">
+          <div class="panel-placeholder-text">
+            Terminal & Tasks - Run commands and background processes
+          </div>
+        </div>
+      );
     default:
-      return <p>Workspace home placeholder.</p>;
+      return (
+        <div class="panel-placeholder">
+          <div class="panel-placeholder-text">
+            Welcome to Tycho - MVP1 Stage 1 Shell Foundation
+          </div>
+        </div>
+      );
   }
+}
+
+function panelIdFromHeaderToggle(panel: "left" | "right" | "bottom") {
+  if (panel === "left") return "left-sidebar";
+  if (panel === "right") return "right-sidebar";
+  return "bottom";
 }
 
 export function WorkspaceShell(): JSX.Element {
@@ -27,9 +70,6 @@ export function WorkspaceShell(): JSX.Element {
   const center = () => panelStore.state.panels.center;
   const right = () => panelStore.state.panels["right-sidebar"];
   const bottom = () => panelStore.state.panels.bottom;
-
-  const panelToggleClass = (collapsed: boolean) =>
-    collapsed ? "topbar-btn is-active" : "topbar-btn";
 
   const style = () => ({
     "--left-width": `${left().visible && !left().collapsed ? left().size : 0}px`,
@@ -39,30 +79,11 @@ export function WorkspaceShell(): JSX.Element {
 
   return (
     <main class="workspace-shell" style={style()}>
-      <ActivityBar />
+      <Header
+        onPanelToggle={(panel) => panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))}
+      />
 
-      <header class="grid-top" aria-label="Workbench panel toggles">
-        <div class="topbar-group">
-          <button
-            class={panelToggleClass(left().collapsed)}
-            onClick={() => panelStore.toggleCollapse("left-sidebar")}
-          >
-            Left Panel
-          </button>
-          <button
-            class={panelToggleClass(right().collapsed)}
-            onClick={() => panelStore.toggleCollapse("right-sidebar")}
-          >
-            Right Panel
-          </button>
-          <button
-            class={panelToggleClass(bottom().collapsed)}
-            onClick={() => panelStore.toggleCollapse("bottom")}
-          >
-            Bottom Panel
-          </button>
-        </div>
-      </header>
+      <ActivityBar />
 
       <Show when={left().visible}>
         <div class="grid-left">

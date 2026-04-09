@@ -1,6 +1,13 @@
 import { JSX, Show } from "solid-js";
 import type { PanelConfig, DockSide } from "../state/panelStore";
 
+const dockOptions: Array<{ side: DockSide; icon: string; label: string }> = [
+  { side: "left", icon: "west", label: "Dock left" },
+  { side: "center", icon: "crop_square", label: "Dock center" },
+  { side: "right", icon: "east", label: "Dock right" },
+  { side: "bottom", icon: "south", label: "Dock bottom" },
+];
+
 interface PanelProps {
   panel: PanelConfig;
   onToggleCollapse: () => void;
@@ -21,25 +28,30 @@ export function Panel(props: PanelProps): JSX.Element {
         </div>
         <div class="panel-controls">
           <Show when={props.onDockChange}>
-            <select
-              class="panel-dock-select"
-              value={props.panel.dockSide}
-              onChange={(event) =>
-                props.onDockChange?.(event.currentTarget.value as DockSide)
-              }
+            <div
+              class="panel-dock-group"
+              role="group"
               aria-label={`Dock ${props.panel.title}`}
             >
-              <option value="left">Left</option>
-              <option value="center">Center</option>
-              <option value="right">Right</option>
-              <option value="bottom">Bottom</option>
-            </select>
+              {dockOptions.map((option) => (
+                <button
+                  class={`panel-dock-btn ${props.panel.dockSide === option.side ? "is-active" : ""}`}
+                  onClick={() => props.onDockChange?.(option.side)}
+                  title={option.label}
+                  aria-label={option.label}
+                >
+                  <span class="material-symbols-outlined">{option.icon}</span>
+                </button>
+              ))}
+            </div>
           </Show>
           <button
             class="panel-btn"
             onClick={props.onToggleCollapse}
             title={props.panel.collapsed ? "Expand" : "Collapse"}
-            aria-label={props.panel.collapsed ? "Expand panel" : "Collapse panel"}
+            aria-label={
+              props.panel.collapsed ? "Expand panel" : "Collapse panel"
+            }
           >
             <span class="material-symbols-outlined">
               {props.panel.collapsed ? "unfold_more" : "unfold_less"}

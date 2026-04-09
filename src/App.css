@@ -349,14 +349,41 @@ body,
   gap: 6px;
 }
 
-.panel-dock-select {
-  height: 28px;
-  border-radius: 2px;
+.panel-dock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  border-radius: 3px;
   background: var(--surface-container-high);
+}
+
+.panel-dock-btn {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.panel-dock-btn:hover {
+  background: color-mix(in srgb, var(--surface-bright) 70%, transparent);
   color: var(--on-surface);
-  padding: 0 8px;
-  font-size: 11px;
+}
+
+.panel-dock-btn.is-active {
+  background: color-mix(in srgb, var(--primary-container) 25%, transparent);
+  color: var(--primary);
+}
+
+.panel-dock-btn .material-symbols-outlined {
+  font-size: 14px;
 }
 
 .panel-btn {

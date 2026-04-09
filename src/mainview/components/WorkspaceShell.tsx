@@ -1,4 +1,9 @@
-import { JSX, Show } from "solid-js";
+import { For, JSX, Show, createSignal } from "solid-js";
+import {
+  AiOutlineArrowLeft,
+  AiOutlineArrowRight,
+  AiOutlineArrowDown,
+} from "solid-icons/ai";
 import { ActivityBar } from "./ActivityBar";
 import { Header } from "./Header";
 import { Panel } from "./Panel";
@@ -6,11 +11,32 @@ import { PanelResizeHandle } from "./PanelResizeHandle";
 import { StatusBar } from "./StatusBar";
 import { panelStore } from "../state/panelStore";
 import { viewRegistry } from "./views";
-import type { ViewId } from "../state/panelStore";
+import type {
+  ModuleDock,
+  ModuleId,
+  PanelConfig,
+  ViewId,
+} from "../state/panelStore";
+
+const moduleTitles: Record<ModuleId, string> = {
+  "file-tree": "Explorer",
+  search: "Search",
+  git: "Git",
+  details: "Details",
+  tasks: "Tasks",
+};
 
 function renderView(viewId: ViewId): JSX.Element {
   const ViewComponent = viewRegistry[viewId];
   return ViewComponent ? <ViewComponent /> : null;
+}
+
+function renderEmptyDock(message: string): JSX.Element {
+  return (
+    <div class="panel-placeholder">
+      <div class="panel-placeholder-text">{message}</div>
+    </div>
+  );
 }
 
 function panelIdFromHeaderToggle(panel: "left" | "right" | "bottom") {
@@ -20,10 +46,113 @@ function panelIdFromHeaderToggle(panel: "left" | "right" | "bottom") {
 }
 
 export function WorkspaceShell(): JSX.Element {
+  const [contextMenu, setContextMenu] = createSignal<{
+    moduleId: ModuleId;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
+
   const left = () => panelStore.state.panels["left-sidebar"];
   const center = () => panelStore.state.panels.center;
   const right = () => panelStore.state.panels["right-sidebar"];
   const bottom = () => panelStore.state.panels.bottom;
+
+  const modulesInDock = (dock: ModuleDock): ModuleId[] => {
+    const entries = Object.entries(panelStore.state.moduleDock) as Array<
+      [ModuleId, ModuleDock]
+    >;
+    return entries
+      .filter(([, assignedDock]) => assignedDock === dock)
+      .map(([moduleId]) => moduleId);
+  };
+
+  const activeModuleForDock = (dock: ModuleDock): ModuleId | null => {
+    const active = panelStore.state.activeByDock[dock];
+    if (active && panelStore.state.moduleDock[active] === dock) {
+      return active;
+    }
+
+    return modulesInDock(dock)[0] ?? null;
+  };
+
+  const panelForDock = (
+    panel: PanelConfig,
+    dock: ModuleDock,
+    emptyTitle: string,
+  ): PanelConfig => {
+    const activeModule = activeModuleForDock(dock);
+    return {
+      ...panel,
+      title: activeModule ? moduleTitles[activeModule] : emptyTitle,
+      activeView: (activeModule ?? "home") as ViewId,
+      dockSide: dock,
+    };
+  };
+
+  const leftPanel = () => panelForDock(left(), "left", "Primary");
+  const rightPanel = () => panelForDock(right(), "right", "Secondary");
+  const bottomPanel = () => panelForDock(bottom(), "bottom", "Bottom");
+
+  const moveActiveModule = (fromDock: ModuleDock, toDock: ModuleDock) => {
+    const activeModule = activeModuleForDock(fromDock);
+    if (!activeModule) {
+      return;
+    }
+
+    panelStore.moveModule(activeModule, toDock);
+  };
+
+  const handleBottomTabContextMenu = (
+    event: MouseEvent,
+    moduleId: ModuleId,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({
+      moduleId,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  };
+
+  const moveModuleTo = (dock: ModuleDock) => {
+    const menu = contextMenu();
+    if (menu) {
+      panelStore.moveModule(menu.moduleId, dock);
+      setContextMenu(null);
+    }
+  };
+
+  const closeContextMenu = () => setContextMenu(null);
+
+  const handleDragOver = (event: DragEvent, dock: ModuleDock) => {
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = "move";
+    setDragOverDock(dock);
+  };
+
+  const handleDragLeave = () => {
+    setDragOverDock(null);
+  };
+
+  const handleDrop = (event: DragEvent, dock: ModuleDock) => {
+    event.preventDefault();
+    const moduleId = event.dataTransfer?.getData("moduleId");
+    if (moduleId && panelStore.state.moduleDock[moduleId as ModuleId]) {
+      panelStore.moveModule(moduleId as ModuleId, dock);
+    }
+    setDragOverDock(null);
+  };
+
+  const bottomModules = () =>
+    panelStore.state.bottomTabOrder.filter(
+      (moduleId) => panelStore.state.moduleDock[moduleId] === "bottom",
+    );
+
+  const activeLeft = () => activeModuleForDock("left");
+  const activeRight = () => activeModuleForDock("right");
+  const activeBottom = () => activeModuleForDock("bottom");
 
   const style = () => ({
     "--left-width": `${left().visible && !left().collapsed ? left().size : 0}px`,
@@ -42,15 +171,25 @@ export function WorkspaceShell(): JSX.Element {
       <ActivityBar />
 
       <Show when={left().visible}>
-        <div class="grid-left">
+        <div
+          class="grid-left drop-zone"
+          classList={{ "is-drag-over": dragOverDock() === "left" }}
+          onDragOver={(e) => handleDragOver(e, "left")}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => handleDrop(e, "left")}
+        >
           <Panel
-            panel={left()}
-            onToggleCollapse={() => panelStore.toggleCollapse("left-sidebar")}
-            onDockChange={(dockSide) =>
-              panelStore.setDock("left-sidebar", dockSide)
+            panel={leftPanel()}
+            moduleId={activeLeft()}
+            onHeaderContextMenu={
+              activeLeft() ? handleBottomTabContextMenu : undefined
             }
+            onToggleCollapse={() => panelStore.toggleCollapse("left-sidebar")}
+            onDockChange={(dockSide) => moveActiveModule("left", dockSide)}
           >
-            {renderView(left().activeView)}
+            {activeLeft()
+              ? renderView(activeLeft() as ModuleId)
+              : renderEmptyDock("No modules docked to Primary.")}
           </Panel>
           <Show when={!left().collapsed}>
             <PanelResizeHandle
@@ -76,7 +215,13 @@ export function WorkspaceShell(): JSX.Element {
       </div>
 
       <Show when={right().visible}>
-        <div class="grid-right">
+        <div
+          class="grid-right drop-zone"
+          classList={{ "is-drag-over": dragOverDock() === "right" }}
+          onDragOver={(e) => handleDragOver(e, "right")}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => handleDrop(e, "right")}
+        >
           <Show when={!right().collapsed}>
             <PanelResizeHandle
               axis="x"
@@ -89,19 +234,29 @@ export function WorkspaceShell(): JSX.Element {
             />
           </Show>
           <Panel
-            panel={right()}
-            onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
-            onDockChange={(dockSide) =>
-              panelStore.setDock("right-sidebar", dockSide)
+            panel={rightPanel()}
+            moduleId={activeRight()}
+            onHeaderContextMenu={
+              activeRight() ? handleBottomTabContextMenu : undefined
             }
+            onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
+            onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
           >
-            {renderView(right().activeView)}
+            {activeRight()
+              ? renderView(activeRight() as ModuleId)
+              : renderEmptyDock("No modules docked to Secondary.")}
           </Panel>
         </div>
       </Show>
 
       <Show when={bottom().visible}>
-        <div class="grid-bottom">
+        <div
+          class="grid-bottom drop-zone"
+          classList={{ "is-drag-over": dragOverDock() === "bottom" }}
+          onDragOver={(e) => handleDragOver(e, "bottom")}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => handleDrop(e, "bottom")}
+        >
           <Show when={!bottom().collapsed}>
             <PanelResizeHandle
               axis="y"
@@ -112,10 +267,36 @@ export function WorkspaceShell(): JSX.Element {
             />
           </Show>
           <Panel
-            panel={bottom()}
+            panel={bottomPanel()}
+            moduleId={activeBottom()}
+            onHeaderContextMenu={
+              activeBottom() ? handleBottomTabContextMenu : undefined
+            }
             onToggleCollapse={() => panelStore.toggleCollapse("bottom")}
+            onDockChange={(dockSide) => moveActiveModule("bottom", dockSide)}
           >
-            {renderView(bottom().activeView)}
+            <div class="bottom-tabs" role="tablist" aria-label="Bottom modules">
+              <For each={bottomModules()}>
+                {(moduleId) => (
+                  <button
+                    class={`bottom-tab ${activeBottom() === moduleId ? "is-active" : ""}`}
+                    role="tab"
+                    aria-selected={activeBottom() === moduleId}
+                    onClick={() =>
+                      panelStore.setActiveDockModule("bottom", moduleId)
+                    }
+                    onContextMenu={(e) =>
+                      handleBottomTabContextMenu(e, moduleId)
+                    }
+                  >
+                    {moduleTitles[moduleId]}
+                  </button>
+                )}
+              </For>
+            </div>
+            {activeBottom()
+              ? renderView(activeBottom() as ModuleId)
+              : renderEmptyDock("No modules docked to Bottom.")}
           </Panel>
         </div>
       </Show>
@@ -123,6 +304,53 @@ export function WorkspaceShell(): JSX.Element {
       <div class="grid-status">
         <StatusBar />
       </div>
+
+      <Show when={contextMenu()}>
+        {(menu) => (
+          <>
+            <div
+              class="context-menu-overlay"
+              onClick={closeContextMenu}
+              onContextMenu={(e) => e.preventDefault()}
+            />
+            <div
+              class="context-menu"
+              style={{
+                left: `${menu().x}px`,
+                top: `${menu().y}px`,
+              }}
+            >
+              <button
+                class="context-menu-item"
+                onClick={() => moveModuleTo("left")}
+              >
+                <span class="context-menu-icon">
+                  <AiOutlineArrowLeft size={16} />
+                </span>
+                Move to Primary (Left)
+              </button>
+              <button
+                class="context-menu-item"
+                onClick={() => moveModuleTo("right")}
+              >
+                <span class="context-menu-icon">
+                  <AiOutlineArrowRight size={16} />
+                </span>
+                Move to Secondary (Right)
+              </button>
+              <button
+                class="context-menu-item"
+                onClick={() => moveModuleTo("bottom")}
+              >
+                <span class="context-menu-icon">
+                  <AiOutlineArrowDown size={16} />
+                </span>
+                Move to Bottom
+              </button>
+            </div>
+          </>
+        )}
+      </Show>
     </main>
   );
 }

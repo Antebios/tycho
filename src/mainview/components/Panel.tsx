@@ -1,9 +1,10 @@
 import { JSX, Show } from "solid-js";
-import type { PanelConfig, DockSide } from "../state/panelStore";
+import type { PanelConfig, DockSide, ModuleId } from "../state/panelStore";
 
-const dockOptions: Array<{ side: DockSide; icon: string; label: string }> = [
+type DockTarget = Exclude<DockSide, "center">;
+
+const dockOptions: Array<{ side: DockTarget; icon: string; label: string }> = [
   { side: "left", icon: "west", label: "Dock left" },
-  { side: "center", icon: "crop_square", label: "Dock center" },
   { side: "right", icon: "east", label: "Dock right" },
   { side: "bottom", icon: "south", label: "Dock bottom" },
 ];
@@ -12,16 +13,24 @@ interface PanelProps {
   panel: PanelConfig;
   onToggleCollapse: () => void;
   onToggleVisible?: () => void;
-  onDockChange?: (dockSide: DockSide) => void;
+  onDockChange?: (dockSide: DockTarget) => void;
+  moduleId?: ModuleId;
+  onHeaderContextMenu?: (event: MouseEvent, moduleId: ModuleId) => void;
   children: JSX.Element;
 }
 
 export function Panel(props: PanelProps): JSX.Element {
+  const handleHeaderContextMenu = (event: MouseEvent) => {
+    if (props.moduleId && props.onHeaderContextMenu) {
+      props.onHeaderContextMenu(event, props.moduleId);
+    }
+  };
+
   return (
     <section
       class={`panel panel-${props.panel.id} ${props.panel.collapsed ? "is-collapsed" : ""}`}
     >
-      <header class="panel-header">
+      <header class="panel-header" onContextMenu={handleHeaderContextMenu}>
         <div class="panel-title-wrap">
           <h2 class="panel-title">{props.panel.title}</h2>
           <span class="panel-view-pill">{props.panel.activeView}</span>

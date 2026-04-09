@@ -415,6 +415,37 @@ body,
   padding: 12px;
 }
 
+.bottom-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px -4px 10px;
+  padding: 0 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 25%, transparent);
+}
+
+.bottom-tab {
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
+  border-radius: 4px;
+  background: var(--surface-container-high);
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  line-height: 1;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.bottom-tab:hover {
+  color: var(--on-surface);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--outline-variant));
+}
+
+.bottom-tab.is-active {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary-container) 20%, var(--surface-container-high));
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--outline-variant));
+}
+
 .panel-resize-handle {
   width: 4px;
   flex-shrink: 0;
@@ -467,6 +498,80 @@ body,
 .panel-placeholder-text {
   color: var(--on-surface-variant);
   font-size: 12px;
+}
+
+.context-menu-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 9998;
+}
+
+.context-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--surface-container-highest);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 9999;
+  min-width: 180px;
+}
+
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.context-menu-item:hover {
+  background: color-mix(in srgb, var(--primary-container) 30%, transparent);
+  color: var(--primary);
+}
+
+.context-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  font-size: 10px;
+}
+
+.drag-ghost {
+  position: fixed;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--primary-container) 40%, transparent);
+  border: 2px solid var(--primary);
+  border-radius: 4px;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 10000;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.drop-zone {
+  position: relative;
+  border-radius: 4px;
+}
+
+.drop-zone.is-drag-over {
+  background: color-mix(in srgb, var(--primary-container) 15%, transparent);
+  border: 2px solid var(--primary);
 }
 
 @media (max-width: 1200px) {

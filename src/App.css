@@ -444,7 +444,7 @@ body,
 
 @media (max-width: 1200px) {
   .workspace-shell {
-    grid-template-columns: 56px 220px 1fr 240px;
+    grid-template-columns: 56px var(--left-width) 1fr var(--right-width);
   }
 }
 

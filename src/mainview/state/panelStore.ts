@@ -102,10 +102,12 @@ export const panelStore = {
     setState("panels", panelId, "collapsed", (value) => !value);
     persist();
   },
-  setSize(panelId: PanelId, size: number) {
+  setSize(panelId: PanelId, size: number, shouldPersist = true) {
     const clamped = Math.max(180, Math.min(size, 640));
     setState("panels", panelId, "size", clamped);
-    persist();
+    if (shouldPersist) {
+      persist();
+    }
   },
   setDock(panelId: PanelId, dockSide: DockSide) {
     setState("panels", panelId, "dockSide", dockSide);

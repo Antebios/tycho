@@ -80,7 +80,9 @@ export function WorkspaceShell(): JSX.Element {
   return (
     <main class="workspace-shell" style={style()}>
       <Header
-        onPanelToggle={(panel) => panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))}
+        onPanelToggle={(panel) =>
+          panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))
+        }
       />
 
       <ActivityBar />
@@ -100,7 +102,10 @@ export function WorkspaceShell(): JSX.Element {
             <PanelResizeHandle
               axis="x"
               onResize={(delta) =>
-                panelStore.setSize("left-sidebar", left().size + delta)
+                panelStore.setSize("left-sidebar", left().size + delta, false)
+              }
+              onResizeEnd={() =>
+                panelStore.setSize("left-sidebar", left().size)
               }
             />
           </Show>
@@ -122,7 +127,10 @@ export function WorkspaceShell(): JSX.Element {
             <PanelResizeHandle
               axis="x"
               onResize={(delta) =>
-                panelStore.setSize("right-sidebar", right().size - delta)
+                panelStore.setSize("right-sidebar", right().size - delta, false)
+              }
+              onResizeEnd={() =>
+                panelStore.setSize("right-sidebar", right().size)
               }
             />
           </Show>
@@ -144,8 +152,9 @@ export function WorkspaceShell(): JSX.Element {
             <PanelResizeHandle
               axis="y"
               onResize={(delta) =>
-                panelStore.setSize("bottom", bottom().size - delta)
+                panelStore.setSize("bottom", bottom().size - delta, false)
               }
+              onResizeEnd={() => panelStore.setSize("bottom", bottom().size)}
             />
           </Show>
           <Panel

@@ -89,7 +89,7 @@ export function ActivityBar(): JSX.Element {
         return;
       }
 
-      panelStore.openModule(action.id as ModuleId);
+      panelStore.toggleModule(action.id as ModuleId);
     };
 
     return (

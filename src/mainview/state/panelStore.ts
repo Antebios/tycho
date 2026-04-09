@@ -188,6 +188,23 @@ export const panelStore = {
     setState("panels", panelId, "collapsed", false);
     persist();
   },
+  toggleModule(moduleId: ModuleId) {
+    const dock = state.moduleDock[moduleId];
+    const panelId = modulePanelId(dock);
+    const isActiveInDock = state.activeByDock[dock] === moduleId;
+    const panel = state.panels[panelId];
+
+    if (isActiveInDock && panel.visible && !panel.collapsed) {
+      setState("panels", panelId, "visible", false);
+      persist();
+      return;
+    }
+
+    setState("activeByDock", dock, moduleId);
+    setState("panels", panelId, "visible", true);
+    setState("panels", panelId, "collapsed", false);
+    persist();
+  },
   moveModule(moduleId: ModuleId, dock: ModuleDock) {
     const fromDock = state.moduleDock[moduleId];
     if (fromDock === dock) {

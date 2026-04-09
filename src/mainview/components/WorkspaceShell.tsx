@@ -274,26 +274,32 @@ export function WorkspaceShell(): JSX.Element {
             }
             onToggleCollapse={() => panelStore.toggleCollapse("bottom")}
             onDockChange={(dockSide) => moveActiveModule("bottom", dockSide)}
+            headerContent={
+              <div
+                class="bottom-tabs in-header"
+                role="tablist"
+                aria-label="Bottom modules"
+              >
+                <For each={bottomModules()}>
+                  {(moduleId) => (
+                    <button
+                      class={`bottom-tab ${activeBottom() === moduleId ? "is-active" : ""}`}
+                      role="tab"
+                      aria-selected={activeBottom() === moduleId}
+                      onClick={() =>
+                        panelStore.setActiveDockModule("bottom", moduleId)
+                      }
+                      onContextMenu={(e) =>
+                        handleBottomTabContextMenu(e, moduleId)
+                      }
+                    >
+                      {moduleTitles[moduleId]}
+                    </button>
+                  )}
+                </For>
+              </div>
+            }
           >
-            <div class="bottom-tabs" role="tablist" aria-label="Bottom modules">
-              <For each={bottomModules()}>
-                {(moduleId) => (
-                  <button
-                    class={`bottom-tab ${activeBottom() === moduleId ? "is-active" : ""}`}
-                    role="tab"
-                    aria-selected={activeBottom() === moduleId}
-                    onClick={() =>
-                      panelStore.setActiveDockModule("bottom", moduleId)
-                    }
-                    onContextMenu={(e) =>
-                      handleBottomTabContextMenu(e, moduleId)
-                    }
-                  >
-                    {moduleTitles[moduleId]}
-                  </button>
-                )}
-              </For>
-            </div>
             {activeBottom()
               ? renderView(activeBottom() as ModuleId)
               : renderEmptyDock("No modules docked to Bottom.")}

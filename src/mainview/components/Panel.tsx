@@ -16,6 +16,7 @@ interface PanelProps {
   onDockChange?: (dockSide: DockTarget) => void;
   moduleId?: ModuleId;
   onHeaderContextMenu?: (event: MouseEvent, moduleId: ModuleId) => void;
+  headerContent?: JSX.Element;
   children: JSX.Element;
 }
 
@@ -32,8 +33,17 @@ export function Panel(props: PanelProps): JSX.Element {
     >
       <header class="panel-header" onContextMenu={handleHeaderContextMenu}>
         <div class="panel-title-wrap">
-          <h2 class="panel-title">{props.panel.title}</h2>
-          <span class="panel-view-pill">{props.panel.activeView}</span>
+          <Show
+            when={props.headerContent}
+            fallback={
+              <>
+                <h2 class="panel-title">{props.panel.title}</h2>
+                <span class="panel-view-pill">{props.panel.activeView}</span>
+              </>
+            }
+          >
+            {props.headerContent}
+          </Show>
         </div>
         <div class="panel-controls">
           <Show when={props.onDockChange}>

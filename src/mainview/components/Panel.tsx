@@ -38,7 +38,6 @@ export function Panel(props: PanelProps): JSX.Element {
             fallback={
               <>
                 <h2 class="panel-title">{props.panel.title}</h2>
-                <span class="panel-view-pill">{props.panel.activeView}</span>
               </>
             }
           >

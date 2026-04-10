@@ -3,28 +3,28 @@
 ## Current Milestone
 
 - Active milestone: MVP1
-- Current phase: MVP1 Stage 1 in progress; Stages 2-4 not started
+- Current phase: Stage 1 substantially complete; Stage 2 partial (library complete, UI wiring pending); Stage 3 not started; Stage 4 partial (panel persistence complete)
 - Overall status: In progress
-- Last reviewed: April 6, 2026
+- Last reviewed: April 9, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1, the workspace shell foundation, is still being refined and is not complete yet. Agent guidance, planning, and implementation work should treat MVP1 Stage 1 as the active delivery target.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and in stabilization. Stage 2 headless tree primitives are implemented in `packages/solid-tree`, while shell UI integration remains pending. Stage 3 file-management UI has not started. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
 
 ## In Progress In MVP1 So Far
 
-- Workspace shell direction and layout scaffolding
-- Early panel layout and interaction work
-- Early persistence foundation
-- Status bar foundation
+- Workspace shell layout, docking, resize, collapse, and activity launcher interactions
+- Right-click and drag-to-dock interaction model
+- Bottom dock tab header integration and panel header cleanup
+- Panel-level persistence (size/visibility/collapse/module dock/active dock module/tab order)
+- Headless tree library core/addons with tests in `packages/solid-tree`
 
 ## Still Planned In MVP1
 
-- Finalize Stage 1 workspace shell layout and behavior
-- File tree integration and navigation model
+- Complete Stage 2 shell integration for tree UI (`FileTreeView` wiring)
 - File management UI completion
 - Tab and workspace restore flows
-- Persistence hardening and restore behavior
+- Workspace-level persistence (`workspaceStore`) and restore behavior
 
 ## Agent Guidance
 

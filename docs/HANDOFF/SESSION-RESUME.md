@@ -1,5 +1,47 @@
 # Session Resume Guide – How to Pick Up Tycho Work
 
+## Latest Session Snapshot (April 9, 2026)
+
+Use this section first when resuming tomorrow. It reflects the current UI shell state from the latest edits.
+
+### What Was Completed Today
+- Docking model is active and persisted by module: left = Primary, right = Secondary, bottom = tabbed.
+- Right-click context menu for module relocation is wired in the activity gutter and workspace shell.
+- Drag-to-dock is enabled with drop-zone highlighting for left, right, and bottom regions.
+- Bottom panel duplicate header issue was resolved: bottom tabs now render in the panel header row.
+- Duplicate panel sub-labels (internal view IDs such as `file-tree`, `search`, `home`) were removed from headers.
+- Left activity gutter shortcuts now toggle their panel:
+  - Click when closed -> opens panel and focuses module.
+  - Click when open and already active -> closes panel.
+
+### Current UX Decisions (Locked For Now)
+- Settings and Account icons are in the left activity gutter (not in top header actions).
+- Home icon remains in gutter for now as a center-view shortcut; defer redesign/removal until later.
+- Bottom panel header uses tabs as the primary label/navigation surface.
+
+### Files Touched For These Behaviors
+- `src/mainview/state/panelStore.ts`
+- `src/mainview/components/ActivityBar.tsx`
+- `src/mainview/components/WorkspaceShell.tsx`
+- `src/mainview/components/Panel.tsx`
+- `src/App.css`
+
+### Resume Tomorrow: Suggested First Steps
+1. Run app and verify interaction flow manually:
+  - Activity icon click toggle open/close
+  - Right-click move menu
+  - Drag module between docks
+  - Bottom tab switching in header
+2. Decide Home icon direction:
+  - keep as center reset shortcut, or
+  - remove from gutter and keep only initial landing behavior
+3. Add behavior to Settings and Account icons (currently visual only).
+4. Add targeted tests for `toggleModule` behavior in panel store to prevent regressions.
+
+### Known Follow-Up Gaps
+- No dedicated tests yet for the new gutter toggle behavior (`toggleModule`).
+- Context menu and drag interactions are implemented but would benefit from component-level tests.
+
 This guide helps you resume Tycho development after a break, ensuring you understand the current state, recent changes, and what's next on the roadmap.
 
 ## Quick Orientation (5 minutes)

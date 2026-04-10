@@ -4,10 +4,10 @@
 
 Treat MVP1 as in progress.
 
-- Stage 1 shell foundation is complete enough to build on
-- Stage 2 tree/navigation work is still ahead
+- Stage 1 shell foundation is substantially complete and in stabilization
+- Stage 2 tree/navigation is partial: headless library is complete, shell UI wiring is pending
 - Stage 3 file-management UI work is still ahead
-- Stage 4 persistence completion and restore behavior are still ahead
+- Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
 
 ## Working Assumptions
 

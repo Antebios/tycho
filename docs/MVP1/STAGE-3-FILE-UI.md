@@ -20,3 +20,104 @@ Build user-facing file management components beyond the shell and tree primitive
 - Users can navigate directories and manage files through list/tab/breadcrumb UX.
 - Actions are discoverable by context menu and keyboard.
 - State sync between tree, list, and tabs is consistent.
+
+## Implementation Breakdown
+
+### Stage 3.1 - Explorer Information Architecture and Sectioned Navigation
+
+Goal: Establish a modern, grouped explorer foundation before deeper file-management interactions.
+
+Scope:
+- Introduce sectioned explorer groups in the left navigation surface.
+- Add collapsible sections with stable ordering and sensible defaults.
+- Define MVP1-safe data model for real, virtual, and user-pinned locations.
+
+MVP1 included sections:
+- Quick Access or Favorites
+- Home Directory
+- Standard User Folders (Documents, Downloads, Desktop, Pictures, etc.)
+- This PC or Root
+- Productive section:
+	- Pinned or Custom Shortcuts
+	- Recent Files or Recent Locations (local only)
+
+Deferred (post-MVP1 unless low effort mock-only):
+- Cloud storage roots
+- SharePoint or organization document libraries
+- Team drives or department shares
+- Full remote/network provider integrations
+
+Acceptance Criteria:
+- Explorer renders grouped sections in deterministic order across app restarts.
+- Each section can be expanded/collapsed independently.
+- Selecting any location updates active directory state and triggers downstream refresh.
+- Missing paths are handled gracefully (non-crashing, clear empty/unavailable state).
+- Keyboard focus and arrow navigation work for section headers and items.
+- No regressions in current tree navigation and existing dock behaviors.
+
+### Stage 3.2 - File List Surface and Directory Interaction Model
+
+Goal: Deliver primary directory browsing experience synchronized with Stage 3.1 navigation.
+
+Scope:
+- Build file list surface for the active directory.
+- Start with details view; optionally add list/grid toggles if low risk.
+- Add sort and filter interactions needed for daily navigation.
+- Wire row interactions (single-click select, double-click/open semantics).
+
+Acceptance Criteria:
+- File list always reflects the directory selected from tree or explorer sections.
+- Minimum columns in details view are visible and readable (Name, Type, Modified, Size).
+- Sorting by Name and Modified works in both directions and is stable.
+- Basic filtering/search-in-folder works on current list results.
+- Empty, loading, and error states are visually distinct and non-blocking.
+- Large directories remain responsive (no UI lock on typical folders).
+
+### Stage 3.3 - Tabs and Breadcrumb Navigation Integration
+
+Goal: Support multi-location workflow and fast wayfinding across directories/files.
+
+Scope:
+- Implement open/switch/close tab interactions.
+- Add tab reordering and active-tab semantics.
+- Build breadcrumb bar bound to active tab location.
+- Synchronize tree, sectioned explorer, list, and breadcrumb as one navigation system.
+
+Acceptance Criteria:
+- Opening folders/files creates tabs with predictable labels and activation behavior.
+- Switching tabs updates file list, breadcrumb, and highlighted navigation source.
+- Closing active tab selects the next logical tab without state corruption.
+- Breadcrumb segments are clickable and navigate correctly to ancestor levels.
+- Deep paths truncate safely while preserving full-path tooltip/accessible name.
+- Navigation state remains consistent after rapid tab switching.
+
+### Stage 3.4 - File Operations, Context Menus, and Keyboard Actions
+
+Goal: Complete Stage 3 with practical file-management commands and discoverable interaction patterns.
+
+Scope:
+- Add context menus for file/folder/background actions.
+- Implement core operations: rename, delete, copy, cut, paste, new file, new folder.
+- Add keyboard shortcuts for core operations where platform-safe.
+- Add optimistic UI updates with reliable rollback/error handling.
+
+Acceptance Criteria:
+- Context menu options are context-aware (file vs folder vs background).
+- Rename/delete/new operations work end-to-end via backend commands with clear feedback.
+- Copy/cut/paste preserves expected behavior across directories.
+- Keyboard shortcuts trigger same command handlers as menus.
+- Failed operations show actionable error messages and leave UI in valid state.
+- Tree, explorer sections, file list, tabs, and breadcrumb stay synchronized after operations.
+
+## Recommended Execution Sequence
+1. Implement Stage 3.1 and Stage 3.2 together behind feature flags or incremental slices.
+2. Land Stage 3.3 once list-state contracts are stable.
+3. Land Stage 3.4 last, reusing shared command handlers for menu and keyboard entry points.
+
+## Definition Of Done For Stage 3
+- Stage 3.1 through Stage 3.4 acceptance criteria are met.
+- All core Stage 3 interactions are demoable using real filesystem data.
+- Docs in `docs/STATUS.md` and `docs/MVP1/README.md` are updated to reflect completion state.
+
+## Sprint Tracking
+- Use the implementation checklists in [STAGE-3-IMPLEMENTATION-CHECKLIST.md](STAGE-3-IMPLEMENTATION-CHECKLIST.md) to create Stage 3 issues.

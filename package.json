@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "start": "vite",
     "dev": "vite",
@@ -13,6 +16,8 @@
     "dev:tauri": "tauri dev",
     "dev:tauri:arch": "NO_STRIP=true tauri dev",
     "dev:tauri:host": "TAURI_DEV_HOST=0.0.0.0 tauri dev",
+    "dev:tauri:checked": "tsc --noEmit && tauri dev",
+    "typecheck": "tsc --noEmit",
     "build": "vite build",
     "build:web": "vite build",
     "build:tauri": "tauri build",
@@ -23,6 +28,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@tycho/solid-tree": "workspace:*",
     "@tailwindcss/vite": "^4.2.2",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",

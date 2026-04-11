@@ -5,8 +5,8 @@
 Treat MVP1 as in progress.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
-- Stage 2 tree/navigation is partial: headless library is complete, shell UI wiring is pending
-- Stage 3 file-management UI work is still ahead
+- Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
+- Stage 3 file-management UI work is still ahead (next active work)
 - Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
 
 ## Working Assumptions

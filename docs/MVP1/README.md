@@ -15,7 +15,7 @@ MVP1 currently has:
 | Stage | Duration | Status |
 |-------|----------|--------|
 | [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | 1 sprint | Complete (stabilizing) |
-| [Stage 2: Tree and Navigation](STAGE-2-TREE-NAVIGATION.md) | 1-2 sprints | Partial (library done, shell wiring pending) |
+| [Stage 2: Tree and Navigation](STAGE-2-TREE-NAVIGATION.md) | 1-2 sprints | **Complete** (April 10, 2026) |
 | [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | Not started |
 | [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | 1 sprint | Partial (panel state done) |
 
@@ -33,11 +33,14 @@ MVP1 currently has:
 - Settings and Account icons restored to the activity gutter
 - Status bar and header foundation
 
-### Stage 2 (Tree library)
-- `packages/solid-tree` core primitives implemented
+### Stage 2 (Tree — Complete)
+- `packages/solid-tree` core primitives implemented and tested (148 tests)
 - `createTreeState`, `flattenTree`, `createTreeSelection`
 - Addons: `createTreeKeyboard`, `createTreeDnd`, `createTreeIcons`
-- Unit tests in `packages/solid-tree/tests` for core and addons
+- `FileTreeView` wired to `@tycho/solid-tree` with real Tauri IPC data
+- `read_dir_tree` Tauri command (recursive, folders-first, depth-limited)
+- Keyboard nav, caret click, and double-click expand/collapse all verified in-app
+- Synthetic double-click on stable container (bypasses SolidJS remount issue)
 
 ### Stage 4 (Persistence partial)
 - `panelStore` localStorage persistence implemented
@@ -47,11 +50,6 @@ MVP1 currently has:
 - Defensive restore fallback for invalid state
 
 ## Remaining For MVP1
-
-### Stage 2 remaining
-- Replace `FileTreeView` placeholder with real tree UI wiring
-- Bind tree UI to filesystem data source
-- Integrate git/file status in tree rows
 
 ### Stage 3 remaining
 - Build file list views
@@ -66,7 +64,6 @@ MVP1 currently has:
 - Add named workspace profiles (if still in MVP1 scope)
 
 ## Immediate Next Steps
-1. Complete Stage 2 UI wiring (`FileTreeView` -> `@tycho/solid-tree`).
-2. Start Stage 3 file management UI components.
-3. Add Stage 4 workspace persistence (`workspaceStore`).
-4. Add targeted tests for recent panel toggle behavior.
+1. Start Stage 3 file management UI: file list view, tab system, breadcrumb navigation, context menus.
+2. Add Stage 4 workspace persistence (`workspaceStore`): open tabs, active directory, view preferences.
+3. Add targeted tests for panel toggle behavior.

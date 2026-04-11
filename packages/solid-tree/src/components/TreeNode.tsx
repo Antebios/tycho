@@ -68,11 +68,6 @@ export type TreeNodeProps<T> = {
    * Defaults to `state.selectNode(id)`.
    */
   onLabelClick?: (node: VisibleNode<T>) => void;
-  /**
-   * Called when the label is double-clicked.
-   * Defaults to `state.activateNode(id)`.
-   */
-  onLabelDblClick?: (node: VisibleNode<T>) => void;
 };
 
 // ---------------------------------------------------------------------------
@@ -107,30 +102,26 @@ export function TreeNode<T>(props: TreeNodeProps<T>): JSX.Element {
   const state = () => props.state;
   const indentPx = () => `${vn().depth * (props.indentSize ?? 14)}px`;
 
+  function focusTreeContainer(from: EventTarget | null) {
+    const el = from as HTMLElement | null;
+    const treeEl = el?.closest("[data-solid-tree]") as HTMLElement | null;
+    treeEl?.focus();
+  }
+
   function handleCaretClick(e: MouseEvent) {
+    focusTreeContainer(e.currentTarget);
     e.stopPropagation();
+    state().focusNode(vn().node.id);
     state().toggleNode(vn().node.id);
   }
 
-  function handleLabelClick() {
+  function handleLabelClick(e: MouseEvent) {
+    focusTreeContainer(e.currentTarget);
     state().focusNode(vn().node.id);
     if (props.onLabelClick) {
       props.onLabelClick(vn());
     } else {
       state().selectNode(vn().node.id);
-    }
-  }
-
-  function handleLabelDblClick() {
-    state().focusNode(vn().node.id);
-    if (vn().hasChildren && vn().isExpanded) {
-      state().collapseNode(vn().node.id);
-      return;
-    }
-    if (props.onLabelDblClick) {
-      props.onLabelDblClick(vn());
-    } else {
-      state().activateNode(vn().node.id);
     }
   }
 
@@ -154,7 +145,6 @@ export function TreeNode<T>(props: TreeNodeProps<T>): JSX.Element {
         class="file-tree-branch-control"
         style={{ "padding-left": indentPx() }}
         onClick={handleLabelClick}
-        onDblClick={handleLabelDblClick}
       >
         {/* Expand / collapse caret (branch nodes only) */}
         <Show

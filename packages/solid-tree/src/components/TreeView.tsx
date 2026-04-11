@@ -31,6 +31,11 @@ export type TreeViewProps<T> = JSX.HTMLAttributes<HTMLDivElement> & {
   nodeRenderer: (node: VisibleNode<T>, state: TreeState<T>) => JSX.Element;
   /** Additional CSS class names (merged with the ones you spread in). */
   class?: string;
+  /**
+   * Called on double-click of any node, after the default toggle/activate
+   * behaviour.  Return `false` to suppress the default action.
+   */
+  onNodeDblClick?: (node: VisibleNode<T>, state: TreeState<T>) => void | false;
 };
 
 // ---------------------------------------------------------------------------
@@ -43,20 +48,64 @@ export type TreeViewProps<T> = JSX.HTMLAttributes<HTMLDivElement> & {
  * (the shape of each row is entirely up to your `nodeRenderer`).
  */
 export function TreeView<T>(props: TreeViewProps<T>): JSX.Element {
-  const [local, rest] = splitProps(props, ["state", "nodeRenderer", "class"]);
+  // Split out onClick so we can merge our handler with any caller-provided one.
+  const [local, handlers, rest] = splitProps(
+    props,
+    ["state", "nodeRenderer", "class", "onNodeDblClick"],
+    ["onClick"],
+  );
+
+  // --- Synthetic double-click detection ------------------------------------
+  // The native `dblclick` event is unreliable here: SolidJS reactive updates
+  // between the two clicks can cause node elements to remount, so the browser
+  // never sees both clicks on the same target. We track timing on the stable
+  // container element instead.
+  let dblClickLastTime = 0;
+  let dblClickLastId = "";
+  const DOUBLE_CLICK_MS = 300;
+
+  function handleClick(e: MouseEvent) {
+    // Forward to any caller-provided onClick first.
+    (handlers.onClick as ((e: MouseEvent) => void) | undefined)?.(e);
+
+    // Walk up to the treeitem to find the node id.
+    const nodeEl = (e.target as HTMLElement).closest(
+      "[data-tree-id]",
+    ) as HTMLElement | null;
+    if (!nodeEl) return;
+    const nodeId = nodeEl.getAttribute("data-tree-id");
+    if (!nodeId) return;
+
+    const now = Date.now();
+    if (now - dblClickLastTime < DOUBLE_CLICK_MS && dblClickLastId === nodeId) {
+      // Second click within threshold on the same node — treat as double-click.
+      dblClickLastTime = 0;
+      dblClickLastId = "";
+      const vn = local.state.visibleNodes().find((n) => n.node.id === nodeId);
+      if (!vn) return;
+      // Allow consumer to override; returning false suppresses default.
+      if (local.onNodeDblClick?.(vn, local.state) === false) return;
+      if (vn.hasChildren) {
+        local.state.toggleNode(nodeId);
+      } else {
+        local.state.activateNode(nodeId);
+      }
+    } else {
+      dblClickLastTime = now;
+      dblClickLastId = nodeId;
+    }
+  }
 
   // Merge caller's props with our required accessibility defaults.
   // If the caller already provided role / tabIndex (e.g. from createTreeKeyboard)
   // those values will win via the spread — which is correct.
   const merged = mergeProps(
-    // `satisfies` is narrowed to the named HTMLAttributes keys, so data-*
-    // attributes must be added outside the constraint or cast separately.
     { role: "tree", tabIndex: 0 } satisfies JSX.HTMLAttributes<HTMLDivElement>,
     rest,
   );
 
   return (
-    <div {...merged} data-solid-tree class={local.class}>
+    <div {...merged} data-solid-tree class={local.class} onClick={handleClick}>
       <For each={local.state.visibleNodes()}>
         {(visibleNode) => local.nodeRenderer(visibleNode, local.state)}
       </For>

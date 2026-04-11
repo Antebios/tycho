@@ -1,6 +1,6 @@
 {
   "name": "@tycho/solid-tree",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Headless, virtualized, accessible tree view component for SolidJS",
   "main": "./dist/index.cjs",

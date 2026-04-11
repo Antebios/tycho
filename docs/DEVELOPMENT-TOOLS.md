@@ -25,16 +25,26 @@ Tycho currently uses:
 - `vite` for dev/build frontend bundling
 - `@tauri-apps/cli` for desktop packaging and native app workflows
 - Rust `cargo` toolchain for native backend code
+- Bun workspaces for local package development (`packages/*`)
 
 Preferred commands:
 
 ```bash
 bun install
-bun run dev
-bun run build
-bun run tauri dev
-bun run tauri build
+bun run dev:tauri           # hot-reload desktop app (primary daily workflow)
+bun run dev:tauri:checked   # typecheck then launch (after bigger refactors)
+bun run typecheck            # fast TS type check only
+bun run build               # production web build
+bun run build:tauri         # production desktop build
 ```
+
+### Workspace Package Flow
+
+Preferred for local package development:
+
+- Keep app imports package-based (for example `@tycho/solid-tree`) instead of relative source-path imports into `packages/`.
+- Use Bun workspaces with dependency version `workspace:*` during local development.
+- When publishing, switch dependency version to published semver in `package.json` without modifying app source imports.
 
 ### Frontend
 
@@ -188,6 +198,7 @@ From `package.json` (at time of writing):
 
 Dependencies:
 
+- `@tycho/solid-tree` (workspace dependency during local development)
 - `solid-js`
 - `solid-icons`
 - `@tauri-apps/api`

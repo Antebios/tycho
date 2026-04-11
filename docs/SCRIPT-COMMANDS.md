@@ -52,7 +52,11 @@ bun run build:tauri
 
 - `dev:tauri`
   - Command: `tauri dev`
-  - Purpose: Full desktop hot reload workflow (Tauri + Vite).
+  - Purpose: **Primary development workflow.** Full desktop hot reload — Vite HMR for frontend, automatic Rust recompile on backend changes. Use this for day-to-day work.
+
+- `dev:tauri:checked`
+  - Command: `tsc --noEmit && tauri dev`
+  - Purpose: Type-safe launch. Runs TypeScript type check first; only starts Tauri if types pass. Use after larger refactors.
 
 - `dev:tauri:host`
   - Command: `TAURI_DEV_HOST=0.0.0.0 tauri dev`
@@ -67,6 +71,10 @@ bun run build:tauri
 - `build:web`
   - Command: `vite build`
   - Purpose: Explicit web build alias.
+
+- `typecheck`
+  - Command: `tsc --noEmit`
+  - Purpose: Fast TypeScript type check with no output files. Catches type errors quickly without a full build.
 
 - `build:tauri`
   - Command: `tauri build`

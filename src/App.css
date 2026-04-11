@@ -406,6 +406,112 @@ body,
   padding: 12px;
 }
 
+.explorer-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.explorer-section {
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface-container) 75%, transparent);
+}
+
+.explorer-section-header {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 22%, transparent);
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  cursor: pointer;
+}
+
+.explorer-section-header:hover {
+  background: color-mix(in srgb, var(--surface-container-highest) 60%, transparent);
+}
+
+.explorer-section-header:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  outline-offset: -1px;
+}
+
+.explorer-section-caret {
+  display: inline-block;
+  transition: transform 120ms ease;
+  transform-origin: center;
+}
+
+.explorer-section-caret.is-expanded {
+  transform: rotate(90deg);
+}
+
+.explorer-section-items {
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  gap: 2px;
+}
+
+.explorer-location-btn {
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  border-radius: 4px;
+  padding: 5px 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  font-size: 12px;
+}
+
+.explorer-location-btn:hover {
+  background: color-mix(in srgb, var(--surface-container-high) 70%, transparent);
+  color: var(--on-surface);
+}
+
+.explorer-location-btn:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--primary) 70%, transparent);
+  outline-offset: -1px;
+}
+
+.explorer-location-btn.is-active {
+  background: color-mix(in srgb, var(--primary-container) 28%, var(--surface-container-high));
+  color: var(--on-surface);
+}
+
+.explorer-location-icon {
+  font-family: "Material Symbols Outlined";
+  font-size: 15px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.explorer-location-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explorer-empty {
+  padding: 4px 6px;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
 .file-tree {
   min-height: 100%;
   outline: none;

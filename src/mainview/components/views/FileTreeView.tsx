@@ -1,5 +1,12 @@
-import { JSX, Show, createSignal, onMount } from "solid-js";
+import { For, JSX, Show, createSignal, onMount } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
+import {
+  desktopDir,
+  documentDir,
+  downloadDir,
+  homeDir,
+  pictureDir,
+} from "@tauri-apps/api/path";
 import {
   createTreeKeyboard,
   createTreeState,
@@ -7,6 +14,14 @@ import {
   TreeView,
   type TreeNode,
 } from "@tycho/solid-tree";
+import {
+  SECTION_LABELS,
+  SECTION_ORDER,
+  explorerStore,
+  type ExplorerLocation,
+  type ExplorerSection,
+  type ExplorerSectionId,
+} from "../../state/explorerStore";
 
 type ExplorerNodeData = {
   name: string;
@@ -21,10 +36,13 @@ type DirTreeNodeDto = {
   children: DirTreeNodeDto[];
 };
 
-function createDemoRoot(): TreeNode<ExplorerNodeData> {
+function createDemoRoot(
+  rootPath = "/",
+  rootName = "workspace",
+): TreeNode<ExplorerNodeData> {
   return {
-    id: "root",
-    data: { name: "workspace", path: "/", isDirectory: true },
+    id: `demo:${rootPath}`,
+    data: { name: rootName, path: rootPath, isDirectory: true },
     childrenLoaded: true,
     children: [
       {
@@ -136,26 +154,382 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function inferRootPath(homePath: string): string {
+  if (/^[A-Za-z]:\\/.test(homePath)) {
+    return `${homePath.slice(0, 2)}\\`;
+  }
+
+  return "/";
+}
+
+function dedupeItems(items: ExplorerLocation[]): ExplorerLocation[] {
+  return items.filter(
+    (item, index, source) =>
+      source.findIndex((other) => other.path === item.path) === index,
+  );
+}
+
 export function FileTreeView(): JSX.Element {
   const [rootNode, setRootNode] =
     createSignal<TreeNode<ExplorerNodeData>>(createDemoRoot());
   const [loadError, setLoadError] = createSignal<string | null>(null);
 
-  onMount(async () => {
+  const buildFallbackSections = (): ExplorerSection[] => {
+    const fallbackPath = "/";
+    return [
+      {
+        id: "quick-access",
+        label: SECTION_LABELS["quick-access"],
+        items: [
+          { id: "qa-home", label: "Home", path: fallbackPath, icon: "home" },
+          {
+            id: "qa-docs",
+            label: "Documents",
+            path: fallbackPath,
+            icon: "description",
+          },
+          {
+            id: "qa-downloads",
+            label: "Downloads",
+            path: fallbackPath,
+            icon: "download",
+          },
+        ],
+      },
+      {
+        id: "home",
+        label: SECTION_LABELS.home,
+        items: [
+          {
+            id: "home-root",
+            label: "Home",
+            path: fallbackPath,
+            icon: "home",
+          },
+        ],
+      },
+      {
+        id: "user-folders",
+        label: SECTION_LABELS["user-folders"],
+        items: [
+          {
+            id: "user-docs",
+            label: "Documents",
+            path: fallbackPath,
+            icon: "description",
+          },
+          {
+            id: "user-downloads",
+            label: "Downloads",
+            path: fallbackPath,
+            icon: "download",
+          },
+          {
+            id: "user-desktop",
+            label: "Desktop",
+            path: fallbackPath,
+            icon: "desktop_windows",
+          },
+          {
+            id: "user-pictures",
+            label: "Pictures",
+            path: fallbackPath,
+            icon: "photo_library",
+          },
+        ],
+      },
+      {
+        id: "this-pc",
+        label: SECTION_LABELS["this-pc"],
+        items: [
+          {
+            id: "root",
+            label: "Root",
+            path: fallbackPath,
+            icon: "computer",
+          },
+        ],
+      },
+      {
+        id: "pinned",
+        label: SECTION_LABELS.pinned,
+        items: [
+          {
+            id: "pin-home",
+            label: "Pin Home",
+            path: fallbackPath,
+            icon: "keep",
+          },
+        ],
+      },
+      {
+        id: "recent",
+        label: SECTION_LABELS.recent,
+        items: [
+          {
+            id: "recent-home",
+            label: "Recent: Home",
+            path: fallbackPath,
+            icon: "schedule",
+          },
+        ],
+      },
+    ];
+  };
+
+  const buildRuntimeSections = async (): Promise<ExplorerSection[]> => {
+    const home = await homeDir();
+    const docs = await documentDir();
+    const downloads = await downloadDir();
+    const desktop = await desktopDir();
+    const pictures = await pictureDir();
+    const root = inferRootPath(home);
+
+    const definitions: ExplorerSection[] = [
+      {
+        id: "quick-access",
+        label: SECTION_LABELS["quick-access"],
+        items: [
+          { id: "qa-home", label: "Home", path: home, icon: "home" },
+          {
+            id: "qa-docs",
+            label: "Documents",
+            path: docs,
+            icon: "description",
+          },
+          {
+            id: "qa-downloads",
+            label: "Downloads",
+            path: downloads,
+            icon: "download",
+          },
+          {
+            id: "qa-desktop",
+            label: "Desktop",
+            path: desktop,
+            icon: "desktop_windows",
+          },
+        ],
+      },
+      {
+        id: "home",
+        label: SECTION_LABELS.home,
+        items: [{ id: "home-root", label: "Home", path: home, icon: "home" }],
+      },
+      {
+        id: "user-folders",
+        label: SECTION_LABELS["user-folders"],
+        items: [
+          {
+            id: "user-docs",
+            label: "Documents",
+            path: docs,
+            icon: "description",
+          },
+          {
+            id: "user-downloads",
+            label: "Downloads",
+            path: downloads,
+            icon: "download",
+          },
+          {
+            id: "user-desktop",
+            label: "Desktop",
+            path: desktop,
+            icon: "desktop_windows",
+          },
+          {
+            id: "user-pictures",
+            label: "Pictures",
+            path: pictures,
+            icon: "photo_library",
+          },
+        ],
+      },
+      {
+        id: "this-pc",
+        label: SECTION_LABELS["this-pc"],
+        items: [{ id: "root", label: "Root", path: root, icon: "computer" }],
+      },
+      {
+        id: "pinned",
+        label: SECTION_LABELS.pinned,
+        items: [
+          {
+            id: "pin-docs",
+            label: "Pinned: Documents",
+            path: docs,
+            icon: "keep",
+          },
+          {
+            id: "pin-downloads",
+            label: "Pinned: Downloads",
+            path: downloads,
+            icon: "keep",
+          },
+        ],
+      },
+      {
+        id: "recent",
+        label: SECTION_LABELS.recent,
+        items: [
+          {
+            id: "recent-home",
+            label: "Recent: Home",
+            path: home,
+            icon: "schedule",
+          },
+          {
+            id: "recent-docs",
+            label: "Recent: Documents",
+            path: docs,
+            icon: "schedule",
+          },
+        ],
+      },
+    ];
+
+    const deduped = definitions.map((section) => ({
+      ...section,
+      items: dedupeItems(section.items),
+    }));
+
+    return SECTION_ORDER.map(
+      (id) =>
+        deduped.find((section) => section.id === id) ?? {
+          id,
+          label: SECTION_LABELS[id],
+          items: [],
+        },
+    );
+  };
+
+  const loadTreeForPath = async (path: string, label: string) => {
     if (!isTauriRuntime()) {
+      setRootNode(createDemoRoot(path, label));
+      setLoadError(null);
       return;
     }
 
     try {
       const dto = await invoke<DirTreeNodeDto>("read_dir_tree", {
-        rootPath: null,
+        rootPath: path,
         maxDepth: 4,
       });
       setRootNode(mapDtoToTreeNode(dto));
       setLoadError(null);
     } catch (error) {
       setLoadError(String(error));
-      setRootNode(createDemoRoot());
+      setRootNode(createDemoRoot(path, label));
+    }
+  };
+
+  const toggleSection = (sectionId: ExplorerSectionId) => {
+    explorerStore.toggleSection(sectionId);
+  };
+
+  const handleSelectLocation = async (location: ExplorerLocation) => {
+    explorerStore.selectPath(location.path);
+    await loadTreeForPath(location.path, location.label);
+  };
+
+  const handleNavKeyDown: JSX.EventHandler<HTMLDivElement, KeyboardEvent> = (
+    event,
+  ) => {
+    if (
+      !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)
+    ) {
+      return;
+    }
+
+    const host = event.currentTarget;
+    const focusables = Array.from(
+      host.querySelectorAll<HTMLElement>("button[data-explorer-nav='true']"),
+    );
+    if (focusables.length === 0) {
+      return;
+    }
+
+    const current = document.activeElement as HTMLElement | null;
+    const index = current ? focusables.indexOf(current) : -1;
+
+    if (event.key === "ArrowDown") {
+      const nextIndex =
+        index < 0 ? 0 : Math.min(index + 1, focusables.length - 1);
+      focusables[nextIndex]?.focus();
+      event.preventDefault();
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      const nextIndex = index <= 0 ? 0 : index - 1;
+      focusables[nextIndex]?.focus();
+      event.preventDefault();
+      return;
+    }
+
+    if (!current) {
+      return;
+    }
+
+    const sectionId = current.dataset.sectionId as
+      | ExplorerSectionId
+      | undefined;
+    const isHeader = current.dataset.sectionHeader === "true";
+    if (!sectionId || !isHeader) {
+      return;
+    }
+
+    if (
+      event.key === "ArrowRight" &&
+      explorerStore.state.collapsedSections[sectionId]
+    ) {
+      toggleSection(sectionId);
+      event.preventDefault();
+      return;
+    }
+
+    if (
+      event.key === "ArrowLeft" &&
+      !explorerStore.state.collapsedSections[sectionId]
+    ) {
+      toggleSection(sectionId);
+      event.preventDefault();
+    }
+  };
+
+  onMount(async () => {
+    if (!isTauriRuntime()) {
+      const fallbackSections = buildFallbackSections();
+      explorerStore.setSections(fallbackSections);
+      const first = fallbackSections[0]?.items[0];
+      if (first) {
+        explorerStore.selectPath(first.path);
+        await loadTreeForPath(first.path, first.label);
+      }
+      return;
+    }
+
+    try {
+      const builtSections = await buildRuntimeSections();
+      explorerStore.setSections(builtSections);
+
+      const first = builtSections[0]?.items[0];
+      if (first) {
+        explorerStore.selectPath(first.path);
+        await loadTreeForPath(first.path, first.label);
+      }
+
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(String(error));
+      const fallbackSections = buildFallbackSections();
+      explorerStore.setSections(fallbackSections);
+      const first = fallbackSections[0]?.items[0];
+      if (first) {
+        explorerStore.selectPath(first.path);
+        await loadTreeForPath(first.path, first.label);
+      }
     }
   });
 
@@ -165,7 +539,6 @@ export function FileTreeView(): JSX.Element {
     defaultExpanded: ["/src", "/src/mainview", "/src/mainview/components"],
     selectionMode: "single",
     onActivate: (node) => {
-      // Stage 2 integration point: route to open-file behavior once IPC is wired.
       if (!node.data.isDirectory) {
         console.log("activate", node.data.path);
       }
@@ -178,9 +551,73 @@ export function FileTreeView(): JSX.Element {
 
   return (
     <>
+      <div class="explorer-sections" onKeyDown={handleNavKeyDown}>
+        <For each={explorerStore.state.sections}>
+          {(section) => {
+            const collapsed = () =>
+              explorerStore.state.collapsedSections[section.id];
+
+            return (
+              <section class="explorer-section">
+                <button
+                  type="button"
+                  class="explorer-section-header"
+                  aria-expanded={!collapsed()}
+                  onClick={() => toggleSection(section.id)}
+                  data-explorer-nav="true"
+                  data-section-id={section.id}
+                  data-section-header="true"
+                >
+                  <span
+                    class={`explorer-section-caret${collapsed() ? "" : " is-expanded"}`}
+                    aria-hidden="true"
+                  >
+                    ?
+                  </span>
+                  <span>{section.label}</span>
+                </button>
+
+                <Show when={!collapsed()}>
+                  <div
+                    class="explorer-section-items"
+                    role="group"
+                    aria-label={section.label}
+                  >
+                    <For each={section.items}>
+                      {(item) => (
+                        <button
+                          type="button"
+                          class={`explorer-location-btn ${explorerStore.state.selectedPath === item.path ? "is-active" : ""}`}
+                          title={item.path}
+                          onClick={() => handleSelectLocation(item)}
+                          data-explorer-nav="true"
+                        >
+                          <span
+                            class="explorer-location-icon"
+                            aria-hidden="true"
+                          >
+                            {item.icon}
+                          </span>
+                          <span class="explorer-location-label">
+                            {item.label}
+                          </span>
+                        </button>
+                      )}
+                    </For>
+                    <Show when={section.items.length === 0}>
+                      <div class="explorer-empty">No items yet</div>
+                    </Show>
+                  </div>
+                </Show>
+              </section>
+            );
+          }}
+        </For>
+      </div>
+
       <Show when={loadError()}>
         <div class="panel-placeholder-text file-tree-load-error">
-          Explorer load failed in Tauri; showing demo tree fallback.
+          Explorer load failed; showing fallback tree for selected location.
         </div>
       </Show>
       <TreeView

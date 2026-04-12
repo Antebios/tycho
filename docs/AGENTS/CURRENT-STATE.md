@@ -6,8 +6,26 @@ Treat MVP1 as in progress.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
-- Stage 3 file-management UI work is still ahead (next active work)
+- Stage 3 is **in progress**: Stage 3.1 (sectioned explorer) and Stage 3.2 core (file list surface) are now implemented and working
 - Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
+
+## Stage 3 Current Baseline (April 12, 2026)
+
+- Explorer sections and location selection are implemented in `FileTreeView`
+- Center panel renders `file-list` as the default active workspace view
+- Tauri file listing path is active end-to-end (`list_directory` command -> typed frontend response -> file table render)
+- File list supports:
+	- details columns: Name, Type, Modified, Size
+	- sorting by all visible columns
+	- distinct loading/empty/error states
+	- compact table density
+	- draggable column width resizing
+- Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
+
+## Known Deferrals
+
+- Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
+- Stage 3.3 tabs/breadcrumb and Stage 3.4 file operations/context menus are not implemented yet
 
 ## Working Assumptions
 

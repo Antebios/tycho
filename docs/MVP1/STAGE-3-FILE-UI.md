@@ -1,16 +1,21 @@
 ﻿# MVP1 Stage 3: File Management UI
 
-Status: Not Started (April 2026)
+Status: In Progress (April 2026)
 
 ## Objective
 Build user-facing file management components beyond the shell and tree primitives.
 
 ## Accomplished
-- No production Stage 3 feature implementation yet.
-- Stage 1 shell and Stage 2 tree library foundation are now ready to support Stage 3 work.
+- Stage 3.1 implemented: sectioned explorer information architecture and location selection flow.
+- Stage 3.2 core implemented: file list surface in center workspace with details-style table.
+- Active directory -> file list sync implemented (tree/explorer selection drives file listing).
+- Tauri backend integration for file listing is active (`list_directory` command).
+- Details columns are visible and sortable (Name, Type, Modified, Size).
+- Loading/empty/error states are implemented and verified.
+- Compact table density and draggable column width resizing are implemented.
 
 ## Remaining
-- File list views (details/list/grid, plus sorting/filter interactions).
+- Stage 3.2 remaining: filtering/search-in-folder and additional row interaction semantics.
 - Tab system (open/switch/close/reorder behavior).
 - Breadcrumb navigation for current directory path.
 - File operation context menus (copy/cut/paste/delete/rename) and shortcut support.
@@ -24,6 +29,8 @@ Build user-facing file management components beyond the shell and tree primitive
 ## Implementation Breakdown
 
 ### Stage 3.1 - Explorer Information Architecture and Sectioned Navigation
+
+Status: Complete
 
 Goal: Establish a modern, grouped explorer foundation before deeper file-management interactions.
 
@@ -57,6 +64,8 @@ Acceptance Criteria:
 
 ### Stage 3.2 - File List Surface and Directory Interaction Model
 
+Status: In Progress (core delivered)
+
 Goal: Deliver primary directory browsing experience synchronized with Stage 3.1 navigation.
 
 Scope:
@@ -66,12 +75,12 @@ Scope:
 - Wire row interactions (single-click select, double-click/open semantics).
 
 Acceptance Criteria:
-- File list always reflects the directory selected from tree or explorer sections.
-- Minimum columns in details view are visible and readable (Name, Type, Modified, Size).
-- Sorting by Name and Modified works in both directions and is stable.
-- Basic filtering/search-in-folder works on current list results.
-- Empty, loading, and error states are visually distinct and non-blocking.
-- Large directories remain responsive (no UI lock on typical folders).
+- [x] File list always reflects the directory selected from tree or explorer sections.
+- [x] Minimum columns in details view are visible and readable (Name, Type, Modified, Size).
+- [x] Sorting by Name and Modified works in both directions and is stable.
+- [ ] Basic filtering/search-in-folder works on current list results.
+- [x] Empty, loading, and error states are visually distinct and non-blocking.
+- [x] Large directories remain responsive (no UI lock on typical folders).
 
 ### Stage 3.3 - Tabs and Breadcrumb Navigation Integration
 

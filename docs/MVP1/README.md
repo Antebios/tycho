@@ -6,8 +6,8 @@ Authoritative milestone status is tracked in [../STATUS.md](../STATUS.md).
 
 MVP1 currently has:
 - Stage 1: substantially complete
-- Stage 2: headless tree library complete, UI integration pending
-- Stage 3: not started
+- Stage 2: complete (headless tree library + app integration)
+- Stage 3: in progress (3.1 complete, 3.2 core complete)
 - Stage 4: panel persistence complete, workspace persistence pending
 
 ## Timeline
@@ -16,7 +16,7 @@ MVP1 currently has:
 |-------|----------|--------|
 | [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | 1 sprint | Complete (stabilizing) |
 | [Stage 2: Tree and Navigation](STAGE-2-TREE-NAVIGATION.md) | 1-2 sprints | **Complete** (April 10, 2026) |
-| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | Not started |
+| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | In progress (3.1 complete, 3.2 core delivered) |
 | [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | 1 sprint | Partial (panel state done) |
 
 ## Accomplished So Far
@@ -49,13 +49,24 @@ MVP1 currently has:
 - Bottom tab order persistence implemented
 - Defensive restore fallback for invalid state
 
+### Stage 3 (In progress)
+- Sectioned explorer architecture delivered in `FileTreeView`
+- Active directory selection wired from explorer/tree to file list state
+- Tauri `list_directory` backend command integrated and consumed by frontend
+- Center workspace now defaults to `file-list` view (with restore behavior adjusted to avoid stale `home` override)
+- `FileListView` core delivered:
+	- details columns (Name, Type, Modified, Size)
+	- sortable headers
+	- loading/empty/error states
+	- compact row density
+	- draggable column resizing
+
 ## Remaining For MVP1
 
 ### Stage 3 remaining
-- Build file list views
-- Build tab system and interactions
-- Build breadcrumb navigation
-- Build file operation context menus and keyboard actions
+- Stage 3.2 remaining: filtering/search-in-folder and richer row interaction semantics
+- Stage 3.3: tab system and breadcrumb navigation
+- Stage 3.4: file operation context menus and keyboard actions
 
 ### Stage 4 remaining
 - Implement workspace-level store (`workspaceStore`)
@@ -64,6 +75,6 @@ MVP1 currently has:
 - Add named workspace profiles (if still in MVP1 scope)
 
 ## Immediate Next Steps
-1. Start Stage 3 file management UI: file list view, tab system, breadcrumb navigation, context menus.
-2. Add Stage 4 workspace persistence (`workspaceStore`): open tabs, active directory, view preferences.
-3. Add targeted tests for panel toggle behavior.
+1. Finish Stage 3.2 polish: filtering/search-in-folder and row interaction refinements.
+2. Start Stage 3.3: tabs + breadcrumb synchronization with tree/list selection.
+3. Add Stage 4 workspace persistence (`workspaceStore`): open tabs, active directory, view preferences.

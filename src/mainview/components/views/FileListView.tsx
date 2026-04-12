@@ -1,4 +1,4 @@
-import { Show, For, createEffect } from "solid-js";
+import { Show, For, createEffect, createSignal, onCleanup } from "solid-js";
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -41,6 +41,64 @@ function inferFileType(name: string): string {
 }
 
 export function FileListView(): JSX.Element {
+  type ColumnKey = "name" | "type" | "modified" | "size";
+  const MIN_COLUMN_WIDTH: Record<ColumnKey, number> = {
+    name: 160,
+    type: 100,
+    modified: 140,
+    size: 90,
+  };
+
+  const [columnWidths, setColumnWidths] = createSignal<
+    Record<ColumnKey, number>
+  >({
+    name: 420,
+    type: 170,
+    modified: 220,
+    size: 110,
+  });
+
+  let removeResizeListeners: (() => void) | null = null;
+
+  const beginResize = (column: ColumnKey, event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const startX = event.clientX;
+    const startWidth = columnWidths()[column];
+
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientX - startX;
+      const nextWidth = Math.max(MIN_COLUMN_WIDTH[column], startWidth + delta);
+      setColumnWidths((prev) => ({ ...prev, [column]: nextWidth }));
+    };
+
+    const handlePointerUp = () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", handlePointerMove);
+      window.removeEventListener("mouseup", handlePointerUp);
+      removeResizeListeners = null;
+    };
+
+    window.addEventListener("mousemove", handlePointerMove);
+    window.addEventListener("mouseup", handlePointerUp);
+
+    removeResizeListeners = () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", handlePointerMove);
+      window.removeEventListener("mouseup", handlePointerUp);
+    };
+  };
+
+  onCleanup(() => {
+    removeResizeListeners?.();
+  });
+
   // Reactive auto-load: re-runs whenever explorerStore.state.selectedPath changes.
   // Runs unconditionally so the effect is always tracked reactively. IPC is only
   // invoked when running inside Tauri; the web build shows an empty/hint state.
@@ -119,6 +177,12 @@ export function FileListView(): JSX.Element {
       >
         <div class="file-list-table-wrap">
           <table class="file-list-table">
+            <colgroup>
+              <col style={{ width: `${columnWidths().name}px` }} />
+              <col style={{ width: `${columnWidths().type}px` }} />
+              <col style={{ width: `${columnWidths().modified}px` }} />
+              <col style={{ width: `${columnWidths().size}px` }} />
+            </colgroup>
             <thead>
               <tr class="file-list-header-row">
                 <th class="file-list-column file-list-column-name">
@@ -130,6 +194,12 @@ export function FileListView(): JSX.Element {
                     <span class="file-list-column-label">Name</span>
                     {sortArrow("name")}
                   </button>
+                  <div
+                    class="file-list-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    onMouseDown={(event) => beginResize("name", event)}
+                  />
                 </th>
                 <th class="file-list-column file-list-column-type">
                   <button
@@ -140,6 +210,12 @@ export function FileListView(): JSX.Element {
                     <span class="file-list-column-label">Type</span>
                     {sortArrow("type")}
                   </button>
+                  <div
+                    class="file-list-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    onMouseDown={(event) => beginResize("type", event)}
+                  />
                 </th>
                 <th class="file-list-column file-list-column-modified">
                   <button
@@ -150,6 +226,12 @@ export function FileListView(): JSX.Element {
                     <span class="file-list-column-label">Modified</span>
                     {sortArrow("modified")}
                   </button>
+                  <div
+                    class="file-list-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    onMouseDown={(event) => beginResize("modified", event)}
+                  />
                 </th>
                 <th class="file-list-column file-list-column-size">
                   <button
@@ -160,6 +242,12 @@ export function FileListView(): JSX.Element {
                     <span class="file-list-column-label">Size</span>
                     {sortArrow("size")}
                   </button>
+                  <div
+                    class="file-list-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    onMouseDown={(event) => beginResize("size", event)}
+                  />
                 </th>
               </tr>
             </thead>

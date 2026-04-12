@@ -2,7 +2,7 @@
 
 ## Current Status (April 2026)
 
-**MVP1 is still in progress.** Stage 1, the workspace shell foundation, is still being refined before later stages begin.
+**MVP1 is still in progress.** Stage 1 and Stage 2 are complete, Stage 3 is active (3.1 complete, 3.2 core delivered), and Stage 4 is partial.
 
 ## MVP1: Shell Foundation + File Manager Baseline 🚧
 
@@ -26,7 +26,7 @@
 - 📋 Layout persists across app restart
 - 📋 No layout regressions on 3+ monitor configurations
 
-#### Stage 2: File Tree & Navigation (Planned)
+#### Stage 2: File Tree & Navigation (Complete)
 - @tycho/solid-tree library with 148 passing tests
 - Virtualized rendering for 50K+ nodes at 60 fps
 - Full WAI-ARIA keyboard navigation (arrows, Home/End, Enter, Space, Delete, F2, type-ahead)
@@ -41,13 +41,21 @@
 - 📋 All WAI-ARIA tree behaviors work
 - 📋 Drag-drop moves/copies files correctly
 
-#### Stage 3: File Management UI (Planned)
-- FileTree wrapper component
-- File list views (list, details, grid variants)
-- Tab system (create, close, switch tabs)
-- Tab groups for multi-directory workflows
-- Breadcrumb navigation with clickable path segments
-- Context menus (right-click, cut/copy/paste)
+#### Stage 3: File Management UI (In Progress)
+- Stage 3.1 complete: sectioned explorer information architecture and location selection flow
+- Stage 3.2 core complete: file list details surface in center workspace
+- Delivered in Stage 3.2 core:
+  - details columns (Name, Type, Modified, Size)
+  - sortable headers
+  - loading/empty/error states
+  - compact row density
+  - draggable column width resizing
+- Remaining for Stage 3:
+  - filtering/search-in-folder
+  - tab system (create, close, switch tabs)
+  - breadcrumb navigation with clickable path segments
+  - context menus (right-click, cut/copy/paste)
+  - tab groups for multi-directory workflows
 
 **Acceptance Criteria:**
 - 📋 Navigation between tabs is instant
@@ -55,8 +63,11 @@
 - 📋 Context menu operations work (copy, move, delete)
 - 📋 Multiple tabs can be open simultaneously
 - 📋 Tab order persists
+- ✅ File list reflects explorer/tree selected directory
+- ✅ Details columns are visible and sortable
+- ✅ Loading, empty, and error states are distinct
 
-#### Stage 4: Persistence & Workspace State (Planned)
+#### Stage 4: Persistence & Workspace State (Partial)
 - Workspace state schema (panels, tabs, active location, view modes)
 - localStorage-based persistence
 - Safe restore on app boot with fallbacks for corrupted data

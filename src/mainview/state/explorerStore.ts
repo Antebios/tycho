@@ -107,6 +107,7 @@ export const explorerStore = {
     setState("sections", sections);
   },
   selectPath(path: string) {
+    console.log("[explorerStore.selectPath]", path);
     setState("selectedPath", path);
   },
   toggleSection(sectionId: ExplorerSectionId) {

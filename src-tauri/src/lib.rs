@@ -16,6 +16,23 @@ struct DirTreeNode {
     children: Vec<DirTreeNode>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileEntry {
+    name: String,
+    path: String,
+    is_directory: bool,
+    size: u64,
+    modified: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DirectoryListing {
+    path: String,
+    entries: Vec<FileEntry>,
+}
+
 fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
     let metadata = fs::metadata(path)
         .map_err(|e| format!("Failed to read metadata for {}: {e}", path.display()))?;
@@ -83,11 +100,67 @@ fn read_dir_tree(root_path: Option<String>, max_depth: Option<u8>) -> Result<Dir
     build_tree(&root, depth)
 }
 
+#[tauri::command]
+fn list_directory(path: String) -> Result<DirectoryListing, String> {
+    let dir_path = PathBuf::from(&path);
+
+    if !dir_path.is_dir() {
+        return Err(format!("Path is not a directory: {}", path));
+    }
+
+    let mut entries: Vec<FileEntry> = fs::read_dir(&dir_path)
+        .map_err(|e| format!("Failed to read directory {}: {e}", path))?
+        .filter_map(|entry| {
+            entry
+                .ok()
+                .and_then(|e| {
+                    let metadata = e.metadata().ok()?;
+                    let modified = metadata
+                        .modified()
+                        .ok()
+                        .and_then(|t| {
+                            t.duration_since(std::time::UNIX_EPOCH)
+                                .ok()
+                        })
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+
+                    Some(FileEntry {
+                        name: e
+                            .file_name()
+                            .to_string_lossy()
+                            .to_string(),
+                        path: e.path().display().to_string(),
+                        is_directory: metadata.is_dir(),
+                        size: metadata.len(),
+                        modified,
+                    })
+                })
+        })
+        .collect();
+
+    // Sort: folders first, then by name
+    entries.sort_by(|a, b| {
+        if a.is_directory != b.is_directory {
+            return b.is_directory.cmp(&a.is_directory);
+        }
+
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+    });
+
+    Ok(DirectoryListing {
+        path: dir_path.display().to_string(),
+        entries,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, read_dir_tree])
+        .invoke_handler(tauri::generate_handler![greet, read_dir_tree, list_directory])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

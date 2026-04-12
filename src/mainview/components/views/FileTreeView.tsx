@@ -22,6 +22,7 @@ import {
   type ExplorerSection,
   type ExplorerSectionId,
 } from "../../state/explorerStore";
+import { isTauriRuntime } from "../../utils/tauri";
 
 type ExplorerNodeData = {
   name: string;
@@ -135,7 +136,11 @@ function createDemoRoot(
 
 function mapDtoToTreeNode(dto: DirTreeNodeDto): TreeNode<ExplorerNodeData> {
   const isDirectory = dto.isDirectory;
-  const children = (dto.children ?? []).map(mapDtoToTreeNode);
+  // Only include children that are directories (filter out files)
+  const directoryChildren = (dto.children ?? []).filter(
+    (child) => child.isDirectory,
+  );
+  const children = directoryChildren.map(mapDtoToTreeNode);
 
   return {
     id: dto.path,
@@ -148,10 +153,6 @@ function mapDtoToTreeNode(dto: DirTreeNodeDto): TreeNode<ExplorerNodeData> {
     childrenLoaded: isDirectory,
     children,
   };
-}
-
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 function inferRootPath(homePath: string): string {
@@ -429,6 +430,7 @@ export function FileTreeView(): JSX.Element {
   };
 
   const handleSelectLocation = async (location: ExplorerLocation) => {
+    console.log("[handleSelectLocation]", location.path);
     explorerStore.selectPath(location.path);
     await loadTreeForPath(location.path, location.label);
   };
@@ -533,17 +535,34 @@ export function FileTreeView(): JSX.Element {
     }
   });
 
+  // Mutable ref so onActivate can call tree.toggleNode without a circular reference
+  let treeToggleNode: ((id: string) => void) | undefined;
+
   const tree = createTreeState<ExplorerNodeData>({
     rootNode,
     nodeIsLeaf: (node) => !node.data.isDirectory,
     defaultExpanded: ["/src", "/src/mainview", "/src/mainview/components"],
     selectionMode: "single",
+    expandOnSelect: true,
+    onSelect: (nodes) => {
+      console.log("[tree.onSelect]", nodes.length, "node(s) selected");
+      const node = nodes[0];
+      if (node?.data.isDirectory) {
+        console.log("[tree.onSelect] Selecting directory:", node.data.path);
+        explorerStore.selectPath(node.data.path);
+      }
+    },
     onActivate: (node) => {
-      if (!node.data.isDirectory) {
-        console.log("activate", node.data.path);
+      if (node.data.isDirectory) {
+        // Double-click toggles expand/collapse
+        treeToggleNode?.(node.id);
+        explorerStore.selectPath(node.data.path);
       }
     },
   });
+
+  // Assign after tree is created so onActivate closure can call it
+  treeToggleNode = tree.toggleNode;
 
   const keyboard = createTreeKeyboard(tree, {
     getLabel: (node) => node.data.name,
@@ -625,6 +644,9 @@ export function FileTreeView(): JSX.Element {
         {...keyboard.treeProps()}
         class="file-tree"
         aria-label="Explorer"
+        onNodeDblClick={(vn, state) => {
+          // Double-click handler registered but not logging (use for future features)
+        }}
         nodeRenderer={(visibleNode, state) => (
           <TreeNodeRenderer
             node={visibleNode}

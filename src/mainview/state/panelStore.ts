@@ -11,8 +11,9 @@ export type ViewId =
   | "git"
   | "details"
   | "home"
-  | "tasks";
-export type ModuleId = Exclude<ViewId, "home">;
+  | "tasks"
+  | "file-list";
+export type ModuleId = Exclude<ViewId, "home" | "file-list">;
 
 export interface PanelConfig {
   id: PanelId;
@@ -68,7 +69,7 @@ const defaultState: PanelState = {
       visible: true,
       collapsed: false,
       size: 0,
-      activeView: "home",
+      activeView: "file-list",
     },
     "right-sidebar": {
       id: "right-sidebar",

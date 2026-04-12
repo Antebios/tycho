@@ -644,7 +644,7 @@ export function FileTreeView(): JSX.Element {
         {...keyboard.treeProps()}
         class="file-tree"
         aria-label="Explorer"
-        onNodeDblClick={(vn, state) => {
+        onNodeDblClick={() => {
           // Double-click handler registered but not logging (use for future features)
         }}
         nodeRenderer={(visibleNode, state) => (

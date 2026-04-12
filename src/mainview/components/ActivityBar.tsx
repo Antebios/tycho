@@ -36,7 +36,8 @@ export function ActivityBar(): JSX.Element {
     y: number;
   } | null>(null);
   const [draggedModule, setDraggedModule] = createSignal<ModuleId | null>(null);
-  const [ghostPos, setGhostPos] = createSignal({ x: 0, y: 0 });
+  // Ghost position for drag preview (future drag-drop implementation)
+  // const [ghostPos, setGhostPos] = createSignal({ x: 0, y: 0 });
 
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
@@ -71,7 +72,7 @@ export function ActivityBar(): JSX.Element {
     setDraggedModule(null);
   };
 
-  const renderLauncher = (action: ActivityAction, isBottom: boolean) => {
+  const renderLauncher = (action: ActivityAction) => {
     const isModule = action.id !== "home";
 
     const isActive = () => {
@@ -120,14 +121,14 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <div class="activity-bar-section">
-        <For each={actions}>{(action) => renderLauncher(action, false)}</For>
+        <For each={actions}>{(action) => renderLauncher(action)}</For>
       </div>
 
       <div class="activity-bar-divider" />
 
       <div class="activity-bottom">
         <For each={bottomActions}>
-          {(action) => renderLauncher(action, true)}
+          {(action) => renderLauncher(action)}
         </For>
 
         <div class="activity-bar-divider" />

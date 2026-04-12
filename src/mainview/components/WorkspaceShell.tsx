@@ -67,13 +67,13 @@ export function WorkspaceShell(): JSX.Element {
       .map(([moduleId]) => moduleId);
   };
 
-  const activeModuleForDock = (dock: ModuleDock): ModuleId | null => {
+  const activeModuleForDock = (dock: ModuleDock): ModuleId | undefined => {
     const active = panelStore.state.activeByDock[dock];
     if (active && panelStore.state.moduleDock[active] === dock) {
       return active;
     }
 
-    return modulesInDock(dock)[0] ?? null;
+    return modulesInDock(dock)[0];
   };
 
   const panelForDock = (

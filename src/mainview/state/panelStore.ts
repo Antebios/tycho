@@ -163,6 +163,13 @@ function readStoredState(): PanelState {
       panels: {
         ...defaultState.panels,
         ...parsed.panels,
+        // Center panel activeView is app-controlled, not user-persisted.
+        // Always use the current default so stale localStorage never shows
+        // an outdated view (e.g. "home" instead of "file-list").
+        center: {
+          ...(parsed.panels?.center ?? defaultState.panels.center),
+          activeView: defaultState.panels.center.activeView,
+        },
       },
       moduleDock: mergedModuleDock,
       activeByDock: mergedActiveByDock,
@@ -278,10 +285,10 @@ export const panelStore = {
     persist();
   },
   setActiveView(panelId: PanelId, viewId: ViewId) {
-    if (viewId !== "home") {
-      const dock = state.moduleDock[viewId];
+    if (viewId !== "home" && viewId !== "file-list") {
+      const dock = state.moduleDock[viewId as ModuleId];
       const dockPanelId = modulePanelId(dock);
-      setState("activeByDock", dock, viewId);
+      setState("activeByDock", dock, viewId as ModuleId);
       setState("panels", dockPanelId, "visible", true);
       setState("panels", dockPanelId, "collapsed", false);
       persist();

@@ -1,6 +1,6 @@
 import { createStore } from "solid-js/store";
 import { createEffect } from "solid-js";
-import type { FileEntry } from "../../../types/tauri.types";
+import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
 
 export type SortBy = "name" | "modified" | "size" | "type";
@@ -29,7 +29,12 @@ export const [fileListStore, setFileListStore] =
 export const fileListActions = {
   /** Replace entire entries list (typically from IPC load) */
   setEntries: (entries: FileEntry[]) => {
-    setFileListStore({ entries, selectedIndex: null });
+    setFileListStore({
+      entries,
+      selectedIndex: null,
+      isLoading: false,
+      loadError: null,
+    });
   },
 
   /** Change sort column */

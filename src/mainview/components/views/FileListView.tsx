@@ -40,6 +40,63 @@ function inferFileType(name: string): string {
   return typeMap[ext] || ext.toUpperCase();
 }
 
+type BreadcrumbSegment = {
+  label: string;
+  path: string;
+};
+
+function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
+  const usesBackslash = path.includes("\\");
+  const normalize = (value: string) => value.replace(/\\/g, "/");
+  const denormalize = (value: string) =>
+    usesBackslash ? value.replace(/\//g, "\\") : value;
+
+  const normalized = normalize(path).replace(/\/+$/, "");
+  if (!normalized) return [];
+
+  const segments: BreadcrumbSegment[] = [];
+
+  // Windows drive path, e.g. C:/Users/Richard
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    const drive = normalized.slice(0, 2);
+    let current = `${drive}/`;
+    segments.push({ label: drive, path: denormalize(current) });
+
+    const parts = normalized.slice(3).split("/").filter(Boolean);
+    for (const part of parts) {
+      current += `${part}/`;
+      segments.push({ label: part, path: denormalize(current) });
+    }
+
+    return segments;
+  }
+
+  // POSIX absolute path, e.g. /home/richard/dev
+  if (normalized.startsWith("/")) {
+    let current = "/";
+    segments.push({ label: "root", path: denormalize(current) });
+
+    const parts = normalized.slice(1).split("/").filter(Boolean);
+    for (const part of parts) {
+      current = current.endsWith("/")
+        ? `${current}${part}`
+        : `${current}/${part}`;
+      segments.push({ label: part, path: denormalize(current) });
+    }
+
+    return segments;
+  }
+
+  // Relative fallback path
+  let current = "";
+  for (const part of normalized.split("/").filter(Boolean)) {
+    current = current ? `${current}/${part}` : part;
+    segments.push({ label: part, path: denormalize(current) });
+  }
+
+  return segments;
+}
+
 export function FileListView(): JSX.Element {
   type ColumnKey = "name" | "type" | "modified" | "size";
   const MIN_COLUMN_WIDTH: Record<ColumnKey, number> = {
@@ -57,8 +114,14 @@ export function FileListView(): JSX.Element {
     modified: 220,
     size: 110,
   });
+  const [isPathEditMode, setIsPathEditMode] = createSignal(false);
+  const [pathDraft, setPathDraft] = createSignal("");
+  const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
+    "idle",
+  );
 
   let removeResizeListeners: (() => void) | null = null;
+  let copyStateTimeout: number | undefined;
 
   const beginResize = (column: ColumnKey, event: MouseEvent) => {
     event.preventDefault();
@@ -97,14 +160,18 @@ export function FileListView(): JSX.Element {
 
   onCleanup(() => {
     removeResizeListeners?.();
+    if (copyStateTimeout !== undefined) {
+      window.clearTimeout(copyStateTimeout);
+    }
   });
 
   let containerRef!: HTMLDivElement;
   let tbodyRef!: HTMLTableSectionElement;
+  let breadcrumbInputRef: HTMLInputElement | undefined;
 
   const scrollRowIntoView = (index: number) => {
     const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-index="${index}"]`
+      `tr[data-row-index="${index}"]`,
     );
     row?.scrollIntoView({ block: "nearest" });
   };
@@ -122,6 +189,17 @@ export function FileListView(): JSX.Element {
   };
 
   const handleContainerKeyDown = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      if (isPathEditMode() && breadcrumbInputRef) {
+        breadcrumbInputRef.focus();
+        breadcrumbInputRef.select();
+        return;
+      }
+      enterPathEditMode();
+      return;
+    }
+
     // Don't intercept when focus is inside the search input
     if ((e.target as HTMLElement).tagName === "INPUT") return;
 
@@ -210,6 +288,90 @@ export function FileListView(): JSX.Element {
       </span>
     ) : null;
 
+  const currentPath = () => explorerStore.state.selectedPath ?? "";
+
+  const breadcrumbSegments = () => {
+    const path = currentPath();
+    return path ? buildBreadcrumbSegments(path) : [];
+  };
+
+  const handleBreadcrumbClick = (path: string) => {
+    fileListNavigation.navigate(path);
+  };
+
+  const setCopyFeedback = (state: "idle" | "copied" | "error") => {
+    setCopyState(state);
+    if (copyStateTimeout !== undefined) {
+      window.clearTimeout(copyStateTimeout);
+    }
+    if (state !== "idle") {
+      copyStateTimeout = window.setTimeout(() => setCopyState("idle"), 1400);
+    }
+  };
+
+  const copyPathToClipboard = async () => {
+    const path = currentPath();
+    if (!path) return;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(path);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = path;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopyFeedback("copied");
+    } catch {
+      setCopyFeedback("error");
+    }
+  };
+
+  const enterPathEditMode = () => {
+    const path = currentPath();
+    if (!path) return;
+    setPathDraft(path);
+    setIsPathEditMode(true);
+  };
+
+  const exitPathEditMode = () => {
+    setIsPathEditMode(false);
+  };
+
+  const applyPathDraft = () => {
+    const nextPath = pathDraft().trim();
+    setIsPathEditMode(false);
+    if (!nextPath || nextPath === currentPath()) return;
+    fileListActions.setFilterText("");
+    fileListNavigation.navigate(nextPath);
+  };
+
+  const handleBreadcrumbAreaClick: JSX.EventHandler<HTMLElement, MouseEvent> = (
+    event,
+  ) => {
+    const target = event.target as HTMLElement;
+    if (
+      target.closest(".file-list-breadcrumb-segment") ||
+      target.closest(".file-list-breadcrumb-action") ||
+      target.closest(".file-list-breadcrumb-input")
+    ) {
+      return;
+    }
+    enterPathEditMode();
+  };
+
+  createEffect(() => {
+    if (isPathEditMode() && breadcrumbInputRef) {
+      breadcrumbInputRef.focus();
+      breadcrumbInputRef.select();
+    }
+  });
+
   return (
     <div
       ref={containerRef}
@@ -238,6 +400,96 @@ export function FileListView(): JSX.Element {
           </button>
         )}
       </div>
+
+      <Show when={breadcrumbSegments().length > 0}>
+        <nav
+          class="file-list-breadcrumb"
+          aria-label="Current directory path"
+          onClick={handleBreadcrumbAreaClick}
+        >
+          <Show
+            when={!isPathEditMode()}
+            fallback={
+              <input
+                ref={(el) => {
+                  breadcrumbInputRef = el;
+                }}
+                type="text"
+                class="file-list-breadcrumb-input"
+                value={pathDraft()}
+                onInput={(e) =>
+                  setPathDraft((e.target as HTMLInputElement).value)
+                }
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={exitPathEditMode}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyPathDraft();
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    exitPathEditMode();
+                  }
+                }}
+                aria-label="Edit current path"
+              />
+            }
+          >
+            <div class="file-list-breadcrumb-trail">
+              <For each={breadcrumbSegments()}>
+                {(segment, index) => {
+                  const isLast = () =>
+                    index() === breadcrumbSegments().length - 1;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
+                        disabled={isLast()}
+                        onClick={() => handleBreadcrumbClick(segment.path)}
+                      >
+                        {segment.label}
+                      </button>
+                      <Show when={!isLast()}>
+                        <span
+                          class="file-list-breadcrumb-sep"
+                          aria-hidden="true"
+                        >
+                          /
+                        </span>
+                      </Show>
+                    </>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+
+          <div class="file-list-breadcrumb-actions">
+            <button
+              type="button"
+              class="file-list-breadcrumb-action"
+              onClick={() => void copyPathToClipboard()}
+              title="Copy full path"
+            >
+              {copyState() === "copied"
+                ? "Copied"
+                : copyState() === "error"
+                  ? "Copy failed"
+                  : "Copy Path"}
+            </button>
+            <button
+              type="button"
+              class="file-list-breadcrumb-action"
+              onClick={enterPathEditMode}
+              title="Edit full path"
+            >
+              Edit Path
+            </button>
+          </div>
+        </nav>
+      </Show>
 
       <Show when={fileListStore.isLoading}>
         <div class="file-list-loading">
@@ -380,6 +632,7 @@ export function FileListView(): JSX.Element {
                 {(entry, index) => (
                   <tr
                     data-row-index={index()}
+                    aria-selected={fileListStore.selectedIndex === index()}
                     class={`file-list-row${
                       fileListStore.selectedIndex === index() ? " selected" : ""
                     }${entry.isDirectory ? " is-directory" : ""}`}

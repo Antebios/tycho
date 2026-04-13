@@ -12,6 +12,15 @@
     "Ubuntu", "Cantarell", sans-serif;
 }
 
+.file-list-container:focus {
+  outline: none;
+}
+
+.file-list-container:focus-visible {
+  outline: 2px solid var(--primary, #6750a4);
+  outline-offset: -2px;
+}
+
 /* Search Bar */
 .file-list-search-bar {
   display: flex;
@@ -282,6 +291,16 @@
 
 .file-list-row.is-directory .file-list-name {
   font-weight: 500;
+}
+
+.file-list-row.is-directory:hover .file-list-cell-name {
+  text-decoration: underline;
+  text-decoration-color: var(--on-surface-variant, #49454e);
+  text-underline-offset: 2px;
+}
+
+.file-list-row.selected.is-directory .file-list-cell-name {
+  text-decoration: none;
 }
 
 /* Cells */

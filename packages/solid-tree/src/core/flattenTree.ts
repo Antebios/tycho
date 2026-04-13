@@ -176,3 +176,51 @@ export function findNodeById<T>(
 
   return walk(root, []);
 }
+
+// ---------------------------------------------------------------------------
+// findDeepestAncestorNodeById  (file-manager navigation helper)
+// ---------------------------------------------------------------------------
+
+/**
+ * Walk the entire tree (including unexpanded branches) and return the
+ * **deepest** node whose id satisfies `isAncestorOf(nodeId, targetId)`.
+ *
+ * This is useful in file-manager scenarios where a target path may be deeper
+ * than the loaded tree depth.  Instead of failing silently, callers can
+ * navigate to the closest loaded ancestor and expand/reload from there.
+ *
+ * @param root         Synthetic root node (as passed to `createTreeState`).
+ * @param targetId     The id of the node we're trying to reach.
+ * @param isAncestorOf Predicate: returns true when `nodeId` is a strict
+ *                     ancestor of `targetId` (e.g. `isAncestorPath` from
+ *                     `pathUtils`).
+ * @param config       Tree config — only `nodeToChildren` is used.
+ *
+ * @returns The matching node + its ancestor ids, or `undefined` if none found.
+ */
+export function findDeepestAncestorNodeById<T>(
+  root: TreeNode<T>,
+  targetId: string,
+  isAncestorOf: (nodeId: string, targetId: string) => boolean,
+  config: Pick<TreeConfig<T>, "nodeToChildren">,
+): { node: TreeNode<T>; ancestorIds: string[] } | undefined {
+  let best: { node: TreeNode<T>; ancestorIds: string[] } | undefined;
+
+  function walk(node: TreeNode<T>, ancestors: string[]): void {
+    const children = resolveChildren(node, config);
+    for (const child of children) {
+      if (isAncestorOf(child.id, targetId)) {
+        // This child is on the ancestor chain — deeper than any previous match
+        // because DFS visits shallower nodes first and we always overwrite.
+        best = { node: child, ancestorIds: ancestors };
+        // Keep walking its subtree to find an even deeper ancestor.
+        walk(child, [...ancestors, child.id]);
+      } else {
+        walk(child, [...ancestors, child.id]);
+      }
+    }
+  }
+
+  walk(root, []);
+  return best;
+}

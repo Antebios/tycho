@@ -1,4 +1,5 @@
 import { createStore } from "solid-js/store";
+import { createSignal } from "solid-js";
 
 export type ExplorerSectionId =
   | "quick-access"
@@ -113,5 +114,35 @@ export const explorerStore = {
   toggleSection(sectionId: ExplorerSectionId) {
     setState("collapsedSections", sectionId, (value) => !value);
     persistCollapsedSections(state.collapsedSections);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// File-list → tree navigation signal
+// ---------------------------------------------------------------------------
+// A one-shot signal that fires when the file list navigates into a directory.
+// FileTreeView watches this to sync tree selection without conflating it with
+// tree-initiated or section-click-initiated path changes.
+
+const [pendingListNavigation, setPendingListNavigation] = createSignal<
+  string | null
+>(null);
+
+export const fileListNavigation = {
+  /** Current pending path from a file-list dbl-click / Enter navigation. */
+  pending: pendingListNavigation,
+
+  /**
+   * Called by FileListView when the user navigates into a directory.
+   * Also calls explorerStore.selectPath so the file list reacts normally.
+   */
+  navigate(path: string) {
+    explorerStore.selectPath(path);
+    setPendingListNavigation(path);
+  },
+
+  /** Called by FileTreeView after it has handled the pending navigation. */
+  clear() {
+    setPendingListNavigation(null);
   },
 };

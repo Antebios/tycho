@@ -9,9 +9,9 @@ import {
   formatModified,
   type SortBy,
 } from "../../state/fileListStore";
-import { explorerStore } from "../../state/explorerStore";
+import { explorerStore, fileListNavigation } from "../../state/explorerStore";
 import { isTauriRuntime } from "../../utils/tauri";
-import type { DirectoryListing } from "../../../types/tauri.types";
+import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
 import "./FileListView.css";
 
 function inferFileType(name: string): string {
@@ -99,6 +99,85 @@ export function FileListView(): JSX.Element {
     removeResizeListeners?.();
   });
 
+  let containerRef!: HTMLDivElement;
+  let tbodyRef!: HTMLTableSectionElement;
+
+  const scrollRowIntoView = (index: number) => {
+    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
+      `tr[data-row-index="${index}"]`
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  };
+
+  const handleRowClick = (index: number) => {
+    fileListActions.selectEntry(index);
+    containerRef?.focus({ preventScroll: true });
+  };
+
+  const handleRowDblClick = (entry: FileEntry) => {
+    if (entry.isDirectory) {
+      fileListActions.setFilterText("");
+      fileListNavigation.navigate(entry.path);
+    }
+  };
+
+  const handleContainerKeyDown = (e: KeyboardEvent) => {
+    // Don't intercept when focus is inside the search input
+    if ((e.target as HTMLElement).tagName === "INPUT") return;
+
+    const entries = filteredAndSortedEntries();
+    if (entries.length === 0) return;
+
+    const current = fileListStore.selectedIndex;
+
+    switch (e.key) {
+      case "ArrowDown": {
+        e.preventDefault();
+        const next =
+          current === null ? 0 : Math.min(current + 1, entries.length - 1);
+        fileListActions.selectEntry(next);
+        scrollRowIntoView(next);
+        break;
+      }
+      case "ArrowUp": {
+        e.preventDefault();
+        const prev =
+          current === null ? entries.length - 1 : Math.max(current - 1, 0);
+        fileListActions.selectEntry(prev);
+        scrollRowIntoView(prev);
+        break;
+      }
+      case "Home": {
+        e.preventDefault();
+        fileListActions.selectEntry(0);
+        scrollRowIntoView(0);
+        break;
+      }
+      case "End": {
+        e.preventDefault();
+        const last = entries.length - 1;
+        fileListActions.selectEntry(last);
+        scrollRowIntoView(last);
+        break;
+      }
+      case "Enter": {
+        if (current !== null) {
+          e.preventDefault();
+          const entry = entries[current];
+          if (entry?.isDirectory) {
+            fileListActions.setFilterText("");
+            fileListNavigation.navigate(entry.path);
+          }
+        }
+        break;
+      }
+      case "Escape": {
+        fileListActions.selectEntry(null);
+        break;
+      }
+    }
+  };
+
   // Reactive auto-load: re-runs whenever explorerStore.state.selectedPath changes.
   // Runs unconditionally so the effect is always tracked reactively. IPC is only
   // invoked when running inside Tauri; the web build shows an empty/hint state.
@@ -132,7 +211,12 @@ export function FileListView(): JSX.Element {
     ) : null;
 
   return (
-    <div class="file-list-container">
+    <div
+      ref={containerRef}
+      class="file-list-container"
+      tabIndex={0}
+      onKeyDown={handleContainerKeyDown}
+    >
       <div class="file-list-search-bar">
         <input
           type="text"
@@ -291,14 +375,16 @@ export function FileListView(): JSX.Element {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tbodyRef}>
               <For each={filteredAndSortedEntries()}>
                 {(entry, index) => (
                   <tr
+                    data-row-index={index()}
                     class={`file-list-row${
                       fileListStore.selectedIndex === index() ? " selected" : ""
                     }${entry.isDirectory ? " is-directory" : ""}`}
-                    onClick={() => fileListActions.selectEntry(index())}
+                    onClick={() => handleRowClick(index())}
+                    onDblClick={() => handleRowDblClick(entry)}
                   >
                     <td class="file-list-cell file-list-cell-name">
                       <span class="file-list-icon">
@@ -324,6 +410,7 @@ export function FileListView(): JSX.Element {
         <div class="file-list-footer">
           {filteredAndSortedEntries().length} item
           {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+          {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
         </div>
       </Show>
     </div>

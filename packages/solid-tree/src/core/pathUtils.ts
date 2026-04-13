@@ -187,3 +187,46 @@ export function nativeSort(
   // Case-insensitive — matches macOS HFS+/APFS and Windows NTFS defaults.
   return a.localeCompare(b, undefined, { sensitivity: "base" });
 }
+
+// ---------------------------------------------------------------------------
+// isAncestorPath
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns `true` if `ancestorPath` is a strict parent directory of
+ * `childPath`.  Handles both `\\` and `/` separators and Windows
+ * drive-letter case-insensitivity.
+ *
+ * ```
+ * isAncestorPath("/home/user", "/home/user/docs")          // true
+ * isAncestorPath("/home/user", "/home/user")               // false (same)
+ * isAncestorPath("C:/Users", "C:/Users/Alice/docs")         // true
+ * isAncestorPath("C:\\Users", "C:\\Users\\Alice\\docs")     // true
+ * isAncestorPath("/home/user/a", "/home/user/ab/file")      // false
+ * ```
+ */
+export function isAncestorPath(
+  ancestorPath: string,
+  childPath: string,
+): boolean {
+  const norm = (p: string) =>
+    p
+      .replace(/\\/g, "/")  // normalise separators
+      .replace(/\/+$/, ""); // strip trailing slashes
+
+  const a = norm(ancestorPath);
+  const c = norm(childPath);
+
+  if (a === c) return false; // same path — not an ancestor
+
+  // childPath must start with ancestorPath followed by a separator
+  // to avoid false positives like  /home/user  vs  /home/username
+  const prefix = a.endsWith("/") ? a : a + "/";
+
+  // Windows paths: case-insensitive drive comparison
+  if (/^[a-z]:/i.test(a) && /^[a-z]:/i.test(c)) {
+    return c.toLowerCase().startsWith(prefix.toLowerCase());
+  }
+
+  return c.startsWith(prefix);
+}

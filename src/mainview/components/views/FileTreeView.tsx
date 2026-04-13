@@ -1,4 +1,4 @@
-import { For, JSX, Show, createSignal, onMount } from "solid-js";
+import { For, JSX, Show, createEffect, createSignal, onMount } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import {
   desktopDir,
@@ -15,6 +15,11 @@ import {
   type TreeNode,
 } from "@tycho/solid-tree";
 import {
+  findDeepestAncestorNodeById,
+  getBasename,
+  isAncestorPath,
+} from "@tycho/solid-tree";
+import {
   SECTION_LABELS,
   SECTION_ORDER,
   explorerStore,
@@ -22,6 +27,7 @@ import {
   type ExplorerSection,
   type ExplorerSectionId,
 } from "../../state/explorerStore";
+import { fileListNavigation } from "../../state/explorerStore";
 import { isTauriRuntime } from "../../utils/tauri";
 
 type ExplorerNodeData = {
@@ -174,6 +180,10 @@ export function FileTreeView(): JSX.Element {
   const [rootNode, setRootNode] =
     createSignal<TreeNode<ExplorerNodeData>>(createDemoRoot());
   const [loadError, setLoadError] = createSignal<string | null>(null);
+
+  // Incremented on every loadTreeForPath call so stale async results are
+  // discarded and never overwrite a newer tree load.
+  let loadVersion = 0;
 
   const buildFallbackSections = (): ExplorerSection[] => {
     const fallbackPath = "/";
@@ -406,9 +416,13 @@ export function FileTreeView(): JSX.Element {
   };
 
   const loadTreeForPath = async (path: string, label: string) => {
+    const version = ++loadVersion;
+
     if (!isTauriRuntime()) {
-      setRootNode(createDemoRoot(path, label));
-      setLoadError(null);
+      if (version === loadVersion) {
+        setRootNode(createDemoRoot(path, label));
+        setLoadError(null);
+      }
       return;
     }
 
@@ -417,11 +431,15 @@ export function FileTreeView(): JSX.Element {
         rootPath: path,
         maxDepth: 4,
       });
-      setRootNode(mapDtoToTreeNode(dto));
-      setLoadError(null);
+      if (version === loadVersion) {
+        setRootNode(mapDtoToTreeNode(dto));
+        setLoadError(null);
+      }
     } catch (error) {
-      setLoadError(String(error));
-      setRootNode(createDemoRoot(path, label));
+      if (version === loadVersion) {
+        setLoadError(String(error));
+        setRootNode(createDemoRoot(path, label));
+      }
     }
   };
 
@@ -563,6 +581,53 @@ export function FileTreeView(): JSX.Element {
 
   // Assign after tree is created so onActivate closure can call it
   treeToggleNode = tree.toggleNode;
+
+  // -------------------------------------------------------------------------
+  // Sync tree selection when the file list navigates into a directory
+  // -------------------------------------------------------------------------
+  // fileListNavigation.pending() is a one-shot signal set by FileListView when
+  // the user dbl-clicks or presses Enter on a directory.  Using a dedicated
+  // signal (rather than watching explorerStore.selectedPath) avoids conflating
+  // tree-click and section-click path changes.
+  //
+  // Priority:
+  //  1. Exact match in tree → selectNode + scrollToNode (expands ancestors)
+  //  2. Deepest loaded ancestor found → reveal it while reload is in flight
+  //  3. Reload tree rooted at the new path (covers cases 2 and 3 both)
+  createEffect(() => {
+    const newPath = fileListNavigation.pending();
+    if (!newPath) return;
+
+    // Consume once — prevents the effect from re-firing on its own re-run.
+    fileListNavigation.clear();
+
+    // 1. Exact match inside the currently loaded tree.
+    const exact = tree.getNodeById(newPath);
+    if (exact) {
+      tree.selectNode(newPath);
+      tree.scrollToNode(newPath);
+      return;
+    }
+
+    // 2 & 3. Node not in tree (navigated past maxDepth or different root).
+    //   Reveal the closest loaded ancestor (if any) as an interim highlight.
+    const ancestor = findDeepestAncestorNodeById(
+      rootNode(),
+      newPath,
+      isAncestorPath,
+      {},
+    );
+    if (ancestor) {
+      tree.selectNode(ancestor.node.id);
+      tree.scrollToNode(ancestor.node.id);
+    }
+
+    // Reload tree rooted at the new directory so it matches what the file
+    // list is showing.  Version counter in loadTreeForPath prevents stale
+    // IPC results from overwriting a later load.
+    const label = getBasename(newPath) || newPath;
+    void loadTreeForPath(newPath, label);
+  });
 
   const keyboard = createTreeKeyboard(tree, {
     getLabel: (node) => node.data.name,

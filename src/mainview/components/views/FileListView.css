@@ -84,6 +84,67 @@
   background: var(--surface-container, #ede7f6);
 }
 
+/* Directory Tabs */
+.file-list-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--outline-variant, #cac7d0);
+  background: var(--surface-bright, #fffbfe);
+  overflow-x: auto;
+}
+
+.file-list-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  padding: 5px 8px;
+  background: transparent;
+  color: var(--on-surface-variant, #49454e);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.file-list-tab:hover {
+  background: var(--surface-container-low, #f7f2fa);
+}
+
+.file-list-tab.is-active {
+  background: color-mix(in srgb, var(--primary, #6750a4) 10%, white 90%);
+  border-color: color-mix(in srgb, var(--primary, #6750a4) 30%, #cac7d0 70%);
+  color: var(--on-surface, #1a1a1a);
+  font-weight: 600;
+}
+
+.file-list-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-list-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.file-list-tab-close:hover {
+  background: var(--surface-container, #ede7f6);
+  opacity: 1;
+}
+
 /* Breadcrumb */
 .file-list-breadcrumb {
   display: flex;

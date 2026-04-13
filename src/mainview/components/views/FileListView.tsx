@@ -10,6 +10,7 @@ import {
   type SortBy,
 } from "../../state/fileListStore";
 import { explorerStore, fileListNavigation } from "../../state/explorerStore";
+import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { isTauriRuntime } from "../../utils/tauri";
 import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
 import "./FileListView.css";
@@ -273,6 +274,13 @@ export function FileListView(): JSX.Element {
       .catch((err) => fileListActions.setError(String(err)));
   });
 
+  // Keep tabs synchronized with whichever directory is currently active.
+  createEffect(() => {
+    const path = explorerStore.state.selectedPath;
+    if (!path) return;
+    directoryTabsStore.ensureTab(path);
+  });
+
   const handleSort = (column: SortBy) => {
     if (fileListStore.sortBy === column) {
       fileListActions.toggleSortDir();
@@ -297,6 +305,21 @@ export function FileListView(): JSX.Element {
 
   const handleBreadcrumbClick = (path: string) => {
     fileListNavigation.navigate(path);
+  };
+
+  const handleTabClick = (tabId: string) => {
+    const tab = directoryTabsStore.state.tabs.find((item) => item.id === tabId);
+    if (!tab) return;
+    directoryTabsStore.activateTab(tabId);
+    fileListNavigation.navigate(tab.path);
+  };
+
+  const handleTabClose = (tabId: string, event: MouseEvent) => {
+    event.stopPropagation();
+    const nextPath = directoryTabsStore.closeTab(tabId);
+    if (nextPath && nextPath !== explorerStore.state.selectedPath) {
+      fileListNavigation.navigate(nextPath);
+    }
   };
 
   const setCopyFeedback = (state: "idle" | "copied" | "error") => {
@@ -400,6 +423,44 @@ export function FileListView(): JSX.Element {
           </button>
         )}
       </div>
+
+      <Show when={directoryTabsStore.state.tabs.length > 0}>
+        <div
+          class="file-list-tabs"
+          role="tablist"
+          aria-label="Open directories"
+        >
+          <For each={directoryTabsStore.state.tabs}>
+            {(tab) => {
+              const isActive = () =>
+                directoryTabsStore.state.activeTabId === tab.id;
+              const canClose = () => directoryTabsStore.state.tabs.length > 1;
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive()}
+                  class={`file-list-tab${isActive() ? " is-active" : ""}`}
+                  onClick={() => handleTabClick(tab.id)}
+                  title={tab.path}
+                >
+                  <span class="file-list-tab-label">{tab.label}</span>
+                  <Show when={canClose()}>
+                    <span
+                      class="file-list-tab-close"
+                      role="button"
+                      aria-label={`Close ${tab.label} tab`}
+                      onClick={(event) => handleTabClose(tab.id, event)}
+                    >
+                      ×
+                    </span>
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
 
       <Show when={breadcrumbSegments().length > 0}>
         <nav

@@ -7,19 +7,28 @@ Build user-facing file management components beyond the shell and tree primitive
 
 ## Accomplished
 - Stage 3.1 implemented: sectioned explorer information architecture and location selection flow.
-- Stage 3.2 core implemented: file list surface in center workspace with details-style table.
+- Stage 3.2 implemented: file list surface in center workspace with details-style table and interactions.
 - Active directory -> file list sync implemented (tree/explorer selection drives file listing).
 - Tauri backend integration for file listing is active (`list_directory` command).
 - Details columns are visible and sortable (Name, Type, Modified, Size).
 - Loading/empty/error states are implemented and verified.
 - Compact table density and draggable column width resizing are implemented.
+- Regex filtering/search-in-folder is implemented for current directory results.
+- Row interactions are implemented (single-click select, keyboard navigation, Enter to open directory).
+- Row active-state visual feedback for keyboard navigation is implemented.
+- Stage 3.3 partial: breadcrumb path bar is implemented with clickable ancestors.
+- Breadcrumb inline full-path edit mode is implemented (click area or Edit Path).
+- Breadcrumb full-path copy to clipboard is implemented.
+- Stage 3.3 partial: directory tabs are implemented for open/switch/close behavior.
+- Tree/list synchronization is implemented for directory opens initiated from list and breadcrumb.
 
 ## Remaining
-- Stage 3.2 remaining: filtering/search-in-folder and additional row interaction semantics.
-- Tab system (open/switch/close/reorder behavior).
-- Breadcrumb navigation for current directory path.
+- Stage 3.3 remaining: tab reordering behavior.
+- Stage 3.3 remaining: active-tab semantics expansion for file tabs and stronger file/list/tab contract.
+- Stage 3.3 remaining: deep-path truncation strategy and tooltip/accessibility polish.
 - File operation context menus (copy/cut/paste/delete/rename) and shortcut support.
 - Integration with backend/file operations and state persistence.
+- Workspace/tab persistence integration for center directory tabs.
 
 ## Exit Criteria
 - Users can navigate directories and manage files through list/tab/breadcrumb UX.
@@ -64,7 +73,7 @@ Acceptance Criteria:
 
 ### Stage 3.2 - File List Surface and Directory Interaction Model
 
-Status: In Progress (core delivered)
+Status: Complete
 
 Goal: Deliver primary directory browsing experience synchronized with Stage 3.1 navigation.
 
@@ -78,11 +87,18 @@ Acceptance Criteria:
 - [x] File list always reflects the directory selected from tree or explorer sections.
 - [x] Minimum columns in details view are visible and readable (Name, Type, Modified, Size).
 - [x] Sorting by Name and Modified works in both directions and is stable.
-- [ ] Basic filtering/search-in-folder works on current list results.
+- [x] Basic filtering/search-in-folder works on current list results.
 - [x] Empty, loading, and error states are visually distinct and non-blocking.
 - [x] Large directories remain responsive (no UI lock on typical folders).
 
+Delivered beyond baseline:
+- [x] Keyboard row navigation (Arrow Up/Down/Home/End).
+- [x] Enter-to-open for directories.
+- [x] Active row visual feedback tuned for keyboard use.
+
 ### Stage 3.3 - Tabs and Breadcrumb Navigation Integration
+
+Status: In Progress (partial delivered)
 
 Goal: Support multi-location workflow and fast wayfinding across directories/files.
 
@@ -93,12 +109,13 @@ Scope:
 - Synchronize tree, sectioned explorer, list, and breadcrumb as one navigation system.
 
 Acceptance Criteria:
-- Opening folders/files creates tabs with predictable labels and activation behavior.
-- Switching tabs updates file list, breadcrumb, and highlighted navigation source.
-- Closing active tab selects the next logical tab without state corruption.
-- Breadcrumb segments are clickable and navigate correctly to ancestor levels.
-- Deep paths truncate safely while preserving full-path tooltip/accessible name.
-- Navigation state remains consistent after rapid tab switching.
+- [x] Opening folders creates directory tabs with predictable labels and activation behavior.
+- [x] Switching tabs updates file list and navigation source.
+- [x] Closing active tab selects the next logical tab without state corruption.
+- [x] Breadcrumb segments are clickable and navigate correctly to ancestor levels.
+- [ ] Deep paths truncate safely while preserving full-path tooltip/accessible name.
+- [ ] Navigation state remains consistent after rapid tab switching and reordering.
+- [ ] Tab reordering is implemented.
 
 ### Stage 3.4 - File Operations, Context Menus, and Keyboard Actions
 

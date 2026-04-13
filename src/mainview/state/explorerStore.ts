@@ -1,5 +1,6 @@
 import { createStore } from "solid-js/store";
 import { createSignal } from "solid-js";
+import { directoryTabsStore } from "./directoryTabsStore";
 
 export type ExplorerSectionId =
   | "quick-access"
@@ -110,6 +111,7 @@ export const explorerStore = {
   selectPath(path: string) {
     console.log("[explorerStore.selectPath]", path);
     setState("selectedPath", path);
+    directoryTabsStore.updateActiveTab(path);
   },
   toggleSection(sectionId: ExplorerSectionId) {
     setState("collapsedSections", sectionId, (value) => !value);

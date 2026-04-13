@@ -194,74 +194,7 @@ export function FileListView(): JSX.Element {
   };
 
   const handleContainerKeyDown = (e: KeyboardEvent) => {
-    // Tab management shortcuts (work even when no entries or input is focused)
-    if (e.ctrlKey || e.metaKey) {
-      if (e.key.toLowerCase() === "w") {
-        // Ctrl+W: Close active tab
-        e.preventDefault();
-        const activeTabId = directoryTabsStore.state.activeTabId;
-        if (activeTabId) {
-          directoryTabsStore.closeTab(activeTabId);
-          const nextActiveTab = directoryTabsStore.state.tabs.find(
-            (tab) => tab.id === directoryTabsStore.state.activeTabId,
-          );
-          if (
-            nextActiveTab &&
-            nextActiveTab.path !== explorerStore.state.selectedPath
-          ) {
-            fileListNavigation.navigate(nextActiveTab.path);
-          }
-        }
-        return;
-      }
-
-      if (e.key.toLowerCase() === "n" || e.key.toLowerCase() === "t") {
-        // Ctrl+N or Ctrl+T: Open new tab (duplicate current directory)
-        e.preventDefault();
-        const path =
-          explorerStore.state.selectedPath ||
-          directoryTabsStore.state.tabs.find(
-            (tab) => tab.id === directoryTabsStore.state.activeTabId,
-          )?.path;
-
-        if (!path) return;
-
-        const nextTab = directoryTabsStore.openTab(path);
-        directoryTabsStore.activateTab(nextTab.id);
-        fileListNavigation.navigate(path);
-        return;
-      }
-
-      if (e.key === "Tab") {
-        // Ctrl+Tab: Next tab
-        // Ctrl+Shift+Tab: Previous tab
-        e.preventDefault();
-        const tabs = directoryTabsStore.state.tabs;
-        if (tabs.length <= 1) return;
-
-        const currentIndex = tabs.findIndex(
-          (tab) => tab.id === directoryTabsStore.state.activeTabId,
-        );
-        if (currentIndex === -1) return;
-
-        let nextIndex: number;
-        if (e.shiftKey) {
-          // Previous tab
-          nextIndex = currentIndex === 0 ? tabs.length - 1 : currentIndex - 1;
-        } else {
-          // Next tab
-          nextIndex = currentIndex === tabs.length - 1 ? 0 : currentIndex + 1;
-        }
-
-        const nextTab = tabs[nextIndex];
-        if (nextTab) {
-          directoryTabsStore.activateTab(nextTab.id);
-          fileListNavigation.navigate(nextTab.path);
-        }
-        return;
-      }
-    }
-
+    // Ctrl+L: focus breadcrumb / enter path edit mode (local to file list)
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
       e.preventDefault();
       if (isPathEditMode() && breadcrumbInputRef) {
@@ -347,11 +280,9 @@ export function FileListView(): JSX.Element {
   });
 
   // Keep tabs synchronized with whichever directory is currently active.
-  createEffect(() => {
-    const path = explorerStore.state.selectedPath;
-    if (!path) return;
-    directoryTabsStore.ensureTab(path);
-  });
+  // NOTE: tab sync is now handled synchronously inside explorerStore.selectPath,
+  // which calls directoryTabsStore.ensureTab whenever a path is selected.
+  // There is intentionally no reactive createEffect here to avoid feedback loops.
 
   const handleSort = (column: SortBy) => {
     if (fileListStore.sortBy === column) {

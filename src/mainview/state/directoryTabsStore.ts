@@ -54,6 +54,29 @@ export const directoryTabsStore = {
     return nextTab;
   },
 
+  /**
+   * Updates the active tab's path and label in place.
+   * If there is no active tab, creates one.
+   */
+  updateActiveTab(path: string) {
+    const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+    if (activeTab) {
+      if (activeTab.path !== path) {
+        setState("tabs", (tab) => tab.id === activeTab.id, {
+          path,
+          label: getPathLabel(path),
+        });
+      }
+      return;
+    }
+    // No active tab yet — create one.
+    const nextTab = makeTab(path);
+    setState((prev) => ({
+      tabs: [...prev.tabs, nextTab],
+      activeTabId: nextTab.id,
+    }));
+  },
+
   ensureTab(path: string) {
     const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
     if (activeTab?.path === path) {

@@ -1,4 +1,12 @@
-import { For, JSX, Show, createEffect, createSignal, onMount } from "solid-js";
+import {
+  For,
+  JSX,
+  Show,
+  createEffect,
+  createSignal,
+  onMount,
+  onCleanup,
+} from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import {
   desktopDir,
@@ -28,6 +36,7 @@ import {
   type ExplorerSectionId,
 } from "../../state/explorerStore";
 import { fileListNavigation } from "../../state/explorerStore";
+import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { isTauriRuntime } from "../../utils/tauri";
 
 type ExplorerNodeData = {
@@ -633,8 +642,61 @@ export function FileTreeView(): JSX.Element {
     getLabel: (node) => node.data.name,
   });
 
+  // -------------------------------------------------------------------------
+  // Context menu
+  // -------------------------------------------------------------------------
+  type ContextMenuState = { path: string; x: number; y: number } | null;
+  const [treeContextMenu, setTreeContextMenu] =
+    createSignal<ContextMenuState>(null);
+
+  const openInNewTab = (path: string) => {
+    const newTab = directoryTabsStore.openTab(path);
+    directoryTabsStore.activateTab(newTab.id);
+    fileListNavigation.navigate(path);
+    setTreeContextMenu(null);
+  };
+
+  const handleTreeContextMenu = (path: string, event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setTreeContextMenu({ path, x: event.clientX, y: event.clientY });
+  };
+
+  const dismissContextMenu = () => setTreeContextMenu(null);
+
+  onMount(() => {
+    window.addEventListener("click", dismissContextMenu);
+    window.addEventListener("contextmenu", dismissContextMenu, true);
+  });
+  // Note: dismissContextMenu listeners are intentionally registered on mount
+  // and removed on cleanup to avoid leaks.
+  onCleanup(() => {
+    window.removeEventListener("click", dismissContextMenu);
+    window.removeEventListener("contextmenu", dismissContextMenu, true);
+  });
+
   return (
     <>
+      <Show when={treeContextMenu() !== null}>
+        <ul
+          class="tree-context-menu"
+          role="menu"
+          style={{
+            left: `${treeContextMenu()!.x}px`,
+            top: `${treeContextMenu()!.y}px`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => openInNewTab(treeContextMenu()!.path)}
+          >
+            Open in New Tab
+          </li>
+        </ul>
+      </Show>
       <div class="explorer-sections" onKeyDown={handleNavKeyDown}>
         <For each={explorerStore.state.sections}>
           {(section) => {
@@ -674,6 +736,9 @@ export function FileTreeView(): JSX.Element {
                           class={`explorer-location-btn ${explorerStore.state.selectedPath === item.path ? "is-active" : ""}`}
                           title={item.path}
                           onClick={() => handleSelectLocation(item)}
+                          onContextMenu={(e) =>
+                            handleTreeContextMenu(item.path, e)
+                          }
                           data-explorer-nav="true"
                         >
                           <span
@@ -713,18 +778,26 @@ export function FileTreeView(): JSX.Element {
           // Double-click handler registered but not logging (use for future features)
         }}
         nodeRenderer={(visibleNode, state) => (
-          <TreeNodeRenderer
-            node={visibleNode}
-            state={state}
-            label={(vn) => (
-              <>
-                <span class="file-tree-icon" aria-hidden="true">
-                  {vn.node.data.isDirectory ? "folder" : "description"}
-                </span>
-                <span>{vn.node.data.name}</span>
-              </>
-            )}
-          />
+          <div
+            onContextMenu={(e) =>
+              visibleNode.node.data.isDirectory
+                ? handleTreeContextMenu(visibleNode.node.data.path, e)
+                : e.preventDefault()
+            }
+          >
+            <TreeNodeRenderer
+              node={visibleNode}
+              state={state}
+              label={(vn) => (
+                <>
+                  <span class="file-tree-icon" aria-hidden="true">
+                    {vn.node.data.isDirectory ? "folder" : "description"}
+                  </span>
+                  <span>{vn.node.data.name}</span>
+                </>
+              )}
+            />
+          </div>
         )}
       />
     </>

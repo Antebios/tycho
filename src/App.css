@@ -512,6 +512,35 @@ body,
   font-size: 11px;
 }
 
+/* Tree context menu */
+.tree-context-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 160px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--surface-bright, #393939);
+  border: 1px solid var(--outline-variant, #444);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.tree-context-menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--on-surface, #e0e0e0);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tree-context-menu-item:hover {
+  background: color-mix(in srgb, var(--primary, #9fcaff) 18%, transparent);
+  color: var(--on-surface, #fff);
+}
+
 .file-tree {
   min-height: 100%;
   outline: none;

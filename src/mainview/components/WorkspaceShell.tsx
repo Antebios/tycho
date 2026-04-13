@@ -1,4 +1,4 @@
-import { For, JSX, Show, createSignal } from "solid-js";
+import { For, JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
 import {
   AiOutlineArrowLeft,
   AiOutlineArrowRight,
@@ -11,6 +11,8 @@ import { PanelResizeHandle } from "./PanelResizeHandle";
 import { StatusBar } from "./StatusBar";
 import { panelStore } from "../state/panelStore";
 import { viewRegistry } from "./views";
+import { directoryTabsStore } from "../state/directoryTabsStore";
+import { explorerStore, fileListNavigation } from "../state/explorerStore";
 import type {
   ModuleDock,
   ModuleId,
@@ -52,6 +54,76 @@ export function WorkspaceShell(): JSX.Element {
     y: number;
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
+
+  // -------------------------------------------------------------------------
+  // Global tab keyboard shortcuts — active regardless of which element has focus
+  // -------------------------------------------------------------------------
+  onMount(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+
+      const key = e.key.toLowerCase();
+
+      if (key === "w") {
+        // Ctrl+W: Close active tab
+        const tabId = directoryTabsStore.state.activeTabId;
+        if (!tabId) return;
+        e.preventDefault();
+        directoryTabsStore.closeTab(tabId);
+        const nextActive = directoryTabsStore.state.tabs.find(
+          (t) => t.id === directoryTabsStore.state.activeTabId,
+        );
+        if (
+          nextActive &&
+          nextActive.path !== explorerStore.state.selectedPath
+        ) {
+          fileListNavigation.navigate(nextActive.path);
+        }
+        return;
+      }
+
+      if (key === "n" || key === "t") {
+        // Ctrl+N / Ctrl+T: Open new tab (duplicate of current directory)
+        const path =
+          explorerStore.state.selectedPath ??
+          directoryTabsStore.state.tabs.find(
+            (t) => t.id === directoryTabsStore.state.activeTabId,
+          )?.path;
+        if (!path) return;
+        e.preventDefault();
+        const newTab = directoryTabsStore.openTab(path);
+        directoryTabsStore.activateTab(newTab.id);
+        fileListNavigation.navigate(path);
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const tabs = directoryTabsStore.state.tabs;
+        if (tabs.length <= 1) return;
+        e.preventDefault();
+        const currentIdx = tabs.findIndex(
+          (t) => t.id === directoryTabsStore.state.activeTabId,
+        );
+        const nextIdx = e.shiftKey
+          ? currentIdx <= 0
+            ? tabs.length - 1
+            : currentIdx - 1
+          : currentIdx >= tabs.length - 1
+            ? 0
+            : currentIdx + 1;
+        const nextTab = tabs[nextIdx];
+        if (nextTab) {
+          directoryTabsStore.activateTab(nextTab.id);
+          fileListNavigation.navigate(nextTab.path);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleGlobalKeyDown, true);
+    onCleanup(() =>
+      window.removeEventListener("keydown", handleGlobalKeyDown, true),
+    );
+  });
 
   const left = () => panelStore.state.panels["left-sidebar"];
   const center = () => panelStore.state.panels.center;

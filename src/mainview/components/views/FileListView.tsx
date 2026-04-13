@@ -1,4 +1,11 @@
-import { Show, For, createEffect, createSignal, onCleanup } from "solid-js";
+import {
+  Show,
+  For,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -181,7 +188,14 @@ export function FileListView(): JSX.Element {
     row?.scrollIntoView({ block: "nearest" });
   };
 
-  const handleRowClick = (index: number) => {
+  const handleRowClick = (e: MouseEvent, index: number, entry: FileEntry) => {
+    if ((e.ctrlKey || e.metaKey) && entry.isDirectory) {
+      e.preventDefault();
+      const newTab = directoryTabsStore.openTab(entry.path);
+      directoryTabsStore.activateTab(newTab.id);
+      fileListNavigation.navigate(entry.path);
+      return;
+    }
     fileListActions.selectEntry(index);
     containerRef?.focus({ preventScroll: true });
   };
@@ -192,6 +206,35 @@ export function FileListView(): JSX.Element {
       fileListNavigation.navigate(entry.path);
     }
   };
+
+  type FileContextMenuState = { path: string; x: number; y: number } | null;
+  const [fileContextMenu, setFileContextMenu] =
+    createSignal<FileContextMenuState>(null);
+
+  const handleRowContextMenu = (e: MouseEvent, entry: FileEntry) => {
+    if (!entry.isDirectory) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setFileContextMenu({ path: entry.path, x: e.clientX, y: e.clientY });
+  };
+
+  const dismissFileContextMenu = () => setFileContextMenu(null);
+
+  const openRowInNewTab = (path: string) => {
+    const newTab = directoryTabsStore.openTab(path);
+    directoryTabsStore.activateTab(newTab.id);
+    fileListNavigation.navigate(path);
+    setFileContextMenu(null);
+  };
+
+  onMount(() => {
+    window.addEventListener("click", dismissFileContextMenu);
+    window.addEventListener("contextmenu", dismissFileContextMenu, true);
+  });
+  onCleanup(() => {
+    window.removeEventListener("click", dismissFileContextMenu);
+    window.removeEventListener("contextmenu", dismissFileContextMenu, true);
+  });
 
   const handleContainerKeyDown = (e: KeyboardEvent) => {
     // Ctrl+L: focus breadcrumb / enter path edit mode (local to file list)
@@ -469,6 +512,26 @@ export function FileListView(): JSX.Element {
       tabIndex={0}
       onKeyDown={handleContainerKeyDown}
     >
+      <Show when={fileContextMenu() !== null}>
+        <ul
+          class="tree-context-menu"
+          role="menu"
+          style={{
+            left: `${fileContextMenu()!.x}px`,
+            top: `${fileContextMenu()!.y}px`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => openRowInNewTab(fileContextMenu()!.path)}
+          >
+            Open in New Tab
+          </li>
+        </ul>
+      </Show>
       <div class="file-list-search-bar">
         <input
           type="text"
@@ -773,8 +836,9 @@ export function FileListView(): JSX.Element {
                     class={`file-list-row${
                       fileListStore.selectedIndex === index() ? " selected" : ""
                     }${entry.isDirectory ? " is-directory" : ""}`}
-                    onClick={() => handleRowClick(index())}
+                    onClick={(e) => handleRowClick(e, index(), entry)}
                     onDblClick={() => handleRowDblClick(entry)}
+                    onContextMenu={(e) => handleRowContextMenu(e, entry)}
                   >
                     <td class="file-list-cell file-list-cell-name">
                       <span class="file-list-icon">

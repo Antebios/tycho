@@ -12,6 +12,7 @@ export interface FileListState {
   selectedIndex: number | null;
   isLoading: boolean;
   loadError: string | null;
+  filterText: string;
 }
 
 const initialState: FileListState = {
@@ -21,6 +22,7 @@ const initialState: FileListState = {
   selectedIndex: null,
   isLoading: false,
   loadError: null,
+  filterText: "",
 };
 
 export const [fileListStore, setFileListStore] =
@@ -61,6 +63,11 @@ export const fileListActions = {
   setError: (error: string) => {
     setFileListStore({ loadError: error, isLoading: false, entries: [] });
   },
+
+  /** Set filter text for regex matching */
+  setFilterText: (filterText: string) => {
+    setFileListStore({ filterText, selectedIndex: null });
+  },
 };
 
 /** Sorted entries based on current sort column and direction */
@@ -68,6 +75,63 @@ export const sortedEntries = () => {
   const state = fileListStore;
   const entries = [...state.entries];
 
+  entries.sort((a, b) => {
+    let aVal: string | number;
+    let bVal: string | number;
+
+    switch (state.sortBy) {
+      case "name":
+        aVal = a.name.toLowerCase();
+        bVal = b.name.toLowerCase();
+        break;
+      case "modified":
+        aVal = a.modified;
+        bVal = b.modified;
+        break;
+      case "size":
+        aVal = a.size;
+        bVal = b.size;
+        break;
+      case "type":
+        aVal = getFileType(a.name).toLowerCase();
+        bVal = getFileType(b.name).toLowerCase();
+        break;
+      default:
+        return 0;
+    }
+
+    if (typeof aVal === "string") {
+      const cmp = aVal.localeCompare(bVal as string);
+      return state.sortAsc ? cmp : -cmp;
+    }
+
+    const diff = (aVal as number) - (bVal as number);
+    return state.sortAsc ? diff : -diff;
+  });
+
+  return entries;
+};
+
+/**
+ * Filter entries based on regex pattern, then sort by current sort column.
+ * Builds regex dynamically from filter text. If regex is invalid, shows all entries.
+ */
+export const filteredAndSortedEntries = () => {
+  const state = fileListStore;
+  let entries = [...state.entries];
+
+  // Apply filter if text exists
+  if (state.filterText.trim()) {
+    try {
+      const regex = new RegExp(state.filterText, "i"); // case-insensitive
+      entries = entries.filter((entry) => regex.test(entry.name));
+    } catch {
+      // Invalid regex: show all entries
+      // (user can fix their regex pattern)
+    }
+  }
+
+  // Apply sort
   entries.sort((a, b) => {
     let aVal: string | number;
     let bVal: string | number;

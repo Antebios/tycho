@@ -12,6 +12,69 @@
     "Ubuntu", "Cantarell", sans-serif;
 }
 
+/* Search Bar */
+.file-list-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--outline-variant, #cac7d0);
+  background: var(--surface-bright, #fffbfe);
+  flex-shrink: 0;
+}
+
+.file-list-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--outline-variant, #cac7d0);
+  border-radius: 4px;
+  background: var(--surface-container-low, #f7f2fa);
+  color: var(--on-surface, #1a1a1a);
+  font-family: inherit;
+  font-size: 12px;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.file-list-search-input:focus {
+  outline: none;
+  border-color: var(--primary, #6750a4);
+  background: var(--surface-container, #ede7f6);
+  box-shadow: 0 0 0 3px rgba(103, 80, 164, 0.1);
+}
+
+.file-list-search-input::placeholder {
+  color: var(--on-surface-variant, #49454e);
+  opacity: 0.6;
+}
+
+.file-list-search-clear {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--on-surface-variant, #49454e);
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  flex-shrink: 0;
+}
+
+.file-list-search-clear:hover {
+  background: var(--surface-container-low, #f7f2fa);
+  color: var(--on-surface, #1a1a1a);
+}
+
+.file-list-search-clear:active {
+  background: var(--surface-container, #ede7f6);
+}
+
 /* Empty State */
 .file-list-empty {
   display: flex;

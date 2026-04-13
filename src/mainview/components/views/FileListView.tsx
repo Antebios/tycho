@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   fileListStore,
   fileListActions,
-  sortedEntries,
+  filteredAndSortedEntries,
   formatSize,
   formatModified,
   type SortBy,
@@ -133,6 +133,28 @@ export function FileListView(): JSX.Element {
 
   return (
     <div class="file-list-container">
+      <div class="file-list-search-bar">
+        <input
+          type="text"
+          class="file-list-search-input"
+          placeholder="Filter by regex (e.g., '^.*\\.ts$' for TypeScript files)"
+          value={fileListStore.filterText}
+          onInput={(e) =>
+            fileListActions.setFilterText((e.target as HTMLInputElement).value)
+          }
+        />
+        {fileListStore.filterText && (
+          <button
+            type="button"
+            class="file-list-search-clear"
+            title="Clear search"
+            onClick={() => fileListActions.setFilterText("")}
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
       <Show when={fileListStore.isLoading}>
         <div class="file-list-loading">
           <div class="file-list-spinner" />
@@ -172,7 +194,25 @@ export function FileListView(): JSX.Element {
         when={
           !fileListStore.isLoading &&
           !fileListStore.loadError &&
-          fileListStore.entries.length > 0
+          fileListStore.entries.length > 0 &&
+          filteredAndSortedEntries().length === 0
+        }
+      >
+        <div class="file-list-empty">
+          <div class="file-list-empty-icon">🔍</div>
+          <div class="file-list-empty-title">No matches</div>
+          <div class="file-list-empty-hint">
+            No files match the filter pattern "{fileListStore.filterText}"
+          </div>
+        </div>
+      </Show>
+
+      <Show
+        when={
+          !fileListStore.isLoading &&
+          !fileListStore.loadError &&
+          fileListStore.entries.length > 0 &&
+          filteredAndSortedEntries().length > 0
         }
       >
         <div class="file-list-table-wrap">
@@ -252,7 +292,7 @@ export function FileListView(): JSX.Element {
               </tr>
             </thead>
             <tbody>
-              <For each={sortedEntries()}>
+              <For each={filteredAndSortedEntries()}>
                 {(entry, index) => (
                   <tr
                     class={`file-list-row${
@@ -282,8 +322,8 @@ export function FileListView(): JSX.Element {
           </table>
         </div>
         <div class="file-list-footer">
-          {sortedEntries().length} item
-          {sortedEntries().length !== 1 ? "s" : ""}
+          {filteredAndSortedEntries().length} item
+          {filteredAndSortedEntries().length !== 1 ? "s" : ""}
         </div>
       </Show>
     </div>

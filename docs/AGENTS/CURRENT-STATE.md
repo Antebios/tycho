@@ -6,10 +6,10 @@ Treat MVP1 as in progress.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
-- Stage 3 is **in progress**: Stage 3.1 (sectioned explorer) and Stage 3.2 core (file list surface) are now implemented and working
+- Stage 3 is **in progress**: Stage 3.1 and Stage 3.2 are complete, and Stage 3.3 is partial (tabs + breadcrumb baseline delivered)
 - Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
 
-## Stage 3 Current Baseline (April 12, 2026)
+## Stage 3 Current Baseline (April 13, 2026)
 
 - Explorer sections and location selection are implemented in `FileTreeView`
 - Center panel renders `file-list` as the default active workspace view
@@ -17,15 +17,22 @@ Treat MVP1 as in progress.
 - File list supports:
 	- details columns: Name, Type, Modified, Size
 	- sorting by all visible columns
+	- regex filtering/search-in-folder
+	- single-click + keyboard row navigation + Enter-to-open directory semantics
 	- distinct loading/empty/error states
 	- compact table density
 	- draggable column width resizing
+	- breadcrumb path UI (clickable ancestors, editable full path, copy-to-clipboard)
+	- directory tabs baseline (open/switch/close)
+- Directory opens from list/breadcrumb synchronize back to tree active-directory selection
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
 ## Known Deferrals
 
 - Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
-- Stage 3.3 tabs/breadcrumb and Stage 3.4 file operations/context menus are not implemented yet
+- Stage 3.3 still pending: tab reordering, deep-path truncation/tooltip polish, and full tab/file semantics
+- Stage 3.4 file operations/context menus are not implemented yet
+- Center workspace directory tab persistence is not implemented yet
 
 ## Working Assumptions
 

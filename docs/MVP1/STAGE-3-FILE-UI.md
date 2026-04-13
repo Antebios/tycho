@@ -20,10 +20,10 @@ Build user-facing file management components beyond the shell and tree primitive
 - Breadcrumb inline full-path edit mode is implemented (click area or Edit Path).
 - Breadcrumb full-path copy to clipboard is implemented.
 - Stage 3.3 partial: directory tabs are implemented for open/switch/close behavior.
+- Stage 3.3 partial: directory tab reordering is implemented (drag-and-drop).
 - Tree/list synchronization is implemented for directory opens initiated from list and breadcrumb.
 
 ## Remaining
-- Stage 3.3 remaining: tab reordering behavior.
 - Stage 3.3 remaining: active-tab semantics expansion for file tabs and stronger file/list/tab contract.
 - Stage 3.3 remaining: deep-path truncation strategy and tooltip/accessibility polish.
 - File operation context menus (copy/cut/paste/delete/rename) and shortcut support.
@@ -114,8 +114,8 @@ Acceptance Criteria:
 - [x] Closing active tab selects the next logical tab without state corruption.
 - [x] Breadcrumb segments are clickable and navigate correctly to ancestor levels.
 - [ ] Deep paths truncate safely while preserving full-path tooltip/accessible name.
+- [x] Tab reordering is implemented.
 - [ ] Navigation state remains consistent after rapid tab switching and reordering.
-- [ ] Tab reordering is implemented.
 
 ### Stage 3.4 - File Operations, Context Menus, and Keyboard Actions
 

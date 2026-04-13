@@ -120,6 +120,10 @@ export function FileListView(): JSX.Element {
   const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
     "idle",
   );
+  const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
+  const [dropTargetTabId, setDropTargetTabId] = createSignal<string | null>(
+    null,
+  );
 
   let removeResizeListeners: (() => void) | null = null;
   let copyStateTimeout: number | undefined;
@@ -190,6 +194,74 @@ export function FileListView(): JSX.Element {
   };
 
   const handleContainerKeyDown = (e: KeyboardEvent) => {
+    // Tab management shortcuts (work even when no entries or input is focused)
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key.toLowerCase() === "w") {
+        // Ctrl+W: Close active tab
+        e.preventDefault();
+        const activeTabId = directoryTabsStore.state.activeTabId;
+        if (activeTabId) {
+          directoryTabsStore.closeTab(activeTabId);
+          const nextActiveTab = directoryTabsStore.state.tabs.find(
+            (tab) => tab.id === directoryTabsStore.state.activeTabId,
+          );
+          if (
+            nextActiveTab &&
+            nextActiveTab.path !== explorerStore.state.selectedPath
+          ) {
+            fileListNavigation.navigate(nextActiveTab.path);
+          }
+        }
+        return;
+      }
+
+      if (e.key.toLowerCase() === "n" || e.key.toLowerCase() === "t") {
+        // Ctrl+N or Ctrl+T: Open new tab (duplicate current directory)
+        e.preventDefault();
+        const path =
+          explorerStore.state.selectedPath ||
+          directoryTabsStore.state.tabs.find(
+            (tab) => tab.id === directoryTabsStore.state.activeTabId,
+          )?.path;
+
+        if (!path) return;
+
+        const nextTab = directoryTabsStore.openTab(path);
+        directoryTabsStore.activateTab(nextTab.id);
+        fileListNavigation.navigate(path);
+        return;
+      }
+
+      if (e.key === "Tab") {
+        // Ctrl+Tab: Next tab
+        // Ctrl+Shift+Tab: Previous tab
+        e.preventDefault();
+        const tabs = directoryTabsStore.state.tabs;
+        if (tabs.length <= 1) return;
+
+        const currentIndex = tabs.findIndex(
+          (tab) => tab.id === directoryTabsStore.state.activeTabId,
+        );
+        if (currentIndex === -1) return;
+
+        let nextIndex: number;
+        if (e.shiftKey) {
+          // Previous tab
+          nextIndex = currentIndex === 0 ? tabs.length - 1 : currentIndex - 1;
+        } else {
+          // Next tab
+          nextIndex = currentIndex === tabs.length - 1 ? 0 : currentIndex + 1;
+        }
+
+        const nextTab = tabs[nextIndex];
+        if (nextTab) {
+          directoryTabsStore.activateTab(nextTab.id);
+          fileListNavigation.navigate(nextTab.path);
+        }
+        return;
+      }
+    }
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
       e.preventDefault();
       if (isPathEditMode() && breadcrumbInputRef) {
@@ -316,10 +388,74 @@ export function FileListView(): JSX.Element {
 
   const handleTabClose = (tabId: string, event: MouseEvent) => {
     event.stopPropagation();
-    const nextPath = directoryTabsStore.closeTab(tabId);
-    if (nextPath && nextPath !== explorerStore.state.selectedPath) {
-      fileListNavigation.navigate(nextPath);
+    directoryTabsStore.closeTab(tabId);
+    const nextActiveTab = directoryTabsStore.state.tabs.find(
+      (tab) => tab.id === directoryTabsStore.state.activeTabId,
+    );
+    if (
+      nextActiveTab &&
+      nextActiveTab.path !== explorerStore.state.selectedPath
+    ) {
+      fileListNavigation.navigate(nextActiveTab.path);
     }
+  };
+
+  let dragStartX = 0;
+  let isDragThresholdMet = false;
+
+  const handleTabMouseDown = (tabId: string, event: MouseEvent) => {
+    if (directoryTabsStore.state.tabs.length <= 1) return;
+    if ((event.target as HTMLElement).closest(".file-list-tab-close")) return;
+
+    dragStartX = event.clientX;
+    isDragThresholdMet = false;
+    setDraggingTabId(tabId);
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const distance = Math.abs(moveEvent.clientX - dragStartX);
+      if (distance > 5 && !isDragThresholdMet) {
+        isDragThresholdMet = true;
+      }
+    };
+
+    const handleMouseUp = () => {
+      setDraggingTabId(null);
+      setDropTargetTabId(null);
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+  };
+
+  const handleTabMouseEnter = (tabId: string) => {
+    if (!draggingTabId() || !isDragThresholdMet) {
+      setDropTargetTabId(null);
+      return;
+    }
+    if (draggingTabId() !== tabId) {
+      setDropTargetTabId(tabId);
+    }
+  };
+
+  const handleTabMouseLeave = () => {
+    setDropTargetTabId(null);
+  };
+
+  const handleTabMouseUp = (targetTabId: string) => {
+    const sourceTabId = draggingTabId();
+    if (!sourceTabId || sourceTabId === targetTabId) {
+      setDraggingTabId(null);
+      setDropTargetTabId(null);
+      return;
+    }
+
+    if (isDragThresholdMet) {
+      directoryTabsStore.reorderTabs(sourceTabId, targetTabId);
+    }
+    setDraggingTabId(null);
+    setDropTargetTabId(null);
   };
 
   const setCopyFeedback = (state: "idle" | "copied" | "error") => {
@@ -435,20 +571,29 @@ export function FileListView(): JSX.Element {
               const isActive = () =>
                 directoryTabsStore.state.activeTabId === tab.id;
               const canClose = () => directoryTabsStore.state.tabs.length > 1;
+              const isDragging = () => draggingTabId() === tab.id;
+              const isDropTarget = () => dropTargetTabId() === tab.id;
               return (
                 <button
                   type="button"
                   role="tab"
                   aria-selected={isActive()}
-                  class={`file-list-tab${isActive() ? " is-active" : ""}`}
+                  class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropTarget() ? " is-drop-target" : ""}`}
                   onClick={() => handleTabClick(tab.id)}
+                  onMouseDown={(event) => handleTabMouseDown(tab.id, event)}
+                  onMouseEnter={() => handleTabMouseEnter(tab.id)}
+                  onMouseLeave={handleTabMouseLeave}
+                  onMouseUp={() => handleTabMouseUp(tab.id)}
                   title={tab.path}
                 >
-                  <span class="file-list-tab-label">{tab.label}</span>
+                  <span class="file-list-tab-label" draggable={false}>
+                    {tab.label}
+                  </span>
                   <Show when={canClose()}>
                     <span
                       class="file-list-tab-close"
                       role="button"
+                      draggable={false}
                       aria-label={`Close ${tab.label} tab`}
                       onClick={(event) => handleTabClose(tab.id, event)}
                     >

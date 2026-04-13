@@ -16,6 +16,8 @@ const [state, setState] = createStore<DirectoryTabsState>({
   activeTabId: null,
 });
 
+let tabSequence = 0;
+
 function getPathLabel(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
   if (!trimmed) return path;
@@ -32,8 +34,9 @@ function getPathLabel(path: string): string {
 }
 
 function makeTab(path: string): DirectoryTab {
+  tabSequence += 1;
   return {
-    id: path,
+    id: `tab-${tabSequence}`,
     path,
     label: getPathLabel(path),
   };
@@ -42,7 +45,21 @@ function makeTab(path: string): DirectoryTab {
 export const directoryTabsStore = {
   state,
 
+  openTab(path: string) {
+    const nextTab = makeTab(path);
+    setState((prev) => ({
+      tabs: [...prev.tabs, nextTab],
+      activeTabId: nextTab.id,
+    }));
+    return nextTab;
+  },
+
   ensureTab(path: string) {
+    const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+    if (activeTab?.path === path) {
+      return;
+    }
+
     const existing = state.tabs.find((tab) => tab.path === path);
     if (existing) {
       setState({ activeTabId: existing.id });
@@ -89,5 +106,25 @@ export const directoryTabsStore = {
     });
 
     return nextTabs.find((tab) => tab.id === nextActiveId)?.path ?? null;
+  },
+
+  reorderTabs(sourceTabId: string, targetTabId: string) {
+    if (sourceTabId === targetTabId) {
+      return;
+    }
+
+    const sourceIndex = state.tabs.findIndex((tab) => tab.id === sourceTabId);
+    const targetIndex = state.tabs.findIndex((tab) => tab.id === targetTabId);
+
+    if (sourceIndex === -1 || targetIndex === -1) {
+      return;
+    }
+
+    const nextTabs = [...state.tabs];
+    const [moved] = nextTabs.splice(sourceIndex, 1);
+    if (!moved) return;
+
+    nextTabs.splice(targetIndex, 0, moved);
+    setState({ tabs: nextTabs });
   },
 };

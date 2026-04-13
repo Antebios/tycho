@@ -156,11 +156,23 @@ fn list_directory(path: String) -> Result<DirectoryListing, String> {
     })
 }
 
+#[tauri::command]
+fn get_home_directory() -> Result<String, String> {
+    dirs::home_dir()
+        .ok_or_else(|| "Unable to determine home directory".to_string())
+        .map(|path| path.display().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, read_dir_tree, list_directory])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            read_dir_tree,
+            list_directory,
+            get_home_directory
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

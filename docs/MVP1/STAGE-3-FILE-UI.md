@@ -20,13 +20,17 @@ Build user-facing file management components beyond the shell and tree primitive
 - Breadcrumb inline full-path edit mode is implemented (click area or Edit Path).
 - Breadcrumb full-path copy to clipboard is implemented.
 - Stage 3.3 partial: directory tabs are implemented for open/switch/close behavior.
-- Stage 3.3 partial: directory tab reordering is implemented (drag-and-drop).
+- Stage 3.3 partial: directory tab reordering is implemented via pointer/mouse interactions (Tauri-webview-safe).
+- Stage 3.3 partial: active tab updates in-place during directory navigation (prevents unintended extra tab creation).
+- Stage 3.3 partial: global tab shortcuts are implemented (close, next/prev, open new tab from current directory).
 - Tree/list synchronization is implemented for directory opens initiated from list and breadcrumb.
+- Stage 3.4 partial: context-menu entry points are implemented for opening directories in a new tab from tree and file list.
+- Stage 3.4 partial: Ctrl/Cmd+left-click on directory rows in file list opens in new tab.
 
 ## Remaining
 - Stage 3.3 remaining: active-tab semantics expansion for file tabs and stronger file/list/tab contract.
 - Stage 3.3 remaining: deep-path truncation strategy and tooltip/accessibility polish.
-- File operation context menus (copy/cut/paste/delete/rename) and shortcut support.
+- File operation commands in context menus (copy/cut/paste/delete/rename) and shortcut support.
 - Integration with backend/file operations and state persistence.
 - Workspace/tab persistence integration for center directory tabs.
 
@@ -98,7 +102,7 @@ Delivered beyond baseline:
 
 ### Stage 3.3 - Tabs and Breadcrumb Navigation Integration
 
-Status: In Progress (partial delivered)
+Status: In Progress (substantially delivered)
 
 Goal: Support multi-location workflow and fast wayfinding across directories/files.
 
@@ -115,6 +119,7 @@ Acceptance Criteria:
 - [x] Breadcrumb segments are clickable and navigate correctly to ancestor levels.
 - [ ] Deep paths truncate safely while preserving full-path tooltip/accessible name.
 - [x] Tab reordering is implemented.
+- [x] Active-tab semantics are stable for close and breadcrumb/list/tree navigation flows.
 - [ ] Navigation state remains consistent after rapid tab switching and reordering.
 
 ### Stage 3.4 - File Operations, Context Menus, and Keyboard Actions
@@ -126,6 +131,10 @@ Scope:
 - Implement core operations: rename, delete, copy, cut, paste, new file, new folder.
 - Add keyboard shortcuts for core operations where platform-safe.
 - Add optimistic UI updates with reliable rollback/error handling.
+
+Current partial delivery:
+- Tree folder and file-list directory rows expose "Open in New Tab" via context menu.
+- File-list directory rows support Ctrl/Cmd+left-click to open in new tab.
 
 Acceptance Criteria:
 - Context menu options are context-aware (file vs folder vs background).

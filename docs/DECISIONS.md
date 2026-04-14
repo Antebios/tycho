@@ -522,6 +522,6 @@ If `@codingame/monaco-vscode-api` significantly lags the VS Code API version, or
 
 ---
 
-**Last Updated:** March 31, 2026  
+**Last Updated:** April 13, 2026  
 **Maintained By:** Richard (Tycho core team)  
 **Review Cycle:** Quarterly + on-demand for new architectures

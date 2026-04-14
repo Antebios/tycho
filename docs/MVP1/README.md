@@ -7,7 +7,7 @@ Authoritative milestone status is tracked in [../STATUS.md](../STATUS.md).
 MVP1 currently has:
 - Stage 1: substantially complete
 - Stage 2: complete (headless tree library + app integration)
-- Stage 3: in progress (3.1 complete, 3.2 core complete)
+- Stage 3: in progress (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial)
 - Stage 4: panel persistence complete, workspace persistence pending
 
 ## Timeline
@@ -16,7 +16,7 @@ MVP1 currently has:
 |-------|----------|--------|
 | [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | 1 sprint | Complete (stabilizing) |
 | [Stage 2: Tree and Navigation](STAGE-2-TREE-NAVIGATION.md) | 1-2 sprints | **Complete** (April 10, 2026) |
-| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | In progress (3.1 complete, 3.2 core delivered) |
+| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | In progress (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial) |
 | [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | 1 sprint | Partial (panel state done) |
 
 ## Accomplished So Far

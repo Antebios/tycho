@@ -3,13 +3,13 @@
 ## Current Milestone
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 in progress (3.1 complete, 3.2 complete, 3.3 partial); Stage 4 partial (panel persistence complete)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 in progress (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial); Stage 4 partial (panel persistence complete)
 - Overall status: In progress
 - Last reviewed: April 13, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired: `FileTreeView` loads real filesystem data from a Tauri IPC command, keyboard navigation (WAI-ARIA), caret click, and double-click expand/collapse all work. Stage 3 has delivery across 3.1, 3.2, and part of 3.3: sectioned explorer navigation, fully interactive file list browsing, and initial directory tabs plus breadcrumb navigation in the center workspace panel. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired: `FileTreeView` loads real filesystem data from a Tauri IPC command, keyboard navigation (WAI-ARIA), caret click, and double-click expand/collapse all work. Stage 3 now has broad delivery across 3.1, 3.2, and most of 3.3 plus an initial 3.4 slice: sectioned explorer navigation, fully interactive file list browsing, synchronized tabs and breadcrumb navigation, tab reordering, global tab keyboard shortcuts, and context-menu entry points for opening directories in new tabs from both tree and file list. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
 
 ## Completed In MVP1 So Far
 
@@ -31,13 +31,19 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - File list active-row keyboard feedback is implemented (high-contrast selected row styling)
 - Breadcrumb navigation is implemented, including clickable ancestors and editable full path mode
 - Breadcrumb full path copy is implemented (copy action with success/failure feedback)
-- Directory tabs are partially implemented (open/switch/close in center workspace)
+- Directory tabs are implemented for open/switch/close in center workspace
+- Directory tab path updates are in-place during navigation (active tab updates instead of creating a new tab)
+- Directory tab reordering is implemented with pointer/mouse interaction tuned for Tauri webview reliability
+- Global tab keyboard shortcuts are implemented (close, next/previous, open new tab from current directory)
 - File list -> tree active-directory synchronization is implemented for directory opens
+- Tree context menu supports "Open in New Tab" for directory targets
+- File list context menu supports "Open in New Tab" for directory rows
+- Ctrl/Cmd + left-click on a directory row in file list opens that directory in a new tab
 
 ## Still Planned In MVP1
 
-- Stage 3.3 remaining: tab reordering and additional active-tab semantics (files + tabs contract)
-- Stage 3.4: context menus and file operations
+- Stage 3.3 remaining: deep-path truncation/tooltip polish and stronger rapid-switch consistency hardening
+- Stage 3.4 in progress: initial context menu surfaces are in; core file operations are still pending
 - Workspace-level persistence (`workspaceStore`) and restore behavior (Stage 4 remaining)
 - Directory-tab persistence and restore behavior for center workspace
 - User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented

@@ -4,7 +4,7 @@
 
 **Tycho** is a cross-platform, modular file manager designed for power users who demand extensibility, keyboard-first navigation, and modern panel-based workflows inspired by Directory Opus, Total Commander, and VS Code.
 
-**Current Status:** MVP1 in progress (March 2026). Shell foundation, file tree, tabs, and persistence all functional and tested.
+**Current Status:** MVP1 in progress (April 2026). Stage 1 and Stage 2 are complete, Stage 3 is actively in progress (with tabs/breadcrumb/context-menu baseline delivered), and Stage 4 workspace/tab persistence remains.
 
 ## Quick Navigation
 
@@ -34,7 +34,7 @@
 
 | Milestone |   Status   | Completion |                    Key Deliverable             |
 |-----------|------------|------------|------------------------------------------------|
-| **MVP1**  | 📋 In Progress | March 2026 | Shell foundation, file tree, tabs, persistence |
+| **MVP1**  | 📋 In Progress | April 2026 | Shell foundation, tree, file-list UX, tabs/breadcrumb, partial context menus |
 | **MVP2**  | 📋 Planned | Q2 2026    | Plugin system, selective VSX compatibility, git integration |
 | **MVP3**  | 📋 Planned | Q3/Q4 2026 | Dual-pane, file operation queue, advanced search, deeper git |
 | **MVP4**  | 📋 Planned | 2026+      | Devices, network shares, SFTP, cloud storage |
@@ -144,6 +144,6 @@ Plugins are runtime-loaded JavaScript modules that register views, commands, and
 
 ---
 
-**Last Updated:** March 31, 2026  
+**Last Updated:** April 13, 2026  
 **Maintained By:** Richard (tycho-tauri team)  
 **Contact:** See [CONTRIBUTING.md](CONTRIBUTING.md) for PR process and code review guidelines

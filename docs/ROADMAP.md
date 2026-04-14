@@ -2,7 +2,7 @@
 
 ## Current Status (April 2026)
 
-**MVP1 is still in progress.** Stage 1 and Stage 2 are complete, Stage 3 is active (3.1 complete, 3.2 core delivered), and Stage 4 is partial.
+**MVP1 is still in progress.** Stage 1 and Stage 2 are complete, Stage 3 is active (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial), and Stage 4 is partial.
 
 ## MVP1: Shell Foundation + File Manager Baseline 🚧
 
@@ -43,18 +43,28 @@
 
 #### Stage 3: File Management UI (In Progress)
 - Stage 3.1 complete: sectioned explorer information architecture and location selection flow
-- Stage 3.2 core complete: file list details surface in center workspace
-- Delivered in Stage 3.2 core:
+- Stage 3.2 complete: file list details surface in center workspace
+- Stage 3.3 substantially complete:
+  - directory tabs (open, switch, close)
+  - active-tab path updates in place during navigation
+  - tab reordering (pointer/mouse implementation for Tauri webview reliability)
+  - breadcrumb navigation with clickable path segments
+  - global tab shortcuts (close, cycle, open new tab from current directory)
+- Stage 3.4 partial:
+  - context menu entry point in tree for opening a directory in a new tab
+  - context menu entry point in file list for opening a directory in a new tab
+  - Ctrl/Cmd + left-click on file-list directory row opens in a new tab
+- Delivered in Stage 3 baseline:
   - details columns (Name, Type, Modified, Size)
   - sortable headers
+  - regex filtering/search-in-folder
   - loading/empty/error states
   - compact row density
   - draggable column width resizing
 - Remaining for Stage 3:
-  - filtering/search-in-folder
-  - tab system (create, close, switch tabs)
-  - breadcrumb navigation with clickable path segments
-  - context menus (right-click, cut/copy/paste)
+  - deep-path truncation/tooltip accessibility polish
+  - rapid tab-switch consistency hardening
+  - file operations (rename, delete, copy, cut, paste, new file, new folder)
   - tab groups for multi-directory workflows
 
 **Acceptance Criteria:**
@@ -374,5 +384,5 @@ interface FSProvider {
 2. MVP3 workflow interviews with power users → requirements refinement
 3. Community feedback loop → prioritize MVP4 vs deferral items
 
-**Last Updated:** March 31, 2026  
+**Last Updated:** April 13, 2026  
 **Roadmap Maintainer:** Richard

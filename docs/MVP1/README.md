@@ -60,6 +60,7 @@ MVP1 currently has:
 	- loading/empty/error states
 	- compact row density
 	- draggable column resizing
+	- draggable column reordering
 
 ## Remaining For MVP1
 

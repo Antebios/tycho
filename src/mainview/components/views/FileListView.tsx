@@ -106,7 +106,19 @@ function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
 }
 
 export function FileListView(): JSX.Element {
-  type ColumnKey = "name" | "type" | "modified" | "size";
+  type ColumnKey = SortBy;
+  const DEFAULT_COLUMN_ORDER: ColumnKey[] = [
+    "name",
+    "type",
+    "modified",
+    "size",
+  ];
+  const COLUMN_LABELS: Record<ColumnKey, string> = {
+    name: "Name",
+    type: "Type",
+    modified: "Modified",
+    size: "Size",
+  };
   const MIN_COLUMN_WIDTH: Record<ColumnKey, number> = {
     name: 160,
     type: 100,
@@ -127,8 +139,33 @@ export function FileListView(): JSX.Element {
   const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
     "idle",
   );
+  const [columnOrder, setColumnOrder] =
+    createSignal<ColumnKey[]>(DEFAULT_COLUMN_ORDER);
+  const [draggingColumn, setDraggingColumn] = createSignal<ColumnKey | null>(
+    null,
+  );
+  type ColumnDropPreview = { target: ColumnKey; position: "before" | "after" };
+  type ColumnDragGhost = {
+    label: string;
+    x: number;
+    y: number;
+    width: number;
+  };
+  const [columnDropPreview, setColumnDropPreview] =
+    createSignal<ColumnDropPreview | null>(null);
+  const [columnDragGhost, setColumnDragGhost] =
+    createSignal<ColumnDragGhost | null>(null);
   const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
-  const [dropTargetTabId, setDropTargetTabId] = createSignal<string | null>(
+  type TabDropPreview = { targetId: string; position: "before" | "after" };
+  type TabDragGhost = {
+    label: string;
+    x: number;
+    y: number;
+    width: number;
+  };
+  const [tabDropPreview, setTabDropPreview] =
+    createSignal<TabDropPreview | null>(null);
+  const [tabDragGhost, setTabDragGhost] = createSignal<TabDragGhost | null>(
     null,
   );
 
@@ -328,6 +365,10 @@ export function FileListView(): JSX.Element {
   // There is intentionally no reactive createEffect here to avoid feedback loops.
 
   const handleSort = (column: SortBy) => {
+    if (suppressNextSortClick) {
+      suppressNextSortClick = false;
+      return;
+    }
     if (fileListStore.sortBy === column) {
       fileListActions.toggleSortDir();
     } else {
@@ -342,6 +383,159 @@ export function FileListView(): JSX.Element {
       </span>
     ) : null;
 
+  let columnDragStartX = 0;
+  let isColumnDragThresholdMet = false;
+  let suppressNextSortClick = false;
+  const columnHeaderRefs: Partial<Record<ColumnKey, HTMLTableCellElement>> = {};
+  let suppressNextTabClick = false;
+  const tabRefs: Record<string, HTMLButtonElement> = {};
+
+  const getColumnDropPreview = (
+    sourceColumn: ColumnKey,
+    clientX: number,
+  ): ColumnDropPreview | null => {
+    const order = columnOrder();
+    if (order.length === 0) return null;
+
+    const refs = order
+      .map((column) => ({ column, el: columnHeaderRefs[column] }))
+      .filter((item): item is { column: ColumnKey; el: HTMLTableCellElement } =>
+        Boolean(item.el),
+      );
+
+    if (refs.length === 0) return null;
+
+    const first = refs[0];
+    const last = refs[refs.length - 1];
+    const firstRect = first.el.getBoundingClientRect();
+    const lastRect = last.el.getBoundingClientRect();
+
+    if (clientX <= firstRect.left) {
+      return { target: first.column, position: "before" };
+    }
+    if (clientX >= lastRect.right) {
+      return { target: last.column, position: "after" };
+    }
+
+    for (const { column, el } of refs) {
+      const rect = el.getBoundingClientRect();
+      if (clientX < rect.left || clientX > rect.right) continue;
+      if (column === sourceColumn) return null;
+      return {
+        target: column,
+        position: clientX < rect.left + rect.width / 2 ? "before" : "after",
+      };
+    }
+
+    return null;
+  };
+
+  const applyColumnReorder = (
+    sourceColumn: ColumnKey,
+    preview: ColumnDropPreview,
+  ) => {
+    setColumnOrder((prev) => {
+      const sourceIndex = prev.indexOf(sourceColumn);
+      const targetIndex = prev.indexOf(preview.target);
+      if (sourceIndex === -1 || targetIndex === -1) {
+        return prev;
+      }
+
+      const next = [...prev];
+      next.splice(sourceIndex, 1);
+      const insertionBase = next.indexOf(preview.target);
+      const insertionIndex =
+        preview.position === "after" ? insertionBase + 1 : insertionBase;
+      next.splice(insertionIndex, 0, sourceColumn);
+      return next;
+    });
+  };
+
+  const handleColumnMouseDown = (column: ColumnKey, event: MouseEvent) => {
+    if ((event.target as HTMLElement).closest(".file-list-resize-handle")) {
+      return;
+    }
+
+    columnDragStartX = event.clientX;
+    isColumnDragThresholdMet = false;
+    setDraggingColumn(column);
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const distance = Math.abs(moveEvent.clientX - columnDragStartX);
+      if (distance > 5 && !isColumnDragThresholdMet) {
+        isColumnDragThresholdMet = true;
+      }
+
+      if (!isColumnDragThresholdMet) {
+        return;
+      }
+
+      setColumnDropPreview(getColumnDropPreview(column, moveEvent.clientX));
+      setColumnDragGhost({
+        label: COLUMN_LABELS[column],
+        x: moveEvent.clientX + 14,
+        y: moveEvent.clientY + 10,
+        width: columnHeaderRefs[column]?.getBoundingClientRect().width ?? 140,
+      });
+    };
+
+    const handleMouseUp = () => {
+      if (isColumnDragThresholdMet) {
+        suppressNextSortClick = true;
+        const preview = columnDropPreview();
+        if (preview) {
+          applyColumnReorder(column, preview);
+        }
+        window.setTimeout(() => {
+          suppressNextSortClick = false;
+        }, 0);
+      }
+
+      setDraggingColumn(null);
+      setColumnDropPreview(null);
+      setColumnDragGhost(null);
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+  };
+
+  const renderEntryCell = (column: ColumnKey, entry: FileEntry) => {
+    switch (column) {
+      case "name":
+        return (
+          <td class="file-list-cell file-list-cell-name">
+            <span class="file-list-icon">
+              {entry.isDirectory ? "📁" : "📄"}
+            </span>
+            <span class="file-list-name">{entry.name}</span>
+          </td>
+        );
+      case "type":
+        return (
+          <td class="file-list-cell file-list-cell-type">
+            {entry.isDirectory ? "Folder" : inferFileType(entry.name)}
+          </td>
+        );
+      case "modified":
+        return (
+          <td class="file-list-cell file-list-cell-modified">
+            {formatModified(entry.modified)}
+          </td>
+        );
+      case "size":
+        return (
+          <td class="file-list-cell file-list-cell-size">
+            {entry.isDirectory ? "—" : formatSize(entry.size)}
+          </td>
+        );
+      default:
+        return null;
+    }
+  };
+
   const currentPath = () => explorerStore.state.selectedPath ?? "";
 
   const breadcrumbSegments = () => {
@@ -354,6 +548,10 @@ export function FileListView(): JSX.Element {
   };
 
   const handleTabClick = (tabId: string) => {
+    if (suppressNextTabClick) {
+      suppressNextTabClick = false;
+      return;
+    }
     const tab = directoryTabsStore.state.tabs.find((item) => item.id === tabId);
     if (!tab) return;
     directoryTabsStore.activateTab(tabId);
@@ -377,6 +575,47 @@ export function FileListView(): JSX.Element {
   let dragStartX = 0;
   let isDragThresholdMet = false;
 
+  const getTabDropPreview = (
+    sourceTabId: string,
+    clientX: number,
+  ): TabDropPreview | null => {
+    const tabs = directoryTabsStore.state.tabs;
+    if (tabs.length === 0) return null;
+
+    const refs = tabs
+      .map((tab) => ({ id: tab.id, el: tabRefs[tab.id] }))
+      .filter((item): item is { id: string; el: HTMLButtonElement } =>
+        Boolean(item.el),
+      );
+
+    if (refs.length === 0) return null;
+
+    const first = refs[0];
+    const last = refs[refs.length - 1];
+    const firstRect = first.el.getBoundingClientRect();
+    const lastRect = last.el.getBoundingClientRect();
+
+    if (clientX <= firstRect.left) {
+      return { targetId: first.id, position: "before" };
+    }
+    if (clientX >= lastRect.right) {
+      return { targetId: last.id, position: "after" };
+    }
+
+    for (const { id, el } of refs) {
+      const rect = el.getBoundingClientRect();
+      if (clientX < rect.left || clientX > rect.right) continue;
+      if (id === sourceTabId) return null;
+
+      return {
+        targetId: id,
+        position: clientX < rect.left + rect.width / 2 ? "before" : "after",
+      };
+    }
+
+    return null;
+  };
+
   const handleTabMouseDown = (tabId: string, event: MouseEvent) => {
     if (directoryTabsStore.state.tabs.length <= 1) return;
     if ((event.target as HTMLElement).closest(".file-list-tab-close")) return;
@@ -390,46 +629,47 @@ export function FileListView(): JSX.Element {
       if (distance > 5 && !isDragThresholdMet) {
         isDragThresholdMet = true;
       }
+
+      if (!isDragThresholdMet) {
+        return;
+      }
+
+      setTabDropPreview(getTabDropPreview(tabId, moveEvent.clientX));
+      setTabDragGhost({
+        label:
+          directoryTabsStore.state.tabs.find((tab) => tab.id === tabId)
+            ?.label ?? "Tab",
+        x: moveEvent.clientX + 14,
+        y: moveEvent.clientY + 10,
+        width: tabRefs[tabId]?.getBoundingClientRect().width ?? 160,
+      });
     };
 
     const handleMouseUp = () => {
+      if (isDragThresholdMet) {
+        suppressNextTabClick = true;
+        const preview = tabDropPreview();
+        if (preview) {
+          directoryTabsStore.reorderTabsWithPosition(
+            tabId,
+            preview.targetId,
+            preview.position,
+          );
+        }
+        window.setTimeout(() => {
+          suppressNextTabClick = false;
+        }, 0);
+      }
+
       setDraggingTabId(null);
-      setDropTargetTabId(null);
+      setTabDropPreview(null);
+      setTabDragGhost(null);
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
     };
 
     document.addEventListener("mousemove", handleMouseMove);
     document.addEventListener("mouseup", handleMouseUp);
-  };
-
-  const handleTabMouseEnter = (tabId: string) => {
-    if (!draggingTabId() || !isDragThresholdMet) {
-      setDropTargetTabId(null);
-      return;
-    }
-    if (draggingTabId() !== tabId) {
-      setDropTargetTabId(tabId);
-    }
-  };
-
-  const handleTabMouseLeave = () => {
-    setDropTargetTabId(null);
-  };
-
-  const handleTabMouseUp = (targetTabId: string) => {
-    const sourceTabId = draggingTabId();
-    if (!sourceTabId || sourceTabId === targetTabId) {
-      setDraggingTabId(null);
-      setDropTargetTabId(null);
-      return;
-    }
-
-    if (isDragThresholdMet) {
-      directoryTabsStore.reorderTabs(sourceTabId, targetTabId);
-    }
-    setDraggingTabId(null);
-    setDropTargetTabId(null);
   };
 
   const setCopyFeedback = (state: "idle" | "copied" | "error") => {
@@ -532,6 +772,33 @@ export function FileListView(): JSX.Element {
           </li>
         </ul>
       </Show>
+
+      <Show when={columnDragGhost() !== null}>
+        <div
+          class="file-list-column-drag-ghost"
+          aria-hidden="true"
+          style={{
+            left: `${columnDragGhost()!.x}px`,
+            top: `${columnDragGhost()!.y}px`,
+            width: `${Math.max(120, columnDragGhost()!.width)}px`,
+          }}
+        >
+          {columnDragGhost()!.label}
+        </div>
+      </Show>
+      <Show when={tabDragGhost() !== null}>
+        <div
+          class="file-list-tab-drag-ghost"
+          aria-hidden="true"
+          style={{
+            left: `${tabDragGhost()!.x}px`,
+            top: `${tabDragGhost()!.y}px`,
+            width: `${Math.max(130, tabDragGhost()!.width)}px`,
+          }}
+        >
+          {tabDragGhost()!.label}
+        </div>
+      </Show>
       <div class="file-list-search-bar">
         <input
           type="text"
@@ -566,18 +833,23 @@ export function FileListView(): JSX.Element {
                 directoryTabsStore.state.activeTabId === tab.id;
               const canClose = () => directoryTabsStore.state.tabs.length > 1;
               const isDragging = () => draggingTabId() === tab.id;
-              const isDropTarget = () => dropTargetTabId() === tab.id;
+              const isDropBefore = () =>
+                tabDropPreview()?.targetId === tab.id &&
+                tabDropPreview()?.position === "before";
+              const isDropAfter = () =>
+                tabDropPreview()?.targetId === tab.id &&
+                tabDropPreview()?.position === "after";
               return (
                 <button
+                  ref={(el) => {
+                    tabRefs[tab.id] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={isActive()}
-                  class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropTarget() ? " is-drop-target" : ""}`}
+                  class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
                   onClick={() => handleTabClick(tab.id)}
                   onMouseDown={(event) => handleTabMouseDown(tab.id, event)}
-                  onMouseEnter={() => handleTabMouseEnter(tab.id)}
-                  onMouseLeave={handleTabMouseLeave}
-                  onMouseUp={() => handleTabMouseUp(tab.id)}
                   title={tab.path}
                 >
                   <span class="file-list-tab-label" draggable={false}>
@@ -754,77 +1026,53 @@ export function FileListView(): JSX.Element {
         <div class="file-list-table-wrap">
           <table class="file-list-table">
             <colgroup>
-              <col style={{ width: `${columnWidths().name}px` }} />
-              <col style={{ width: `${columnWidths().type}px` }} />
-              <col style={{ width: `${columnWidths().modified}px` }} />
-              <col style={{ width: `${columnWidths().size}px` }} />
+              <For each={columnOrder()}>
+                {(column) => (
+                  <col style={{ width: `${columnWidths()[column]}px` }} />
+                )}
+              </For>
             </colgroup>
             <thead>
               <tr class="file-list-header-row">
-                <th class="file-list-column file-list-column-name">
-                  <button
-                    type="button"
-                    class="file-list-column-btn"
-                    onClick={() => handleSort("name")}
-                  >
-                    <span class="file-list-column-label">Name</span>
-                    {sortArrow("name")}
-                  </button>
-                  <div
-                    class="file-list-resize-handle"
-                    role="separator"
-                    aria-orientation="vertical"
-                    onMouseDown={(event) => beginResize("name", event)}
-                  />
-                </th>
-                <th class="file-list-column file-list-column-type">
-                  <button
-                    type="button"
-                    class="file-list-column-btn"
-                    onClick={() => handleSort("type")}
-                  >
-                    <span class="file-list-column-label">Type</span>
-                    {sortArrow("type")}
-                  </button>
-                  <div
-                    class="file-list-resize-handle"
-                    role="separator"
-                    aria-orientation="vertical"
-                    onMouseDown={(event) => beginResize("type", event)}
-                  />
-                </th>
-                <th class="file-list-column file-list-column-modified">
-                  <button
-                    type="button"
-                    class="file-list-column-btn"
-                    onClick={() => handleSort("modified")}
-                  >
-                    <span class="file-list-column-label">Modified</span>
-                    {sortArrow("modified")}
-                  </button>
-                  <div
-                    class="file-list-resize-handle"
-                    role="separator"
-                    aria-orientation="vertical"
-                    onMouseDown={(event) => beginResize("modified", event)}
-                  />
-                </th>
-                <th class="file-list-column file-list-column-size">
-                  <button
-                    type="button"
-                    class="file-list-column-btn file-list-column-btn-size"
-                    onClick={() => handleSort("size")}
-                  >
-                    <span class="file-list-column-label">Size</span>
-                    {sortArrow("size")}
-                  </button>
-                  <div
-                    class="file-list-resize-handle"
-                    role="separator"
-                    aria-orientation="vertical"
-                    onMouseDown={(event) => beginResize("size", event)}
-                  />
-                </th>
+                <For each={columnOrder()}>
+                  {(column) => {
+                    const isDragging = () => draggingColumn() === column;
+                    const isDropBefore = () =>
+                      columnDropPreview()?.target === column &&
+                      columnDropPreview()?.position === "before";
+                    const isDropAfter = () =>
+                      columnDropPreview()?.target === column &&
+                      columnDropPreview()?.position === "after";
+                    return (
+                      <th
+                        ref={(el) => {
+                          columnHeaderRefs[column] = el;
+                        }}
+                        class={`file-list-column file-list-column-${column}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
+                        onMouseDown={(event) =>
+                          handleColumnMouseDown(column, event)
+                        }
+                      >
+                        <button
+                          type="button"
+                          class={`file-list-column-btn${column === "size" ? " file-list-column-btn-size" : ""}`}
+                          onClick={() => handleSort(column)}
+                        >
+                          <span class="file-list-column-label">
+                            {COLUMN_LABELS[column]}
+                          </span>
+                          {sortArrow(column)}
+                        </button>
+                        <div
+                          class="file-list-resize-handle"
+                          role="separator"
+                          aria-orientation="vertical"
+                          onMouseDown={(event) => beginResize(column, event)}
+                        />
+                      </th>
+                    );
+                  }}
+                </For>
               </tr>
             </thead>
             <tbody ref={tbodyRef}>
@@ -840,21 +1088,9 @@ export function FileListView(): JSX.Element {
                     onDblClick={() => handleRowDblClick(entry)}
                     onContextMenu={(e) => handleRowContextMenu(e, entry)}
                   >
-                    <td class="file-list-cell file-list-cell-name">
-                      <span class="file-list-icon">
-                        {entry.isDirectory ? "📁" : "📄"}
-                      </span>
-                      <span class="file-list-name">{entry.name}</span>
-                    </td>
-                    <td class="file-list-cell file-list-cell-type">
-                      {entry.isDirectory ? "Folder" : inferFileType(entry.name)}
-                    </td>
-                    <td class="file-list-cell file-list-cell-modified">
-                      {formatModified(entry.modified)}
-                    </td>
-                    <td class="file-list-cell file-list-cell-size">
-                      {entry.isDirectory ? "—" : formatSize(entry.size)}
-                    </td>
+                    <For each={columnOrder()}>
+                      {(column) => renderEntryCell(column, entry)}
+                    </For>
                   </tr>
                 )}
               </For>

@@ -13,6 +13,7 @@ Build user-facing file management components beyond the shell and tree primitive
 - Details columns are visible and sortable (Name, Type, Modified, Size).
 - Loading/empty/error states are implemented and verified.
 - Compact table density and draggable column width resizing are implemented.
+- Draggable file-list column reordering is implemented.
 - Regex filtering/search-in-folder is implemented for current directory results.
 - Row interactions are implemented (single-click select, keyboard navigation, Enter to open directory).
 - Row active-state visual feedback for keyboard navigation is implemented.

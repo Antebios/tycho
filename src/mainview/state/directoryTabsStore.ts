@@ -132,6 +132,14 @@ export const directoryTabsStore = {
   },
 
   reorderTabs(sourceTabId: string, targetTabId: string) {
+    directoryTabsStore.reorderTabsWithPosition(sourceTabId, targetTabId, "before");
+  },
+
+  reorderTabsWithPosition(
+    sourceTabId: string,
+    targetTabId: string,
+    position: "before" | "after",
+  ) {
     if (sourceTabId === targetTabId) {
       return;
     }
@@ -147,7 +155,15 @@ export const directoryTabsStore = {
     const [moved] = nextTabs.splice(sourceIndex, 1);
     if (!moved) return;
 
-    nextTabs.splice(targetIndex, 0, moved);
+    const adjustedTargetIndex = nextTabs.findIndex(
+      (tab) => tab.id === targetTabId,
+    );
+    if (adjustedTargetIndex === -1) return;
+
+    const insertIndex =
+      position === "after" ? adjustedTargetIndex + 1 : adjustedTargetIndex;
+
+    nextTabs.splice(insertIndex, 0, moved);
     setState({ tabs: nextTabs });
   },
 };

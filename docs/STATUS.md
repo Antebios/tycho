@@ -5,11 +5,11 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 in progress (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial); Stage 4 partial (panel persistence complete)
 - Overall status: In progress
-- Last reviewed: April 13, 2026
+- Last reviewed: April 14, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired: `FileTreeView` loads real filesystem data from a Tauri IPC command, keyboard navigation (WAI-ARIA), caret click, and double-click expand/collapse all work. Stage 3 now has broad delivery across 3.1, 3.2, and most of 3.3 plus an initial 3.4 slice: sectioned explorer navigation, fully interactive file list browsing, synchronized tabs and breadcrumb navigation, tab reordering, global tab keyboard shortcuts, and context-menu entry points for opening directories in new tabs from both tree and file list. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired: `FileTreeView` loads real filesystem data from a Tauri IPC command, keyboard navigation (WAI-ARIA), caret click, and double-click expand/collapse all work. Stage 3 now has broad delivery across 3.1, 3.2, and most of 3.3 plus expanded 3.4 coverage: sectioned explorer navigation, fully interactive file list browsing, synchronized tabs and breadcrumb navigation, tab reordering, global tab keyboard shortcuts, typed file-operation command pathways, context-menu file operations (rename/delete/new file/new folder/copy/cut/paste), and file-list clipboard keyboard parity (Ctrl/Cmd+C/X/V). Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
 
 ## Completed In MVP1 So Far
 
@@ -39,11 +39,15 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - Tree context menu supports "Open in New Tab" for directory targets
 - File list context menu supports "Open in New Tab" for directory rows
 - Ctrl/Cmd + left-click on a directory row in file list opens that directory in a new tab
+- Typed file-operation command layer is implemented end-to-end (frontend contracts + Rust command)
+- File operations are implemented end-to-end for rename, delete, new file, and new folder
+- File list context menus include copy/cut/paste actions with internal clipboard state
+- File list keyboard clipboard actions are implemented (Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V)
 
 ## Still Planned In MVP1
 
 - Stage 3.3 remaining: deep-path truncation/tooltip polish and stronger rapid-switch consistency hardening
-- Stage 3.4 in progress: initial context menu surfaces are in; core file operations are still pending
+- Stage 3.4 in progress: core operations are wired; remaining work is shortcut/UX polish (F2/Delete parity, conflict policy, richer feedback)
 - Workspace-level persistence (`workspaceStore`) and restore behavior (Stage 4 remaining)
 - Directory-tab persistence and restore behavior for center workspace
 - User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented

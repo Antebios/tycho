@@ -156,7 +156,7 @@ Use these as small, reviewable PR slices for remaining File UI work. Keep each P
 
 ### PR 1 - File Operation Command Layer
 
-Status: Not started
+Status: Partial (command layer and typed IPC delivered)
 
 Goal:
 
@@ -164,23 +164,25 @@ Goal:
 
 Checklist:
 
-- [ ] Add frontend command handlers for rename, delete, new file, new folder, copy, cut, paste.
-- [ ] Add typed IPC request/response contracts for file operations.
+- [x] Add frontend command handlers for rename, delete, new file, new folder, copy, cut, paste.
+- [x] Add typed IPC request/response contracts for file operations.
 - [ ] Keep UI wiring minimal in this PR.
 
 Acceptance criteria:
 
-- [ ] All operations are invokable through one command pathway.
-- [ ] IPC responses are structured and error-safe.
+- [x] All operations are invokable through one command pathway.
+- [x] IPC responses are structured and error-safe.
 - [ ] Existing file list behaviors (sort/filter/tabs/columns) do not regress.
 
 ### PR 2 - Context Menus (File, Folder, Background)
 
-Status: Partial (new-tab context menu slice already delivered)
+Status: Complete
 
 Already implemented baseline:
 
 - [x] Folder row context menu action includes Open in New Tab.
+- [x] File/folder row context menu includes initial Rename/Delete actions.
+- [x] Background context menu includes initial New File/New Folder actions.
 
 Goal:
 
@@ -188,19 +190,19 @@ Goal:
 
 Checklist:
 
-- [ ] File row menu: rename, delete, copy, cut.
-- [ ] Folder row menu: rename, delete, copy, cut, open in new tab.
-- [ ] Background menu: paste, new file, new folder.
+- [x] File row menu: rename, delete, copy, cut.
+- [x] Folder row menu: rename, delete, copy, cut, open in new tab.
+- [x] Background menu: paste, new file, new folder.
 
 Acceptance criteria:
 
-- [ ] Menus change correctly by target context.
-- [ ] Menu actions use the shared command layer.
-- [ ] Errors are surfaced without invalidating UI state.
+- [x] Menus change correctly by target context.
+- [x] Menu actions use the shared command layer.
+- [x] Errors are surfaced without invalidating UI state.
 
 ### PR 3 - Keyboard Shortcut Parity
 
-Status: Partial (navigation shortcuts only)
+Status: Partial (navigation + clipboard shortcuts)
 
 Already implemented baseline:
 
@@ -216,6 +218,11 @@ Checklist:
 - [ ] Add shortcuts for F2, Delete, Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V.
 - [ ] Route all shortcut actions through shared handlers.
 - [ ] Guard inputs so typing in search/path fields does not trigger file actions.
+
+Progress notes:
+
+- [x] Ctrl/Cmd+C, Ctrl/Cmd+X, and Ctrl/Cmd+V are wired in `FileListView`.
+- [ ] F2 and Delete shortcuts are still pending.
 
 Acceptance criteria:
 
@@ -265,7 +272,7 @@ Acceptance criteria:
 
 ### PR 6 - Copy/Cut/Paste Clipboard Flow
 
-Status: Not started
+Status: Partial
 
 Goal:
 
@@ -273,15 +280,15 @@ Goal:
 
 Checklist:
 
-- [ ] Add internal clipboard state for copy/cut payloads.
-- [ ] Add paste behavior into active directory.
+- [x] Add internal clipboard state for copy/cut payloads.
+- [x] Add paste behavior into active directory.
 - [ ] Add deterministic conflict handling policy (replace/skip/rename prompt flow).
 
 Acceptance criteria:
 
-- [ ] Copy/cut state is reliable and paste applies to active target.
+- [x] Copy/cut state is reliable and paste applies to active target.
 - [ ] Conflict paths are explicit and recoverable.
-- [ ] List refresh and synchronization remain correct.
+- [x] List refresh and synchronization remain correct.
 
 ### PR 7 - Multi-Select and Range Select
 

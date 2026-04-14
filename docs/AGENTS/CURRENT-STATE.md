@@ -6,10 +6,10 @@ Treat MVP1 as in progress.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
-- Stage 3 is **in progress**: Stage 3.1 and Stage 3.2 are complete, Stage 3.3 is substantially complete, and Stage 3.4 has an initial context-menu slice
+- Stage 3 is **in progress**: Stage 3.1 and Stage 3.2 are complete, Stage 3.3 is substantially complete, and Stage 3.4 now includes core file operation command flows plus context-menu and keyboard clipboard actions
 - Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
 
-## Stage 3 Current Baseline (April 13, 2026)
+## Stage 3 Current Baseline (April 14, 2026)
 
 - Explorer sections and location selection are implemented in `FileTreeView`
 - Center panel renders `file-list` as the default active workspace view
@@ -30,13 +30,18 @@ Treat MVP1 as in progress.
 - Tree view has directory context menu action: Open in New Tab
 - File list has directory-row context menu action: Open in New Tab
 - File list supports Ctrl/Cmd+left-click on a directory row to open it in a new tab
+- File operation IPC path is implemented (`execute_file_operation`) with typed frontend request/response contracts
+- File list context menu includes rename/delete/new file/new folder/copy/cut/paste surfaces (context-aware by target)
+- Rename/delete/new file/new folder are verified working end-to-end
+- Copy/cut operations are available through context menus and keyboard clipboard shortcuts
+- File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
 ## Known Deferrals
 
 - Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
 - Stage 3.3 still pending: deep-path truncation/tooltip polish and additional rapid-switch consistency hardening
-- Stage 3.4 is partially implemented: context-menu entry points exist for new-tab flow, but core file operations are still pending
+- Stage 3.4 is partially implemented: core operations are wired, with remaining polish for F2/Delete parity, conflict handling UX, and richer success/failure feedback flows
 - Center workspace directory tab persistence is not implemented yet
 
 ## Working Assumptions

@@ -1,6 +1,6 @@
 # Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (April 13, 2026)
+## Latest Session Snapshot (April 14, 2026)
 
 This file is the authoritative resume point for the latest implementation pass.
 
@@ -12,18 +12,32 @@ This file is the authoritative resume point for the latest implementation pass.
   - Stage 3.1: Complete
   - Stage 3.2: Complete
   - Stage 3.3: Substantially complete
-  - Stage 3.4: Partial (new-tab context menu slice)
+  - Stage 3.4: Partial (core file operations + context menu and keyboard clipboard flows added)
 - Stage 4: Partial (panel persistence complete; workspace persistence pending)
 
 ## What Was Completed In This Session
 
-- Replaced brittle HTML5 tab drag-and-drop with pointer/mouse-based reordering that works reliably in Tauri webviews.
-- Added directory tab flows and safeguards: open/switch/close, in-place active-tab path updates during navigation, and logical active-tab behavior after close.
-- Added global tab shortcuts at shell level so they work from tree, list, and other focused elements.
-- Added tree directory context menu action: Open in New Tab.
-- Added file-list directory context menu action: Open in New Tab.
-- Added file-list mouse/keyboard chord: Ctrl/Cmd + left-click on a directory row opens it in a new tab.
-- Verified current build baseline passes (`bun run build`).
+- Implemented typed file operation IPC contracts and command layer for rename/delete/new file/new folder/copy/cut.
+- Added backend `execute_file_operation` command in Rust with:
+  - recursive copy for folders
+  - move operation with cross-device fallback (copy + delete)
+  - name validation and structured error responses
+- Fixed frontend/backend serialization mismatches for file operation payloads (`kind` and camelCase field mapping).
+- Added file-list context menu actions:
+  - file/folder row: Rename, Delete, Copy, Cut
+  - folder row: Open in New Tab, Paste Into Folder
+  - background: New File, New Folder, Paste
+- Added internal clipboard state in `FileListView` for copy/cut/paste flow.
+- Added keyboard parity in `FileListView`:
+  - Ctrl/Cmd+C -> copy selected entry
+  - Ctrl/Cmd+X -> cut selected entry
+  - Ctrl/Cmd+V -> paste into current directory
+- Verified operations in-app:
+  - Rename: success
+  - Delete: success
+  - New File: success
+  - New Folder: success
+- Verified build/compile baseline passes (`bun run build`, `cargo check`).
 
 ## Key Files Updated
 
@@ -32,6 +46,8 @@ This file is the authoritative resume point for the latest implementation pass.
 - `src/mainview/components/WorkspaceShell.tsx`
 - `src/mainview/state/directoryTabsStore.ts`
 - `src/mainview/state/explorerStore.ts`
+- `src/mainview/state/fileOperationCommands.ts`
+- `src/types/tauri.types.ts`
 - `src/App.css`
 - `src-tauri/src/lib.rs`
 - `src-tauri/Cargo.toml`
@@ -47,7 +63,10 @@ This file is the authoritative resume point for the latest implementation pass.
 
 - Tree single-click vs double-click expand behavior preference is deferred until user preference persistence exists.
 - Stage 3.3 deep-path truncation/tooltip polish remains.
-- Stage 3.4 core file operations remain (rename/delete/copy/cut/paste/new file/new folder).
+- Stage 3.4 polish remains:
+  - F2 rename and Delete key shortcut parity
+  - richer in-app feedback (replace prompt/confirm/alert with app-native UX)
+  - deterministic conflict policy for copy/cut/paste collisions
 - Directory-tab persistence/restore is still pending.
 
 ## Quick Resume Checklist For Next Agent
@@ -56,10 +75,13 @@ This file is the authoritative resume point for the latest implementation pass.
 2. Run `bun run build` to verify baseline compiles.
 3. Run `bun run dev:tauri` and validate:
   - tree right-click -> Open in New Tab works
-  - file-list right-click on directory row -> Open in New Tab works
+  - file-list row context menu -> Rename/Delete/Copy/Cut works
+  - file-list background context menu -> New File/New Folder/Paste works
+  - file-list folder row context menu -> Paste Into Folder works
   - Ctrl/Cmd + left-click on directory row opens in new tab
   - Ctrl/Cmd+W, Ctrl/Cmd+Tab, Ctrl/Cmd+Shift+Tab, Ctrl/Cmd+N or Ctrl/Cmd+T work globally
-4. Continue with Stage 3.3 polish and Stage 3.4 file-operation commands as directed.
+  - Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V in file list follow copy/cut/paste flow
+4. Continue with remaining Stage 3.4 polish (F2/Delete parity + conflict/feedback UX) and Stage 3.3 deep-path polish.
 
 ## Validation Command
 

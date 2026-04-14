@@ -22,3 +22,42 @@ export interface DirTreeNode {
   level: number;
   children?: DirTreeNode[];
 }
+
+export type FileOperationRequest =
+  | {
+      kind: "rename";
+      path: string;
+      newName: string;
+    }
+  | {
+      kind: "delete";
+      path: string;
+    }
+  | {
+      kind: "newFile";
+      directory: string;
+      name: string;
+    }
+  | {
+      kind: "newFolder";
+      directory: string;
+      name: string;
+    }
+  | {
+      kind: "copy";
+      sourcePath: string;
+      targetDirectory: string;
+    }
+  | {
+      kind: "cut";
+      sourcePath: string;
+      targetDirectory: string;
+    };
+
+export interface FileOperationResponse {
+  success: boolean;
+  operation: string;
+  sourcePath: string | null;
+  targetPath: string | null;
+  error: string | null;
+}

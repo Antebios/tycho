@@ -1,5 +1,9 @@
-use serde::Serialize;
-use std::{fs, path::PathBuf};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -31,6 +35,276 @@ struct FileEntry {
 struct DirectoryListing {
     path: String,
     entries: Vec<FileEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum FileOperationRequest {
+    Rename {
+        path: String,
+        #[serde(rename = "newName")]
+        new_name: String,
+    },
+    Delete {
+        path: String,
+    },
+    NewFile {
+        directory: String,
+        name: String,
+    },
+    NewFolder {
+        directory: String,
+        name: String,
+    },
+    Copy {
+        #[serde(rename = "sourcePath")]
+        source_path: String,
+        #[serde(rename = "targetDirectory")]
+        target_directory: String,
+    },
+    Cut {
+        #[serde(rename = "sourcePath")]
+        source_path: String,
+        #[serde(rename = "targetDirectory")]
+        target_directory: String,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileOperationResponse {
+    success: bool,
+    operation: String,
+    source_path: Option<String>,
+    target_path: Option<String>,
+    error: Option<String>,
+}
+
+fn validate_leaf_name(name: &str) -> Result<String, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("Name cannot be empty".to_string());
+    }
+
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        return Err("Name cannot contain path separators".to_string());
+    }
+
+    Ok(trimmed.to_string())
+}
+
+fn copy_path_recursive(source: &Path, target: &Path) -> Result<(), String> {
+    if source.is_file() {
+        fs::copy(source, target)
+            .map(|_| ())
+            .map_err(|e| format!("Failed to copy file {}: {e}", source.display()))
+    } else if source.is_dir() {
+        fs::create_dir_all(target)
+            .map_err(|e| format!("Failed to create directory {}: {e}", target.display()))?;
+
+        for entry in fs::read_dir(source)
+            .map_err(|e| format!("Failed to read directory {}: {e}", source.display()))?
+        {
+            let entry = entry
+                .map_err(|e| format!("Failed to read directory entry in {}: {e}", source.display()))?;
+            let src_path = entry.path();
+            let dst_path = target.join(entry.file_name());
+            copy_path_recursive(&src_path, &dst_path)?;
+        }
+
+        Ok(())
+    } else {
+        Err(format!("Source path is not a regular file or directory: {}", source.display()))
+    }
+}
+
+fn remove_path(path: &Path) -> Result<(), String> {
+    if path.is_dir() {
+        fs::remove_dir_all(path)
+            .map_err(|e| format!("Failed to remove directory {}: {e}", path.display()))
+    } else {
+        fs::remove_file(path)
+            .map_err(|e| format!("Failed to remove file {}: {e}", path.display()))
+    }
+}
+
+fn move_path(source: &Path, target: &Path) -> Result<(), String> {
+    match fs::rename(source, target) {
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == ErrorKind::CrossesDevices => {
+            copy_path_recursive(source, target)?;
+            remove_path(source)
+        }
+        Err(err) => Err(format!(
+            "Failed to move {} to {}: {err}",
+            source.display(),
+            target.display()
+        )),
+    }
+}
+
+#[tauri::command]
+fn execute_file_operation(operation: FileOperationRequest) -> FileOperationResponse {
+    let (result, op_name, source_path, target_path) = match operation {
+        FileOperationRequest::Rename { path, new_name } => {
+            let source = PathBuf::from(&path);
+            let next_name = match validate_leaf_name(&new_name) {
+                Ok(name) => name,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        operation: "rename".to_string(),
+                        source_path: Some(path),
+                        target_path: None,
+                        error: Some(err),
+                    }
+                }
+            };
+
+            let target = match source.parent() {
+                Some(parent) => parent.join(next_name),
+                None => {
+                    return FileOperationResponse {
+                        success: false,
+                        operation: "rename".to_string(),
+                        source_path: Some(path),
+                        target_path: None,
+                        error: Some("Cannot rename path without parent directory".to_string()),
+                    }
+                }
+            };
+
+            (
+                fs::rename(&source, &target)
+                    .map_err(|e| format!("Failed to rename {}: {e}", source.display())),
+                "rename".to_string(),
+                Some(source.display().to_string()),
+                Some(target.display().to_string()),
+            )
+        }
+        FileOperationRequest::Delete { path } => {
+            let source = PathBuf::from(&path);
+            (
+                remove_path(&source),
+                "delete".to_string(),
+                Some(source.display().to_string()),
+                None,
+            )
+        }
+        FileOperationRequest::NewFile { directory, name } => {
+            let dir = PathBuf::from(&directory);
+            let leaf = match validate_leaf_name(&name) {
+                Ok(name) => name,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        operation: "newFile".to_string(),
+                        source_path: Some(directory),
+                        target_path: None,
+                        error: Some(err),
+                    }
+                }
+            };
+            let target = dir.join(leaf);
+            (
+                fs::OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(&target)
+                    .map(|_| ())
+                    .map_err(|e| format!("Failed to create file {}: {e}", target.display())),
+                "newFile".to_string(),
+                Some(dir.display().to_string()),
+                Some(target.display().to_string()),
+            )
+        }
+        FileOperationRequest::NewFolder { directory, name } => {
+            let dir = PathBuf::from(&directory);
+            let leaf = match validate_leaf_name(&name) {
+                Ok(name) => name,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        operation: "newFolder".to_string(),
+                        source_path: Some(directory),
+                        target_path: None,
+                        error: Some(err),
+                    }
+                }
+            };
+            let target = dir.join(leaf);
+            (
+                fs::create_dir(&target)
+                    .map_err(|e| format!("Failed to create folder {}: {e}", target.display())),
+                "newFolder".to_string(),
+                Some(dir.display().to_string()),
+                Some(target.display().to_string()),
+            )
+        }
+        FileOperationRequest::Copy {
+            source_path,
+            target_directory,
+        } => {
+            let source = PathBuf::from(&source_path);
+            let target_dir = PathBuf::from(&target_directory);
+            let Some(file_name) = source.file_name() else {
+                return FileOperationResponse {
+                    success: false,
+                    operation: "copy".to_string(),
+                    source_path: Some(source_path),
+                    target_path: Some(target_directory),
+                    error: Some("Unable to determine source file name".to_string()),
+                };
+            };
+            let target = target_dir.join(file_name);
+            (
+                copy_path_recursive(&source, &target),
+                "copy".to_string(),
+                Some(source.display().to_string()),
+                Some(target.display().to_string()),
+            )
+        }
+        FileOperationRequest::Cut {
+            source_path,
+            target_directory,
+        } => {
+            let source = PathBuf::from(&source_path);
+            let target_dir = PathBuf::from(&target_directory);
+            let Some(file_name) = source.file_name() else {
+                return FileOperationResponse {
+                    success: false,
+                    operation: "cut".to_string(),
+                    source_path: Some(source_path),
+                    target_path: Some(target_directory),
+                    error: Some("Unable to determine source file name".to_string()),
+                };
+            };
+            let target = target_dir.join(file_name);
+            (
+                move_path(&source, &target),
+                "cut".to_string(),
+                Some(source.display().to_string()),
+                Some(target.display().to_string()),
+            )
+        }
+    };
+
+    match result {
+        Ok(_) => FileOperationResponse {
+            success: true,
+            operation: op_name,
+            source_path,
+            target_path,
+            error: None,
+        },
+        Err(error) => FileOperationResponse {
+            success: false,
+            operation: op_name,
+            source_path,
+            target_path,
+            error: Some(error),
+        },
+    }
 }
 
 fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
@@ -171,7 +445,8 @@ pub fn run() {
             greet,
             read_dir_tree,
             list_directory,
-            get_home_directory
+            get_home_directory,
+            execute_file_operation
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

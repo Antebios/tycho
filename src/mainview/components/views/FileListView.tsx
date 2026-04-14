@@ -18,8 +18,13 @@ import {
 } from "../../state/fileListStore";
 import { explorerStore, fileListNavigation } from "../../state/explorerStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
+import { fileOperationCommands } from "../../state/fileOperationCommands";
 import { isTauriRuntime } from "../../utils/tauri";
-import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
+import type {
+  DirectoryListing,
+  FileEntry,
+  FileOperationRequest,
+} from "../../../types/tauri.types";
 import "./FileListView.css";
 
 function inferFileType(name: string): string {
@@ -244,18 +249,121 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  type FileContextMenuState = { path: string; x: number; y: number } | null;
-  const [fileContextMenu, setFileContextMenu] =
-    createSignal<FileContextMenuState>(null);
+  const loadDirectoryEntries = (path: string) => {
+    if (!isTauriRuntime()) {
+      fileListActions.setEntries([]);
+      return Promise.resolve();
+    }
 
-  const handleRowContextMenu = (e: MouseEvent, entry: FileEntry) => {
-    if (!entry.isDirectory) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setFileContextMenu({ path: entry.path, x: e.clientX, y: e.clientY });
+    fileListActions.setLoading(true);
+    return invoke<DirectoryListing>("list_directory", { path })
+      .then((result) => fileListActions.setEntries(result.entries))
+      .catch((err) => fileListActions.setError(String(err)));
   };
 
-  const dismissFileContextMenu = () => setFileContextMenu(null);
+  const refreshActiveDirectory = () => {
+    const path = explorerStore.state.selectedPath;
+    if (!path) return Promise.resolve();
+    return loadDirectoryEntries(path);
+  };
+
+  const runFileOperation = async (operation: FileOperationRequest) => {
+    let response;
+    switch (operation.kind) {
+      case "rename":
+        response = await fileOperationCommands.rename(
+          operation.path,
+          operation.newName,
+        );
+        break;
+      case "delete":
+        response = await fileOperationCommands.delete(operation.path);
+        break;
+      case "newFile":
+        response = await fileOperationCommands.newFile(
+          operation.directory,
+          operation.name,
+        );
+        break;
+      case "newFolder":
+        response = await fileOperationCommands.newFolder(
+          operation.directory,
+          operation.name,
+        );
+        break;
+      case "copy":
+        response = await fileOperationCommands.copy(
+          operation.sourcePath,
+          operation.targetDirectory,
+        );
+        break;
+      case "cut":
+        response = await fileOperationCommands.cut(
+          operation.sourcePath,
+          operation.targetDirectory,
+        );
+        break;
+      default:
+        response = {
+          success: false,
+          operation: "unknown",
+          sourcePath: null,
+          targetPath: null,
+          error: "Unsupported file operation",
+        };
+        break;
+    }
+
+    if (!response.success) {
+      window.alert(response.error ?? `Failed operation: ${response.operation}`);
+      return false;
+    }
+
+    await refreshActiveDirectory();
+    return true;
+  };
+
+  type FileContextMenuState = { entry: FileEntry; x: number; y: number } | null;
+  type BackgroundContextMenuState = {
+    directory: string;
+    x: number;
+    y: number;
+  } | null;
+  const [fileContextMenu, setFileContextMenu] =
+    createSignal<FileContextMenuState>(null);
+  const [backgroundContextMenu, setBackgroundContextMenu] =
+    createSignal<BackgroundContextMenuState>(null);
+  type ClipboardOperation = {
+    kind: "copy" | "cut";
+    sourcePath: string;
+  };
+  const [clipboardOperation, setClipboardOperation] =
+    createSignal<ClipboardOperation | null>(null);
+
+  const handleRowContextMenu = (e: MouseEvent, entry: FileEntry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setBackgroundContextMenu(null);
+    setFileContextMenu({ entry, x: e.clientX, y: e.clientY });
+  };
+
+  const handleBackgroundContextMenu = (e: MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest(".file-list-row")) return;
+
+    const directory = currentPath();
+    if (!directory) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    setFileContextMenu(null);
+    setBackgroundContextMenu({ directory, x: e.clientX, y: e.clientY });
+  };
+
+  const dismissContextMenus = () => {
+    setFileContextMenu(null);
+    setBackgroundContextMenu(null);
+  };
 
   const openRowInNewTab = (path: string) => {
     const newTab = directoryTabsStore.openTab(path);
@@ -264,13 +372,95 @@ export function FileListView(): JSX.Element {
     setFileContextMenu(null);
   };
 
+  const renameEntryFromContext = async () => {
+    const current = fileContextMenu();
+    if (!current) return;
+
+    const nextName = window.prompt("Rename to:", current.entry.name);
+    if (!nextName || nextName.trim() === current.entry.name) {
+      return;
+    }
+
+    dismissContextMenus();
+    await runFileOperation({
+      kind: "rename",
+      path: current.entry.path,
+      newName: nextName.trim(),
+    });
+  };
+
+  const deleteEntryFromContext = async () => {
+    const current = fileContextMenu();
+    if (!current) return;
+
+    const confirmed = window.confirm(
+      `Delete ${current.entry.isDirectory ? "folder" : "file"} "${current.entry.name}"?`,
+    );
+    if (!confirmed) return;
+
+    dismissContextMenus();
+    await runFileOperation({ kind: "delete", path: current.entry.path });
+  };
+
+  const queueClipboardOperation = (kind: "copy" | "cut") => {
+    const current = fileContextMenu();
+    if (!current) return;
+
+    setClipboardOperation({
+      kind,
+      sourcePath: current.entry.path,
+    });
+    dismissContextMenus();
+  };
+
+  const pasteIntoDirectory = async (targetDirectory: string) => {
+    const op = clipboardOperation();
+    if (!op) return;
+
+    dismissContextMenus();
+    const success = await runFileOperation({
+      kind: op.kind,
+      sourcePath: op.sourcePath,
+      targetDirectory,
+    });
+
+    if (success && op.kind === "cut") {
+      setClipboardOperation(null);
+    }
+  };
+
+  const pasteInBackground = async () => {
+    const current = backgroundContextMenu();
+    if (!current) return;
+    await pasteIntoDirectory(current.directory);
+  };
+  const canPaste = () => clipboardOperation() !== null;
+
+  const createInBackground = async (kind: "newFile" | "newFolder") => {
+    const current = backgroundContextMenu();
+    if (!current) return;
+
+    const defaultName = kind === "newFile" ? "untitled.txt" : "New Folder";
+    const promptText =
+      kind === "newFile" ? "New file name:" : "New folder name:";
+    const nextName = window.prompt(promptText, defaultName);
+    if (!nextName?.trim()) return;
+
+    dismissContextMenus();
+    await runFileOperation({
+      kind,
+      directory: current.directory,
+      name: nextName.trim(),
+    });
+  };
+
   onMount(() => {
-    window.addEventListener("click", dismissFileContextMenu);
-    window.addEventListener("contextmenu", dismissFileContextMenu, true);
+    window.addEventListener("click", dismissContextMenus);
+    window.addEventListener("contextmenu", dismissContextMenus, true);
   });
   onCleanup(() => {
-    window.removeEventListener("click", dismissFileContextMenu);
-    window.removeEventListener("contextmenu", dismissFileContextMenu, true);
+    window.removeEventListener("click", dismissContextMenus);
+    window.removeEventListener("contextmenu", dismissContextMenus, true);
   });
 
   const handleContainerKeyDown = (e: KeyboardEvent) => {
@@ -290,9 +480,42 @@ export function FileListView(): JSX.Element {
     if ((e.target as HTMLElement).tagName === "INPUT") return;
 
     const entries = filteredAndSortedEntries();
-    if (entries.length === 0) return;
-
     const current = fileListStore.selectedIndex;
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
+      if (current !== null && entries[current]) {
+        e.preventDefault();
+        setClipboardOperation({
+          kind: "copy",
+          sourcePath: entries[current].path,
+        });
+        dismissContextMenus();
+      }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "x" || e.key === "X")) {
+      if (current !== null && entries[current]) {
+        e.preventDefault();
+        setClipboardOperation({
+          kind: "cut",
+          sourcePath: entries[current].path,
+        });
+        dismissContextMenus();
+      }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "v" || e.key === "V")) {
+      const directory = currentPath();
+      if (directory && canPaste()) {
+        e.preventDefault();
+        void pasteIntoDirectory(directory);
+      }
+      return;
+    }
+
+    if (entries.length === 0) return;
 
     switch (e.key) {
       case "ArrowDown": {
@@ -353,10 +576,7 @@ export function FileListView(): JSX.Element {
       fileListActions.setEntries([]);
       return;
     }
-    fileListActions.setLoading(true);
-    invoke<DirectoryListing>("list_directory", { path })
-      .then((result) => fileListActions.setEntries(result.entries))
-      .catch((err) => fileListActions.setError(String(err)));
+    void loadDirectoryEntries(path);
   });
 
   // Keep tabs synchronized with whichever directory is currently active.
@@ -763,12 +983,100 @@ export function FileListView(): JSX.Element {
           onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
+          <Show when={fileContextMenu()!.entry.isDirectory}>
+            <li
+              role="menuitem"
+              class="tree-context-menu-item"
+              onClick={() => openRowInNewTab(fileContextMenu()!.entry.path)}
+            >
+              Open in New Tab
+            </li>
+          </Show>
           <li
             role="menuitem"
             class="tree-context-menu-item"
-            onClick={() => openRowInNewTab(fileContextMenu()!.path)}
+            onClick={() => queueClipboardOperation("copy")}
           >
-            Open in New Tab
+            Copy
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => queueClipboardOperation("cut")}
+          >
+            Cut
+          </li>
+          <Show when={fileContextMenu()!.entry.isDirectory}>
+            <li
+              role="menuitem"
+              class="tree-context-menu-item"
+              aria-disabled={!canPaste()}
+              style={
+                !canPaste()
+                  ? { opacity: "0.5", "pointer-events": "none" }
+                  : undefined
+              }
+              onClick={() =>
+                void pasteIntoDirectory(fileContextMenu()!.entry.path)
+              }
+            >
+              Paste Into Folder
+            </li>
+          </Show>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => void renameEntryFromContext()}
+          >
+            Rename
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => void deleteEntryFromContext()}
+          >
+            Delete
+          </li>
+        </ul>
+      </Show>
+
+      <Show when={backgroundContextMenu() !== null}>
+        <ul
+          class="tree-context-menu"
+          role="menu"
+          style={{
+            left: `${backgroundContextMenu()!.x}px`,
+            top: `${backgroundContextMenu()!.y}px`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => void createInBackground("newFile")}
+          >
+            New File
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => void createInBackground("newFolder")}
+          >
+            New Folder
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            aria-disabled={!canPaste()}
+            style={
+              !canPaste()
+                ? { opacity: "0.5", "pointer-events": "none" }
+                : undefined
+            }
+            onClick={() => void pasteInBackground()}
+          >
+            Paste
           </li>
         </ul>
       </Show>
@@ -1023,7 +1331,10 @@ export function FileListView(): JSX.Element {
           filteredAndSortedEntries().length > 0
         }
       >
-        <div class="file-list-table-wrap">
+        <div
+          class="file-list-table-wrap"
+          onContextMenu={handleBackgroundContextMenu}
+        >
           <table class="file-list-table">
             <colgroup>
               <For each={columnOrder()}>

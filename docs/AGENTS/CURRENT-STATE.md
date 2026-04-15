@@ -6,7 +6,7 @@ Treat MVP1 as in progress.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
-- Stage 3 is **in progress**: Stage 3.1 and Stage 3.2 are complete, Stage 3.3 is substantially complete, and Stage 3.4 now includes core file operation command flows plus context-menu and keyboard clipboard actions
+- Stage 3 is **in progress**: Stage 3.1, 3.2, and 3.3 are **complete**; Stage 3.4 now includes core file operation command flows plus context-menu and keyboard clipboard actions
 - Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
 
 ## Stage 3 Current Baseline (April 14, 2026)
@@ -22,8 +22,8 @@ Treat MVP1 as in progress.
 	- distinct loading/empty/error states
 	- compact table density
 	- draggable column width resizing
-	- breadcrumb path UI (clickable ancestors, editable full path, copy-to-clipboard)
-	- directory tabs (open/switch/close, in-place active-tab path updates)
+	- breadcrumb path UI (clickable ancestors with truncation+tooltip, editable full path, copy-to-clipboard, horizontal scroll for deep paths)
+	- directory tabs (open/switch/close, in-place active-tab path updates, rapid-click consistency hardening)
 	- pointer-based tab reordering (replacing brittle HTML5 DnD behavior in Tauri webview)
 - Directory opens from list/breadcrumb synchronize back to tree active-directory selection
 - Global tab keyboard shortcuts are implemented at shell level (close tab, cycle tabs, open new tab from current directory)
@@ -40,7 +40,7 @@ Treat MVP1 as in progress.
 ## Known Deferrals
 
 - Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
-- Stage 3.3 still pending: deep-path truncation/tooltip polish and additional rapid-switch consistency hardening
+- Stage 3.3 **complete** (April 15): breadcrumb truncation with tooltips/accessibility (title, aria-label), rapid tab-switch consistency hardening (tab existence guards, redundant state prevention)
 - Stage 3.4 is partially implemented: core operations are wired, with remaining polish for F2/Delete parity, conflict handling UX, and richer success/failure feedback flows
 - Center workspace directory tab persistence is not implemented yet
 

@@ -1,15 +1,22 @@
 # Tycho Status
 
-## Current Milestone
-
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 in progress (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial); Stage 4 partial (panel persistence complete)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, workspace/tab persistence pending)
 - Overall status: In progress
-- Last reviewed: April 14, 2026
+- Last reviewed: April 15, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired: `FileTreeView` loads real filesystem data from a Tauri IPC command, keyboard navigation (WAI-ARIA), caret click, and double-click expand/collapse all work. Stage 3 now has broad delivery across 3.1, 3.2, and most of 3.3 plus expanded 3.4 coverage: sectioned explorer navigation, fully interactive file list browsing, synchronized tabs and breadcrumb navigation, tab reordering, global tab keyboard shortcuts, typed file-operation command pathways, context-menu file operations (rename/delete/new file/new folder/copy/cut/paste), and file-list clipboard keyboard parity (Ctrl/Cmd+C/X/V). Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
+
+## Completed in Latest Pass (April 15, 2026)
+
+- Breadcrumb deep-path truncation: segments max-width 120px (200px for current segment) with ellipsis
+- Breadcrumb tooltips and accessibility: title and aria-label attributes on all breadcrumb segments
+- Breadcrumb horizontal scroll: breadcrumb trail supports smooth scroll for very deep paths
+- Tab switch consistency hardening: added guards for non-existent tabs + console warnings
+- Tab state deduplication: prevents redundant activateTab calls; prevents unnecessary navigation during rapid clicks
+- Tab close semantics refined: clearer distinction between active vs inactive tab close behavior
 
 ## Completed In MVP1 So Far
 
@@ -46,8 +53,7 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 
 ## Still Planned In MVP1
 
-- Stage 3.3 remaining: deep-path truncation/tooltip polish and stronger rapid-switch consistency hardening
-- Stage 3.4 in progress: core operations are wired; remaining work is shortcut/UX polish (F2/Delete parity, conflict policy, richer feedback)
+- Stage 3.4 remaining: keyboard shortcuts polish (F2/Delete completion), conflict handling UX enhancements, richer success/failure feedback
 - Workspace-level persistence (`workspaceStore`) and restore behavior (Stage 4 remaining)
 - Directory-tab persistence and restore behavior for center workspace
 - User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented

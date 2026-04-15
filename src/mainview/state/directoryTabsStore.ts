@@ -97,7 +97,14 @@ export const directoryTabsStore = {
   },
 
   activateTab(tabId: string) {
-    if (!state.tabs.some((tab) => tab.id === tabId)) {
+    // Guard: verify tab exists before activation
+    const targetTab = state.tabs.find((tab) => tab.id === tabId);
+    if (!targetTab) {
+      console.warn(`[Tab Store] Attempted to activate non-existent tab: ${tabId}`);
+      return;
+    }
+    // Guard: prevent redundant state updates
+    if (state.activeTabId === tabId) {
       return;
     }
     setState({ activeTabId: tabId });

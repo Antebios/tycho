@@ -29,11 +29,16 @@ Build user-facing file management components beyond the shell and tree primitive
 - Stage 3.4 partial: Ctrl/Cmd+left-click on directory rows in file list opens in new tab.
 
 ## Remaining
-- Stage 3.3 remaining: active-tab semantics expansion for file tabs and stronger file/list/tab contract.
-- Stage 3.3 remaining: deep-path truncation strategy and tooltip/accessibility polish.
 - File operation commands in context menus (copy/cut/paste/delete/rename) and shortcut support.
 - Integration with backend/file operations and state persistence.
 - Workspace/tab persistence integration for center directory tabs.
+
+## Completed in Latest Pass (April 15, 2026)
+- Stage 3.3 complete: breadcrumb deep-path truncation with ellipsis (max-width: 120px per segment, 200px for current)
+- Stage 3.3 complete: breadcrumb tooltips and aria-labels for accessibility (title={segment.path}, aria-label)
+- Stage 3.3 complete: breadcrumb trail horizontal scroll support with smooth behavior
+- Stage 3.3 complete: rapid tab-switch consistency hardening (guards for non-existent tabs, redundant state checks)
+- Stage 3.3 complete: active-tab semantics strengthened (guards for tab existence, prevents unnecessary navigation during rapid clicks)
 
 ## Exit Criteria
 - Users can navigate directories and manage files through list/tab/breadcrumb UX.

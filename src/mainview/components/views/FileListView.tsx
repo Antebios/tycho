@@ -773,22 +773,35 @@ export function FileListView(): JSX.Element {
       return;
     }
     const tab = directoryTabsStore.state.tabs.find((item) => item.id === tabId);
-    if (!tab) return;
+    if (!tab) {
+      console.warn(`[FileListView] Tab click on non-existent tab: ${tabId}`);
+      return;
+    }
+    // Activate first, ensuring tab state is valid; then navigate
     directoryTabsStore.activateTab(tabId);
-    fileListNavigation.navigate(tab.path);
+    // Only navigate if the tab path differs from current selection
+    // This prevents unnecessary re-entry during rapid clicks
+    if (tab.path !== explorerStore.state.selectedPath) {
+      fileListNavigation.navigate(tab.path);
+    }
   };
 
   const handleTabClose = (tabId: string, event: MouseEvent) => {
     event.stopPropagation();
+    const wasActive = directoryTabsStore.state.activeTabId === tabId;
     directoryTabsStore.closeTab(tabId);
-    const nextActiveTab = directoryTabsStore.state.tabs.find(
-      (tab) => tab.id === directoryTabsStore.state.activeTabId,
-    );
-    if (
-      nextActiveTab &&
-      nextActiveTab.path !== explorerStore.state.selectedPath
-    ) {
-      fileListNavigation.navigate(nextActiveTab.path);
+
+    // After close, sync explorer selection to new active tab if tab was active
+    if (wasActive) {
+      const nextActiveTab = directoryTabsStore.state.tabs.find(
+        (tab) => tab.id === directoryTabsStore.state.activeTabId,
+      );
+      if (
+        nextActiveTab &&
+        nextActiveTab.path !== explorerStore.state.selectedPath
+      ) {
+        fileListNavigation.navigate(nextActiveTab.path);
+      }
     }
   };
 
@@ -1228,6 +1241,8 @@ export function FileListView(): JSX.Element {
                         class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
                         disabled={isLast()}
                         onClick={() => handleBreadcrumbClick(segment.path)}
+                        title={segment.path}
+                        aria-label={`Navigate to ${segment.path}`}
                       >
                         {segment.label}
                       </button>

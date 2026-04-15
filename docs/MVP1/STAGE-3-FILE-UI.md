@@ -141,6 +141,12 @@ Scope:
 Current partial delivery:
 - Tree folder and file-list directory rows expose "Open in New Tab" via context menu.
 - File-list directory rows support Ctrl/Cmd+left-click to open in new tab.
+- File-list keyboard parity now includes F2 rename, Delete remove, and Ctrl/Cmd+C/X/V clipboard actions.
+- Shared rename/delete handlers are reused by both context menu and keyboard entry points.
+- File operation feedback is surfaced inline (success/error/info) with actionable messages.
+- Create/delete now use optimistic UI updates with rollback safety on backend failure.
+- Failure feedback includes conflict-aware messaging (already exists, permission denied, not found).
+- Paste now applies a deterministic conflict policy: when same-name target exists, copy/cut auto-renames using incremental suffixes (for example, `name (1)`), preserving extension when present.
 
 Acceptance Criteria:
 - Context menu options are context-aware (file vs folder vs background).

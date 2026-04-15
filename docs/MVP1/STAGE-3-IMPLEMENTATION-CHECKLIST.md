@@ -202,7 +202,7 @@ Acceptance criteria:
 
 ### PR 3 - Keyboard Shortcut Parity
 
-Status: Partial (navigation + clipboard shortcuts)
+Status: In progress (F2/Delete + clipboard shortcuts)
 
 Already implemented baseline:
 
@@ -215,14 +215,15 @@ Goal:
 
 Checklist:
 
-- [ ] Add shortcuts for F2, Delete, Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V.
-- [ ] Route all shortcut actions through shared handlers.
-- [ ] Guard inputs so typing in search/path fields does not trigger file actions.
+- [x] Add shortcuts for F2, Delete, Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V.
+- [x] Route all shortcut actions through shared handlers.
+- [x] Guard inputs so typing in search/path fields does not trigger file actions.
 
 Progress notes:
 
 - [x] Ctrl/Cmd+C, Ctrl/Cmd+X, and Ctrl/Cmd+V are wired in `FileListView`.
-- [ ] F2 and Delete shortcuts are still pending.
+- [x] F2 and Delete shortcuts are wired to shared rename/delete handlers.
+- [x] Operation feedback is shown inline (success/error/info) instead of blocking alert flows.
 
 Acceptance criteria:
 
@@ -232,7 +233,7 @@ Acceptance criteria:
 
 ### PR 4 - Rename Flow End-To-End
 
-Status: Not started
+Status: In progress
 
 Goal:
 
@@ -240,9 +241,9 @@ Goal:
 
 Checklist:
 
-- [ ] Add rename input flow (modal or inline) with validation.
-- [ ] Add conflict messaging and safe failure handling.
-- [ ] Preserve/restore selection to renamed entry when possible.
+- [x] Add rename input flow (prompt-based) with validation.
+- [x] Add conflict/error messaging and safe failure handling.
+- [x] Preserve/restore selection to renamed entry when possible.
 
 Acceptance criteria:
 
@@ -252,7 +253,7 @@ Acceptance criteria:
 
 ### PR 5 - Create and Delete Flows
 
-Status: Not started
+Status: In progress
 
 Goal:
 
@@ -260,15 +261,15 @@ Goal:
 
 Checklist:
 
-- [ ] Add new file and new folder actions from background context.
-- [ ] Add delete confirmation for file/folder.
-- [ ] Add optimistic update with rollback on failure where safe.
+- [x] Add new file and new folder actions from background context.
+- [x] Add delete confirmation for file/folder.
+- [x] Add optimistic update with rollback on failure where safe.
 
 Acceptance criteria:
 
-- [ ] Create and delete operations complete end-to-end.
-- [ ] User gets clear success/failure feedback.
-- [ ] UI remains valid after failure paths.
+- [x] Create and delete operations complete end-to-end.
+- [x] User gets clear success/failure feedback.
+- [x] UI remains valid after failure paths.
 
 ### PR 6 - Copy/Cut/Paste Clipboard Flow
 
@@ -282,12 +283,12 @@ Checklist:
 
 - [x] Add internal clipboard state for copy/cut payloads.
 - [x] Add paste behavior into active directory.
-- [ ] Add deterministic conflict handling policy (replace/skip/rename prompt flow).
+- [x] Add deterministic conflict handling policy (replace/skip/rename prompt flow).
 
 Acceptance criteria:
 
 - [x] Copy/cut state is reliable and paste applies to active target.
-- [ ] Conflict paths are explicit and recoverable.
+- [x] Conflict paths are explicit and recoverable.
 - [x] List refresh and synchronization remain correct.
 
 ### PR 7 - Multi-Select and Range Select

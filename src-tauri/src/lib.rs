@@ -143,6 +143,45 @@ fn move_path(source: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
+fn split_name_for_conflict(name: &str, is_dir: bool) -> (String, String) {
+    if is_dir {
+        return (name.to_string(), String::new());
+    }
+
+    if let Some((base, ext)) = name.rsplit_once('.') {
+        if !base.is_empty() {
+            return (base.to_string(), format!(".{ext}"));
+        }
+    }
+
+    (name.to_string(), String::new())
+}
+
+fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBuf, String> {
+    let file_name = source
+        .file_name()
+        .ok_or_else(|| "Unable to determine source file name".to_string())?;
+
+    let original_name = file_name.to_string_lossy().to_string();
+    let is_dir = source.is_dir();
+    let (base_name, extension) = split_name_for_conflict(&original_name, is_dir);
+
+    let mut candidate = target_dir.join(&original_name);
+    if !candidate.exists() {
+        return Ok(candidate);
+    }
+
+    let mut counter: u32 = 1;
+    loop {
+        let candidate_name = format!("{base_name} ({counter}){extension}");
+        candidate = target_dir.join(candidate_name);
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+        counter += 1;
+    }
+}
+
 #[tauri::command]
 fn execute_file_operation(operation: FileOperationRequest) -> FileOperationResponse {
     let (result, op_name, source_path, target_path) = match operation {
@@ -247,16 +286,18 @@ fn execute_file_operation(operation: FileOperationRequest) -> FileOperationRespo
         } => {
             let source = PathBuf::from(&source_path);
             let target_dir = PathBuf::from(&target_directory);
-            let Some(file_name) = source.file_name() else {
-                return FileOperationResponse {
-                    success: false,
-                    operation: "copy".to_string(),
-                    source_path: Some(source_path),
-                    target_path: Some(target_directory),
-                    error: Some("Unable to determine source file name".to_string()),
-                };
+            let target = match resolve_unique_target_path(&target_dir, &source) {
+                Ok(path) => path,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        operation: "copy".to_string(),
+                        source_path: Some(source_path),
+                        target_path: Some(target_directory),
+                        error: Some(err),
+                    }
+                }
             };
-            let target = target_dir.join(file_name);
             (
                 copy_path_recursive(&source, &target),
                 "copy".to_string(),
@@ -270,16 +311,18 @@ fn execute_file_operation(operation: FileOperationRequest) -> FileOperationRespo
         } => {
             let source = PathBuf::from(&source_path);
             let target_dir = PathBuf::from(&target_directory);
-            let Some(file_name) = source.file_name() else {
-                return FileOperationResponse {
-                    success: false,
-                    operation: "cut".to_string(),
-                    source_path: Some(source_path),
-                    target_path: Some(target_directory),
-                    error: Some("Unable to determine source file name".to_string()),
-                };
+            let target = match resolve_unique_target_path(&target_dir, &source) {
+                Ok(path) => path,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        operation: "cut".to_string(),
+                        source_path: Some(source_path),
+                        target_path: Some(target_directory),
+                        error: Some(err),
+                    }
+                }
             };
-            let target = target_dir.join(file_name);
             (
                 move_path(&source, &target),
                 "cut".to_string(),

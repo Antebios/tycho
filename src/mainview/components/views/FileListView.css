@@ -84,6 +84,27 @@
   background: var(--surface-container, #ede7f6);
 }
 
+.file-list-operation-feedback {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--outline-variant, #cac7d0);
+}
+
+.file-list-operation-feedback-success {
+  background: color-mix(in srgb, #2e7d32 12%, var(--surface-bright, #fffbfe) 88%);
+  color: #1b5e20;
+}
+
+.file-list-operation-feedback-error {
+  background: color-mix(in srgb, #c62828 12%, var(--surface-bright, #fffbfe) 88%);
+  color: #8b1a1a;
+}
+
+.file-list-operation-feedback-info {
+  background: color-mix(in srgb, #1565c0 10%, var(--surface-bright, #fffbfe) 90%);
+  color: #0d47a1;
+}
+
 /* Directory Tabs */
 .file-list-tabs {
   display: flex;

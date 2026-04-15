@@ -24,6 +24,7 @@ import type {
   DirectoryListing,
   FileEntry,
   FileOperationRequest,
+  FileOperationResponse,
 } from "../../../types/tauri.types";
 import "./FileListView.css";
 
@@ -56,6 +57,16 @@ function inferFileType(name: string): string {
 type BreadcrumbSegment = {
   label: string;
   path: string;
+};
+
+type OperationFeedback = {
+  kind: "success" | "error" | "info";
+  message: string;
+};
+
+type FileOperationRunOptions = {
+  optimisticApply?: () => (() => void) | null;
+  successMessage?: string;
 };
 
 function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
@@ -108,6 +119,15 @@ function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
   }
 
   return segments;
+}
+
+function buildChildPath(directory: string, name: string): string {
+  if (!directory) return name;
+  if (directory.endsWith("/") || directory.endsWith("\\")) {
+    return `${directory}${name}`;
+  }
+  const separator = directory.includes("\\") ? "\\" : "/";
+  return `${directory}${separator}${name}`;
 }
 
 export function FileListView(): JSX.Element {
@@ -173,9 +193,12 @@ export function FileListView(): JSX.Element {
   const [tabDragGhost, setTabDragGhost] = createSignal<TabDragGhost | null>(
     null,
   );
+  const [operationFeedback, setOperationFeedback] =
+    createSignal<OperationFeedback | null>(null);
 
   let removeResizeListeners: (() => void) | null = null;
   let copyStateTimeout: number | undefined;
+  let operationFeedbackTimeout: number | undefined;
 
   const beginResize = (column: ColumnKey, event: MouseEvent) => {
     event.preventDefault();
@@ -216,6 +239,9 @@ export function FileListView(): JSX.Element {
     removeResizeListeners?.();
     if (copyStateTimeout !== undefined) {
       window.clearTimeout(copyStateTimeout);
+    }
+    if (operationFeedbackTimeout !== undefined) {
+      window.clearTimeout(operationFeedbackTimeout);
     }
   });
 
@@ -267,7 +293,159 @@ export function FileListView(): JSX.Element {
     return loadDirectoryEntries(path);
   };
 
-  const runFileOperation = async (operation: FileOperationRequest) => {
+  const setTimedOperationFeedback = (next: OperationFeedback | null) => {
+    setOperationFeedback(next);
+    if (operationFeedbackTimeout !== undefined) {
+      window.clearTimeout(operationFeedbackTimeout);
+    }
+    if (next) {
+      operationFeedbackTimeout = window.setTimeout(() => {
+        setOperationFeedback(null);
+      }, 2400);
+    }
+  };
+
+  const validateOperationName = (value: string): string | null => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setTimedOperationFeedback({
+        kind: "error",
+        message: "Name cannot be empty.",
+      });
+      return null;
+    }
+
+    if (/[\\/]/.test(trimmed)) {
+      setTimedOperationFeedback({
+        kind: "error",
+        message: "Name cannot contain path separators.",
+      });
+      return null;
+    }
+
+    return trimmed;
+  };
+
+  const selectEntryByPath = (path: string | null | undefined) => {
+    if (!path) return;
+    const index = filteredAndSortedEntries().findIndex(
+      (entry) => entry.path === path,
+    );
+    if (index >= 0) {
+      fileListActions.selectEntry(index);
+      queueMicrotask(() => scrollRowIntoView(index));
+    }
+  };
+
+  const buildErrorFeedbackMessage = (
+    response: FileOperationResponse,
+    operation: FileOperationRequest,
+  ): string => {
+    const fallback =
+      response.error ?? `Failed operation: ${response.operation}`;
+    const lower = fallback.toLowerCase();
+
+    if (lower.includes("already exists") || lower.includes("exist")) {
+      return "Operation failed: a file or folder with that name already exists.";
+    }
+    if (
+      lower.includes("permission denied") ||
+      lower.includes("access is denied")
+    ) {
+      return "Operation failed: permission denied for this location.";
+    }
+    if (lower.includes("not found") || lower.includes("no such")) {
+      return "Operation failed: target path was not found.";
+    }
+    if (operation.kind === "rename") {
+      return `Rename failed. ${fallback}`;
+    }
+    if (operation.kind === "delete") {
+      return `Delete failed. ${fallback}`;
+    }
+    if (operation.kind === "newFile" || operation.kind === "newFolder") {
+      return `Create failed. ${fallback}`;
+    }
+    return fallback;
+  };
+
+  const applyOptimisticDelete = (entry: FileEntry): (() => void) => {
+    const previousEntries = [...fileListStore.entries];
+    const previousSelectedIndex = fileListStore.selectedIndex;
+    const nextEntries = previousEntries.filter(
+      (item) => item.path !== entry.path,
+    );
+
+    fileListActions.setEntries(nextEntries);
+    if (nextEntries.length > 0 && previousSelectedIndex !== null) {
+      const nextIndex = Math.max(
+        0,
+        Math.min(previousSelectedIndex, nextEntries.length - 1),
+      );
+      fileListActions.selectEntry(nextIndex);
+      queueMicrotask(() => scrollRowIntoView(nextIndex));
+    }
+
+    return () => {
+      fileListActions.setEntries(previousEntries);
+      if (
+        previousSelectedIndex !== null &&
+        previousSelectedIndex >= 0 &&
+        previousSelectedIndex < previousEntries.length
+      ) {
+        fileListActions.selectEntry(previousSelectedIndex);
+        queueMicrotask(() => scrollRowIntoView(previousSelectedIndex));
+      }
+    };
+  };
+
+  const applyOptimisticCreate = (
+    directory: string,
+    name: string,
+    isDirectory: boolean,
+  ): (() => void) | null => {
+    if (explorerStore.state.selectedPath !== directory) {
+      return null;
+    }
+
+    const previousEntries = [...fileListStore.entries];
+    const previousSelectedIndex = fileListStore.selectedIndex;
+    const optimisticPath = buildChildPath(directory, name);
+
+    if (previousEntries.some((entry) => entry.path === optimisticPath)) {
+      return null;
+    }
+
+    const optimisticEntry: FileEntry = {
+      name,
+      path: optimisticPath,
+      isDirectory,
+      size: 0,
+      modified: Math.floor(Date.now() / 1000),
+    };
+
+    fileListActions.setEntries([...previousEntries, optimisticEntry]);
+    selectEntryByPath(optimisticPath);
+
+    return () => {
+      fileListActions.setEntries(previousEntries);
+      if (
+        previousSelectedIndex !== null &&
+        previousSelectedIndex >= 0 &&
+        previousSelectedIndex < previousEntries.length
+      ) {
+        fileListActions.selectEntry(previousSelectedIndex);
+        queueMicrotask(() => scrollRowIntoView(previousSelectedIndex));
+      }
+    };
+  };
+
+  const runFileOperation = async (
+    operation: FileOperationRequest,
+    options?: FileOperationRunOptions,
+  ): Promise<FileOperationResponse> => {
+    const rollback = options?.optimisticApply?.() ?? null;
+
     let response;
     switch (operation.kind) {
       case "rename":
@@ -315,12 +493,24 @@ export function FileListView(): JSX.Element {
     }
 
     if (!response.success) {
-      window.alert(response.error ?? `Failed operation: ${response.operation}`);
-      return false;
+      rollback?.();
+      await refreshActiveDirectory();
+      setTimedOperationFeedback({
+        kind: "error",
+        message: buildErrorFeedbackMessage(response, operation),
+      });
+      return response;
     }
 
     await refreshActiveDirectory();
-    return true;
+    selectEntryByPath(response.targetPath ?? response.sourcePath);
+    setTimedOperationFeedback({
+      kind: "success",
+      message:
+        options?.successMessage ??
+        `${response.operation} completed successfully.`,
+    });
+    return response;
   };
 
   type FileContextMenuState = { entry: FileEntry; x: number; y: number } | null;
@@ -372,34 +562,63 @@ export function FileListView(): JSX.Element {
     setFileContextMenu(null);
   };
 
-  const renameEntryFromContext = async () => {
-    const current = fileContextMenu();
-    if (!current) return;
+  const getSelectedEntry = () => {
+    const current = fileListStore.selectedIndex;
+    const entries = filteredAndSortedEntries();
+    if (current === null || !entries[current]) {
+      return null;
+    }
+    return entries[current];
+  };
 
-    const nextName = window.prompt("Rename to:", current.entry.name);
-    if (!nextName || nextName.trim() === current.entry.name) {
+  const renameEntry = async (entry: FileEntry) => {
+    const nextNameRaw = window.prompt("Rename to:", entry.name);
+    if (!nextNameRaw) return;
+
+    const nextName = validateOperationName(nextNameRaw);
+    if (!nextName || nextName === entry.name) {
       return;
     }
 
+    await runFileOperation(
+      {
+        kind: "rename",
+        path: entry.path,
+        newName: nextName,
+      },
+      {
+        successMessage: `Renamed to ${nextName}`,
+      },
+    );
+  };
+
+  const deleteEntry = async (entry: FileEntry) => {
+    const confirmed = window.confirm(
+      `Delete ${entry.isDirectory ? "folder" : "file"} "${entry.name}"?`,
+    );
+    if (!confirmed) return;
+
+    await runFileOperation(
+      { kind: "delete", path: entry.path },
+      {
+        optimisticApply: () => applyOptimisticDelete(entry),
+        successMessage: `Deleted ${entry.name}`,
+      },
+    );
+  };
+
+  const renameEntryFromContext = async () => {
+    const current = fileContextMenu();
+    if (!current) return;
     dismissContextMenus();
-    await runFileOperation({
-      kind: "rename",
-      path: current.entry.path,
-      newName: nextName.trim(),
-    });
+    await renameEntry(current.entry);
   };
 
   const deleteEntryFromContext = async () => {
     const current = fileContextMenu();
     if (!current) return;
-
-    const confirmed = window.confirm(
-      `Delete ${current.entry.isDirectory ? "folder" : "file"} "${current.entry.name}"?`,
-    );
-    if (!confirmed) return;
-
     dismissContextMenus();
-    await runFileOperation({ kind: "delete", path: current.entry.path });
+    await deleteEntry(current.entry);
   };
 
   const queueClipboardOperation = (kind: "copy" | "cut") => {
@@ -410,6 +629,10 @@ export function FileListView(): JSX.Element {
       kind,
       sourcePath: current.entry.path,
     });
+    setTimedOperationFeedback({
+      kind: "info",
+      message: `${kind === "copy" ? "Copied" : "Cut"} ${current.entry.name}`,
+    });
     dismissContextMenus();
   };
 
@@ -417,14 +640,29 @@ export function FileListView(): JSX.Element {
     const op = clipboardOperation();
     if (!op) return;
 
+    const normalize = (value: string) =>
+      value.replace(/\\/g, "/").replace(/\/+$/, "");
+    const normalizedSource = normalize(op.sourcePath);
+    const normalizedTarget = normalize(targetDirectory);
+    if (
+      normalizedTarget === normalizedSource ||
+      normalizedTarget.startsWith(`${normalizedSource}/`)
+    ) {
+      setTimedOperationFeedback({
+        kind: "error",
+        message: "Cannot paste into the same path or its child path.",
+      });
+      return;
+    }
+
     dismissContextMenus();
-    const success = await runFileOperation({
+    const result = await runFileOperation({
       kind: op.kind,
       sourcePath: op.sourcePath,
       targetDirectory,
     });
 
-    if (success && op.kind === "cut") {
+    if (result.success && op.kind === "cut") {
       setClipboardOperation(null);
     }
   };
@@ -443,15 +681,31 @@ export function FileListView(): JSX.Element {
     const defaultName = kind === "newFile" ? "untitled.txt" : "New Folder";
     const promptText =
       kind === "newFile" ? "New file name:" : "New folder name:";
-    const nextName = window.prompt(promptText, defaultName);
-    if (!nextName?.trim()) return;
+    const nextNameRaw = window.prompt(promptText, defaultName);
+    if (!nextNameRaw) return;
+    const nextName = validateOperationName(nextNameRaw);
+    if (!nextName) return;
 
     dismissContextMenus();
-    await runFileOperation({
-      kind,
-      directory: current.directory,
-      name: nextName.trim(),
-    });
+    await runFileOperation(
+      {
+        kind,
+        directory: current.directory,
+        name: nextName,
+      },
+      {
+        optimisticApply: () =>
+          applyOptimisticCreate(
+            current.directory,
+            nextName,
+            kind === "newFolder",
+          ),
+        successMessage:
+          kind === "newFile"
+            ? `Created file ${nextName}`
+            : `Created folder ${nextName}`,
+      },
+    );
   };
 
   onMount(() => {
@@ -489,6 +743,10 @@ export function FileListView(): JSX.Element {
           kind: "copy",
           sourcePath: entries[current].path,
         });
+        setTimedOperationFeedback({
+          kind: "info",
+          message: `Copied ${entries[current].name}`,
+        });
         dismissContextMenus();
       }
       return;
@@ -501,6 +759,10 @@ export function FileListView(): JSX.Element {
           kind: "cut",
           sourcePath: entries[current].path,
         });
+        setTimedOperationFeedback({
+          kind: "info",
+          message: `Cut ${entries[current].name}`,
+        });
         dismissContextMenus();
       }
       return;
@@ -511,6 +773,24 @@ export function FileListView(): JSX.Element {
       if (directory && canPaste()) {
         e.preventDefault();
         void pasteIntoDirectory(directory);
+      }
+      return;
+    }
+
+    if (e.key === "F2") {
+      const selected = getSelectedEntry();
+      if (selected) {
+        e.preventDefault();
+        void renameEntry(selected);
+      }
+      return;
+    }
+
+    if (e.key === "Delete") {
+      const selected = getSelectedEntry();
+      if (selected) {
+        e.preventDefault();
+        void deleteEntry(selected);
       }
       return;
     }
@@ -1141,6 +1421,16 @@ export function FileListView(): JSX.Element {
           </button>
         )}
       </div>
+
+      <Show when={operationFeedback() !== null}>
+        <div
+          class={`file-list-operation-feedback file-list-operation-feedback-${operationFeedback()!.kind}`}
+          role="status"
+          aria-live="polite"
+        >
+          {operationFeedback()!.message}
+        </div>
+      </Show>
 
       <Show when={directoryTabsStore.state.tabs.length > 0}>
         <div

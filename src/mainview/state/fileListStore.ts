@@ -2,6 +2,10 @@ import { createStore } from "solid-js/store";
 import { createEffect } from "solid-js";
 import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
+import {
+  sortEntries,
+  filterAndSortEntries,
+} from "../utils/fileListStoreHelpers";
 
 export type SortBy = "name" | "modified" | "size" | "type";
 
@@ -73,43 +77,7 @@ export const fileListActions = {
 /** Sorted entries based on current sort column and direction */
 export const sortedEntries = () => {
   const state = fileListStore;
-  const entries = [...state.entries];
-
-  entries.sort((a, b) => {
-    let aVal: string | number;
-    let bVal: string | number;
-
-    switch (state.sortBy) {
-      case "name":
-        aVal = a.name.toLowerCase();
-        bVal = b.name.toLowerCase();
-        break;
-      case "modified":
-        aVal = a.modified;
-        bVal = b.modified;
-        break;
-      case "size":
-        aVal = a.size;
-        bVal = b.size;
-        break;
-      case "type":
-        aVal = getFileType(a.name).toLowerCase();
-        bVal = getFileType(b.name).toLowerCase();
-        break;
-      default:
-        return 0;
-    }
-
-    if (typeof aVal === "string") {
-      const cmp = aVal.localeCompare(bVal as string);
-      return state.sortAsc ? cmp : -cmp;
-    }
-
-    const diff = (aVal as number) - (bVal as number);
-    return state.sortAsc ? diff : -diff;
-  });
-
-  return entries;
+  return sortEntries(state.entries, state.sortBy, state.sortAsc);
 };
 
 /**
@@ -118,115 +86,16 @@ export const sortedEntries = () => {
  */
 export const filteredAndSortedEntries = () => {
   const state = fileListStore;
-  let entries = [...state.entries];
-
-  // Apply filter if text exists
-  if (state.filterText.trim()) {
-    try {
-      const regex = new RegExp(state.filterText, "i"); // case-insensitive
-      entries = entries.filter((entry) => regex.test(entry.name));
-    } catch {
-      // Invalid regex: show all entries
-      // (user can fix their regex pattern)
-    }
-  }
-
-  // Apply sort
-  entries.sort((a, b) => {
-    let aVal: string | number;
-    let bVal: string | number;
-
-    switch (state.sortBy) {
-      case "name":
-        aVal = a.name.toLowerCase();
-        bVal = b.name.toLowerCase();
-        break;
-      case "modified":
-        aVal = a.modified;
-        bVal = b.modified;
-        break;
-      case "size":
-        aVal = a.size;
-        bVal = b.size;
-        break;
-      case "type":
-        aVal = getFileType(a.name).toLowerCase();
-        bVal = getFileType(b.name).toLowerCase();
-        break;
-      default:
-        return 0;
-    }
-
-    if (typeof aVal === "string") {
-      const cmp = aVal.localeCompare(bVal as string);
-      return state.sortAsc ? cmp : -cmp;
-    }
-
-    const diff = (aVal as number) - (bVal as number);
-    return state.sortAsc ? diff : -diff;
-  });
-
-  return entries;
+  return filterAndSortEntries(
+    state.entries,
+    state.filterText,
+    state.sortBy,
+    state.sortAsc,
+  );
 };
 
-/** Get file type from extension (e.g., "Folder", "Text File", "Image") */
-function getFileType(name: string): string {
-  if (name.endsWith("/")) return "Folder";
-
-  const ext = name.split(".").pop()?.toLowerCase() || "";
-  if (!ext) return "File";
-
-  const typeMap: Record<string, string> = {
-    txt: "Text File",
-    md: "Markdown",
-    json: "JSON",
-    js: "JavaScript",
-    ts: "TypeScript",
-    tsx: "TypeScript React",
-    jsx: "JavaScript React",
-    css: "CSS",
-    html: "HTML",
-    png: "Image",
-    jpg: "Image",
-    jpeg: "Image",
-    gif: "Image",
-    svg: "Image",
-    pdf: "PDF",
-    zip: "Archive",
-    rar: "Archive",
-    tar: "Archive",
-    gz: "Archive",
-  };
-
-  return typeMap[ext] || `${ext.toUpperCase()} File`;
-}
-
-/** Format bytes to human-readable size (e.g., "2.5 MB") */
-export function formatSize(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB"];
-  let size = bytes;
-  let unitIdx = 0;
-
-  while (size >= 1024 && unitIdx < units.length - 1) {
-    size /= 1024;
-    unitIdx++;
-  }
-
-  return `${size.toFixed(unitIdx === 0 ? 0 : 1)} ${units[unitIdx]}`;
-}
-
-/** Format timestamp to human-readable date (e.g., "Dec 1, 2024 2:30 PM") */
-export function formatModified(timestamp: number): string {
-  if (timestamp === 0) return "—";
-  const date = new Date(timestamp * 1000);
-  return date.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+export { formatSize, formatModified } from "../utils/formatters";
+export { getNextSelectionIndex } from "../utils/fileListStoreHelpers";
 
 /**
  * Auto-load file list when explorer's selected path changes.

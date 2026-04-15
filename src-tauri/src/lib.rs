@@ -480,6 +480,248 @@ fn get_home_directory() -> Result<String, String> {
         .map(|path| path.display().to_string())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TempDirGuard {
+        path: PathBuf,
+    }
+
+    impl TempDirGuard {
+        fn new(prefix: &str) -> Self {
+            let mut path = std::env::temp_dir();
+            let millis = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let unique = format!("{prefix}-{}-{millis}", std::process::id());
+            path.push(unique);
+            fs::create_dir_all(&path).expect("failed to create temp test directory");
+            Self { path }
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    #[test]
+    fn validate_leaf_name_trims_valid_input() {
+        let value = validate_leaf_name("  hello.txt  ").expect("expected valid name");
+        assert_eq!(value, "hello.txt");
+    }
+
+    #[test]
+    fn validate_leaf_name_rejects_invalid_names() {
+        assert!(validate_leaf_name("   ").is_err());
+        assert!(validate_leaf_name("a/b").is_err());
+        assert!(validate_leaf_name("a\\b").is_err());
+    }
+
+    #[test]
+    fn split_name_for_conflict_preserves_extension_for_files() {
+        let (base, ext) = split_name_for_conflict("notes.md", false);
+        assert_eq!(base, "notes");
+        assert_eq!(ext, ".md");
+    }
+
+    #[test]
+    fn split_name_for_conflict_keeps_directories_without_extension() {
+        let (base, ext) = split_name_for_conflict("Project.v1", true);
+        assert_eq!(base, "Project.v1");
+        assert_eq!(ext, "");
+    }
+
+    #[test]
+    fn resolve_unique_target_path_returns_original_when_available() {
+        let temp = TempDirGuard::new("resolve-target-original");
+        let source_dir = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        fs::create_dir_all(&source_dir).expect("failed to create source dir");
+        fs::create_dir_all(&target_dir).expect("failed to create target dir");
+
+        let source = source_dir.join("report.txt");
+        fs::write(&source, "source").expect("failed to create source file");
+
+        let target =
+            resolve_unique_target_path(&target_dir, &source).expect("resolution failed");
+        assert_eq!(target.file_name().and_then(|v| v.to_str()), Some("report.txt"));
+    }
+
+    #[test]
+    fn resolve_unique_target_path_increments_when_conflict_exists() {
+        let temp = TempDirGuard::new("resolve-target-conflict");
+        let source = temp.path().join("report.txt");
+        fs::write(&source, "source").expect("failed to create source file");
+
+        fs::write(temp.path().join("report.txt"), "existing").expect("failed to seed conflict");
+        fs::write(temp.path().join("report (1).txt"), "existing").expect("failed to seed conflict");
+
+        let target = resolve_unique_target_path(temp.path(), &source).expect("resolution failed");
+        assert_eq!(
+            target.file_name().and_then(|v| v.to_str()),
+            Some("report (2).txt")
+        );
+    }
+
+    #[test]
+    fn execute_copy_auto_renames_on_conflict() {
+        let temp = TempDirGuard::new("execute-copy");
+        let source_dir = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        fs::create_dir_all(&source_dir).expect("failed to create source dir");
+        fs::create_dir_all(&target_dir).expect("failed to create target dir");
+
+        let source_file = source_dir.join("notes.txt");
+        fs::write(&source_file, "fresh-copy").expect("failed to write source file");
+        fs::write(target_dir.join("notes.txt"), "existing-copy").expect("failed to seed target");
+
+        let response = execute_file_operation(FileOperationRequest::Copy {
+            source_path: source_file.display().to_string(),
+            target_directory: target_dir.display().to_string(),
+        });
+
+        assert!(response.success, "copy should succeed: {:?}", response.error);
+        let target_path = response
+            .target_path
+            .expect("copy response should include target path");
+        assert!(target_path.ends_with("notes (1).txt"));
+
+        let copied = fs::read_to_string(PathBuf::from(target_path)).expect("missing copied file");
+        assert_eq!(copied, "fresh-copy");
+    }
+
+    #[test]
+    fn execute_cut_auto_renames_on_conflict_and_removes_source() {
+        let temp = TempDirGuard::new("execute-cut");
+        let source_dir = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        fs::create_dir_all(&source_dir).expect("failed to create source dir");
+        fs::create_dir_all(&target_dir).expect("failed to create target dir");
+
+        let source_file = source_dir.join("notes.txt");
+        fs::write(&source_file, "move-me").expect("failed to write source file");
+        fs::write(target_dir.join("notes.txt"), "existing").expect("failed to seed target");
+
+        let response = execute_file_operation(FileOperationRequest::Cut {
+            source_path: source_file.display().to_string(),
+            target_directory: target_dir.display().to_string(),
+        });
+
+        assert!(response.success, "cut should succeed: {:?}", response.error);
+        let target_path = response
+            .target_path
+            .expect("cut response should include target path");
+        assert!(target_path.ends_with("notes (1).txt"));
+        assert!(!source_file.exists(), "source should be moved away after cut");
+    }
+
+    // UT-RUST-009
+    #[test]
+    fn execute_rename_renames_file_on_disk() {
+        let temp = TempDirGuard::new("execute-rename");
+        let source = temp.path().join("old.txt");
+        fs::write(&source, "content").expect("failed to create source");
+
+        let response = execute_file_operation(FileOperationRequest::Rename {
+            path: source.display().to_string(),
+            new_name: "new.txt".to_string(),
+        });
+
+        assert!(response.success, "rename should succeed: {:?}", response.error);
+        assert!(!source.exists(), "old path should no longer exist");
+        assert!(temp.path().join("new.txt").exists(), "new path should exist");
+    }
+
+    // UT-RUST-010
+    #[test]
+    fn execute_rename_rejects_invalid_name() {
+        let temp = TempDirGuard::new("execute-rename-invalid");
+        let source = temp.path().join("file.txt");
+        fs::write(&source, "x").expect("failed to create source");
+
+        let response = execute_file_operation(FileOperationRequest::Rename {
+            path: source.display().to_string(),
+            new_name: "bad/name".to_string(),
+        });
+
+        assert!(!response.success, "rename with path separator should fail");
+        assert!(response.error.is_some());
+        // Original file must be untouched
+        assert!(source.exists(), "source must not be modified after failed rename");
+    }
+
+    // UT-RUST-011
+    #[test]
+    fn execute_delete_removes_a_file() {
+        let temp = TempDirGuard::new("execute-delete-file");
+        let file = temp.path().join("bye.txt");
+        fs::write(&file, "gone").expect("failed to create file");
+
+        let response = execute_file_operation(FileOperationRequest::Delete {
+            path: file.display().to_string(),
+        });
+
+        assert!(response.success, "delete should succeed: {:?}", response.error);
+        assert!(!file.exists(), "file should no longer exist after delete");
+    }
+
+    // UT-RUST-012
+    #[test]
+    fn execute_delete_removes_a_directory() {
+        let temp = TempDirGuard::new("execute-delete-dir");
+        let dir = temp.path().join("subdir");
+        fs::create_dir(&dir).expect("failed to create directory");
+        fs::write(dir.join("child.txt"), "x").expect("failed to write child");
+
+        let response = execute_file_operation(FileOperationRequest::Delete {
+            path: dir.display().to_string(),
+        });
+
+        assert!(response.success, "delete dir should succeed: {:?}", response.error);
+        assert!(!dir.exists(), "directory should no longer exist after delete");
+    }
+
+    // UT-RUST-013
+    #[test]
+    fn execute_new_file_creates_empty_file() {
+        let temp = TempDirGuard::new("execute-new-file");
+
+        let response = execute_file_operation(FileOperationRequest::NewFile {
+            directory: temp.path().display().to_string(),
+            name: "created.txt".to_string(),
+        });
+
+        assert!(response.success, "newFile should succeed: {:?}", response.error);
+        let target = temp.path().join("created.txt");
+        assert!(target.exists(), "file should exist after newFile");
+        assert_eq!(fs::metadata(&target).unwrap().len(), 0, "new file should be empty");
+    }
+
+    // UT-RUST-014
+    #[test]
+    fn execute_new_folder_creates_directory() {
+        let temp = TempDirGuard::new("execute-new-folder");
+
+        let response = execute_file_operation(FileOperationRequest::NewFolder {
+            directory: temp.path().display().to_string(),
+            name: "newdir".to_string(),
+        });
+
+        assert!(response.success, "newFolder should succeed: {:?}", response.error);
+        let target = temp.path().join("newdir");
+        assert!(target.exists() && target.is_dir(), "directory should exist after newFolder");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()

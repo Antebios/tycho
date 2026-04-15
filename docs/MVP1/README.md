@@ -64,6 +64,8 @@ MVP1 currently has:
 
 ## Remaining For MVP1
 
+Test tracking for MVP1 is maintained in [TEST-TRACKER.md](TEST-TRACKER.md).
+
 ### Stage 3 remaining
 - Stage 3.2 remaining: filtering/search-in-folder and richer row interaction semantics
 - Stage 3.3: tab system and breadcrumb navigation

@@ -12,6 +12,7 @@ import {
   fileListStore,
   fileListActions,
   filteredAndSortedEntries,
+  getNextSelectionIndex,
   formatSize,
   formatModified,
   type SortBy,
@@ -20,6 +21,11 @@ import { explorerStore, fileListNavigation } from "../../state/explorerStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { fileOperationCommands } from "../../state/fileOperationCommands";
 import { isTauriRuntime } from "../../utils/tauri";
+import {
+  buildChildPath,
+  validateLeafName,
+  buildErrorFeedbackMessage as buildErrorFeedbackMessagePure,
+} from "../../utils/fileListViewHelpers";
 import type {
   DirectoryListing,
   FileEntry,
@@ -119,15 +125,6 @@ function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
   }
 
   return segments;
-}
-
-function buildChildPath(directory: string, name: string): string {
-  if (!directory) return name;
-  if (directory.endsWith("/") || directory.endsWith("\\")) {
-    return `${directory}${name}`;
-  }
-  const separator = directory.includes("\\") ? "\\" : "/";
-  return `${directory}${separator}${name}`;
 }
 
 export function FileListView(): JSX.Element {
@@ -306,24 +303,12 @@ export function FileListView(): JSX.Element {
   };
 
   const validateOperationName = (value: string): string | null => {
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setTimedOperationFeedback({
-        kind: "error",
-        message: "Name cannot be empty.",
-      });
+    const result = validateLeafName(value);
+    if (!result.ok) {
+      setTimedOperationFeedback({ kind: "error", message: result.message });
       return null;
     }
-
-    if (/[\\/]/.test(trimmed)) {
-      setTimedOperationFeedback({
-        kind: "error",
-        message: "Name cannot contain path separators.",
-      });
-      return null;
-    }
-
-    return trimmed;
+    return result.name;
   };
 
   const selectEntryByPath = (path: string | null | undefined) => {
@@ -337,37 +322,7 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  const buildErrorFeedbackMessage = (
-    response: FileOperationResponse,
-    operation: FileOperationRequest,
-  ): string => {
-    const fallback =
-      response.error ?? `Failed operation: ${response.operation}`;
-    const lower = fallback.toLowerCase();
-
-    if (lower.includes("already exists") || lower.includes("exist")) {
-      return "Operation failed: a file or folder with that name already exists.";
-    }
-    if (
-      lower.includes("permission denied") ||
-      lower.includes("access is denied")
-    ) {
-      return "Operation failed: permission denied for this location.";
-    }
-    if (lower.includes("not found") || lower.includes("no such")) {
-      return "Operation failed: target path was not found.";
-    }
-    if (operation.kind === "rename") {
-      return `Rename failed. ${fallback}`;
-    }
-    if (operation.kind === "delete") {
-      return `Delete failed. ${fallback}`;
-    }
-    if (operation.kind === "newFile" || operation.kind === "newFolder") {
-      return `Create failed. ${fallback}`;
-    }
-    return fallback;
-  };
+  const buildErrorFeedbackMessage = buildErrorFeedbackMessagePure;
 
   const applyOptimisticDelete = (entry: FileEntry): (() => void) => {
     const previousEntries = [...fileListStore.entries];
@@ -800,31 +755,42 @@ export function FileListView(): JSX.Element {
     switch (e.key) {
       case "ArrowDown": {
         e.preventDefault();
-        const next =
-          current === null ? 0 : Math.min(current + 1, entries.length - 1);
-        fileListActions.selectEntry(next);
-        scrollRowIntoView(next);
+        const next = getNextSelectionIndex(
+          current,
+          entries.length,
+          "ArrowDown",
+        );
+        if (next !== null) {
+          fileListActions.selectEntry(next);
+          scrollRowIntoView(next);
+        }
         break;
       }
       case "ArrowUp": {
         e.preventDefault();
-        const prev =
-          current === null ? entries.length - 1 : Math.max(current - 1, 0);
-        fileListActions.selectEntry(prev);
-        scrollRowIntoView(prev);
+        const prev = getNextSelectionIndex(current, entries.length, "ArrowUp");
+        if (prev !== null) {
+          fileListActions.selectEntry(prev);
+          scrollRowIntoView(prev);
+        }
         break;
       }
       case "Home": {
         e.preventDefault();
-        fileListActions.selectEntry(0);
-        scrollRowIntoView(0);
+        const home = getNextSelectionIndex(current, entries.length, "Home");
+        if (home !== null) {
+          fileListActions.selectEntry(home);
+          scrollRowIntoView(home);
+        }
         break;
       }
       case "End": {
         e.preventDefault();
-        const last = entries.length - 1;
-        fileListActions.selectEntry(last);
-        scrollRowIntoView(last);
+        const end = getNextSelectionIndex(current, entries.length, "End");
+        if (end !== null) {
+          fileListActions.selectEntry(end);
+          scrollRowIntoView(end);
+        }
         break;
       }
       case "Enter": {

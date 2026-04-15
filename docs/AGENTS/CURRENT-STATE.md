@@ -37,12 +37,23 @@ Treat MVP1 as in progress.
 - File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
+## Test Infrastructure Status (April 15, 2026)
+
+- Unit tests: Extracted pure helpers (fileListViewHelpers.ts, fileListStoreHelpers.ts) with 31 new TS unit tests
+- E2E tests: Playwright file-operations.spec.ts implemented with 4 workflow tests (rename, delete, create, copy/cut/paste)
+- E2E infrastructure: Tauri mock via initScript + deterministic dialog stubs (queue-then-click pattern)
+- Quality gate: `bun run test` verified 208 total tests (14 Rust + 148 solid-tree + 40 TS + 6 E2E)
+- All Increments 2–5 marked verified in TEST-TRACKER.md
+- No regressions from helper extraction; all imports/exports verified
+
 ## Known Deferrals
 
 - Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
 - Stage 3.3 **complete** (April 15): breadcrumb truncation with tooltips/accessibility (title, aria-label), rapid tab-switch consistency hardening (tab existence guards, redundant state prevention)
 - Stage 3.4 is partially implemented: core operations are wired, with remaining polish for F2/Delete parity, conflict handling UX, and richer success/failure feedback flows
 - Center workspace directory tab persistence is not implemented yet
+- Component isolation tests (CT-COMP-001) deferred (solid-testing-library setup needed)
+- IPC contract tests (IT-IPCFLOW-001) and persistence tests (IT-PERSIST-001) planned post-increment-5
 
 ## Working Assumptions
 

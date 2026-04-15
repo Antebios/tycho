@@ -76,6 +76,33 @@ bun run build:tauri
   - Command: `tsc --noEmit`
   - Purpose: Fast TypeScript type check with no output files. Catches type errors quickly without a full build.
 
+### Testing
+
+- `test:rust`
+  - Command: `cd src-tauri && cargo test`
+  - Purpose: Run Rust backend unit tests (file operations, path helpers, backend behavior).
+
+- `test:solid-tree`
+  - Command: `bun run --cwd packages/solid-tree test`
+  - Purpose: Run unit tests for the reusable `@tycho/solid-tree` package.
+
+- `test:e2e:install`
+  - Command: `playwright install chromium`
+  - Purpose: Install Playwright browser runtime required for UI end-to-end tests when running bundled Chromium.
+  - Note: Current config runs against local Edge channel (`msedge`) when available, so this step can be optional in locked-down environments.
+
+- `test:e2e`
+  - Command: `playwright test`
+  - Purpose: Run Playwright UI smoke tests against local web server.
+
+- `test:e2e:headed`
+  - Command: `playwright test --headed`
+  - Purpose: Run Playwright UI tests with visible browser window for interactive debugging.
+
+- `test`
+  - Command: `bun run test:rust && bun run test:solid-tree && bun run test:e2e`
+  - Purpose: Unified quality gate covering backend unit tests, package unit tests, and UI smoke tests.
+
 - `build:tauri`
   - Command: `tauri build`
   - Purpose: Build desktop binaries/installers.
@@ -139,6 +166,19 @@ bun run serve
 
 ```bash
 bun run build:tauri
+```
+
+### 6. Run full test gate
+
+```bash
+bun run test:e2e:install
+bun run test
+```
+
+### 7. Run headed UI tests only
+
+```bash
+bun run test:e2e:headed
 ```
 
 ### 6. Symbol-preserving desktop build

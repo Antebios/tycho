@@ -1,6 +1,6 @@
 # Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (April 14, 2026)
+## Latest Session Snapshot (April 15, 2026 — Test Implementation Complete)
 
 This file is the authoritative resume point for the latest implementation pass.
 
@@ -8,39 +8,79 @@ This file is the authoritative resume point for the latest implementation pass.
 
 - Stage 1: Complete (stabilizing)
 - Stage 2: Complete
-- Stage 3: In progress
+- Stage 3: Functionally complete with test infrastructure
   - Stage 3.1: Complete
   - Stage 3.2: Complete
-  - Stage 3.3: Substantially complete
-  - Stage 3.4: Partial (core file operations + context menu and keyboard clipboard flows added)
+  - Stage 3.3: Complete (breadcrumb truncation, tooltips, tab consistency hardening)
+  - Stage 3.4: Core operations complete + test coverage verified (rename, delete, new file/folder, copy/cut/paste)
+  - **Stage 3 Test Suite**: Increments 2–5 complete (208 tests verified across all layers)
 - Stage 4: Partial (panel persistence complete; workspace persistence pending)
 
-## What Was Completed In This Session
+## What Was Completed In This Session (Test Infrastructure — April 15)
 
-- Implemented typed file operation IPC contracts and command layer for rename/delete/new file/new folder/copy/cut.
-- Added backend `execute_file_operation` command in Rust with:
-  - recursive copy for folders
-  - move operation with cross-device fallback (copy + delete)
-  - name validation and structured error responses
-- Fixed frontend/backend serialization mismatches for file operation payloads (`kind` and camelCase field mapping).
-- Added file-list context menu actions:
-  - file/folder row: Rename, Delete, Copy, Cut
-  - folder row: Open in New Tab, Paste Into Folder
-  - background: New File, New Folder, Paste
-- Added internal clipboard state in `FileListView` for copy/cut/paste flow.
-- Added keyboard parity in `FileListView`:
-  - Ctrl/Cmd+C -> copy selected entry
-  - Ctrl/Cmd+X -> cut selected entry
-  - Ctrl/Cmd+V -> paste into current directory
-- Verified operations in-app:
-  - Rename: success
-  - Delete: success
-  - New File: success
-  - New Folder: success
-- Verified build/compile baseline passes (`bun run build`, `cargo check`).
+**Increment 2 (Pre-existing, verified):**
+- 14 Rust unit tests (validate_leaf_name, split_name_for_conflict, resolve_unique_target_path, copy/cut/rename/delete/newFile/newFolder)
+- 9 TS unit tests (formatSize and formatModified boundary cases)
 
-## Key Files Updated
+**Increment 3 (FileList Helper Unit Tests):**
+- Created tests/unit/fileListViewHelpers.test.ts with 20 tests
+- Created src/mainview/utils/fileListViewHelpers.ts with 3 pure functions (validateLeafName, buildChildPath, buildErrorFeedbackMessage)
+- Refactored FileListView.tsx to use extracted helpers
+- **UT-FILELIST-001–003**: All 20 tests verified
 
+**Increment 4 (Store Behavior Unit Tests):**
+- Created tests/unit/fileListStoreBehavior.test.ts with 11 tests
+- Created src/mainview/utils/fileListStoreHelpers.ts with 3 pure functions (sortEntries, filterAndSortEntries, getNextSelectionIndex) — **zero SolidJS imports**
+- Refactored fileListStore.ts to delegate to helpers
+- Refactored FileListView.tsx keyboard nav to use getNextSelectionIndex()
+- **UT-STORE-001–003**: All 11 tests verified
+- **Key insight**: Extract pure helpers to test business logic without SolidJS runtime dependency
+
+**Increment 5 (E2E File Operations Workflow Tests):**
+- Created tests/e2e/file-operations.spec.ts with 4 new E2E tests
+- Set up Tauri mock infrastructure: installMockTauri(page) with in-memory fs.Map simulation
+- Implemented deterministic dialog stubs: window.prompt/confirm queued via page.evaluate() before click
+- Implemented deterministic context menu dispatch: dispatchEvent("contextmenu") with explicit coordinates
+- Solved E2E flakiness: native Playwright dialogs were blocking; queue-then-click pattern eliminated all timeouts
+- **E2E-OPS-001–004**: All 4 E2E tests verified (rename, delete, create, copy/cut/paste workflows)
+- Total E2E suite: 6 tests (2 pre-existing smoke + 4 new operations)
+
+**Full Quality Gate Verified:**
+- `bun run test:rust`: 14/14 ✓
+- `bun run test:solid-tree`: 148/148 ✓
+- `bun run test:ts`: 40/40 ✓
+- `bun run test:e2e`: 6/6 ✓
+- `bun run test` (full gate): **208/208 ✓**
+
+**Test Tracker Updated:**
+- docs/MVP1/TEST-TRACKER.md: All Increment 2–5 rows marked verified
+- Suite totals: 2 → 6 E2E tests; 204 → 208 total
+- All test IDs allocated and command references verified
+
+**Previous Session (April 14 — File Operations Features):**
+- Implemented typed file operation IPC contracts (rename/delete/new file/new folder/copy/cut)
+- Added backend `execute_file_operation` command in Rust with recursive copy and cross-device fallback
+- Added file-list context menus and keyboard clipboard shortcuts (Ctrl/Cmd+C/X/V)
+- Verified operations in-app (all basic workflows passing)
+- Verified build/compile baseline passes (`bun run build`, `cargo check`)
+
+## Key Files Updated/Created (This Session)
+
+**New Test Files:**
+- `tests/unit/fileListViewHelpers.test.ts` (20 UT-FILELIST-001–003 tests)
+- `tests/unit/fileListStoreBehavior.test.ts` (11 UT-STORE-001–003 tests)
+- `tests/e2e/file-operations.spec.ts` (4 E2E-OPS-001–004 tests + Tauri mock infrastructure)
+
+**New Helper Modules:**
+- `src/mainview/utils/fileListViewHelpers.ts` (validateLeafName, buildChildPath, buildErrorFeedbackMessage)
+- `src/mainview/utils/fileListStoreHelpers.ts` (sortEntries, filterAndSortEntries, getNextSelectionIndex)
+
+**Refactored Files:**
+- `src/mainview/state/fileListStore.ts` (now delegates to fileListStoreHelpers)
+- `src/mainview/components/views/FileListView.tsx` (now uses extracted helpers; keyboard nav via getNextSelectionIndex)
+- `docs/MVP1/TEST-TRACKER.md` (updated with all Increment 2–5 completions, 208 total count)
+
+**Previous Session Updates (April 14):**
 - `src/mainview/components/views/FileListView.tsx`
 - `src/mainview/components/views/FileTreeView.tsx`
 - `src/mainview/components/WorkspaceShell.tsx`
@@ -73,11 +113,13 @@ This file is the authoritative resume point for the latest implementation pass.
 
 1. Read `docs/STATUS.md` and `docs/AGENTS/CURRENT-STATE.md` first.
 2. Run `bun run build` to verify baseline compiles.
-3. Run `bun run dev:tauri` and validate:
+3. Run full test gate: `bun run test` (should show 208/208 ✓)
+4. Optional: Validate app runtime with `bun run dev:tauri`:
   - tree right-click -> Open in New Tab works
   - file-list row context menu -> Rename/Delete/Copy/Cut works
   - file-list background context menu -> New File/New Folder/Paste works
   - file-list folder row context menu -> Paste Into Folder works
+5. Check `/memories/session/2026-04-15-test-implementation.md` for detailed test breakdown and E2E hardening lessons learned.
   - Ctrl/Cmd + left-click on directory row opens in new tab
   - Ctrl/Cmd+W, Ctrl/Cmd+Tab, Ctrl/Cmd+Shift+Tab, Ctrl/Cmd+N or Ctrl/Cmd+T work globally
   - Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V in file list follow copy/cut/paste flow

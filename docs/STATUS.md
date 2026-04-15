@@ -11,6 +11,15 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 
 ## Completed in Latest Pass (April 15, 2026)
 
+**Test Infrastructure & Verification (Increments 2–5):**
+- Extracted fileListViewHelpers.ts (validateLeafName, buildChildPath, buildErrorFeedbackMessage) with 20 unit tests (UT-FILELIST-001–003)
+- Extracted fileListStoreHelpers.ts (sortEntries, filterAndSortEntries, getNextSelectionIndex) with 11 unit tests (UT-STORE-001–003)
+- Created Playwright e2e/file-operations.spec.ts with 4 file-operation workflow tests (E2E-OPS-001–004)
+- Refactored fileListStore.ts and FileListView.tsx to use extracted helpers (zero regressions)
+- Set up E2E Tauri mock infrastructure with deterministic dialog handling (solved native dialog deadlock)
+- **Full test gate verified: 208 total tests passing** (14 Rust + 148 solid-tree + 40 TS + 6 E2E)
+
+**UI Polish (April 14, 2026):**
 - Breadcrumb deep-path truncation: segments max-width 120px (200px for current segment) with ellipsis
 - Breadcrumb tooltips and accessibility: title and aria-label attributes on all breadcrumb segments
 - Breadcrumb horizontal scroll: breadcrumb trail supports smooth scroll for very deep paths

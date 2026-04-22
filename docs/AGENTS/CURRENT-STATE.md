@@ -7,7 +7,7 @@ Treat MVP1 as in progress.
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
 - Stage 3 is **in progress**: Stage 3.1, 3.2, and 3.3 are **complete**; Stage 3.4 now includes core file operation command flows plus context-menu and keyboard clipboard actions
-- Stage 4 is partial: panel persistence is complete, workspace/tab persistence is pending
+- Stage 4 is partial: panel persistence is complete, and initial workspace/tab persistence is implemented; profiles and broader workspace preferences are still pending
 
 ## Stage 3 Current Baseline (April 14, 2026)
 
@@ -37,23 +37,32 @@ Treat MVP1 as in progress.
 - File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
-## Test Infrastructure Status (April 15, 2026)
+## Test Infrastructure Status (April 22, 2026)
 
-- Unit tests: Extracted pure helpers (fileListViewHelpers.ts, fileListStoreHelpers.ts) with 31 new TS unit tests
-- E2E tests: Playwright file-operations.spec.ts implemented with 4 workflow tests (rename, delete, create, copy/cut/paste)
+- Unit tests: file-list/store helper coverage plus new workspace persistence normalization tests (51 TS tests total)
+- E2E tests: workspace smoke, file operations, and workspace persistence reload coverage (7 Playwright tests total)
 - E2E infrastructure: Tauri mock via initScript + deterministic dialog stubs (queue-then-click pattern)
-- Quality gate: `bun run test` verified 208 total tests (14 Rust + 148 solid-tree + 40 TS + 6 E2E)
-- All Increments 2–5 marked verified in TEST-TRACKER.md
-- No regressions from helper extraction; all imports/exports verified
+- Quality gate: `bun run test` verified 220 total tests (14 Rust + 148 solid-tree + 51 TS + 7 E2E)
+- Persistence coverage now has both pure fallback validation and browser-level reload coverage
+- No regressions from helper extraction or persistence integration; full suite green
+
+## Stage 4 Current Baseline (April 22, 2026)
+
+- `workspaceStore.ts` now persists open directory tabs, active tab path, and selected path via localStorage
+- `directoryTabsStore.ts` restores persisted directory tabs at startup and keeps workspace persistence synchronized on open/activate/close/reorder/path-update flows
+- `explorerStore.ts` restores the last selected directory and persists subsequent selection changes
+- `FileTreeView.tsx` startup now prefers restored paths over the first explorer shortcut, including fallback section-loading paths
+- Targeted persistence coverage now exists:
+	- `tests/unit/workspaceStoreHelpers.test.ts` validates invalid-state fallback and path normalization
+	- `tests/e2e/workspace-persistence.spec.ts` verifies open tabs and active directory restore across reload
 
 ## Known Deferrals
 
 - Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
 - Stage 3.3 **complete** (April 15): breadcrumb truncation with tooltips/accessibility (title, aria-label), rapid tab-switch consistency hardening (tab existence guards, redundant state prevention)
-- Stage 3.4 is partially implemented: core operations are wired, with remaining polish for F2/Delete parity, conflict handling UX, and richer success/failure feedback flows
-- Center workspace directory tab persistence is not implemented yet
+- Stage 3.4 is partially implemented: core operations are wired, with remaining polish focused on replacing prompt/confirm flows with app-native dialogs/feedback
 - Component isolation tests (CT-COMP-001) deferred (solid-testing-library setup needed)
-- IPC contract tests (IT-IPCFLOW-001) and persistence tests (IT-PERSIST-001) planned post-increment-5
+- IPC contract tests (IT-IPCFLOW-001) remain planned; persistence coverage has started with targeted unit + E2E tests
 
 ## Working Assumptions
 

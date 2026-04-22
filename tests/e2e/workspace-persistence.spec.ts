@@ -1,0 +1,98 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function installMockTauri(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "tycho:workspace-state",
+      JSON.stringify({
+        version: 1,
+        openPaths: ["/", "/docs"],
+        activePath: "/docs",
+        selectedPath: "/docs",
+      }),
+    );
+
+    const fs = new Map<
+      string,
+      Array<{
+        name: string;
+        isDirectory: boolean;
+        size: number;
+        modified: number;
+      }>
+    >();
+
+    const normalize = (path: string) =>
+      path.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+
+    const join = (dir: string, name: string) => {
+      const base = normalize(dir);
+      return base === "/" ? `/${name}` : `${base}/${name}`;
+    };
+
+    const getLeaf = (path: string) => {
+      const value = normalize(path);
+      if (value === "/") return "root";
+      const idx = value.lastIndexOf("/");
+      return idx >= 0 ? value.slice(idx + 1) : value;
+    };
+
+    fs.set("/", [
+      { name: "docs", isDirectory: true, size: 0, modified: 1 },
+      { name: "todo.txt", isDirectory: false, size: 20, modified: 2 },
+    ]);
+    fs.set("/docs", [
+      { name: "notes.txt", isDirectory: false, size: 12, modified: 3 },
+    ]);
+
+    const buildTree = (path: string): any => {
+      const normalized = normalize(path);
+      return {
+        name: getLeaf(normalized),
+        path: normalized,
+        isDirectory: true,
+        children: (fs.get(normalized) ?? [])
+          .filter((entry) => entry.isDirectory)
+          .map((entry) => buildTree(join(normalized, entry.name))),
+      };
+    };
+
+    const invoke = async (cmd: string, args?: any) => {
+      if (cmd === "read_dir_tree") {
+        return buildTree(args?.rootPath ?? "/");
+      }
+
+      if (cmd === "list_directory") {
+        const path = normalize(args?.path ?? "/");
+        const entries = (fs.get(path) ?? []).map((entry) => ({
+          ...entry,
+          path: join(path, entry.name),
+        }));
+        return { path, entries };
+      }
+
+      throw new Error(`Unsupported invoke command: ${cmd}`);
+    };
+
+    (window as any).__TAURI_INTERNALS__ = { invoke };
+  });
+}
+
+test("restores open directory tabs and active directory across reload", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+
+  await expect(page.locator(".file-list-tab")).toHaveCount(2);
+  await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+
+  await page.reload();
+
+  await expect(page.locator(".file-list-tab")).toHaveCount(2);
+  await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+});

@@ -1,6 +1,6 @@
 # Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (April 15, 2026 — Test Implementation Complete)
+## Latest Session Snapshot (April 22, 2026 — Stage 4 Persistence Started)
 
 This file is the authoritative resume point for the latest implementation pass.
 
@@ -14,7 +14,22 @@ This file is the authoritative resume point for the latest implementation pass.
   - Stage 3.3: Complete (breadcrumb truncation, tooltips, tab consistency hardening)
   - Stage 3.4: Core operations complete + test coverage verified (rename, delete, new file/folder, copy/cut/paste)
   - **Stage 3 Test Suite**: Increments 2–5 complete (208 tests verified across all layers)
-- Stage 4: Partial (panel persistence complete; workspace persistence pending)
+- Stage 4: Partial (panel persistence complete; initial workspace/tab persistence implemented)
+
+## What Was Completed In This Session (Stage 4 Persistence — April 22)
+
+- Added `src/mainview/state/workspaceStore.ts` as the localStorage-backed workspace persistence boundary
+- Restored open directory tabs, active tab path, and selected path at startup
+- Wired `directoryTabsStore.ts` to persist tab lifecycle changes (open, activate, close, reorder, active-path update)
+- Wired `explorerStore.ts` to persist selected directory changes
+- Updated `FileTreeView.tsx` startup and fallback flows to preserve restored workspace state instead of resetting to the first section location
+- Added `tests/unit/workspaceStoreHelpers.test.ts` (6 persistence normalization cases)
+- Added `tests/e2e/workspace-persistence.spec.ts` (reload restore coverage for open tabs + active directory)
+
+**Current focused validation:**
+- `bun run typecheck` ✓
+- `bun run test:ts` ✓ (51 tests)
+- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` ✓
 
 ## What Was Completed In This Session (Test Infrastructure — April 15)
 
@@ -107,13 +122,13 @@ This file is the authoritative resume point for the latest implementation pass.
   - F2 rename and Delete key shortcut parity
   - richer in-app feedback (replace prompt/confirm/alert with app-native UX)
   - deterministic conflict policy for copy/cut/paste collisions
-- Directory-tab persistence/restore is still pending.
+- Workspace profiles, schema migration strategy, and broader per-tab preferences remain pending.
 
 ## Quick Resume Checklist For Next Agent
 
 1. Read `docs/STATUS.md` and `docs/AGENTS/CURRENT-STATE.md` first.
 2. Run `bun run build` to verify baseline compiles.
-3. Run full test gate: `bun run test` (should show 208/208 ✓)
+3. Run full test gate: `bun run test` (should show 220/220 ✓)
 4. Optional: Validate app runtime with `bun run dev:tauri`:
   - tree right-click -> Open in New Tab works
   - file-list row context menu -> Rename/Delete/Copy/Cut works
@@ -123,7 +138,7 @@ This file is the authoritative resume point for the latest implementation pass.
   - Ctrl/Cmd + left-click on directory row opens in new tab
   - Ctrl/Cmd+W, Ctrl/Cmd+Tab, Ctrl/Cmd+Shift+Tab, Ctrl/Cmd+N or Ctrl/Cmd+T work globally
   - Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V in file list follow copy/cut/paste flow
-4. Continue with remaining Stage 3.4 polish (F2/Delete parity + conflict/feedback UX) and Stage 3.3 deep-path polish.
+4. Continue with remaining Stage 3.4 polish (replace prompt/confirm with app-native UX) and broaden Stage 4 beyond the current tab/path baseline.
 
 ## Validation Command
 

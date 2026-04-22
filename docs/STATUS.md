@@ -1,13 +1,24 @@
 # Tycho Status
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, workspace/tab persistence pending)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, initial workspace/tab persistence implemented)
 - Overall status: In progress
-- Last reviewed: April 15, 2026
+- Last reviewed: April 22, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 remains partial, but it now includes an initial `workspaceStore` restore path for open directory tabs and the active directory in addition to the existing panel-level persistence.
+
+## Completed in Latest Pass (April 22, 2026)
+
+**Stage 4 Workspace Persistence Start:**
+- Added `workspaceStore.ts` as the workspace-level localStorage persistence boundary for open directory tabs, active tab path, and selected path
+- Wired `directoryTabsStore.ts` and `explorerStore.ts` to persist workspace context as tabs open/activate/close/reorder and as selection changes
+- Updated `FileTreeView.tsx` startup logic to prefer restored workspace paths instead of overwriting them with the first explorer shortcut
+- Hardened the tree startup fallback path so restored workspace state survives section-build failures
+- Added persistence-focused tests:
+	- `tests/unit/workspaceStoreHelpers.test.ts` for normalization and invalid-state fallback
+	- `tests/e2e/workspace-persistence.spec.ts` for tab + active-directory restore across reload
 
 ## Completed in Latest Pass (April 15, 2026)
 
@@ -59,12 +70,13 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - File operations are implemented end-to-end for rename, delete, new file, and new folder
 - File list context menus include copy/cut/paste actions with internal clipboard state
 - File list keyboard clipboard actions are implemented (Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V)
+- Workspace-level persistence is implemented for open directory tabs, active tab path, and selected directory
+- Center workspace restores the last open directory context on reload, including tab strip state
 
 ## Still Planned In MVP1
 
-- Stage 3.4 remaining: keyboard shortcuts polish (F2/Delete completion), conflict handling UX enhancements, richer success/failure feedback
-- Workspace-level persistence (`workspaceStore`) and restore behavior (Stage 4 remaining)
-- Directory-tab persistence and restore behavior for center workspace
+- Stage 3.4 remaining: replace prompt/confirm-based file-operation UX with app-native dialogs/feedback surfaces
+- Stage 4 remaining: per-tab view preferences, named workspace profiles, and schema/version migration strategy
 - User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented
 
 ## Agent Guidance

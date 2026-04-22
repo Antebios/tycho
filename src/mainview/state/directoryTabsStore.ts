@@ -1,4 +1,5 @@
 import { createStore } from "solid-js/store";
+import { workspaceStore } from "./workspaceStore";
 
 export type DirectoryTab = {
   id: string;
@@ -10,11 +11,6 @@ type DirectoryTabsState = {
   tabs: DirectoryTab[];
   activeTabId: string | null;
 };
-
-const [state, setState] = createStore<DirectoryTabsState>({
-  tabs: [],
-  activeTabId: null,
-});
 
 let tabSequence = 0;
 
@@ -42,6 +38,28 @@ function makeTab(path: string): DirectoryTab {
   };
 }
 
+function buildInitialState(): DirectoryTabsState {
+  const tabs = workspaceStore.state.openPaths.map((path) => makeTab(path));
+  const activeTab = tabs.find(
+    (tab) => tab.path === workspaceStore.state.activePath,
+  );
+  return {
+    tabs,
+    activeTabId: activeTab?.id ?? tabs[0]?.id ?? null,
+  };
+}
+
+const [state, setState] = createStore<DirectoryTabsState>(buildInitialState());
+
+function persistWorkspaceTabs() {
+  const activeTab =
+    state.tabs.find((tab) => tab.id === state.activeTabId) ?? null;
+  workspaceStore.setTabs(
+    state.tabs.map((tab) => tab.path),
+    activeTab?.path ?? null,
+  );
+}
+
 export const directoryTabsStore = {
   state,
 
@@ -51,6 +69,7 @@ export const directoryTabsStore = {
       tabs: [...prev.tabs, nextTab],
       activeTabId: nextTab.id,
     }));
+    persistWorkspaceTabs();
     return nextTab;
   },
 
@@ -66,6 +85,7 @@ export const directoryTabsStore = {
           path,
           label: getPathLabel(path),
         });
+        persistWorkspaceTabs();
       }
       return;
     }
@@ -75,6 +95,7 @@ export const directoryTabsStore = {
       tabs: [...prev.tabs, nextTab],
       activeTabId: nextTab.id,
     }));
+    persistWorkspaceTabs();
   },
 
   ensureTab(path: string) {
@@ -86,6 +107,7 @@ export const directoryTabsStore = {
     const existing = state.tabs.find((tab) => tab.path === path);
     if (existing) {
       setState({ activeTabId: existing.id });
+      persistWorkspaceTabs();
       return;
     }
 
@@ -94,6 +116,7 @@ export const directoryTabsStore = {
       tabs: [...prev.tabs, nextTab],
       activeTabId: nextTab.id,
     }));
+    persistWorkspaceTabs();
   },
 
   activateTab(tabId: string) {
@@ -108,6 +131,7 @@ export const directoryTabsStore = {
       return;
     }
     setState({ activeTabId: tabId });
+    persistWorkspaceTabs();
   },
 
   closeTab(tabId: string): string | null {
@@ -134,6 +158,7 @@ export const directoryTabsStore = {
       tabs: nextTabs,
       activeTabId: nextActiveId,
     });
+    persistWorkspaceTabs();
 
     return nextTabs.find((tab) => tab.id === nextActiveId)?.path ?? null;
   },
@@ -172,5 +197,6 @@ export const directoryTabsStore = {
 
     nextTabs.splice(insertIndex, 0, moved);
     setState({ tabs: nextTabs });
+    persistWorkspaceTabs();
   },
 };

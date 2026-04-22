@@ -1,6 +1,6 @@
 ﻿# MVP1 Stage 4: Persistence and Workspace State
 
-Status: Partial - Panel Persistence Complete, Workspace Persistence Pending (April 2026)
+Status: Partial - Panel Persistence Complete, Initial Workspace/Tab Persistence Implemented (April 2026)
 
 ## Objective
 Persist the user workspace reliably so sessions restore predictably.
@@ -13,9 +13,15 @@ Implemented in `src/mainview/state/panelStore.ts`:
 - Bottom tab order persistence
 - Defensive restore path with fallback to defaults
 
+Implemented in the April 22 pass:
+- `src/mainview/state/workspaceStore.ts` localStorage persistence for open directory tabs, active tab path, and selected path
+- `src/mainview/state/directoryTabsStore.ts` startup restore + ongoing workspace sync for tab lifecycle changes
+- `src/mainview/state/explorerStore.ts` selected-path restore and persistence updates
+- `src/mainview/components/views/FileTreeView.tsx` startup/fallback logic that preserves restored workspace context instead of resetting to the first section shortcut
+- Targeted persistence tests for invalid-state fallback and reload restore behavior
+
 ## Remaining
-- Implement workspace-level state store (tabs, active directory, view modes, selections).
-- Persist and restore open tabs/working context on app relaunch.
+- Persist per-tab view preferences and additional workspace context beyond the current tab/path baseline.
 - Add profile-level save/load support if still in MVP1 scope.
 - Add schema/version migration strategy for future compatibility.
 

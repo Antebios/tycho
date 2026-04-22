@@ -531,10 +531,20 @@ export function FileTreeView(): JSX.Element {
     if (!isTauriRuntime()) {
       const fallbackSections = buildFallbackSections();
       explorerStore.setSections(fallbackSections);
-      const first = fallbackSections[0]?.items[0];
-      if (first) {
-        explorerStore.selectPath(first.path);
-        await loadTreeForPath(first.path, first.label);
+      const restoredPath = explorerStore.state.selectedPath;
+      const restoredItem = fallbackSections
+        .flatMap((section) => section.items)
+        .find((item) => item.path === restoredPath);
+      const initialPath =
+        restoredPath ??
+        restoredItem?.path ??
+        fallbackSections[0]?.items[0]?.path;
+      const initialLabel =
+        restoredItem?.label ??
+        (initialPath ? getBasename(initialPath) || initialPath : null);
+      if (initialPath && initialLabel) {
+        explorerStore.selectPath(initialPath);
+        await loadTreeForPath(initialPath, initialLabel);
       }
       return;
     }
@@ -543,10 +553,18 @@ export function FileTreeView(): JSX.Element {
       const builtSections = await buildRuntimeSections();
       explorerStore.setSections(builtSections);
 
-      const first = builtSections[0]?.items[0];
-      if (first) {
-        explorerStore.selectPath(first.path);
-        await loadTreeForPath(first.path, first.label);
+      const restoredPath = explorerStore.state.selectedPath;
+      const restoredItem = builtSections
+        .flatMap((section) => section.items)
+        .find((item) => item.path === restoredPath);
+      const initialPath =
+        restoredPath ?? restoredItem?.path ?? builtSections[0]?.items[0]?.path;
+      const initialLabel =
+        restoredItem?.label ??
+        (initialPath ? getBasename(initialPath) || initialPath : null);
+      if (initialPath && initialLabel) {
+        explorerStore.selectPath(initialPath);
+        await loadTreeForPath(initialPath, initialLabel);
       }
 
       setLoadError(null);
@@ -554,10 +572,20 @@ export function FileTreeView(): JSX.Element {
       setLoadError(String(error));
       const fallbackSections = buildFallbackSections();
       explorerStore.setSections(fallbackSections);
-      const first = fallbackSections[0]?.items[0];
-      if (first) {
-        explorerStore.selectPath(first.path);
-        await loadTreeForPath(first.path, first.label);
+      const restoredPath = explorerStore.state.selectedPath;
+      const restoredItem = fallbackSections
+        .flatMap((section) => section.items)
+        .find((item) => item.path === restoredPath);
+      const initialPath =
+        restoredPath ??
+        restoredItem?.path ??
+        fallbackSections[0]?.items[0]?.path;
+      const initialLabel =
+        restoredItem?.label ??
+        (initialPath ? getBasename(initialPath) || initialPath : null);
+      if (initialPath && initialLabel) {
+        explorerStore.selectPath(initialPath);
+        await loadTreeForPath(initialPath, initialLabel);
       }
     }
   });

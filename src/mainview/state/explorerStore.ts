@@ -1,6 +1,7 @@
 import { createStore } from "solid-js/store";
 import { createSignal } from "solid-js";
 import { directoryTabsStore } from "./directoryTabsStore";
+import { workspaceStore } from "./workspaceStore";
 
 export type ExplorerSectionId =
   | "quick-access"
@@ -99,7 +100,7 @@ function persistCollapsedSections(
 
 const [state, setState] = createStore<ExplorerState>({
   sections: [],
-  selectedPath: null,
+  selectedPath: workspaceStore.state.selectedPath,
   collapsedSections: readCollapsedSections(),
 });
 
@@ -112,6 +113,7 @@ export const explorerStore = {
     console.log("[explorerStore.selectPath]", path);
     setState("selectedPath", path);
     directoryTabsStore.updateActiveTab(path);
+    workspaceStore.setSelectedPath(path);
   },
   toggleSection(sectionId: ExplorerSectionId) {
     setState("collapsedSections", sectionId, (value) => !value);

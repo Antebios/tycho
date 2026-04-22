@@ -13,6 +13,15 @@ export function buildChildPath(directory: string, name: string): string {
   return `${directory}${separator}${name}`;
 }
 
+/** Return the leaf segment for either POSIX or Windows-style paths. */
+export function getPathLeaf(path: string): string {
+  if (!path) return "";
+  const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!normalized) return "";
+  const idx = normalized.lastIndexOf("/");
+  return idx >= 0 ? normalized.slice(idx + 1) : normalized;
+}
+
 export type LeafNameValidation =
   | { ok: true; name: string }
   | { ok: false; message: string };
@@ -61,5 +70,28 @@ export function buildErrorFeedbackMessage(
   if (operation.kind === "newFile" || operation.kind === "newFolder") {
     return `Create failed. ${fallback}`;
   }
+  if (operation.kind === "copy") {
+    return `Paste failed (copy). ${fallback}`;
+  }
+  if (operation.kind === "cut") {
+    return `Paste failed (move). ${fallback}`;
+  }
   return fallback;
+}
+
+/** Build richer success feedback for paste operations, including conflict rename cases. */
+export function buildPasteSuccessMessage(
+  kind: "copy" | "cut",
+  sourcePath: string,
+  targetPath: string | null,
+): string {
+  const sourceLeaf = getPathLeaf(sourcePath) || "item";
+  const targetLeaf = getPathLeaf(targetPath ?? "") || sourceLeaf;
+  const verb = kind === "copy" ? "Copied" : "Moved";
+
+  if (targetLeaf !== sourceLeaf) {
+    return `${verb} ${sourceLeaf} as ${targetLeaf} (name conflict resolved).`;
+  }
+
+  return `${verb} ${targetLeaf}`;
 }

@@ -386,6 +386,16 @@ test("delete flow with confirm and feedback", async ({ page }) => {
 
   await expect(page.getByRole("status")).toContainText("Deleted todo.txt");
   await expect(getRowByName(page, "todo.txt")).toHaveCount(0);
+
+  const notesRow = getRowByName(page, "notes.txt");
+  await notesRow.click();
+  await page.evaluate(() => {
+    (window as any).__TEST_DIALOGS__.queueConfirm(true);
+  });
+  await page.keyboard.press("Delete");
+
+  await expect(page.getByRole("status")).toContainText("Deleted notes.txt");
+  await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
 });
 
 test("create file and folder flow", async ({ page }) => {

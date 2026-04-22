@@ -25,6 +25,7 @@ import {
   buildChildPath,
   validateLeafName,
   buildErrorFeedbackMessage as buildErrorFeedbackMessagePure,
+  buildPasteSuccessMessage,
 } from "../../utils/fileListViewHelpers";
 import type {
   DirectoryListing,
@@ -72,7 +73,7 @@ type OperationFeedback = {
 
 type FileOperationRunOptions = {
   optimisticApply?: () => (() => void) | null;
-  successMessage?: string;
+  successMessage?: string | ((response: FileOperationResponse) => string);
 };
 
 function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
@@ -459,11 +460,14 @@ export function FileListView(): JSX.Element {
 
     await refreshActiveDirectory();
     selectEntryByPath(response.targetPath ?? response.sourcePath);
+    const successMessage =
+      typeof options?.successMessage === "function"
+        ? options.successMessage(response)
+        : options?.successMessage;
     setTimedOperationFeedback({
       kind: "success",
       message:
-        options?.successMessage ??
-        `${response.operation} completed successfully.`,
+        successMessage ?? `${response.operation} completed successfully.`,
     });
     return response;
   };
@@ -611,11 +615,17 @@ export function FileListView(): JSX.Element {
     }
 
     dismissContextMenus();
-    const result = await runFileOperation({
-      kind: op.kind,
-      sourcePath: op.sourcePath,
-      targetDirectory,
-    });
+    const result = await runFileOperation(
+      {
+        kind: op.kind,
+        sourcePath: op.sourcePath,
+        targetDirectory,
+      },
+      {
+        successMessage: (response) =>
+          buildPasteSuccessMessage(op.kind, op.sourcePath, response.targetPath),
+      },
+    );
 
     if (result.success && op.kind === "cut") {
       setClipboardOperation(null);
@@ -1391,8 +1401,10 @@ export function FileListView(): JSX.Element {
       <Show when={operationFeedback() !== null}>
         <div
           class={`file-list-operation-feedback file-list-operation-feedback-${operationFeedback()!.kind}`}
-          role="status"
-          aria-live="polite"
+          role={operationFeedback()!.kind === "error" ? "alert" : "status"}
+          aria-live={
+            operationFeedback()!.kind === "error" ? "assertive" : "polite"
+          }
         >
           {operationFeedback()!.message}
         </div>

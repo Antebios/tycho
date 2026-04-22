@@ -3,6 +3,7 @@ import {
   validateLeafName,
   buildChildPath,
   buildErrorFeedbackMessage,
+  buildPasteSuccessMessage,
 } from "../../src/mainview/utils/fileListViewHelpers";
 import type {
   FileOperationRequest,
@@ -82,18 +83,34 @@ describe("buildChildPath", () => {
 // UT-FILELIST-003
 describe("buildErrorFeedbackMessage", () => {
   function makeResponse(error: string): FileOperationResponse {
-    return { success: false, operation: "rename", error, sourcePath: null, targetPath: null };
+    return {
+      success: false,
+      operation: "rename",
+      error,
+      sourcePath: null,
+      targetPath: null,
+    };
   }
 
   it('returns "already exists" message when error mentions exist', () => {
-    const op: FileOperationRequest = { kind: "rename", path: "/a", newName: "b" };
-    const msg = buildErrorFeedbackMessage(makeResponse("file already exists"), op);
+    const op: FileOperationRequest = {
+      kind: "rename",
+      path: "/a",
+      newName: "b",
+    };
+    const msg = buildErrorFeedbackMessage(
+      makeResponse("file already exists"),
+      op,
+    );
     expect(msg).toMatch(/already exists/i);
   });
 
   it('returns "permission denied" message when error mentions access denied', () => {
     const op: FileOperationRequest = { kind: "delete", path: "/a" };
-    const msg = buildErrorFeedbackMessage(makeResponse("Access is denied."), op);
+    const msg = buildErrorFeedbackMessage(
+      makeResponse("Access is denied."),
+      op,
+    );
     expect(msg).toMatch(/permission denied/i);
   });
 
@@ -104,37 +121,69 @@ describe("buildErrorFeedbackMessage", () => {
   });
 
   it("prefixes rename-specific message with Rename failed", () => {
-    const op: FileOperationRequest = { kind: "rename", path: "/a", newName: "b" };
-    const msg = buildErrorFeedbackMessage(makeResponse("something went wrong"), op);
+    const op: FileOperationRequest = {
+      kind: "rename",
+      path: "/a",
+      newName: "b",
+    };
+    const msg = buildErrorFeedbackMessage(
+      makeResponse("something went wrong"),
+      op,
+    );
     expect(msg).toMatch(/^Rename failed/);
   });
 
   it("prefixes delete-specific message with Delete failed", () => {
     const op: FileOperationRequest = { kind: "delete", path: "/a" };
-    const msg = buildErrorFeedbackMessage(makeResponse("something went wrong"), op);
+    const msg = buildErrorFeedbackMessage(
+      makeResponse("something went wrong"),
+      op,
+    );
     expect(msg).toMatch(/^Delete failed/);
   });
 
   it("prefixes newFile with Create failed", () => {
-    const op: FileOperationRequest = { kind: "newFile", directory: "/a", name: "b" };
-    const msg = buildErrorFeedbackMessage(makeResponse("something went wrong"), op);
+    const op: FileOperationRequest = {
+      kind: "newFile",
+      directory: "/a",
+      name: "b",
+    };
+    const msg = buildErrorFeedbackMessage(
+      makeResponse("something went wrong"),
+      op,
+    );
     expect(msg).toMatch(/^Create failed/);
   });
 
   it("prefixes newFolder with Create failed", () => {
-    const op: FileOperationRequest = { kind: "newFolder", directory: "/a", name: "b" };
-    const msg = buildErrorFeedbackMessage(makeResponse("something went wrong"), op);
+    const op: FileOperationRequest = {
+      kind: "newFolder",
+      directory: "/a",
+      name: "b",
+    };
+    const msg = buildErrorFeedbackMessage(
+      makeResponse("something went wrong"),
+      op,
+    );
     expect(msg).toMatch(/^Create failed/);
   });
 
-  it("falls back to the raw error message for unrecognized operation", () => {
-    const op: FileOperationRequest = { kind: "copy", sourcePath: "/a", targetDirectory: "/b" };
+  it("falls back to the raw error message for unknown operation kinds", () => {
+    const op = {
+      kind: "unexpectedKind",
+      sourcePath: "/a",
+      targetDirectory: "/b",
+    } as unknown as FileOperationRequest;
     const msg = buildErrorFeedbackMessage(makeResponse("disk full"), op);
     expect(msg).toBe("disk full");
   });
 
   it("falls back to a generic message when error is null", () => {
-    const op: FileOperationRequest = { kind: "rename", path: "/a", newName: "b" };
+    const op: FileOperationRequest = {
+      kind: "rename",
+      path: "/a",
+      newName: "b",
+    };
     const response: FileOperationResponse = {
       success: false,
       operation: "rename",
@@ -144,5 +193,55 @@ describe("buildErrorFeedbackMessage", () => {
     };
     const msg = buildErrorFeedbackMessage(response, op);
     expect(msg).toMatch(/Rename failed/);
+  });
+
+  it("prefixes copy-specific failures with paste(copy) context", () => {
+    const op: FileOperationRequest = {
+      kind: "copy",
+      sourcePath: "/a.txt",
+      targetDirectory: "/docs",
+    };
+    const msg = buildErrorFeedbackMessage(makeResponse("disk full"), op);
+    expect(msg).toMatch(/^Paste failed \(copy\)/);
+  });
+
+  it("prefixes cut-specific failures with paste(move) context", () => {
+    const op: FileOperationRequest = {
+      kind: "cut",
+      sourcePath: "/a.txt",
+      targetDirectory: "/docs",
+    };
+    const msg = buildErrorFeedbackMessage(makeResponse("device busy"), op);
+    expect(msg).toMatch(/^Paste failed \(move\)/);
+  });
+});
+
+describe("buildPasteSuccessMessage", () => {
+  it("returns copied message when no conflict rename occurred", () => {
+    const msg = buildPasteSuccessMessage(
+      "copy",
+      "/src/notes.txt",
+      "/docs/notes.txt",
+    );
+    expect(msg).toBe("Copied notes.txt");
+  });
+
+  it("returns moved message when no conflict rename occurred", () => {
+    const msg = buildPasteSuccessMessage(
+      "cut",
+      "C:\\src\\todo.txt",
+      "C:\\docs\\todo.txt",
+    );
+    expect(msg).toBe("Moved todo.txt");
+  });
+
+  it("describes conflict resolution when target leaf changed", () => {
+    const msg = buildPasteSuccessMessage(
+      "copy",
+      "/src/notes.txt",
+      "/docs/notes (1).txt",
+    );
+    expect(msg).toMatch(/Copied notes\.txt as notes \(1\)\.txt/);
+    expect(msg).toMatch(/conflict resolved/i);
   });
 });

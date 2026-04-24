@@ -2,6 +2,7 @@ import { createStore } from "solid-js/store";
 import { createEffect } from "solid-js";
 import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
+import { workspaceStore } from "./workspaceStore";
 import {
   sortEntries,
   filterAndSortEntries,
@@ -32,6 +33,16 @@ const initialState: FileListState = {
 export const [fileListStore, setFileListStore] =
   createStore<FileListState>(initialState);
 
+function persistCurrentTabViewState() {
+  const path = explorerStore.state.selectedPath;
+  if (!path) return;
+  workspaceStore.setTabViewState(path, {
+    sortBy: fileListStore.sortBy,
+    sortAsc: fileListStore.sortAsc,
+    filterText: fileListStore.filterText,
+  });
+}
+
 export const fileListActions = {
   /** Replace entire entries list (typically from IPC load) */
   setEntries: (entries: FileEntry[]) => {
@@ -46,11 +57,13 @@ export const fileListActions = {
   /** Change sort column */
   setSortBy: (sortBy: SortBy) => {
     setFileListStore({ sortBy, sortAsc: true, selectedIndex: null });
+    persistCurrentTabViewState();
   },
 
   /** Toggle sort direction for current column */
   toggleSortDir: () => {
     setFileListStore((state) => ({ sortAsc: !state.sortAsc }));
+    persistCurrentTabViewState();
   },
 
   /** Set selected row index */
@@ -71,6 +84,34 @@ export const fileListActions = {
   /** Set filter text for regex matching */
   setFilterText: (filterText: string) => {
     setFileListStore({ filterText, selectedIndex: null });
+    persistCurrentTabViewState();
+  },
+
+  /** Restore saved view state for the given directory path, or reset to defaults */
+  restoreTabViewState: (path: string) => {
+    const saved = workspaceStore.state.tabViewState[path];
+    const validSortBy = (v: unknown): v is SortBy =>
+      v === "name" || v === "modified" || v === "size" || v === "type";
+
+    const targetSortBy = saved && validSortBy(saved.sortBy) ? saved.sortBy : "name";
+    const targetSortAsc = saved && typeof saved.sortAsc === "boolean" ? saved.sortAsc : true;
+    const targetFilterText = saved && typeof saved.filterText === "string" ? saved.filterText : "";
+
+    // Skip the store write if nothing actually changes to avoid extra re-renders
+    if (
+      fileListStore.sortBy === targetSortBy &&
+      fileListStore.sortAsc === targetSortAsc &&
+      fileListStore.filterText === targetFilterText
+    ) {
+      return;
+    }
+
+    setFileListStore({
+      sortBy: targetSortBy,
+      sortAsc: targetSortAsc,
+      filterText: targetFilterText,
+      selectedIndex: null,
+    });
   },
 };
 

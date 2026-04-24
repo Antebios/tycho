@@ -37,24 +37,27 @@ Treat MVP1 as in progress.
 - File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
-## Test Infrastructure Status (April 22, 2026)
+## Test Infrastructure Status (April 23, 2026)
 
-- Unit tests: file-list/store helper coverage plus new workspace persistence normalization tests (51 TS tests total)
-- E2E tests: workspace smoke, file operations, and workspace persistence reload coverage (7 Playwright tests total)
-- E2E infrastructure: Tauri mock via initScript + deterministic dialog stubs (queue-then-click pattern)
-- Quality gate: `bun run test` verified 220 total tests (14 Rust + 148 solid-tree + 51 TS + 7 E2E)
-- Persistence coverage now has both pure fallback validation and browser-level reload coverage
-- No regressions from helper extraction or persistence integration; full suite green
+- Unit tests: file-list/store helper coverage, workspace persistence normalization + tabViewState cases (55 TS tests total)
+- E2E tests: workspace smoke, file operations, workspace persistence + per-tab sort restore (8 Playwright tests total)
+- E2E infrastructure: Tauri mock via initScript + deterministic dialog stubs (queue-then-click pattern) + `dispatchEvent("contextmenu")` for row menus
+- Quality gate: `bun run test` verified 225 total tests (14 Rust + 148 solid-tree + 55 TS + 8 E2E)
+- Persistence coverage: pure fallback validation, browser-level reload restore, and per-tab view state assertions verified
+- No regressions; full suite green
 
-## Stage 4 Current Baseline (April 22, 2026)
+## Stage 4 Current Baseline (April 23, 2026)
 
-- `workspaceStore.ts` now persists open directory tabs, active tab path, and selected path via localStorage
-- `directoryTabsStore.ts` restores persisted directory tabs at startup and keeps workspace persistence synchronized on open/activate/close/reorder/path-update flows
+- `workspaceStore.ts` persists open directory tabs, active tab path, selected path, and per-tab view state (sort column, sort direction, filter text) via localStorage
+- `WorkspaceSnapshot.tabViewState` is a `Record<string, TabViewState>` keyed on directory path; normalized and validated on restore
+- `fileListStore.ts` persists sort/filter on every change and restores saved state when the active directory changes (via `restoreTabViewState`)
+- `FileListView.tsx` calls `restoreTabViewState` inside the `selectedPath` effect, wrapped with `untrack` to prevent reactive loops through `tabViewState` subscriptions
+- `directoryTabsStore.ts` restores persisted directory tabs at startup and keeps workspace persistence synchronized on all tab lifecycle changes
 - `explorerStore.ts` restores the last selected directory and persists subsequent selection changes
-- `FileTreeView.tsx` startup now prefers restored paths over the first explorer shortcut, including fallback section-loading paths
-- Targeted persistence coverage now exists:
-	- `tests/unit/workspaceStoreHelpers.test.ts` validates invalid-state fallback and path normalization
-	- `tests/e2e/workspace-persistence.spec.ts` verifies open tabs and active directory restore across reload
+- `FileTreeView.tsx` startup prefers restored paths over the first explorer shortcut, including fallback section-loading paths
+- Targeted persistence coverage:
+	- `tests/unit/workspaceStoreHelpers.test.ts` — snapshot normalization, path dedupe, active/selected fallback, tabViewState normalization and blank-key rejection (10 cases)
+	- `tests/e2e/workspace-persistence.spec.ts` — open tabs + active directory restore (E2E-PERSIST-001), per-tab sort state restore across reload (E2E-PERSIST-002)
 
 ## Known Deferrals
 

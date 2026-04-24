@@ -1,15 +1,27 @@
 # Tycho Status
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, initial workspace/tab persistence implemented)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, workspace/tab persistence + per-tab view state implemented)
 - Overall status: In progress
-- Last reviewed: April 22, 2026
+- Last reviewed: April 23, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 remains partial, but it now includes an initial `workspaceStore` restore path for open directory tabs and the active directory in addition to the existing panel-level persistence.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is partial but has grown substantially: `workspaceStore` now persists open directory tabs, active tab, selected path, and per-tab view preferences (sort column, sort direction, filter text).
 
-## Completed in Latest Pass (April 22, 2026)
+## Completed in Latest Pass (April 23, 2026)
+
+**Stage 4 Per-Tab View State Persistence:**
+- Extended `WorkspaceSnapshot` with a `tabViewState: Record<string, TabViewState>` map storing `sortBy`, `sortAsc`, and `filterText` per directory path
+- Added `normalizeTabViewStateMap` helper and `normalizeTabViewState` to validate restored tab preferences with safe defaults
+- Added `workspaceStore.setTabViewState(path, state)` to persist per-tab settings on every sort or filter change
+- Updated `fileListStore.ts` to persist sort/filter changes and restore saved settings via `restoreTabViewState(path)`
+- Updated `FileListView.tsx` to call `restoreTabViewState` when navigating between directories (wrapped in `untrack` to prevent reactive loops)
+- Added 4 new `workspaceStoreHelpers` unit test cases (tabViewState normalization, malformed field fallback, blank key rejection)
+- Added `E2E-PERSIST-002` test: verifies sort state restores across a full page reload
+- Hardened E2E row context-menu dispatch pattern to use `dispatchEvent("contextmenu")` instead of `click({button: "right"})` to eliminate Playwright stability timeouts during reactive rerenders
+
+## Completed in Prior Pass (April 22, 2026)
 
 **Stage 4 Workspace Persistence Start:**
 - Added `workspaceStore.ts` as the workspace-level localStorage persistence boundary for open directory tabs, active tab path, and selected path

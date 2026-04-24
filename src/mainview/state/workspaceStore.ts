@@ -2,6 +2,7 @@ import { createStore } from "solid-js/store";
 import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
+  type TabViewState,
   type WorkspaceSnapshot,
 } from "../utils/workspaceStoreHelpers";
 
@@ -46,8 +47,8 @@ export const workspaceStore = {
       activePath,
       selectedPath: state.selectedPath,
     });
-
-    setState(normalized);
+      // Preserve the existing tabViewState reference to avoid spurious reactive updates
+      setState({ ...normalized, tabViewState: state.tabViewState });
     persist();
   },
 
@@ -56,8 +57,14 @@ export const workspaceStore = {
       ...state,
       selectedPath,
     });
+      // Preserve the existing tabViewState reference to avoid spurious reactive updates
+      setState({ ...normalized, tabViewState: state.tabViewState });
+    persist();
+  },
 
-    setState(normalized);
+  setTabViewState(path: string, tabState: TabViewState) {
+    const tabViewState = { ...state.tabViewState, [path]: tabState };
+    setState("tabViewState", tabViewState);
     persist();
   },
 };

@@ -328,6 +328,14 @@ function visibleMenuItem(page: Page, label: string) {
     .first();
 }
 
+async function openRowContextMenu(row: ReturnType<typeof getRowByName>) {
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 280,
+    clientY: 220,
+  });
+}
+
 async function clickMenuAndAcceptDialog(
   page: Page,
   menuLabel: string,
@@ -357,7 +365,7 @@ test.beforeEach(async ({ page }) => {
 
 test("rename flow via context + keyboard", async ({ page }) => {
   const notesRow = getRowByName(page, "notes.txt");
-  await notesRow.click({ button: "right" });
+  await openRowContextMenu(notesRow);
 
   await clickMenuAndAcceptDialog(page, "Rename", "renamed.txt");
 
@@ -380,7 +388,7 @@ test("rename flow via context + keyboard", async ({ page }) => {
 
 test("delete flow with confirm and feedback", async ({ page }) => {
   const row = getRowByName(page, "todo.txt");
-  await row.click({ button: "right" });
+  await openRowContextMenu(row);
 
   await clickMenuAndAcceptDialog(page, "Delete", undefined, true);
 
@@ -428,12 +436,12 @@ test("create file and folder flow", async ({ page }) => {
 
 test("copy/cut/paste conflict rename flow", async ({ page }) => {
   const notesRootRow = getRowByName(page, "notes.txt");
-  await notesRootRow.click({ button: "right" });
+  await openRowContextMenu(notesRootRow);
   await visibleMenuItem(page, "Copy").click({ force: true });
   await expect(page.getByRole("status")).toContainText("Copied notes.txt");
 
   const docsRow = getRowByName(page, "docs");
-  await docsRow.click({ button: "right" });
+  await openRowContextMenu(docsRow);
   await visibleMenuItem(page, "Paste Into Folder").click({ force: true });
 
   await docsRow.dblclick();
@@ -446,12 +454,12 @@ test("copy/cut/paste conflict rename flow", async ({ page }) => {
   await expect(getRowByName(page, "notes.txt")).toBeVisible();
 
   const notesAgainRow = getRowByName(page, "notes.txt");
-  await notesAgainRow.click({ button: "right" });
+  await openRowContextMenu(notesAgainRow);
   await visibleMenuItem(page, "Cut").click({ force: true });
   await expect(page.getByRole("status")).toContainText("Cut notes.txt");
 
   const docsAgainRow = getRowByName(page, "docs");
-  await docsAgainRow.click({ button: "right" });
+  await openRowContextMenu(docsAgainRow);
   await visibleMenuItem(page, "Paste Into Folder").click({ force: true });
 
   await docsAgainRow.dblclick();

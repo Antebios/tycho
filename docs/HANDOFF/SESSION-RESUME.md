@@ -1,6 +1,6 @@
 # Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (April 22, 2026 — Stage 4 Persistence Started)
+## Latest Session Snapshot (April 23, 2026 — Stage 4 Per-Tab View State Persistence)
 
 This file is the authoritative resume point for the latest implementation pass.
 
@@ -14,9 +14,24 @@ This file is the authoritative resume point for the latest implementation pass.
   - Stage 3.3: Complete (breadcrumb truncation, tooltips, tab consistency hardening)
   - Stage 3.4: Core operations complete + test coverage verified (rename, delete, new file/folder, copy/cut/paste)
   - **Stage 3 Test Suite**: Increments 2–5 complete (208 tests verified across all layers)
-- Stage 4: Partial (panel persistence complete; initial workspace/tab persistence implemented)
+- Stage 4: Partial (panel persistence complete; workspace/tab/view-state persistence implemented)
 
-## What Was Completed In This Session (Stage 4 Persistence — April 22)
+## What Was Completed In This Session (April 23 — Per-Tab View State)
+
+- Extended `WorkspaceSnapshot` with `tabViewState: Record<string, TabViewState>` and `TabViewState = { sortBy, sortAsc, filterText }`
+- Added `normalizeTabViewState` and `normalizeTabViewStateMap` helpers with safe defaults and blank-key rejection
+- Added `workspaceStore.setTabViewState(path, state)` — persists per-directory view preferences
+- Fixed `setTabs` and `setSelectedPath` to preserve the existing `tabViewState` object reference instead of reconstructing it (prevents spurious reactive updates)
+- Updated `fileListStore.ts`: sort/filter mutations call `persistCurrentTabViewState()`; new `restoreTabViewState(path)` restores saved settings or resets to defaults with a no-op guard when nothing changes
+- Updated `FileListView.tsx`: calls `untrack(() => fileListActions.restoreTabViewState(path))` inside the load effect to avoid `tabViewState` becoming a reactive dependency
+- Expanded `workspaceStoreHelpers.test.ts` to 10 tests (added tabViewState normalization, malformed-field fallback, blank-key rejection)
+- Added `E2E-PERSIST-002` to `workspace-persistence.spec.ts`: verifies sort-by-size-descending state restores after a full reload
+- Hardened file-operations E2E to use `dispatchEvent("contextmenu")` for row right-click to eliminate Playwright row-stability timeouts
+
+**Full gate verified:**
+- `bun run test` ✓ — **225 total** (14 Rust + 148 solid-tree + 55 TS + 8 E2E)
+
+## What Was Completed In Prior Session (April 22 — Workspace/Tab Persistence)
 
 - Added `src/mainview/state/workspaceStore.ts` as the localStorage-backed workspace persistence boundary
 - Restored open directory tabs, active tab path, and selected path at startup
@@ -25,11 +40,6 @@ This file is the authoritative resume point for the latest implementation pass.
 - Updated `FileTreeView.tsx` startup and fallback flows to preserve restored workspace state instead of resetting to the first section location
 - Added `tests/unit/workspaceStoreHelpers.test.ts` (6 persistence normalization cases)
 - Added `tests/e2e/workspace-persistence.spec.ts` (reload restore coverage for open tabs + active directory)
-
-**Current focused validation:**
-- `bun run typecheck` ✓
-- `bun run test:ts` ✓ (51 tests)
-- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` ✓
 
 ## What Was Completed In This Session (Test Infrastructure — April 15)
 

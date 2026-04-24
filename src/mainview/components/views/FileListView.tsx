@@ -5,6 +5,7 @@ import {
   createSignal,
   onCleanup,
   onMount,
+  untrack,
 } from "solid-js";
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
@@ -832,6 +833,7 @@ export function FileListView(): JSX.Element {
       fileListActions.setEntries([]);
       return;
     }
+    untrack(() => fileListActions.restoreTabViewState(path));
     void loadDirectoryEntries(path);
   });
 

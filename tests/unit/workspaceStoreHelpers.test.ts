@@ -3,6 +3,7 @@ import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
   WORKSPACE_STATE_VERSION,
+  DEFAULT_TAB_VIEW_STATE,
 } from "../../src/mainview/utils/workspaceStoreHelpers";
 
 describe("createDefaultWorkspaceSnapshot", () => {
@@ -12,6 +13,7 @@ describe("createDefaultWorkspaceSnapshot", () => {
       openPaths: [],
       activePath: null,
       selectedPath: null,
+      tabViewState: {},
     });
   });
 });
@@ -65,5 +67,64 @@ describe("normalizeWorkspaceSnapshot", () => {
     });
 
     expect(snapshot.version).toBe(7);
+  });
+
+  it("includes an empty tabViewState when none is stored", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      openPaths: ["/docs"],
+      activePath: "/docs",
+      selectedPath: "/docs",
+    });
+
+    expect(snapshot.tabViewState).toEqual({});
+  });
+
+  it("normalizes valid tab view state entries", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      openPaths: ["/docs"],
+      activePath: "/docs",
+      selectedPath: "/docs",
+      tabViewState: {
+        "/docs": { sortBy: "size", sortAsc: false, filterText: "readme" },
+        "  /src  ": { sortBy: "modified", sortAsc: true, filterText: "" },
+      },
+    });
+
+    expect(snapshot.tabViewState["/docs"]).toEqual({
+      sortBy: "size",
+      sortAsc: false,
+      filterText: "readme",
+    });
+    expect(snapshot.tabViewState["/src"]).toEqual({
+      sortBy: "modified",
+      sortAsc: true,
+      filterText: "",
+    });
+  });
+
+  it("falls back tab view state fields to defaults when malformed", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      openPaths: ["/docs"],
+      activePath: "/docs",
+      selectedPath: "/docs",
+      tabViewState: {
+        "/docs": { sortBy: 42, sortAsc: "yes", filterText: null },
+      },
+    });
+
+    expect(snapshot.tabViewState["/docs"]).toEqual(DEFAULT_TAB_VIEW_STATE);
+  });
+
+  it("ignores tabViewState entries with blank keys", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      openPaths: [],
+      activePath: null,
+      selectedPath: null,
+      tabViewState: {
+        "   ": { sortBy: "name", sortAsc: true, filterText: "" },
+      },
+    });
+
+    expect(Object.keys(snapshot.tabViewState)).toHaveLength(0);
   });
 });

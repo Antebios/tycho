@@ -1,4 +1,5 @@
 import { createStore } from "solid-js/store";
+import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
 import { workspaceStore } from "./workspaceStore";
 
 export type DirectoryTab = {
@@ -63,6 +64,15 @@ function persistWorkspaceTabs() {
 export const directoryTabsStore = {
   state,
 
+  restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
+    const tabs = snapshot.openPaths.map((path) => makeTab(path));
+    const activeTab = tabs.find((tab) => tab.path === snapshot.activePath);
+    setState({
+      tabs,
+      activeTabId: activeTab?.id ?? tabs[0]?.id ?? null,
+    });
+  },
+
   openTab(path: string) {
     const nextTab = makeTab(path);
     setState((prev) => ({
@@ -123,7 +133,9 @@ export const directoryTabsStore = {
     // Guard: verify tab exists before activation
     const targetTab = state.tabs.find((tab) => tab.id === tabId);
     if (!targetTab) {
-      console.warn(`[Tab Store] Attempted to activate non-existent tab: ${tabId}`);
+      console.warn(
+        `[Tab Store] Attempted to activate non-existent tab: ${tabId}`,
+      );
       return;
     }
     // Guard: prevent redundant state updates
@@ -164,7 +176,11 @@ export const directoryTabsStore = {
   },
 
   reorderTabs(sourceTabId: string, targetTabId: string) {
-    directoryTabsStore.reorderTabsWithPosition(sourceTabId, targetTabId, "before");
+    directoryTabsStore.reorderTabsWithPosition(
+      sourceTabId,
+      targetTabId,
+      "before",
+    );
   },
 
   reorderTabsWithPosition(

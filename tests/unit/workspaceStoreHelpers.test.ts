@@ -58,15 +58,47 @@ describe("normalizeWorkspaceSnapshot", () => {
     expect(snapshot.selectedPath).toBe("/docs");
   });
 
-  it("preserves an explicit version when present", () => {
+  it("migrates unversioned legacy snapshots to the current version", () => {
     const snapshot = normalizeWorkspaceSnapshot({
-      version: 7,
       openPaths: ["/docs"],
       activePath: "/docs",
       selectedPath: "/docs",
     });
 
-    expect(snapshot.version).toBe(7);
+    expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
+  });
+
+  it("migrates v1 snapshots to the current version", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: 1,
+      openPaths: ["/docs"],
+      activePath: "/docs",
+      selectedPath: "/docs",
+      tabViewState: {
+        "/docs": { sortBy: "size", sortAsc: false, filterText: "readme" },
+      },
+    });
+
+    expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
+    expect(snapshot.tabViewState["/docs"]).toEqual({
+      sortBy: "size",
+      sortAsc: false,
+      filterText: "readme",
+    });
+  });
+
+  it("falls back to defaults for unsupported future snapshot versions", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: WORKSPACE_STATE_VERSION + 1,
+      openPaths: ["/docs"],
+      activePath: "/docs",
+      selectedPath: "/docs",
+      tabViewState: {
+        "/docs": { sortBy: "size", sortAsc: false, filterText: "readme" },
+      },
+    });
+
+    expect(snapshot).toEqual(createDefaultWorkspaceSnapshot());
   });
 
   it("includes an empty tabViewState when none is stored", () => {

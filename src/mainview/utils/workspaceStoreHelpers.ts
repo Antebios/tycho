@@ -59,7 +59,7 @@ export interface WorkspaceSnapshot {
   tabViewState: Record<string, TabViewState>;
 }
 
-export const WORKSPACE_STATE_VERSION = 1;
+export const WORKSPACE_STATE_VERSION = 2;
 
 function normalizePath(value: unknown): string | null {
   if (typeof value !== "string") {
@@ -68,6 +68,56 @@ function normalizePath(value: unknown): string | null {
 
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+function readSnapshotVersion(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return null;
+  }
+
+  const normalized = Math.trunc(value);
+  if (normalized < 0) {
+    return null;
+  }
+
+  return normalized;
+}
+
+function migrateLegacySnapshotV0(candidate: Record<string, unknown>) {
+  return {
+    ...candidate,
+    version: 1,
+  };
+}
+
+function migrateSnapshotV1ToV2(candidate: Record<string, unknown>) {
+  return {
+    ...candidate,
+    version: 2,
+  };
+}
+
+function migrateSnapshotToCurrentVersion(
+  value: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const initialVersion = readSnapshotVersion(value.version) ?? 0;
+  if (initialVersion > WORKSPACE_STATE_VERSION) {
+    return null;
+  }
+
+  let migrated = { ...value };
+  let version = initialVersion;
+
+  if (version < 1) {
+    migrated = migrateLegacySnapshotV0(migrated);
+    version = 1;
+  }
+
+  if (version < 2) {
+    migrated = migrateSnapshotV1ToV2(migrated);
+  }
+
+  return migrated;
 }
 
 export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshot {
@@ -86,7 +136,14 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
     return fallback;
   }
 
-  const candidate = value as Partial<WorkspaceSnapshot>;
+  const migrated = migrateSnapshotToCurrentVersion(
+    value as Record<string, unknown>,
+  );
+  if (!migrated) {
+    return fallback;
+  }
+
+  const candidate = migrated as Partial<WorkspaceSnapshot>;
   const seen = new Set<string>();
   const openPaths = Array.isArray(candidate.openPaths)
     ? candidate.openPaths
@@ -115,13 +172,8 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot {
 
   const tabViewState = normalizeTabViewStateMap(candidate.tabViewState);
 
-  const version =
-    typeof candidate.version === "number" && Number.isFinite(candidate.version)
-      ? candidate.version
-      : WORKSPACE_STATE_VERSION;
-
   return {
-    version,
+    version: WORKSPACE_STATE_VERSION,
     openPaths,
     activePath,
     selectedPath,

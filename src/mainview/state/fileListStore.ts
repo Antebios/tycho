@@ -87,15 +87,27 @@ export const fileListActions = {
     persistCurrentTabViewState();
   },
 
+  resetViewState: () => {
+    setFileListStore({
+      sortBy: "name",
+      sortAsc: true,
+      filterText: "",
+      selectedIndex: null,
+    });
+  },
+
   /** Restore saved view state for the given directory path, or reset to defaults */
   restoreTabViewState: (path: string) => {
     const saved = workspaceStore.state.tabViewState[path];
     const validSortBy = (v: unknown): v is SortBy =>
       v === "name" || v === "modified" || v === "size" || v === "type";
 
-    const targetSortBy = saved && validSortBy(saved.sortBy) ? saved.sortBy : "name";
-    const targetSortAsc = saved && typeof saved.sortAsc === "boolean" ? saved.sortAsc : true;
-    const targetFilterText = saved && typeof saved.filterText === "string" ? saved.filterText : "";
+    const targetSortBy =
+      saved && validSortBy(saved.sortBy) ? saved.sortBy : "name";
+    const targetSortAsc =
+      saved && typeof saved.sortAsc === "boolean" ? saved.sortAsc : true;
+    const targetFilterText =
+      saved && typeof saved.filterText === "string" ? saved.filterText : "";
 
     // Skip the store write if nothing actually changes to avoid extra re-renders
     if (

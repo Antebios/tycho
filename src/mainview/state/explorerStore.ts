@@ -1,5 +1,6 @@
 import { createStore } from "solid-js/store";
 import { createSignal } from "solid-js";
+import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
 import { directoryTabsStore } from "./directoryTabsStore";
 import { workspaceStore } from "./workspaceStore";
 
@@ -108,6 +109,9 @@ export const explorerStore = {
   state,
   setSections(sections: ExplorerSection[]) {
     setState("sections", sections);
+  },
+  restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
+    setState("selectedPath", snapshot.selectedPath);
   },
   selectPath(path: string) {
     console.log("[explorerStore.selectPath]", path);

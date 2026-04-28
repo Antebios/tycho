@@ -1,6 +1,6 @@
 # Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (April 23, 2026 — Stage 4 Per-Tab View State Persistence)
+## Latest Session Snapshot (April 28, 2026 — Stage 4 Snapshot Migration + Named Profile Persistence)
 
 This file is the authoritative resume point for the latest implementation pass.
 
@@ -8,152 +8,195 @@ This file is the authoritative resume point for the latest implementation pass.
 
 - Stage 1: Complete (stabilizing)
 - Stage 2: Complete
-- Stage 3: Functionally complete with test infrastructure
-  - Stage 3.1: Complete
-  - Stage 3.2: Complete
-  - Stage 3.3: Complete (breadcrumb truncation, tooltips, tab consistency hardening)
-  - Stage 3.4: Core operations complete + test coverage verified (rename, delete, new file/folder, copy/cut/paste)
-  - **Stage 3 Test Suite**: Increments 2–5 complete (208 tests verified across all layers)
-- Stage 4: Partial (panel persistence complete; workspace/tab/view-state persistence implemented)
+- Stage 3: Complete functionally; Stage 3.4 polish still remains
+- Stage 4: Partial
+  - Panel persistence: complete
+  - Workspace/tab persistence: complete
+  - Per-tab view state persistence: complete
+  - Snapshot migration contract: complete
+  - Named workspace profile persistence: implemented at the store/action layer
+  - Remaining Stage 4 gap: user-facing profile UI/command surface + integration/E2E profile coverage
 
-## What Was Completed In This Session (April 23 — Per-Tab View State)
+## What Was Completed Today (April 28)
 
-- Extended `WorkspaceSnapshot` with `tabViewState: Record<string, TabViewState>` and `TabViewState = { sortBy, sortAsc, filterText }`
-- Added `normalizeTabViewState` and `normalizeTabViewStateMap` helpers with safe defaults and blank-key rejection
-- Added `workspaceStore.setTabViewState(path, state)` — persists per-directory view preferences
-- Fixed `setTabs` and `setSelectedPath` to preserve the existing `tabViewState` object reference instead of reconstructing it (prevents spurious reactive updates)
-- Updated `fileListStore.ts`: sort/filter mutations call `persistCurrentTabViewState()`; new `restoreTabViewState(path)` restores saved settings or resets to defaults with a no-op guard when nothing changes
-- Updated `FileListView.tsx`: calls `untrack(() => fileListActions.restoreTabViewState(path))` inside the load effect to avoid `tabViewState` becoming a reactive dependency
-- Expanded `workspaceStoreHelpers.test.ts` to 10 tests (added tabViewState normalization, malformed-field fallback, blank-key rejection)
-- Added `E2E-PERSIST-002` to `workspace-persistence.spec.ts`: verifies sort-by-size-descending state restores after a full reload
-- Hardened file-operations E2E to use `dispatchEvent("contextmenu")` for row right-click to eliminate Playwright row-stability timeouts
+### 1. Snapshot migration contract
 
-**Full gate verified:**
-- `bun run test` ✓ — **225 total** (14 Rust + 148 solid-tree + 55 TS + 8 E2E)
+- Bumped `WORKSPACE_STATE_VERSION` from `1` to `2`
+- Added explicit version migration flow in `src/mainview/utils/workspaceStoreHelpers.ts`
+- Supported restore behavior now is:
+  - unversioned legacy snapshot -> v1 -> v2
+  - v1 snapshot -> v2
+  - unsupported future version -> safe default snapshot
+- `normalizeWorkspaceSnapshot()` now always returns the current version after normalization
 
-## What Was Completed In Prior Session (April 22 — Workspace/Tab Persistence)
+### 2. Named workspace profile persistence
 
-- Added `src/mainview/state/workspaceStore.ts` as the localStorage-backed workspace persistence boundary
-- Restored open directory tabs, active tab path, and selected path at startup
-- Wired `directoryTabsStore.ts` to persist tab lifecycle changes (open, activate, close, reorder, active-path update)
-- Wired `explorerStore.ts` to persist selected directory changes
-- Updated `FileTreeView.tsx` startup and fallback flows to preserve restored workspace state instead of resetting to the first section location
-- Added `tests/unit/workspaceStoreHelpers.test.ts` (6 persistence normalization cases)
-- Added `tests/e2e/workspace-persistence.spec.ts` (reload restore coverage for open tabs + active directory)
+- Added `src/mainview/utils/workspaceProfilesHelpers.ts`
+- Added profile model and helpers:
+  - `WorkspaceProfile`
+  - `WorkspaceProfilesState`
+  - `normalizeProfileName()`
+  - `normalizeWorkspaceProfilesState()`
+  - `upsertWorkspaceProfile()`
+  - `removeWorkspaceProfile()`
+  - `getWorkspaceProfileNames()`
+- Added separate profile storage key: `tycho:workspace-profiles`
+- Extended `src/mainview/state/workspaceStore.ts` with:
+  - `profilesState`
+  - `setSnapshot()`
+  - `listProfiles()`
+  - `saveProfile(name)`
+  - `loadProfile(name)`
+  - `deleteProfile(name)`
 
-## What Was Completed In This Session (Test Infrastructure — April 15)
+### 3. Profile application orchestration
 
-**Increment 2 (Pre-existing, verified):**
-- 14 Rust unit tests (validate_leaf_name, split_name_for_conflict, resolve_unique_target_path, copy/cut/rename/delete/newFile/newFolder)
-- 9 TS unit tests (formatSize and formatModified boundary cases)
+- Added `src/mainview/state/workspaceProfileActions.ts`
+- This module applies a loaded profile across the existing state boundaries instead of coupling stores directly together
+- Load flow currently does:
+  - restore tab roster and active tab via `directoryTabsStore.restoreFromWorkspaceSnapshot()`
+  - restore selected path via `explorerStore.restoreFromWorkspaceSnapshot()`
+  - restore file-list sort/filter state via `fileListActions.restoreTabViewState(path)`
+  - reset file-list view state for empty profiles via `fileListActions.resetViewState()`
 
-**Increment 3 (FileList Helper Unit Tests):**
-- Created tests/unit/fileListViewHelpers.test.ts with 20 tests
-- Created src/mainview/utils/fileListViewHelpers.ts with 3 pure functions (validateLeafName, buildChildPath, buildErrorFeedbackMessage)
-- Refactored FileListView.tsx to use extracted helpers
-- **UT-FILELIST-001–003**: All 20 tests verified
+### 4. State store restore hooks
 
-**Increment 4 (Store Behavior Unit Tests):**
-- Created tests/unit/fileListStoreBehavior.test.ts with 11 tests
-- Created src/mainview/utils/fileListStoreHelpers.ts with 3 pure functions (sortEntries, filterAndSortEntries, getNextSelectionIndex) — **zero SolidJS imports**
-- Refactored fileListStore.ts to delegate to helpers
-- Refactored FileListView.tsx keyboard nav to use getNextSelectionIndex()
-- **UT-STORE-001–003**: All 11 tests verified
-- **Key insight**: Extract pure helpers to test business logic without SolidJS runtime dependency
+- Added `restoreFromWorkspaceSnapshot(snapshot)` to `src/mainview/state/directoryTabsStore.ts`
+- Added `restoreFromWorkspaceSnapshot(snapshot)` to `src/mainview/state/explorerStore.ts`
+- Added `resetViewState()` to `src/mainview/state/fileListStore.ts`
 
-**Increment 5 (E2E File Operations Workflow Tests):**
-- Created tests/e2e/file-operations.spec.ts with 4 new E2E tests
-- Set up Tauri mock infrastructure: installMockTauri(page) with in-memory fs.Map simulation
-- Implemented deterministic dialog stubs: window.prompt/confirm queued via page.evaluate() before click
-- Implemented deterministic context menu dispatch: dispatchEvent("contextmenu") with explicit coordinates
-- Solved E2E flakiness: native Playwright dialogs were blocking; queue-then-click pattern eliminated all timeouts
-- **E2E-OPS-001–004**: All 4 E2E tests verified (rename, delete, create, copy/cut/paste workflows)
-- Total E2E suite: 6 tests (2 pre-existing smoke + 4 new operations)
+### 5. Tests added/updated
 
-**Full Quality Gate Verified:**
-- `bun run test:rust`: 14/14 ✓
-- `bun run test:solid-tree`: 148/148 ✓
-- `bun run test:ts`: 40/40 ✓
-- `bun run test:e2e`: 6/6 ✓
-- `bun run test` (full gate): **208/208 ✓**
+- Updated `tests/unit/workspaceStoreHelpers.test.ts`
+  - added migration coverage for unversioned snapshots
+  - added migration coverage for v1 snapshots
+  - added future-version fallback coverage
+- Added `tests/unit/workspaceProfilesHelpers.test.ts`
+  - profile-name normalization
+  - invalid profile-state fallback
+  - migrated stored snapshot normalization
+  - profile upsert/delete behavior
+  - alphabetical listing behavior
 
-**Test Tracker Updated:**
-- docs/MVP1/TEST-TRACKER.md: All Increment 2–5 rows marked verified
-- Suite totals: 2 → 6 E2E tests; 204 → 208 total
-- All test IDs allocated and command references verified
+### 6. Documentation updated
 
-**Previous Session (April 14 — File Operations Features):**
-- Implemented typed file operation IPC contracts (rename/delete/new file/new folder/copy/cut)
-- Added backend `execute_file_operation` command in Rust with recursive copy and cross-device fallback
-- Added file-list context menus and keyboard clipboard shortcuts (Ctrl/Cmd+C/X/V)
-- Verified operations in-app (all basic workflows passing)
-- Verified build/compile baseline passes (`bun run build`, `cargo check`)
+- `docs/STATUS.md`
+- `docs/MVP1/README.md`
+- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/MVP1/TEST-TRACKER.md`
 
-## Key Files Updated/Created (This Session)
+## Validation Completed Today
 
-**New Test Files:**
-- `tests/unit/fileListViewHelpers.test.ts` (20 UT-FILELIST-001–003 tests)
-- `tests/unit/fileListStoreBehavior.test.ts` (11 UT-STORE-001–003 tests)
-- `tests/e2e/file-operations.spec.ts` (4 E2E-OPS-001–004 tests + Tauri mock infrastructure)
+Verified directly in this session:
 
-**New Helper Modules:**
-- `src/mainview/utils/fileListViewHelpers.ts` (validateLeafName, buildChildPath, buildErrorFeedbackMessage)
-- `src/mainview/utils/fileListStoreHelpers.ts` (sortEntries, filterAndSortEntries, getNextSelectionIndex)
+- `bun run test:ts` ✓
+  - 65 TypeScript unit tests passing
+- `bun run build` ✓
 
-**Refactored Files:**
-- `src/mainview/state/fileListStore.ts` (now delegates to fileListStoreHelpers)
-- `src/mainview/components/views/FileListView.tsx` (now uses extracted helpers; keyboard nav via getNextSelectionIndex)
-- `docs/MVP1/TEST-TRACKER.md` (updated with all Increment 2–5 completions, 208 total count)
+Important note:
 
-**Previous Session Updates (April 14):**
-- `src/mainview/components/views/FileListView.tsx`
-- `src/mainview/components/views/FileTreeView.tsx`
-- `src/mainview/components/WorkspaceShell.tsx`
+- The full `bun run test` gate was not rerun after today’s profile-layer work.
+- The last documented full-gate baseline remains the previously verified all-suite run.
+
+## What Is User-Visible Right Now
+
+Currently user-visible in the UI:
+
+- existing workspace persistence behavior
+  - open directory tabs restore
+  - active directory restores
+  - per-tab sort/filter state restores
+
+Not yet user-visible in the UI:
+
+- named workspace profile save/load/delete
+
+The profile feature exists only at the store/action layer right now. There is no button, menu, dialog, or command surface wired to it yet.
+
+## Files Changed Today
+
+### Code
+
+- `src/mainview/utils/workspaceStoreHelpers.ts`
+- `src/mainview/utils/workspaceProfilesHelpers.ts`
+- `src/mainview/state/workspaceStore.ts`
+- `src/mainview/state/workspaceProfileActions.ts`
 - `src/mainview/state/directoryTabsStore.ts`
 - `src/mainview/state/explorerStore.ts`
-- `src/mainview/state/fileOperationCommands.ts`
-- `src/types/tauri.types.ts`
-- `src/App.css`
-- `src-tauri/src/lib.rs`
-- `src-tauri/Cargo.toml`
+- `src/mainview/state/fileListStore.ts`
 
-## Important Runtime Notes
+### Tests
 
-- Tauri mode: file listing works via `invoke("list_directory", { path })`.
-- Web mode: native file listing is intentionally unavailable; fallback empty-state text is expected.
-- Tree package edits under `packages/solid-tree/src` require `bun run build` in that package to update consumed `dist` output.
-- Tab reorder uses pointer/mouse events instead of HTML5 DnD due to webview drag behavior differences.
+- `tests/unit/workspaceStoreHelpers.test.ts`
+- `tests/unit/workspaceProfilesHelpers.test.ts`
 
-## Known Deferrals
+### Docs
 
-- Tree single-click vs double-click expand behavior preference is deferred until user preference persistence exists.
-- Stage 3.3 deep-path truncation/tooltip polish remains.
-- Stage 3.4 polish remains:
-  - F2 rename and Delete key shortcut parity
-  - richer in-app feedback (replace prompt/confirm/alert with app-native UX)
-  - deterministic conflict policy for copy/cut/paste collisions
-- Workspace profiles, schema migration strategy, and broader per-tab preferences remain pending.
+- `docs/STATUS.md`
+- `docs/MVP1/README.md`
+- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/MVP1/TEST-TRACKER.md`
 
-## Quick Resume Checklist For Next Agent
+## Architectural Notes To Preserve
 
-1. Read `docs/STATUS.md` and `docs/AGENTS/CURRENT-STATE.md` first.
-2. Run `bun run build` to verify baseline compiles.
-3. Run full test gate: `bun run test` (should show 220/220 ✓)
-4. Optional: Validate app runtime with `bun run dev:tauri`:
-  - tree right-click -> Open in New Tab works
-  - file-list row context menu -> Rename/Delete/Copy/Cut works
-  - file-list background context menu -> New File/New Folder/Paste works
-  - file-list folder row context menu -> Paste Into Folder works
-5. Check `/memories/session/2026-04-15-test-implementation.md` for detailed test breakdown and E2E hardening lessons learned.
-  - Ctrl/Cmd + left-click on directory row opens in new tab
-  - Ctrl/Cmd+W, Ctrl/Cmd+Tab, Ctrl/Cmd+Shift+Tab, Ctrl/Cmd+N or Ctrl/Cmd+T work globally
-  - Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V in file list follow copy/cut/paste flow
-4. Continue with remaining Stage 3.4 polish (replace prompt/confirm with app-native UX) and broaden Stage 4 beyond the current tab/path baseline.
+- Keep profile storage separate from the active workspace snapshot storage.
+  - Active workspace key: `tycho:workspace-state`
+  - Profile storage key: `tycho:workspace-profiles`
+- Keep profile loading orchestration outside `workspaceStore`.
+  - `workspaceStore` owns persisted state.
+  - `workspaceProfileActions` coordinates application across tabs/explorer/file-list.
+- Do not reintroduce reactive coupling between `FileListView` load effects and persisted `tabViewState`.
+  - Continue using `untrack(() => ...)` around restore reads.
 
-## Validation Command
+## What Remains Next
+
+### Immediate next Stage 4 work
+
+1. Add a user-facing workflow for saving, loading, and deleting workspace profiles.
+2. Add integration/E2E coverage for profile switching and restore behavior.
+3. Keep that UI minimal and MVP1-scoped.
+
+### Still pending outside this Stage 4 slice
+
+1. Stage 3.4 UX polish
+2. App-native dialogs/feedback replacing prompt/confirm flows
+3. Broader user preference framework
+
+## Recommended Resume Checklist For Tomorrow
+
+1. Read `docs/STATUS.md`
+2. Read `docs/AGENTS/CURRENT-STATE.md`
+3. Read `docs/MVP1/STAGE-4-PERSISTENCE.md`
+4. Read this file
+5. Run:
 
 ```bash
+bun run test:ts
 bun run build
 ```
 
-Current expected result: successful Vite production build.
+1. Decide the MVP1 profile surface before coding.
+
+- minimal menu in shell
+- temporary command-style UI
+- small dialog in an existing panel/header area
+
+1. After choosing the surface, wire `workspaceProfileActions` into that UI.
+1. Then add Playwright coverage for save/load/delete profile flow.
+
+## Suggested First File To Open Tomorrow
+
+- `src/mainview/components/WorkspaceShell.tsx`
+
+Reason:
+
+- It is the most likely minimal place to expose profile save/load/delete without introducing a large new UI system.
+
+## Current Expected Baseline
+
+- `bun run test:ts` passes
+- `bun run build` passes
+- Workspace persistence UI behavior still works
+- Profile persistence exists in code but is not manually testable in the app yet

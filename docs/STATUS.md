@@ -3,15 +3,16 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, workspace/tab persistence + per-tab view state implemented)
 - Overall status: In progress
-- Last reviewed: April 23, 2026
+- Last reviewed: April 28, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is partial but has grown substantially: `workspaceStore` now persists open directory tabs, active tab, selected path, and per-tab view preferences (sort column, sort direction, filter text).
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is partial but has grown substantially: `workspaceStore` now persists open directory tabs, active tab, selected path, per-tab view preferences (sort column, sort direction, filter text), and named workspace profiles at the store/action layer.
 
 ## Completed in Latest Pass (April 23, 2026)
 
 **Stage 4 Per-Tab View State Persistence:**
+
 - Extended `WorkspaceSnapshot` with a `tabViewState: Record<string, TabViewState>` map storing `sortBy`, `sortAsc`, and `filterText` per directory path
 - Added `normalizeTabViewStateMap` helper and `normalizeTabViewState` to validate restored tab preferences with safe defaults
 - Added `workspaceStore.setTabViewState(path, state)` to persist per-tab settings on every sort or filter change
@@ -21,20 +22,38 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - Added `E2E-PERSIST-002` test: verifies sort state restores across a full page reload
 - Hardened E2E row context-menu dispatch pattern to use `dispatchEvent("contextmenu")` instead of `click({button: "right"})` to eliminate Playwright stability timeouts during reactive rerenders
 
+## Completed in Latest Pass (April 28, 2026)
+
+**Stage 4 Snapshot Migration Contract:**
+
+- Implemented explicit versioned snapshot migration flow in `workspaceStoreHelpers.ts`
+- Added migration behavior for unversioned legacy snapshots and v1 snapshots to current snapshot version
+- Added unsupported-future-version fallback to safe defaults
+- Added unit tests for migration paths and fallback behavior (`tests/unit/workspaceStoreHelpers.test.ts`)
+
+**Stage 4 Named Workspace Profiles:**
+
+- Added `workspaceProfilesHelpers.ts` for profile-name normalization, persisted profile-state normalization, profile upsert/delete operations, and alphabetical listing
+- Added `workspaceStore` profile APIs: `listProfiles`, `saveProfile`, `loadProfile`, `deleteProfile`
+- Added `workspaceProfileActions.ts` to apply a loaded profile across directory tabs, explorer selection, and file-list view state
+- Added 8 unit tests for profile helper behavior (`tests/unit/workspaceProfilesHelpers.test.ts`)
+
 ## Completed in Prior Pass (April 22, 2026)
 
 **Stage 4 Workspace Persistence Start:**
+
 - Added `workspaceStore.ts` as the workspace-level localStorage persistence boundary for open directory tabs, active tab path, and selected path
 - Wired `directoryTabsStore.ts` and `explorerStore.ts` to persist workspace context as tabs open/activate/close/reorder and as selection changes
 - Updated `FileTreeView.tsx` startup logic to prefer restored workspace paths instead of overwriting them with the first explorer shortcut
 - Hardened the tree startup fallback path so restored workspace state survives section-build failures
 - Added persistence-focused tests:
-	- `tests/unit/workspaceStoreHelpers.test.ts` for normalization and invalid-state fallback
-	- `tests/e2e/workspace-persistence.spec.ts` for tab + active-directory restore across reload
+  - `tests/unit/workspaceStoreHelpers.test.ts` for normalization and invalid-state fallback
+  - `tests/e2e/workspace-persistence.spec.ts` for tab + active-directory restore across reload
 
 ## Completed in Latest Pass (April 15, 2026)
 
 **Test Infrastructure & Verification (Increments 2–5):**
+
 - Extracted fileListViewHelpers.ts (validateLeafName, buildChildPath, buildErrorFeedbackMessage) with 20 unit tests (UT-FILELIST-001–003)
 - Extracted fileListStoreHelpers.ts (sortEntries, filterAndSortEntries, getNextSelectionIndex) with 11 unit tests (UT-STORE-001–003)
 - Created Playwright e2e/file-operations.spec.ts with 4 file-operation workflow tests (E2E-OPS-001–004)
@@ -43,6 +62,7 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - **Full test gate verified: 208 total tests passing** (14 Rust + 148 solid-tree + 40 TS + 6 E2E)
 
 **UI Polish (April 14, 2026):**
+
 - Breadcrumb deep-path truncation: segments max-width 120px (200px for current segment) with ellipsis
 - Breadcrumb tooltips and accessibility: title and aria-label attributes on all breadcrumb segments
 - Breadcrumb horizontal scroll: breadcrumb trail supports smooth scroll for very deep paths
@@ -88,8 +108,14 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 ## Still Planned In MVP1
 
 - Stage 3.4 remaining: replace prompt/confirm-based file-operation UX with app-native dialogs/feedback surfaces
-- Stage 4 remaining: per-tab view preferences, named workspace profiles, and schema/version migration strategy
+- Stage 4 remaining: expose named workspace profiles through a user-facing UI or command surface and add end-to-end profile coverage
 - User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented
+
+## Stage 4 Kickoff Focus
+
+1. Add a user-facing workflow for saving, loading, and deleting workspace profiles.
+2. Add integration/E2E coverage for profile switching and restore behavior.
+3. Keep profile application aligned with the versioned snapshot migration contract.
 
 ## Agent Guidance
 

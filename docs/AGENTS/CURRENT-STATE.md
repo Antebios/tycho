@@ -6,8 +6,8 @@ Treat MVP1 as in progress.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
-- Stage 3 is **in progress**: Stage 3.1, 3.2, and 3.3 are **complete**; Stage 3.4 now includes core file operation command flows plus context-menu and keyboard clipboard actions
-- Stage 4 is partial: panel persistence is complete, and initial workspace/tab persistence is implemented; profiles and broader workspace preferences are still pending
+- Stage 3 is **complete**: file list, filtering/sorting, tabs, breadcrumb UX, and file operation command flows (including context-menu and keyboard clipboard actions) are delivered; remaining work is Stage 3.4 UX polish (app-native dialogs/feedback)
+- Stage 4 is partial: panel persistence, workspace/tab persistence, versioned snapshot migration, and named profile persistence are implemented; user-facing profile UI/commands and broader workspace preferences are still pending
 
 ## Stage 3 Current Baseline (April 14, 2026)
 
@@ -15,16 +15,16 @@ Treat MVP1 as in progress.
 - Center panel renders `file-list` as the default active workspace view
 - Tauri file listing path is active end-to-end (`list_directory` command -> typed frontend response -> file table render)
 - File list supports:
-	- details columns: Name, Type, Modified, Size
-	- sorting by all visible columns
-	- regex filtering/search-in-folder
-	- single-click + keyboard row navigation + Enter-to-open directory semantics
-	- distinct loading/empty/error states
-	- compact table density
-	- draggable column width resizing
-	- breadcrumb path UI (clickable ancestors with truncation+tooltip, editable full path, copy-to-clipboard, horizontal scroll for deep paths)
-	- directory tabs (open/switch/close, in-place active-tab path updates, rapid-click consistency hardening)
-	- pointer-based tab reordering (replacing brittle HTML5 DnD behavior in Tauri webview)
+  - details columns: Name, Type, Modified, Size
+  - sorting by all visible columns
+  - regex filtering/search-in-folder
+  - single-click + keyboard row navigation + Enter-to-open directory semantics
+  - distinct loading/empty/error states
+  - compact table density
+  - draggable column width resizing
+  - breadcrumb path UI (clickable ancestors with truncation+tooltip, editable full path, copy-to-clipboard, horizontal scroll for deep paths)
+  - directory tabs (open/switch/close, in-place active-tab path updates, rapid-click consistency hardening)
+  - pointer-based tab reordering (replacing brittle HTML5 DnD behavior in Tauri webview)
 - Directory opens from list/breadcrumb synchronize back to tree active-directory selection
 - Global tab keyboard shortcuts are implemented at shell level (close tab, cycle tabs, open new tab from current directory)
 - Tree view has directory context menu action: Open in New Tab
@@ -37,27 +37,31 @@ Treat MVP1 as in progress.
 - File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
-## Test Infrastructure Status (April 23, 2026)
+## Test Infrastructure Status (April 28, 2026)
 
-- Unit tests: file-list/store helper coverage, workspace persistence normalization + tabViewState cases (55 TS tests total)
+- Unit tests: file-list/store helper coverage, workspace persistence normalization + tabViewState + version migration + workspace profile cases (65 TS tests total)
 - E2E tests: workspace smoke, file operations, workspace persistence + per-tab sort restore (8 Playwright tests total)
 - E2E infrastructure: Tauri mock via initScript + deterministic dialog stubs (queue-then-click pattern) + `dispatchEvent("contextmenu")` for row menus
-- Quality gate: `bun run test` verified 225 total tests (14 Rust + 148 solid-tree + 55 TS + 8 E2E)
+- Quality gate: `bun run test:ts` now verifies 65 TypeScript unit tests, including 12 workspace snapshot helper cases and 8 workspace profile helper cases
 - Persistence coverage: pure fallback validation, browser-level reload restore, and per-tab view state assertions verified
 - No regressions; full suite green
 
 ## Stage 4 Current Baseline (April 23, 2026)
 
 - `workspaceStore.ts` persists open directory tabs, active tab path, selected path, and per-tab view state (sort column, sort direction, filter text) via localStorage
+- `workspaceStore.ts` also persists named workspace profiles via a separate localStorage key and exposes `saveProfile/loadProfile/deleteProfile/listProfiles`
 - `WorkspaceSnapshot.tabViewState` is a `Record<string, TabViewState>` keyed on directory path; normalized and validated on restore
 - `fileListStore.ts` persists sort/filter on every change and restores saved state when the active directory changes (via `restoreTabViewState`)
+- `workspaceProfileActions.ts` applies a loaded profile across directory tabs, explorer selection, and file-list view state
 - `FileListView.tsx` calls `restoreTabViewState` inside the `selectedPath` effect, wrapped with `untrack` to prevent reactive loops through `tabViewState` subscriptions
 - `directoryTabsStore.ts` restores persisted directory tabs at startup and keeps workspace persistence synchronized on all tab lifecycle changes
 - `explorerStore.ts` restores the last selected directory and persists subsequent selection changes
 - `FileTreeView.tsx` startup prefers restored paths over the first explorer shortcut, including fallback section-loading paths
+- `workspaceStoreHelpers.ts` now applies an explicit snapshot migration contract: unversioned/v1 snapshots migrate to current version, unsupported future versions fall back to defaults
 - Targeted persistence coverage:
-	- `tests/unit/workspaceStoreHelpers.test.ts` — snapshot normalization, path dedupe, active/selected fallback, tabViewState normalization and blank-key rejection (10 cases)
-	- `tests/e2e/workspace-persistence.spec.ts` — open tabs + active directory restore (E2E-PERSIST-001), per-tab sort state restore across reload (E2E-PERSIST-002)
+  - `tests/unit/workspaceStoreHelpers.test.ts` — snapshot normalization, path dedupe, active/selected fallback, tabViewState normalization, blank-key rejection, and migration/future-version fallback (12 cases)
+  - `tests/unit/workspaceProfilesHelpers.test.ts` — profile normalization, migration of stored snapshots, upsert/delete behavior, alphabetical listing (8 cases)
+  - `tests/e2e/workspace-persistence.spec.ts` — open tabs + active directory restore (E2E-PERSIST-001), per-tab sort state restore across reload (E2E-PERSIST-002)
 
 ## Known Deferrals
 
@@ -66,6 +70,12 @@ Treat MVP1 as in progress.
 - Stage 3.4 is partially implemented: core operations are wired, with remaining polish focused on replacing prompt/confirm flows with app-native dialogs/feedback
 - Component isolation tests (CT-COMP-001) deferred (solid-testing-library setup needed)
 - IPC contract tests (IT-IPCFLOW-001) remain planned; persistence coverage has started with targeted unit + E2E tests
+
+## Stage 4 Kickoff Focus
+
+- Add a user-facing workflow for saving, loading, and deleting workspace profiles.
+- Add integration/E2E coverage for profile switching and restore behavior.
+- Keep profile application aligned with the versioned snapshot migration contract.
 
 ## Working Assumptions
 

@@ -1,13 +1,13 @@
 # Tycho Status
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 partial (panel persistence complete, workspace/tab persistence + per-tab view state implemented)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented)
 - Overall status: In progress
-- Last reviewed: April 28, 2026
+- Last reviewed: May 7, 2026
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is partial but has grown substantially: `workspaceStore` now persists open directory tabs, active tab, selected path, per-tab view preferences (sort column, sort direction, filter text), and named workspace profiles at the store/action layer.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is **complete**: panel persistence, workspace/tab persistence, per-tab view state persistence, snapshot migration, named workspace profile persistence, and user-facing profile save/load/delete UI are implemented and covered by tests.
 
 ## Completed in Latest Pass (April 23, 2026)
 
@@ -21,6 +21,17 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - Added 4 new `workspaceStoreHelpers` unit test cases (tabViewState normalization, malformed field fallback, blank key rejection)
 - Added `E2E-PERSIST-002` test: verifies sort state restores across a full page reload
 - Hardened E2E row context-menu dispatch pattern to use `dispatchEvent("contextmenu")` instead of `click({button: "right"})` to eliminate Playwright stability timeouts during reactive rerenders
+
+## Completed in Latest Pass (May 7, 2026)
+
+**Stage 4 Named Workspace Profile User-Facing UI:**
+
+- Added profile save/load/delete controls directly in the app header (`Header.tsx`)
+- Profile name input, Save button, profile selector dropdown, Load/Delete buttons, and status feedback span are live in the header bar
+- Profile controls are hidden in narrow viewports (<900px) via responsive CSS
+- CSS added to `App.css` for all profile control elements (`.header-profiles`, `.header-profile-input`, `.header-profile-select`, `.header-profile-btn`, `.header-profile-status`)
+- Added E2E-PERSIST-003: full save/load/delete workspace profile flow through header controls
+- All 3 persistence E2E tests passing; all 65 TypeScript unit tests passing; `bun run build` clean
 
 ## Completed in Latest Pass (April 28, 2026)
 
@@ -108,14 +119,12 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 ## Still Planned In MVP1
 
 - Stage 3.4 remaining: replace prompt/confirm-based file-operation UX with app-native dialogs/feedback surfaces
-- Stage 4 remaining: expose named workspace profiles through a user-facing UI or command surface and add end-to-end profile coverage
 - User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented
 
 ## Stage 4 Kickoff Focus
 
-1. Add a user-facing workflow for saving, loading, and deleting workspace profiles.
-2. Add integration/E2E coverage for profile switching and restore behavior.
-3. Keep profile application aligned with the versioned snapshot migration contract.
+1. Stage 3.4 polish: replace prompt/confirm file-operation UX with app-native dialogs/feedback.
+2. User-facing preferences framework: defer until preferences are designed at MVPx boundary.
 
 ## Agent Guidance
 

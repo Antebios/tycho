@@ -7,7 +7,7 @@ Treat MVP1 as in progress.
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
 - Stage 3 is **complete**: file list, filtering/sorting, tabs, breadcrumb UX, and file operation command flows (including context-menu and keyboard clipboard actions) are delivered; remaining work is Stage 3.4 UX polish (app-native dialogs/feedback)
-- Stage 4 is partial: panel persistence, workspace/tab persistence, versioned snapshot migration, and named profile persistence are implemented; user-facing profile UI/commands and broader workspace preferences are still pending
+- Stage 4 is **complete**: panel persistence, workspace/tab persistence, per-tab view state, snapshot migration contract, named workspace profile persistence at store/action layer, and user-facing profile save/load/delete UI are all implemented and tested
 
 ## Stage 3 Current Baseline (April 14, 2026)
 
@@ -37,31 +37,33 @@ Treat MVP1 as in progress.
 - File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
-## Test Infrastructure Status (April 28, 2026)
+## Test Infrastructure Status (May 7, 2026)
 
 - Unit tests: file-list/store helper coverage, workspace persistence normalization + tabViewState + version migration + workspace profile cases (65 TS tests total)
-- E2E tests: workspace smoke, file operations, workspace persistence + per-tab sort restore (8 Playwright tests total)
+- E2E tests: workspace smoke, file operations, workspace persistence + per-tab sort restore + profile save/load/delete flow (9 Playwright tests total)
 - E2E infrastructure: Tauri mock via initScript + deterministic dialog stubs (queue-then-click pattern) + `dispatchEvent("contextmenu")` for row menus
 - Quality gate: `bun run test:ts` now verifies 65 TypeScript unit tests, including 12 workspace snapshot helper cases and 8 workspace profile helper cases
 - Persistence coverage: pure fallback validation, browser-level reload restore, and per-tab view state assertions verified
 - No regressions; full suite green
 
-## Stage 4 Current Baseline (April 23, 2026)
+## Stage 4 Current Baseline (May 7, 2026)
 
 - `workspaceStore.ts` persists open directory tabs, active tab path, selected path, and per-tab view state (sort column, sort direction, filter text) via localStorage
 - `workspaceStore.ts` also persists named workspace profiles via a separate localStorage key and exposes `saveProfile/loadProfile/deleteProfile/listProfiles`
 - `WorkspaceSnapshot.tabViewState` is a `Record<string, TabViewState>` keyed on directory path; normalized and validated on restore
 - `fileListStore.ts` persists sort/filter on every change and restores saved state when the active directory changes (via `restoreTabViewState`)
 - `workspaceProfileActions.ts` applies a loaded profile across directory tabs, explorer selection, and file-list view state
+- `Header.tsx` now includes a profile controls bar: name input + Save button + profile selector dropdown + Load/Delete buttons + live status feedback
+- Profile controls are hidden in narrow viewports via `@media (max-width: 900px)`
 - `FileListView.tsx` calls `restoreTabViewState` inside the `selectedPath` effect, wrapped with `untrack` to prevent reactive loops through `tabViewState` subscriptions
 - `directoryTabsStore.ts` restores persisted directory tabs at startup and keeps workspace persistence synchronized on all tab lifecycle changes
 - `explorerStore.ts` restores the last selected directory and persists subsequent selection changes
 - `FileTreeView.tsx` startup prefers restored paths over the first explorer shortcut, including fallback section-loading paths
 - `workspaceStoreHelpers.ts` now applies an explicit snapshot migration contract: unversioned/v1 snapshots migrate to current version, unsupported future versions fall back to defaults
 - Targeted persistence coverage:
-  - `tests/unit/workspaceStoreHelpers.test.ts` — snapshot normalization, path dedupe, active/selected fallback, tabViewState normalization, blank-key rejection, and migration/future-version fallback (12 cases)
-  - `tests/unit/workspaceProfilesHelpers.test.ts` — profile normalization, migration of stored snapshots, upsert/delete behavior, alphabetical listing (8 cases)
-  - `tests/e2e/workspace-persistence.spec.ts` — open tabs + active directory restore (E2E-PERSIST-001), per-tab sort state restore across reload (E2E-PERSIST-002)
+  - `tests/unit/workspaceStoreHelpers.test.ts` — 12 cases
+  - `tests/unit/workspaceProfilesHelpers.test.ts` — 8 cases
+  - `tests/e2e/workspace-persistence.spec.ts` — E2E-PERSIST-001 (tab restore), E2E-PERSIST-002 (sort state restore), E2E-PERSIST-003 (profile save/load/delete UI flow)
 
 ## Known Deferrals
 
@@ -73,9 +75,11 @@ Treat MVP1 as in progress.
 
 ## Stage 4 Kickoff Focus
 
-- Add a user-facing workflow for saving, loading, and deleting workspace profiles.
-- Add integration/E2E coverage for profile switching and restore behavior.
-- Keep profile application aligned with the versioned snapshot migration contract.
+~~All Stage 4 items are now complete.~~ Remaining MVP1 work is Stage 3.4 UX polish only.
+
+- ~~Add a user-facing workflow for saving, loading, and deleting workspace profiles.~~ ✅ Done (May 7)
+- ~~Add integration/E2E coverage for profile switching and restore behavior.~~ ✅ Done (May 7)
+- Keep profile application aligned with the versioned snapshot migration contract. ✅
 
 ## Working Assumptions
 

@@ -200,3 +200,67 @@ test("restores per-tab sort state across reload", async ({ page }) => {
     "↓",
   );
 });
+
+test("saves, loads, and deletes workspace profiles from header controls", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+
+  await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
+  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+
+  await page.getByLabel("Profile name").fill("docs profile");
+  await page.getByLabel("Save workspace profile").click();
+  await expect(page.locator(".header-profile-status")).toContainText(
+    "Saved profile: docs profile",
+  );
+
+  await page
+    .locator(".file-list-breadcrumb-segment:not(.is-current)")
+    .first()
+    .click();
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+
+  await page.getByLabel("Profile name").fill("root profile");
+  await page.getByLabel("Save workspace profile").click();
+  await expect(page.locator(".header-profile-status")).toContainText(
+    "Saved profile: root profile",
+  );
+
+  await page
+    .getByLabel("Saved workspace profiles")
+    .selectOption("docs profile");
+  await page.getByLabel("Load workspace profile").click();
+  await expect(page.locator(".header-profile-status")).toContainText(
+    "Loaded profile: docs profile",
+  );
+  await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
+  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+
+  await page
+    .getByLabel("Saved workspace profiles")
+    .selectOption("root profile");
+  await page.getByLabel("Delete workspace profile").click();
+  await expect(page.locator(".header-profile-status")).toContainText(
+    "Deleted profile: root profile",
+  );
+  await expect(
+    page.locator(".header-profile-select option[value='root profile']"),
+  ).toHaveCount(0);
+
+  const profileKeys = await page.evaluate(() => {
+    const raw = localStorage.getItem("tycho:workspace-profiles");
+    if (!raw) {
+      return [] as string[];
+    }
+    try {
+      const parsed = JSON.parse(raw) as { profiles?: Record<string, unknown> };
+      return Object.keys(parsed.profiles ?? {}).sort();
+    } catch {
+      return [] as string[];
+    }
+  });
+
+  expect(profileKeys).toEqual(["docs profile"]);
+});

@@ -1,6 +1,6 @@
 ﻿# MVP1 Stage 4: Persistence and Workspace State
 
-Status: Partial — Panel Persistence Complete, Workspace/Tab/View State + Profile Persistence Implemented (April 2026)
+Status: **Complete** (May 7, 2026)
 
 ## Objective
 
@@ -77,10 +77,17 @@ Persist the user workspace reliably so sessions restore predictably.
 - `tests/e2e/workspace-persistence.spec.ts` — 2 E2E tests: open-tab restore (E2E-PERSIST-001), per-tab sort state restore (E2E-PERSIST-002)
 - E2E row context menus hardened to use `dispatchEvent("contextmenu")` over right-click to eliminate Playwright stability timeouts
 
+### User-facing workspace profile controls (`src/mainview/components/Header.tsx`) — May 7
+
+- Profile name input field and Save button, integrated into the app header chrome
+- Profile selector dropdown, Load button, and Delete button, also in the header
+- Status feedback span shows save/load/delete result text; announced via `aria-live="polite"`
+- Profile controls are hidden via responsive CSS at <900px viewports
+- E2E-PERSIST-003 covers the full save → navigate → load → delete → localStorage verification flow
+
 ## Remaining
 
-- Expose profile-level save/load/delete through a user-facing UI or command surface.
-- Add integration/E2E coverage for profile switching and restore behavior.
+None. Stage 4 is complete.
 
 ## Exit Criteria
 
@@ -89,4 +96,5 @@ Persist the user workspace reliably so sessions restore predictably.
 - Persistence behavior is covered by targeted tests. ✅
 - Per-tab view preferences (sort, filter) survive reload. ✅
 - Snapshot version migration paths and unsupported-version fallback are validated. ✅
-- Named workspace profile persistence and application are implemented at the store/action layer. ✅
+- Expose profile-level save/load/delete through a user-facing UI or command surface. ✅
+- Add integration/E2E coverage for profile switching and restore behavior. ✅

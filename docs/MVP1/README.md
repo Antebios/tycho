@@ -1,6 +1,6 @@
 ﻿# MVP1 - Foundation In Progress
 
-## Status: MVP1 In Progress (April 2026)
+## Status: MVP1 In Progress (May 2026)
 
 Authoritative milestone status is tracked in [../STATUS.md](../STATUS.md).
 
@@ -9,7 +9,7 @@ MVP1 currently has:
 - Stage 1: complete (stabilizing)
 - Stage 2: complete (headless tree library + app integration)
 - Stage 3: complete (including tabs, breadcrumb UX, and file operation flows)
-- Stage 4: partial (panel persistence + workspace/tab persistence + per-tab view state complete)
+- Stage 4: **complete** (panel persistence + workspace/tab persistence + per-tab view state + named workspace profiles + user-facing profile UI all complete)
 
 ## Timeline
 
@@ -18,7 +18,7 @@ MVP1 currently has:
 | [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | 1 sprint | Complete (stabilizing) |
 | [Stage 2: Tree and Navigation](STAGE-2-TREE-NAVIGATION.md) | 1-2 sprints | Complete (April 10, 2026) |
 | [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | Complete |
-| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | 1 sprint | Partial (workspace/tab/view-state persistence implemented) |
+| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | 1 sprint | Complete (May 7, 2026) |
 
 ## Accomplished So Far
 
@@ -51,12 +51,13 @@ MVP1 currently has:
 - File operations delivered end-to-end (rename/delete/new file/new folder/copy/cut/paste)
 - Context menu and keyboard clipboard actions delivered
 
-### Stage 4 (Persistence, partial)
+### Stage 4 (Persistence)
 
 - `panelStore` persists shell panel state and tab ordering
 - `workspaceStore` persists open tabs, active tab, selected path, and per-tab view state
 - Per-tab view state includes sort column, sort direction, and filter text
 - Named workspace profiles are implemented at the store/action layer
+- User-facing profile save/load/delete controls are in the app header
 - Restore path is normalized and defensive against malformed persisted data
 - Persistence behavior is covered by unit and E2E tests
 
@@ -70,19 +71,8 @@ Test tracking for MVP1 is maintained in [TEST-TRACKER.md](TEST-TRACKER.md).
 
 ### Stage 4 remaining
 
-- Expose named workspace profiles through a user-facing UI or command surface
-- Add integration/E2E profile coverage
+No open Stage 4 items.
 
-## Stage 4 Kickoff (Current Focus)
+## Stage 4 Follow-Through
 
-Before starting new Stage 4 implementation work:
-
-1. Choose the MVP1 UI or command surface for profile save/load/delete.
-2. Add tests for profile switching and restore behavior before UI wiring expands.
-3. Keep profile application aligned with the versioned snapshot model.
-
-Immediate implementation order:
-
-1. Wire the new profile actions into a user-facing surface.
-2. Add profile-specific integration/E2E tests.
-3. Keep persistence writes minimal and deterministic to avoid reactive loops/regressions.
+Stage 4 implementation is complete. Ongoing focus is to maintain snapshot/profile behavior and avoid regressions while Stage 3.4 polish work proceeds.

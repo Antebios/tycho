@@ -2,7 +2,7 @@
 
 Purpose: Track test coverage incrementally so we always know what tests we want, what exists now, and what is still pending.
 
-Last updated: April 23, 2026
+Last updated: May 7, 2026
 Owner: AI agent + repo maintainers
 
 ## Status Legend
@@ -57,6 +57,7 @@ Use this as the canonical table for all tests (existing and planned).
 | UT-PERSIST-002  | Unit        | Persistence               | named workspace profile normalization and store operations  | src/mainview/utils/workspaceProfilesHelpers.ts       | Vitest                          | verified | P1       | AI + maintainers | bun run test:ts         | 2026-04-28    | 8 cases: trimmed names, blank rejection, snapshot migration, upsert/delete, alphabetical listing |
 | E2E-PERSIST-001 | E2E         | Persistence               | restores open directory tabs and active directory on reload | tests/e2e/workspace-persistence.spec.ts              | Playwright                      | verified | P1       | AI + maintainers | bun run test:e2e        | 2026-04-23    | Preloaded localStorage + mocked Tauri runtime restore flow |
 | E2E-PERSIST-002 | E2E         | Persistence               | restores per-tab sort state (sortBy + sortAsc) across reload | tests/e2e/workspace-persistence.spec.ts             | Playwright                      | verified | P1       | AI + maintainers | bun run test:e2e        | 2026-04-23    | Pre-seeds tabViewState with size/desc; asserts sort arrow after reload |
+| E2E-PERSIST-003 | E2E         | Persistence               | saves, loads, and deletes workspace profiles from header controls | tests/e2e/workspace-persistence.spec.ts        | Playwright                      | verified | P1       | AI + maintainers | bun run test:e2e        | 2026-05-07    | Full header UI flow: save two profiles, navigate, load, delete, assert localStorage |
 | CT-COMP-001     | Component   | Solid components          | isolated interaction tests with solid-testing-library       | src/mainview/components/\*\* (planned)               | solid-testing-library (planned) | planned  | P2       | AI + maintainers | TBD                     | -             | Not yet created                                      |
 | IT-IPCFLOW-001  | Integration | Frontend/backend contract | invoke dispatch + mocked backend response                   | src/mainview/\*\* (planned)                          | Vitest + mocks (planned)        | planned  | P2       | AI + maintainers | TBD                     | -             | Not yet created                                      |
 | IT-PERSIST-001  | Integration | Persistence               | restore/recovery tests for Stage 4 state                    | src/mainview/state/\*\* (planned)                    | Vitest/Playwright (planned)     | planned  | P2       | AI + maintainers | TBD                     | -             | Not yet created                                      |
@@ -68,8 +69,8 @@ Use this as the canonical table for all tests (existing and planned).
 | Rust file-op tests | Unit  | verified | 14 tests          | bun run test:rust       | 2026-04-15    |
 | solid-tree tests   | Unit  | verified | 148 tests         | bun run test:solid-tree | 2026-04-15    |
 | Root TS unit tests | Unit  | verified | 65 tests          | bun run test:ts         | 2026-04-28    |
-| Playwright smoke + file ops + persistence | E2E   | verified | 8 tests           | bun run test:e2e        | 2026-04-23    |
-| Full quality gate  | Mixed | verified | 225 total         | bun run test            | 2026-04-23    |
+| Playwright smoke + file ops + persistence | E2E   | verified | 9 tests           | bun run test:e2e        | 2026-05-07    |
+| Full quality gate  | Mixed | verified | 226 total         | bun run test            | 2026-05-07    |
 
 ## Backlog By Increment
 

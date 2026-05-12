@@ -1,5 +1,133 @@
 # Session Resume Guide - Tycho MVP1
 
+## Latest Session Snapshot (May 7, 2026 — Stage 4 Profile UI + E2E Coverage)
+
+This file is the authoritative resume point for the latest implementation pass.
+
+## Current MVP1 Stage Status
+
+- Stage 1: Complete (stabilizing)
+- Stage 2: Complete
+- Stage 3: Complete functionally; Stage 3.4 polish still remains
+- Stage 4: **Complete**
+  - Panel persistence: complete
+  - Workspace/tab persistence: complete
+  - Per-tab view state persistence: complete
+  - Snapshot migration contract: complete
+  - Named workspace profile persistence: complete (store/action layer)
+  - User-facing profile UI: complete (Header.tsx controls)
+  - Profile E2E coverage: complete (E2E-PERSIST-003)
+
+## What Was Completed Today (May 7)
+
+### 1. User-facing workspace profile controls in Header.tsx
+
+- Added `header-profiles` section between the search bar and the action buttons
+- Includes: profile name input → Save button → profile selector `<select>` → Load button → Delete button → status span
+- Imports `workspaceProfileActions` and exposes `handleSaveProfile`, `handleLoadProfile`, `handleDeleteProfile` handlers
+- Status span uses `aria-live="polite"` for screen-reader announcements
+- Profile list is refreshed after every mutating operation and prefers the most recently saved/loaded name
+
+### 2. CSS for profile controls in App.css
+
+- `.header-profiles`: flex row, shrinkable, min-width 0
+- `.header-profile-input` (140px wide), `.header-profile-select` (130px wide): matching height/border/background with header style
+- `.header-profile-btn`: same visual style as header action buttons; `.danger` variant adds red hover color
+- `.header-profile-status`: max-width 170px, ellipsis, aria-live friendly
+- Responsive: `.header-profiles` hidden at <900px alongside `.header-menu`
+
+### 3. E2E-PERSIST-003 in workspace-persistence.spec.ts
+
+- Saves two profiles (docs profile, root profile), navigates between directories, loads first profile back, deletes second profile
+- Verifies: header status text, active tab label, file list row content, option removal from dropdown, and final `localStorage` key set
+
+### 4. Documentation updated
+
+- `docs/STATUS.md`
+- `docs/MVP1/README.md`
+- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/MVP1/TEST-TRACKER.md`
+- `docs/HANDOFF/SESSION-RESUME.md` (this file)
+
+## Validation Completed Today
+
+- `bun run test:ts` ✓ — 65 TypeScript unit tests all passing
+- `bun run test:e2e` (persistence spec) ✓ — 3 persistence E2E tests all passing
+- `bun run build` ✓ — clean production build
+
+## What Is User-Visible Right Now
+
+- Profile save/load/delete controls are in the app header bar
+- Profile name input is live and wired to Enter/Save
+- Dropdown reflects saved profiles and updates after every operation
+- Status feedback shows operation result inline in the header
+
+## Files Changed Today
+
+### Code
+
+- `src/mainview/components/Header.tsx`
+- `src/App.css`
+
+### Tests
+
+- `tests/e2e/workspace-persistence.spec.ts`
+
+### Docs
+
+- `docs/STATUS.md`
+- `docs/MVP1/README.md`
+- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/MVP1/TEST-TRACKER.md`
+- `docs/HANDOFF/SESSION-RESUME.md`
+
+## Architectural Notes To Preserve
+
+- Keep profile storage separate from the active workspace snapshot storage.
+  - Active workspace key: `tycho:workspace-state`
+  - Profile storage key: `tycho:workspace-profiles`
+- Keep profile loading orchestration outside `workspaceStore`.
+  - `workspaceStore` owns persisted state.
+  - `workspaceProfileActions` coordinates application across tabs/explorer/file-list.
+- Do not reintroduce reactive coupling between `FileListView` load effects and persisted `tabViewState`.
+  - Continue using `untrack(() => ...)` around restore reads.
+
+## What Remains Next
+
+### Remaining MVP1 work
+
+1. Stage 3.4: replace `window.prompt` / `window.confirm` file-operation UX flows with app-native feedback dialogs (inline form for rename, inline confirmation for delete, etc.). This is the only substantive remaining MVP1 gap.
+2. User preference framework — deferred to MVP1/MVP2 boundary decision.
+
+## Recommended Resume Checklist
+
+1. Read `docs/STATUS.md`
+2. Read `docs/AGENTS/CURRENT-STATE.md`
+3. Read `docs/MVP1/STAGE-3-FILE-UI.md` (Stage 3.4 scope)
+4. Run:
+
+```bash
+bun run test:ts
+bun run build
+```
+
+5. Decide the app-native dialog/feedback approach for Stage 3.4 before coding.
+
+## Suggested First File To Open
+
+- `src/mainview/components/views/FileListView.tsx`
+
+Reason: All file operation prompts/confirms are currently in this file. Stage 3.4 replaces each `window.prompt` / `window.confirm` call with an inline form or confirmation widget that avoids browser-native modal dialogs.
+
+## Current Expected Baseline
+
+- `bun run test:ts` passes (65 tests)
+- `bun run build` passes
+- Workspace persistence UI behavior works end-to-end
+- Profile save/load/delete UI works from the header bar
+
 ## Latest Session Snapshot (April 28, 2026 — Stage 4 Snapshot Migration + Named Profile Persistence)
 
 This file is the authoritative resume point for the latest implementation pass.

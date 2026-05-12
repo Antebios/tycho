@@ -1,6 +1,6 @@
 # Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (May 7, 2026 — Stage 4 Profile UI + E2E Coverage)
+## Latest Session Snapshot (May 12, 2026 — Stage 3.4 App-Native File Operation Dialogs)
 
 This file is the authoritative resume point for the latest implementation pass.
 
@@ -18,69 +18,65 @@ This file is the authoritative resume point for the latest implementation pass.
   - User-facing profile UI: complete (Header.tsx controls)
   - Profile E2E coverage: complete (E2E-PERSIST-003)
 
-## What Was Completed Today (May 7)
+## What Was Completed Today (May 12)
 
-### 1. User-facing workspace profile controls in Header.tsx
+### 1. App-native file operation dialogs in FileListView.tsx
 
-- Added `header-profiles` section between the search bar and the action buttons
-- Includes: profile name input → Save button → profile selector `<select>` → Load button → Delete button → status span
-- Imports `workspaceProfileActions` and exposes `handleSaveProfile`, `handleLoadProfile`, `handleDeleteProfile` handlers
-- Status span uses `aria-live="polite"` for screen-reader announcements
-- Profile list is refreshed after every mutating operation and prefers the most recently saved/loaded name
+- Replaced browser-native `window.prompt` / `window.confirm` in rename/delete/new file/new folder flows with app-native modal dialogs
+- Added `operationDialog` state model with explicit kinds (`rename`, `delete`, `newFile`, `newFolder`)
+- Added submit/cancel lifecycle with Enter/Escape handling, submit guards, and context-aware button labels
+- Added focus management: input focus/select for name dialogs; confirm-button focus for delete dialogs
 
-### 2. CSS for profile controls in App.css
+### 2. Modal UX polish in FileListView.css
 
-- `.header-profiles`: flex row, shrinkable, min-width 0
-- `.header-profile-input` (140px wide), `.header-profile-select` (130px wide): matching height/border/background with header style
-- `.header-profile-btn`: same visual style as header action buttons; `.danger` variant adds red hover color
-- `.header-profile-status`: max-width 170px, ellipsis, aria-live friendly
-- Responsive: `.header-profiles` hidden at <900px alongside `.header-menu`
+- Added modal overlay, panel, animation, and action button styling
+- Added delete danger-state treatment for both message and confirm action
+- Added input invalid-state styling and inline validation message styling
 
-### 3. E2E-PERSIST-003 in workspace-persistence.spec.ts
+### 3. Updated E2E coverage for app-native dialogs
 
-- Saves two profiles (docs profile, root profile), navigates between directories, loads first profile back, deletes second profile
-- Verifies: header status text, active tab label, file list row content, option removal from dropdown, and final `localStorage` key set
+- Updated `tests/e2e/file-operations.spec.ts` to remove prompt/confirm stubs
+- Tests now interact directly with app-native modal controls for rename/delete/new file/new folder
+- Existing persistence coverage remains green, including profile save/load/delete flow
 
 ### 4. Documentation updated
 
 - `docs/STATUS.md`
-- `docs/MVP1/README.md`
-- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/MVP1/STAGE-3-FILE-UI.md`
 - `docs/AGENTS/CURRENT-STATE.md`
-- `docs/MVP1/TEST-TRACKER.md`
 - `docs/HANDOFF/SESSION-RESUME.md` (this file)
 
 ## Validation Completed Today
 
-- `bun run test:ts` ✓ — 65 TypeScript unit tests all passing
-- `bun run test:e2e` (persistence spec) ✓ — 3 persistence E2E tests all passing
+- `bun run test:rust` ✓ — 14 Rust unit tests passing
+- `bun run test:solid-tree` ✓ — 148 solid-tree tests passing
+- `bun run test:ts` ✓ — 65 TypeScript unit tests passing
+- `bun run test:e2e -- tests/e2e/file-operations.spec.ts` ✓ — 4/4 passing
+- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` ✓ — 3/3 passing
 - `bun run build` ✓ — clean production build
 
 ## What Is User-Visible Right Now
 
-- Profile save/load/delete controls are in the app header bar
-- Profile name input is live and wired to Enter/Save
-- Dropdown reflects saved profiles and updates after every operation
-- Status feedback shows operation result inline in the header
+- Rename/delete/new file/new folder flows are now app-native dialogs
+- Delete actions now present explicit danger messaging in the dialog
+- Name-based dialogs show inline validation for invalid names and unchanged rename targets
 
 ## Files Changed Today
 
 ### Code
 
-- `src/mainview/components/Header.tsx`
-- `src/App.css`
+- `src/mainview/components/views/FileListView.tsx`
+- `src/mainview/components/views/FileListView.css`
 
 ### Tests
 
-- `tests/e2e/workspace-persistence.spec.ts`
+- `tests/e2e/file-operations.spec.ts`
 
 ### Docs
 
 - `docs/STATUS.md`
-- `docs/MVP1/README.md`
-- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/MVP1/STAGE-3-FILE-UI.md`
 - `docs/AGENTS/CURRENT-STATE.md`
-- `docs/MVP1/TEST-TRACKER.md`
 - `docs/HANDOFF/SESSION-RESUME.md`
 
 ## Architectural Notes To Preserve
@@ -98,7 +94,7 @@ This file is the authoritative resume point for the latest implementation pass.
 
 ### Remaining MVP1 work
 
-1. Stage 3.4: replace `window.prompt` / `window.confirm` file-operation UX flows with app-native feedback dialogs (inline form for rename, inline confirmation for delete, etc.). This is the only substantive remaining MVP1 gap.
+1. Stage 3.4 final polish: continue refining dialog UX copy/interaction details and add any desired component-level coverage.
 2. User preference framework — deferred to MVP1/MVP2 boundary decision.
 
 ## Recommended Resume Checklist
@@ -113,20 +109,21 @@ bun run test:ts
 bun run build
 ```
 
-5. Decide the app-native dialog/feedback approach for Stage 3.4 before coding.
+5. Decide whether any additional Stage 3.4 UX refinements are needed before MVP1 closeout.
 
 ## Suggested First File To Open
 
 - `src/mainview/components/views/FileListView.tsx`
 
-Reason: All file operation prompts/confirms are currently in this file. Stage 3.4 replaces each `window.prompt` / `window.confirm` call with an inline form or confirmation widget that avoids browser-native modal dialogs.
+Reason: File operation dialogs now live here and remain the primary Stage 3.4 refinement surface.
 
 ## Current Expected Baseline
 
 - `bun run test:ts` passes (65 tests)
+- `bun run test:e2e -- tests/e2e/file-operations.spec.ts` passes (4 tests)
+- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` passes (3 tests)
 - `bun run build` passes
-- Workspace persistence UI behavior works end-to-end
-- Profile save/load/delete UI works from the header bar
+- Workspace persistence and file operation UX behavior both work end-to-end
 
 ## Latest Session Snapshot (April 28, 2026 — Stage 4 Snapshot Migration + Named Profile Persistence)
 

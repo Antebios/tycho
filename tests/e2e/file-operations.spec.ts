@@ -9,28 +9,6 @@ type FsEntry = {
 
 async function installMockTauri(page: Page) {
   await page.addInitScript(() => {
-    const promptQueue: string[] = [];
-    const confirmQueue: boolean[] = [];
-
-    (window as any).__TEST_DIALOGS__ = {
-      queuePrompt: (value: string) => promptQueue.push(value),
-      queueConfirm: (value = true) => confirmQueue.push(value),
-    };
-
-    window.prompt = (_message?: string, defaultValue?: string | null) => {
-      if (promptQueue.length > 0) {
-        return promptQueue.shift() ?? null;
-      }
-      return defaultValue ?? null;
-    };
-
-    window.confirm = () => {
-      if (confirmQueue.length > 0) {
-        return Boolean(confirmQueue.shift());
-      }
-      return true;
-    };
-
     const fs = new Map<string, Array<FsEntry>>();
 
     const normalize = (path: string) =>
@@ -339,22 +317,20 @@ async function openRowContextMenu(row: ReturnType<typeof getRowByName>) {
 async function clickMenuAndAcceptDialog(
   page: Page,
   menuLabel: string,
-  promptValue?: string,
-  confirmValue?: boolean,
+  operationName?: string,
 ) {
-  if (typeof promptValue === "string") {
-    await page.evaluate((value) => {
-      (window as any).__TEST_DIALOGS__.queuePrompt(value);
-    }, promptValue);
-  }
-
-  if (typeof confirmValue === "boolean") {
-    await page.evaluate((value) => {
-      (window as any).__TEST_DIALOGS__.queueConfirm(value);
-    }, confirmValue);
-  }
-
   await visibleMenuItem(page, menuLabel).click({ force: true });
+
+  const dialog = page.locator(".file-list-operation-dialog");
+  await expect(dialog).toBeVisible();
+
+  if (typeof operationName === "string") {
+    await dialog
+      .locator(".file-list-operation-dialog-input")
+      .fill(operationName);
+  }
+
+  await dialog.locator(".file-list-op-dialog-confirm").click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -376,11 +352,9 @@ test("rename flow via context + keyboard", async ({ page }) => {
 
   const todoRow = getRowByName(page, "todo.txt");
   await todoRow.click();
-
-  await page.evaluate(() => {
-    (window as any).__TEST_DIALOGS__.queuePrompt("todo-2.txt");
-  });
   await page.keyboard.press("F2");
+  await page.locator(".file-list-operation-dialog-input").fill("todo-2.txt");
+  await page.locator(".file-list-op-dialog-confirm").click();
 
   await expect(page.getByRole("status")).toContainText("Renamed to todo-2.txt");
   await expect(getRowByName(page, "todo-2.txt")).toBeVisible();
@@ -390,17 +364,15 @@ test("delete flow with confirm and feedback", async ({ page }) => {
   const row = getRowByName(page, "todo.txt");
   await openRowContextMenu(row);
 
-  await clickMenuAndAcceptDialog(page, "Delete", undefined, true);
+  await clickMenuAndAcceptDialog(page, "Delete");
 
   await expect(page.getByRole("status")).toContainText("Deleted todo.txt");
   await expect(getRowByName(page, "todo.txt")).toHaveCount(0);
 
   const notesRow = getRowByName(page, "notes.txt");
   await notesRow.click();
-  await page.evaluate(() => {
-    (window as any).__TEST_DIALOGS__.queueConfirm(true);
-  });
   await page.keyboard.press("Delete");
+  await page.locator(".file-list-op-dialog-confirm").click();
 
   await expect(page.getByRole("status")).toContainText("Deleted notes.txt");
   await expect(getRowByName(page, "notes.txt")).toHaveCount(0);

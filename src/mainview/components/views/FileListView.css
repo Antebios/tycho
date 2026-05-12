@@ -1,6 +1,7 @@
 /* FileListView.tsx Styling */
 
 .file-list-container {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -103,6 +104,147 @@
 .file-list-operation-feedback-info {
   background: color-mix(in srgb, #1565c0 10%, var(--surface-bright, #fffbfe) 90%);
   color: #0d47a1;
+}
+
+.file-list-operation-dialog-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, #000 28%, transparent);
+}
+
+.file-list-operation-dialog {
+  width: min(420px, 92vw);
+  border: 1px solid var(--outline-variant, #cac7d0);
+  border-radius: 8px;
+  background: var(--surface-bright, #fffbfe);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.28);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: file-list-op-dialog-in 140ms ease;
+}
+
+@keyframes file-list-op-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.file-list-operation-dialog-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--on-surface, #1a1a1a);
+}
+
+.file-list-operation-dialog-message {
+  margin: 0;
+  font-size: 12px;
+  color: var(--on-surface-variant, #49454e);
+}
+
+.file-list-operation-dialog-description {
+  margin: 0;
+  font-size: 12px;
+  color: var(--on-surface-variant, #49454e);
+}
+
+.file-list-operation-dialog-message.danger {
+  color: #8b1a1a;
+  font-weight: 500;
+  background: color-mix(in srgb, #c62828 10%, transparent);
+  border: 1px solid color-mix(in srgb, #c62828 28%, var(--outline-variant, #cac7d0));
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.file-list-operation-dialog-label {
+  font-size: 11px;
+  color: var(--on-surface-variant, #49454e);
+}
+
+.file-list-operation-dialog-input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--outline-variant, #cac7d0);
+  border-radius: 4px;
+  background: var(--surface-container-low, #f7f2fa);
+  color: var(--on-surface, #1a1a1a);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.file-list-operation-dialog-input:focus {
+  outline: none;
+  border-color: var(--primary, #6750a4);
+  box-shadow: 0 0 0 3px rgba(103, 80, 164, 0.12);
+}
+
+.file-list-operation-dialog-input[aria-invalid="true"] {
+  border-color: color-mix(in srgb, #c62828 52%, var(--outline-variant, #cac7d0));
+  box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.12);
+}
+
+.file-list-operation-dialog-validation {
+  margin: -2px 0 0;
+  font-size: 11px;
+  color: #8b1a1a;
+}
+
+.file-list-operation-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.file-list-op-dialog-cancel,
+.file-list-op-dialog-confirm {
+  border: 1px solid var(--outline-variant, #cac7d0);
+  border-radius: 4px;
+  background: var(--surface-container-low, #f7f2fa);
+  color: var(--on-surface, #1a1a1a);
+  font-size: 12px;
+  line-height: 1;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.file-list-op-dialog-confirm {
+  background: color-mix(in srgb, var(--primary, #6750a4) 14%, var(--surface-container-low, #f7f2fa));
+  border-color: color-mix(in srgb, var(--primary, #6750a4) 36%, var(--outline-variant, #cac7d0));
+}
+
+.file-list-op-dialog-confirm.danger {
+  background: color-mix(in srgb, #c62828 16%, var(--surface-container-low, #f7f2fa));
+  border-color: color-mix(in srgb, #c62828 42%, var(--outline-variant, #cac7d0));
+  color: #8b1a1a;
+}
+
+.file-list-op-dialog-cancel:hover,
+.file-list-op-dialog-confirm:hover {
+  background: var(--surface-container, #ede7f6);
+}
+
+.file-list-op-dialog-confirm.danger:hover {
+  background: color-mix(in srgb, #c62828 22%, var(--surface-container, #ede7f6));
+}
+
+.file-list-op-dialog-cancel:disabled,
+.file-list-op-dialog-confirm:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 /* Directory Tabs */

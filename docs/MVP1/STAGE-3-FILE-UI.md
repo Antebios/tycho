@@ -1,6 +1,6 @@
 ﻿# MVP1 Stage 3: File Management UI
 
-Status: In Progress (April 2026)
+Status: In Progress (May 2026)
 
 ## Objective
 Build user-facing file management components beyond the shell and tree primitives.
@@ -143,6 +143,8 @@ Current partial delivery:
 - File-list directory rows support Ctrl/Cmd+left-click to open in new tab.
 - File-list keyboard parity now includes F2 rename, Delete remove, and Ctrl/Cmd+C/X/V clipboard actions.
 - Shared rename/delete handlers are reused by both context menu and keyboard entry points.
+- Rename/delete/new file/new folder now use app-native modal dialog UI (no browser-native prompt/confirm dialogs).
+- App-native operation dialogs include Enter/Escape keyboard support and explicit focus management.
 - File operation feedback is surfaced inline (success/error/info) with actionable messages.
 - Create/delete now use optimistic UI updates with rollback safety on backend failure.
 - Failure feedback includes conflict-aware messaging (already exists, permission denied, not found).

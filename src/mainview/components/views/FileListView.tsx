@@ -72,6 +72,20 @@ type OperationFeedback = {
   message: string;
 };
 
+type OperationDialogState =
+  | {
+      kind: "rename";
+      entry: FileEntry;
+    }
+  | {
+      kind: "delete";
+      entry: FileEntry;
+    }
+  | {
+      kind: "newFile" | "newFolder";
+      directory: string;
+    };
+
 type FileOperationRunOptions = {
   optimisticApply?: () => (() => void) | null;
   successMessage?: string | ((response: FileOperationResponse) => string);
@@ -194,6 +208,11 @@ export function FileListView(): JSX.Element {
   );
   const [operationFeedback, setOperationFeedback] =
     createSignal<OperationFeedback | null>(null);
+  const [operationDialog, setOperationDialog] =
+    createSignal<OperationDialogState | null>(null);
+  const [operationDialogName, setOperationDialogName] = createSignal("");
+  const [isOperationDialogSubmitting, setIsOperationDialogSubmitting] =
+    createSignal(false);
 
   let removeResizeListeners: (() => void) | null = null;
   let copyStateTimeout: number | undefined;
@@ -247,6 +266,8 @@ export function FileListView(): JSX.Element {
   let containerRef!: HTMLDivElement;
   let tbodyRef!: HTMLTableSectionElement;
   let breadcrumbInputRef: HTMLInputElement | undefined;
+  let operationDialogInputRef: HTMLInputElement | undefined;
+  let operationDialogConfirmRef: HTMLButtonElement | undefined;
 
   const scrollRowIntoView = (index: number) => {
     const row = tbodyRef?.querySelector<HTMLTableRowElement>(
@@ -515,6 +536,222 @@ export function FileListView(): JSX.Element {
     setBackgroundContextMenu(null);
   };
 
+  const closeOperationDialog = (force = false) => {
+    if (isOperationDialogSubmitting() && !force) {
+      return;
+    }
+
+    setOperationDialog(null);
+    setOperationDialogName("");
+    queueMicrotask(() => containerRef?.focus({ preventScroll: true }));
+  };
+
+  const openRenameDialog = (entry: FileEntry) => {
+    setOperationDialog({ kind: "rename", entry });
+    setOperationDialogName(entry.name);
+  };
+
+  const openDeleteDialog = (entry: FileEntry) => {
+    setOperationDialog({ kind: "delete", entry });
+    setOperationDialogName(entry.name);
+  };
+
+  const openCreateDialog = (
+    kind: "newFile" | "newFolder",
+    directory: string,
+  ) => {
+    setOperationDialog({ kind, directory });
+    setOperationDialogName(kind === "newFile" ? "untitled.txt" : "New Folder");
+  };
+
+  const submitOperationDialog = async () => {
+    const dialog = operationDialog();
+    if (!dialog || isOperationDialogSubmitting()) {
+      return;
+    }
+
+    setIsOperationDialogSubmitting(true);
+    try {
+      if (dialog.kind === "rename") {
+        const nextName = validateOperationName(operationDialogName());
+        if (!nextName) {
+          return;
+        }
+
+        if (nextName === dialog.entry.name) {
+          closeOperationDialog(true);
+          return;
+        }
+
+        await runFileOperation(
+          {
+            kind: "rename",
+            path: dialog.entry.path,
+            newName: nextName,
+          },
+          {
+            successMessage: `Renamed to ${nextName}`,
+          },
+        );
+        closeOperationDialog(true);
+        return;
+      }
+
+      if (dialog.kind === "delete") {
+        await runFileOperation(
+          { kind: "delete", path: dialog.entry.path },
+          {
+            optimisticApply: () => applyOptimisticDelete(dialog.entry),
+            successMessage: `Deleted ${dialog.entry.name}`,
+          },
+        );
+        closeOperationDialog(true);
+        return;
+      }
+
+      const nextName = validateOperationName(operationDialogName());
+      if (!nextName) {
+        return;
+      }
+
+      await runFileOperation(
+        {
+          kind: dialog.kind,
+          directory: dialog.directory,
+          name: nextName,
+        },
+        {
+          optimisticApply: () =>
+            applyOptimisticCreate(
+              dialog.directory,
+              nextName,
+              dialog.kind === "newFolder",
+            ),
+          successMessage:
+            dialog.kind === "newFile"
+              ? `Created file ${nextName}`
+              : `Created folder ${nextName}`,
+        },
+      );
+      closeOperationDialog(true);
+    } finally {
+      setIsOperationDialogSubmitting(false);
+    }
+  };
+
+  const operationDialogTitle = () => {
+    const dialog = operationDialog();
+    if (!dialog) return "";
+    if (dialog.kind === "rename") return "Rename";
+    if (dialog.kind === "delete") return "Delete";
+    return dialog.kind === "newFile" ? "New File" : "New Folder";
+  };
+
+  const operationDialogConfirmLabel = () => {
+    if (isOperationDialogSubmitting()) {
+      return "Working...";
+    }
+
+    const dialog = operationDialog();
+    if (!dialog) return "Confirm";
+    if (dialog.kind === "delete") return "Delete";
+    if (dialog.kind === "rename") return "Rename";
+    return "Create";
+  };
+
+  const operationDialogAriaLabel = () => {
+    const dialog = operationDialog();
+    if (!dialog) return "File operation";
+    if (dialog.kind === "rename") return "Rename item";
+    if (dialog.kind === "delete") return "Delete item";
+    return dialog.kind === "newFile" ? "Create new file" : "Create new folder";
+  };
+
+  const operationDialogDeleteMessage = () => {
+    const dialog = operationDialog();
+    if (!dialog || dialog.kind !== "delete") {
+      return "";
+    }
+
+    return `Delete ${dialog.entry.isDirectory ? "folder" : "file"} "${dialog.entry.name}"?`;
+  };
+
+  const operationDialogDescription = () => {
+    const dialog = operationDialog();
+    if (!dialog) return "";
+    if (dialog.kind === "rename") {
+      return "Choose a new name for the selected item.";
+    }
+    if (dialog.kind === "delete") {
+      return "This action removes the item from disk and cannot be undone.";
+    }
+    return dialog.kind === "newFile"
+      ? "Create a new file in the current directory."
+      : "Create a new folder in the current directory.";
+  };
+
+  const operationDialogCanSubmit = () => {
+    if (isOperationDialogSubmitting()) {
+      return false;
+    }
+
+    const dialog = operationDialog();
+    if (!dialog) {
+      return false;
+    }
+
+    if (dialog.kind === "delete") {
+      return true;
+    }
+
+    const nextName = validateLeafName(operationDialogName());
+    if (!nextName.ok) {
+      return false;
+    }
+
+    if (dialog.kind === "rename") {
+      return nextName.name !== dialog.entry.name;
+    }
+
+    return true;
+  };
+
+  const operationDialogNameValidationMessage = () => {
+    const dialog = operationDialog();
+    if (!dialog || dialog.kind === "delete") {
+      return "";
+    }
+
+    const result = validateLeafName(operationDialogName());
+    if (!result.ok) {
+      return result.message;
+    }
+
+    if (dialog.kind === "rename" && result.name === dialog.entry.name) {
+      return "Name is unchanged.";
+    }
+
+    return "";
+  };
+
+  const operationDialogNamePlaceholder = () => {
+    const dialog = operationDialog();
+    if (!dialog || dialog.kind === "delete") {
+      return "";
+    }
+
+    if (dialog.kind === "rename") {
+      return dialog.entry.name;
+    }
+
+    return dialog.kind === "newFile" ? "untitled.txt" : "New Folder";
+  };
+
+  const operationDialogIsDanger = () => {
+    const dialog = operationDialog();
+    return dialog?.kind === "delete";
+  };
+
   const openRowInNewTab = (path: string) => {
     const newTab = directoryTabsStore.openTab(path);
     directoryTabsStore.activateTab(newTab.id);
@@ -531,54 +768,26 @@ export function FileListView(): JSX.Element {
     return entries[current];
   };
 
-  const renameEntry = async (entry: FileEntry) => {
-    const nextNameRaw = window.prompt("Rename to:", entry.name);
-    if (!nextNameRaw) return;
-
-    const nextName = validateOperationName(nextNameRaw);
-    if (!nextName || nextName === entry.name) {
-      return;
-    }
-
-    await runFileOperation(
-      {
-        kind: "rename",
-        path: entry.path,
-        newName: nextName,
-      },
-      {
-        successMessage: `Renamed to ${nextName}`,
-      },
-    );
+  const renameEntry = (entry: FileEntry) => {
+    openRenameDialog(entry);
   };
 
-  const deleteEntry = async (entry: FileEntry) => {
-    const confirmed = window.confirm(
-      `Delete ${entry.isDirectory ? "folder" : "file"} "${entry.name}"?`,
-    );
-    if (!confirmed) return;
-
-    await runFileOperation(
-      { kind: "delete", path: entry.path },
-      {
-        optimisticApply: () => applyOptimisticDelete(entry),
-        successMessage: `Deleted ${entry.name}`,
-      },
-    );
+  const deleteEntry = (entry: FileEntry) => {
+    openDeleteDialog(entry);
   };
 
-  const renameEntryFromContext = async () => {
+  const renameEntryFromContext = () => {
     const current = fileContextMenu();
     if (!current) return;
     dismissContextMenus();
-    await renameEntry(current.entry);
+    renameEntry(current.entry);
   };
 
-  const deleteEntryFromContext = async () => {
+  const deleteEntryFromContext = () => {
     const current = fileContextMenu();
     if (!current) return;
     dismissContextMenus();
-    await deleteEntry(current.entry);
+    deleteEntry(current.entry);
   };
 
   const queueClipboardOperation = (kind: "copy" | "cut") => {
@@ -640,38 +849,12 @@ export function FileListView(): JSX.Element {
   };
   const canPaste = () => clipboardOperation() !== null;
 
-  const createInBackground = async (kind: "newFile" | "newFolder") => {
+  const createInBackground = (kind: "newFile" | "newFolder") => {
     const current = backgroundContextMenu();
     if (!current) return;
 
-    const defaultName = kind === "newFile" ? "untitled.txt" : "New Folder";
-    const promptText =
-      kind === "newFile" ? "New file name:" : "New folder name:";
-    const nextNameRaw = window.prompt(promptText, defaultName);
-    if (!nextNameRaw) return;
-    const nextName = validateOperationName(nextNameRaw);
-    if (!nextName) return;
-
     dismissContextMenus();
-    await runFileOperation(
-      {
-        kind,
-        directory: current.directory,
-        name: nextName,
-      },
-      {
-        optimisticApply: () =>
-          applyOptimisticCreate(
-            current.directory,
-            nextName,
-            kind === "newFolder",
-          ),
-        successMessage:
-          kind === "newFile"
-            ? `Created file ${nextName}`
-            : `Created folder ${nextName}`,
-      },
-    );
+    openCreateDialog(kind, current.directory);
   };
 
   onMount(() => {
@@ -693,6 +876,11 @@ export function FileListView(): JSX.Element {
         return;
       }
       enterPathEditMode();
+      return;
+    }
+
+    // Keep keyboard routing inside the modal while an operation dialog is open.
+    if (operationDialog()) {
       return;
     }
 
@@ -747,7 +935,7 @@ export function FileListView(): JSX.Element {
       const selected = getSelectedEntry();
       if (selected) {
         e.preventDefault();
-        void renameEntry(selected);
+        renameEntry(selected);
       }
       return;
     }
@@ -756,7 +944,7 @@ export function FileListView(): JSX.Element {
       const selected = getSelectedEntry();
       if (selected) {
         e.preventDefault();
-        void deleteEntry(selected);
+        deleteEntry(selected);
       }
       return;
     }
@@ -1236,6 +1424,23 @@ export function FileListView(): JSX.Element {
     }
   });
 
+  createEffect(() => {
+    const dialog = operationDialog();
+    if (!dialog) {
+      return;
+    }
+
+    queueMicrotask(() => {
+      if (dialog.kind === "delete") {
+        operationDialogConfirmRef?.focus();
+        return;
+      }
+
+      operationDialogInputRef?.focus();
+      operationDialogInputRef?.select();
+    });
+  });
+
   return (
     <div
       ref={containerRef}
@@ -1409,6 +1614,104 @@ export function FileListView(): JSX.Element {
           }
         >
           {operationFeedback()!.message}
+        </div>
+      </Show>
+
+      <Show when={operationDialog() !== null}>
+        <div
+          class="file-list-operation-dialog-overlay"
+          role="presentation"
+          onClick={() => closeOperationDialog()}
+        >
+          <div
+            class="file-list-operation-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={operationDialogAriaLabel()}
+            aria-describedby="op-dialog-description"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeOperationDialog();
+                return;
+              }
+
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void submitOperationDialog();
+              }
+            }}
+          >
+            <div class="file-list-operation-dialog-title">
+              {operationDialogTitle()}
+            </div>
+
+            <p
+              id="op-dialog-description"
+              class="file-list-operation-dialog-description"
+            >
+              {operationDialogDescription()}
+            </p>
+
+            <Show when={operationDialog()!.kind === "delete"}>
+              <p class="file-list-operation-dialog-message danger">
+                {operationDialogDeleteMessage()}
+              </p>
+            </Show>
+
+            <Show when={operationDialog()!.kind !== "delete"}>
+              <label
+                class="file-list-operation-dialog-label"
+                for="op-name-input"
+              >
+                Name
+              </label>
+              <input
+                ref={(el) => {
+                  operationDialogInputRef = el;
+                }}
+                id="op-name-input"
+                class="file-list-operation-dialog-input"
+                value={operationDialogName()}
+                placeholder={operationDialogNamePlaceholder()}
+                onInput={(e) =>
+                  setOperationDialogName((e.target as HTMLInputElement).value)
+                }
+                aria-label="Operation name"
+                aria-invalid={
+                  operationDialogNameValidationMessage() ? "true" : "false"
+                }
+              />
+              <Show when={operationDialogNameValidationMessage()}>
+                <p class="file-list-operation-dialog-validation" role="status">
+                  {operationDialogNameValidationMessage()}
+                </p>
+              </Show>
+            </Show>
+
+            <div class="file-list-operation-dialog-actions">
+              <button
+                type="button"
+                class="file-list-op-dialog-cancel"
+                onClick={closeOperationDialog}
+                disabled={isOperationDialogSubmitting()}
+              >
+                Cancel
+              </button>
+              <button
+                ref={(el) => {
+                  operationDialogConfirmRef = el;
+                }}
+                type="button"
+                class={`file-list-op-dialog-confirm${operationDialogIsDanger() ? " danger" : ""}`}
+                onClick={() => void submitOperationDialog()}
+                disabled={!operationDialogCanSubmit()}
+              >
+                {operationDialogConfirmLabel()}
+              </button>
+            </div>
+          </div>
         </div>
       </Show>
 

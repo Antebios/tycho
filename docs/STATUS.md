@@ -3,7 +3,7 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented)
 - Overall status: In progress
-- Last reviewed: May 7, 2026
+- Last reviewed: May 12, 2026
 
 ## Summary
 
@@ -32,6 +32,17 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - CSS added to `App.css` for all profile control elements (`.header-profiles`, `.header-profile-input`, `.header-profile-select`, `.header-profile-btn`, `.header-profile-status`)
 - Added E2E-PERSIST-003: full save/load/delete workspace profile flow through header controls
 - All 3 persistence E2E tests passing; all 65 TypeScript unit tests passing; `bun run build` clean
+
+## Completed in Latest Pass (May 12, 2026)
+
+**Stage 3.4 App-Native File Operation Dialogs:**
+
+- Replaced `window.prompt` / `window.confirm` flows in `FileListView.tsx` with app-native modal dialog UI for rename/delete/new file/new folder
+- Added operation dialog state machine (`operationDialog`) with submit/cancel flow, keyboard Enter/Escape support, focus management, and submit-state guard
+- Preserved existing command wiring so context-menu and keyboard entry points still route through shared handlers
+- Added modal styling in `FileListView.css` (overlay, panel, input/actions)
+- Updated E2E file operation tests to use app-native dialog controls instead of prompt/confirm stubs
+- Verification: `bun run test:ts` (65/65), `bun run test:e2e -- tests/e2e/file-operations.spec.ts` (4/4), `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` (3/3), `bun run build` (pass)
 
 ## Completed in Latest Pass (April 28, 2026)
 

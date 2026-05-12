@@ -69,7 +69,7 @@ Treat MVP1 as in progress.
 
 - Tree expand interaction customization (single-click vs double-click preference) is deferred until a user preference system exists
 - Stage 3.3 **complete** (April 15): breadcrumb truncation with tooltips/accessibility (title, aria-label), rapid tab-switch consistency hardening (tab existence guards, redundant state prevention)
-- Stage 3.4 is partially implemented: core operations are wired, with remaining polish focused on replacing prompt/confirm flows with app-native dialogs/feedback
+- Stage 3.4 is partially implemented: browser-native prompt/confirm flows for rename/delete/new file/new folder have been replaced with app-native operation dialogs; remaining polish is broader UX refinement and any additional component-level coverage
 - Component isolation tests (CT-COMP-001) deferred (solid-testing-library setup needed)
 - IPC contract tests (IT-IPCFLOW-001) remain planned; persistence coverage has started with targeted unit + E2E tests
 

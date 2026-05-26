@@ -266,6 +266,7 @@ export function FileListView(): JSX.Element {
   let containerRef!: HTMLDivElement;
   let tbodyRef!: HTMLTableSectionElement;
   let breadcrumbInputRef: HTMLInputElement | undefined;
+  let operationDialogRef: HTMLDivElement | undefined;
   let operationDialogInputRef: HTMLInputElement | undefined;
   let operationDialogConfirmRef: HTMLButtonElement | undefined;
 
@@ -567,6 +568,13 @@ export function FileListView(): JSX.Element {
   const submitOperationDialog = async () => {
     const dialog = operationDialog();
     if (!dialog || isOperationDialogSubmitting()) {
+      return;
+    }
+
+    // Guard against submitting with invalid state (e.g. Enter pressed while
+    // inline validation shows an error). The confirm button is already disabled
+    // in this state, but Enter on the dialog element bypasses that guard.
+    if (!operationDialogCanSubmit()) {
       return;
     }
 
@@ -1624,6 +1632,9 @@ export function FileListView(): JSX.Element {
           onClick={() => closeOperationDialog()}
         >
           <div
+            ref={(el) => {
+              operationDialogRef = el;
+            }}
             class="file-list-operation-dialog"
             role="dialog"
             aria-modal="true"
@@ -1640,6 +1651,29 @@ export function FileListView(): JSX.Element {
               if (e.key === "Enter") {
                 e.preventDefault();
                 void submitOperationDialog();
+                return;
+              }
+
+              if (e.key === "Tab" && operationDialogRef) {
+                const focusable = Array.from(
+                  operationDialogRef.querySelectorAll<HTMLElement>(
+                    "button:not([disabled]), input:not([disabled])",
+                  ),
+                );
+                if (focusable.length === 0) return;
+                const currentIndex = focusable.indexOf(
+                  document.activeElement as HTMLElement,
+                );
+                e.preventDefault();
+                if (e.shiftKey) {
+                  const prevIndex =
+                    currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1;
+                  focusable[prevIndex].focus();
+                } else {
+                  const nextIndex =
+                    currentIndex >= focusable.length - 1 ? 0 : currentIndex + 1;
+                  focusable[nextIndex].focus();
+                }
               }
             }}
           >

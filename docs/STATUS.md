@@ -3,7 +3,15 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented)
 - Overall status: In progress
-- Last reviewed: May 12, 2026
+- Last reviewed: July 10, 2026
+
+## ⚠️ In-Progress: GUI Redesign Exploration (Not Yet Finalized)
+
+The user is dissatisfied with the current MVP1 GUI look and feel and wants a VS Code-like redesign before further feature work. A UX rendering exploration session produced multiple static HTML mockups and narrowed toward a direction, **but final sign-off has not been given yet.**
+
+**Before doing any further GUI/redesign work, read `docs/renderings/README.md` first** — it has the full session log, current decision status, and explicit "next steps when resuming." Do not restart this exploration from scratch.
+
+Short version: user favors "Dense Power User" (`docs/renderings/03-Dense-Power-User/` and its extended `06-Dense-Power-User-v2/` variant set covering List/Tree/Icon/Grid views, split panes, and an extensible side panel). A related architecture decision was made and recorded as `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering, so a future settings/theming system can adjust density/features per user without a rewrite). Real SolidJS implementation has **not** started — this is still at the mockup/decision stage.
 
 ## Summary
 

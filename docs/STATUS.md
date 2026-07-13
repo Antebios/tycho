@@ -1,15 +1,123 @@
 # Tycho Status
 
-## Current Milestone
-
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 not started; Stage 4 partial (panel persistence complete)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented)
 - Overall status: In progress
-- Last reviewed: April 10, 2026
+- Last reviewed: July 13, 2026
+
+## ✅ GUI Re-skin Phase 1 Landed (Dense Power User)
+
+The user was dissatisfied with the current MVP1 GUI look and feel and wanted a VS Code-like redesign before further feature work. A multi-round UX rendering exploration (11 static HTML mockups across `docs/renderings/`) concluded with a **final decision**: the visual direction is **Dense Power User** (`docs/renderings/03-Dense-Power-User/` + `docs/renderings/06-Dense-Power-User-v2/`, covering List/Tree/Icon/Grid views, split panes, and an extensible side panel). `08-Retro-Terminal` was loved but explicitly **deferred** as a future theme (plus its own future keyboard-command style), not rejected.
+
+**Phase 1 of the visual re-skin (style-parity, no new functionality) is now complete**, landed across 6 reviewable sub-passes per `docs/DECISIONS.md` ADR-013 (token-based styling):
+
+1. **Design tokens** — `src/App.css` `:root` now defines the full Dense Power User palette/spacing/typography as `--dpu-*` custom properties, sourced directly from the mockup's own CSS (`docs/renderings/03-Dense-Power-User/code.html`). Pre-existing semantic names (`--surface`, `--primary`, `--outline`, `--on-surface`, etc.) were remapped onto these tokens via `var()` indirection so every consuming component re-skinned automatically.
+2. **Shell chrome** — `Header.tsx`/`ActivityBar.tsx`/`StatusBar.tsx` restyled to a 28px dense menu bar, a narrowed 48px activity rail with a 2px accent-strip active state, and a distinctive blue accent-banner status bar.
+3. **Explorer tree** — `FileTreeView.tsx` restyled to 22px dense rows, flat hover/selected states with a left accent rail, and 16px indent steps matching the mockup.
+4. **File list / table** — `FileListView.tsx`/`.css` restyled: directory tabs with an accent-underline active state, a bordered "nav instrument" breadcrumb, 22px table rows, uppercase column headers, and monospace tabular numerals for size/modified columns.
+5. **Side panel & bottom dock** — `Panel.tsx` headers restyled to uppercase small-caps "pane-title" treatment matching the mockup; bottom-dock tab strip switched to flat tabs with an accent-underline active state.
+6. **Final polish** — cross-cutting sweep: fixed several icon/border colors that were mismapped to the wrong semantic token (e.g. header search icon/placeholder was using a border-color token instead of a text-color token, header action buttons used a near-invisible container tone), confirmed no stray hardcoded hex values remain outside the token definitions themselves, and verified panel-docking (drag/drop between left/right/bottom docks) still works correctly against the new chrome.
+
+Verification for every sub-pass: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (95/95 passing throughout, zero regressions), `bun run build` (clean), plus Playwright screenshots of the running dev server confirming each visual change and all dock states (collapsed/expanded/hover/panel-swap).
+
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) has NOT started** and requires a settings/feature-flag schema per ADR-013 before implementation. See `docs/renderings/README.md` for the full exploration log, decision record, and Phase 2 resume instructions.
+
+### Panel-Docking Hardening (prior workstream, completed before the re-skin)
+
+- Added a shared `dragState` module (`src/mainview/state/dragState.ts`) so panel headers, bottom-dock tabs, and ActivityBar icons are all consistent drag sources for redocking.
+- Fixed a real bug in `WorkspaceShell.tsx`: hidden/collapsed dock regions previously rendered no dropzone element at all, making it impossible to drag a module back into a closed dock. Dropzones are now always mounted, with a slim animated drop-hint sliver shown while dragging.
+- Made panel headers and individual bottom-dock tabs directly draggable (previously only ActivityBar icons could initiate a redock).
+- Extracted panel-docking's state-transition logic into pure, framework-free functions in `src/mainview/state/panelStoreHelpers.ts` (solid-js's `createStore` dev instrumentation cannot be exercised inside Vitest in this repo, so testable logic must live outside the store itself — matching the existing convention used by `fileListStoreHelpers.ts`/`workspaceStoreHelpers.ts`). `panelStore.ts` is now a thin shell delegating to these helpers.
+- Fixed a real bug found during extraction: moving a module *out of* the bottom dock could incorrectly wipe unrelated entries from `bottomTabOrder`.
+- Added 30 new unit tests in `tests/unit/panelStoreHelpers.test.ts` covering moveModule, toggleModule, openModule, setActiveDockModule, and stored-state merging/self-healing. (Note: `docs/ROADMAP.md`'s Testing Evidence table previously claimed pre-existing panelStore coverage that did not actually exist — this is now real.)
+- Verified: `bun run test:ts` (95/95 passing) and `bun run build` both pass with no regressions.
 
 ## Summary
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired: `FileTreeView` loads real filesystem data from a Tauri IPC command, keyboard navigation (WAI-ARIA), caret click, and double-click expand/collapse all work. Stage 3 file-management UI has not started. Stage 4 has panel-level persistence complete, with workspace/tab persistence still pending.
+Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is **complete**: panel persistence, workspace/tab persistence, per-tab view state persistence, snapshot migration, named workspace profile persistence, and user-facing profile save/load/delete UI are implemented and covered by tests.
+
+## Completed in Latest Pass (April 23, 2026)
+
+**Stage 4 Per-Tab View State Persistence:**
+
+- Extended `WorkspaceSnapshot` with a `tabViewState: Record<string, TabViewState>` map storing `sortBy`, `sortAsc`, and `filterText` per directory path
+- Added `normalizeTabViewStateMap` helper and `normalizeTabViewState` to validate restored tab preferences with safe defaults
+- Added `workspaceStore.setTabViewState(path, state)` to persist per-tab settings on every sort or filter change
+- Updated `fileListStore.ts` to persist sort/filter changes and restore saved settings via `restoreTabViewState(path)`
+- Updated `FileListView.tsx` to call `restoreTabViewState` when navigating between directories (wrapped in `untrack` to prevent reactive loops)
+- Added 4 new `workspaceStoreHelpers` unit test cases (tabViewState normalization, malformed field fallback, blank key rejection)
+- Added `E2E-PERSIST-002` test: verifies sort state restores across a full page reload
+- Hardened E2E row context-menu dispatch pattern to use `dispatchEvent("contextmenu")` instead of `click({button: "right"})` to eliminate Playwright stability timeouts during reactive rerenders
+
+## Completed in Latest Pass (May 7, 2026)
+
+**Stage 4 Named Workspace Profile User-Facing UI:**
+
+- Added profile save/load/delete controls directly in the app header (`Header.tsx`)
+- Profile name input, Save button, profile selector dropdown, Load/Delete buttons, and status feedback span are live in the header bar
+- Profile controls are hidden in narrow viewports (<900px) via responsive CSS
+- CSS added to `App.css` for all profile control elements (`.header-profiles`, `.header-profile-input`, `.header-profile-select`, `.header-profile-btn`, `.header-profile-status`)
+- Added E2E-PERSIST-003: full save/load/delete workspace profile flow through header controls
+- All 3 persistence E2E tests passing; all 65 TypeScript unit tests passing; `bun run build` clean
+
+## Completed in Latest Pass (May 12, 2026)
+
+**Stage 3.4 App-Native File Operation Dialogs:**
+
+- Replaced `window.prompt` / `window.confirm` flows in `FileListView.tsx` with app-native modal dialog UI for rename/delete/new file/new folder
+- Added operation dialog state machine (`operationDialog`) with submit/cancel flow, keyboard Enter/Escape support, focus management, and submit-state guard
+- Preserved existing command wiring so context-menu and keyboard entry points still route through shared handlers
+- Added modal styling in `FileListView.css` (overlay, panel, input/actions)
+- Updated E2E file operation tests to use app-native dialog controls instead of prompt/confirm stubs
+- Verification: `bun run test:ts` (65/65), `bun run test:e2e -- tests/e2e/file-operations.spec.ts` (4/4), `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` (3/3), `bun run build` (pass)
+
+## Completed in Latest Pass (April 28, 2026)
+
+**Stage 4 Snapshot Migration Contract:**
+
+- Implemented explicit versioned snapshot migration flow in `workspaceStoreHelpers.ts`
+- Added migration behavior for unversioned legacy snapshots and v1 snapshots to current snapshot version
+- Added unsupported-future-version fallback to safe defaults
+- Added unit tests for migration paths and fallback behavior (`tests/unit/workspaceStoreHelpers.test.ts`)
+
+**Stage 4 Named Workspace Profiles:**
+
+- Added `workspaceProfilesHelpers.ts` for profile-name normalization, persisted profile-state normalization, profile upsert/delete operations, and alphabetical listing
+- Added `workspaceStore` profile APIs: `listProfiles`, `saveProfile`, `loadProfile`, `deleteProfile`
+- Added `workspaceProfileActions.ts` to apply a loaded profile across directory tabs, explorer selection, and file-list view state
+- Added 8 unit tests for profile helper behavior (`tests/unit/workspaceProfilesHelpers.test.ts`)
+
+## Completed in Prior Pass (April 22, 2026)
+
+**Stage 4 Workspace Persistence Start:**
+
+- Added `workspaceStore.ts` as the workspace-level localStorage persistence boundary for open directory tabs, active tab path, and selected path
+- Wired `directoryTabsStore.ts` and `explorerStore.ts` to persist workspace context as tabs open/activate/close/reorder and as selection changes
+- Updated `FileTreeView.tsx` startup logic to prefer restored workspace paths instead of overwriting them with the first explorer shortcut
+- Hardened the tree startup fallback path so restored workspace state survives section-build failures
+- Added persistence-focused tests:
+  - `tests/unit/workspaceStoreHelpers.test.ts` for normalization and invalid-state fallback
+  - `tests/e2e/workspace-persistence.spec.ts` for tab + active-directory restore across reload
+
+## Completed in Latest Pass (April 15, 2026)
+
+**Test Infrastructure & Verification (Increments 2–5):**
+
+- Extracted fileListViewHelpers.ts (validateLeafName, buildChildPath, buildErrorFeedbackMessage) with 20 unit tests (UT-FILELIST-001–003)
+- Extracted fileListStoreHelpers.ts (sortEntries, filterAndSortEntries, getNextSelectionIndex) with 11 unit tests (UT-STORE-001–003)
+- Created Playwright e2e/file-operations.spec.ts with 4 file-operation workflow tests (E2E-OPS-001–004)
+- Refactored fileListStore.ts and FileListView.tsx to use extracted helpers (zero regressions)
+- Set up E2E Tauri mock infrastructure with deterministic dialog handling (solved native dialog deadlock)
+- **Full test gate verified: 208 total tests passing** (14 Rust + 148 solid-tree + 40 TS + 6 E2E)
+
+**UI Polish (April 14, 2026):**
+
+- Breadcrumb deep-path truncation: segments max-width 120px (200px for current segment) with ellipsis
+- Breadcrumb tooltips and accessibility: title and aria-label attributes on all breadcrumb segments
+- Breadcrumb horizontal scroll: breadcrumb trail supports smooth scroll for very deep paths
+- Tab switch consistency hardening: added guards for non-existent tabs + console warnings
+- Tab state deduplication: prevents redundant activateTab calls; prevents unnecessary navigation during rapid clicks
+- Tab close semantics refined: clearer distinction between active vs inactive tab close behavior
 
 ## Completed In MVP1 So Far
 
@@ -22,11 +130,39 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 - Main app now consumes `@tycho/solid-tree` via Bun workspace dependency (`workspace:*`) using package imports (no relative source-path imports)
 - Tauri `read_dir_tree` IPC command (recursive directory tree, folders-first sort, depth limit)
 - Synthetic double-click toggle on stable container (bypasses SolidJS remount issue)
+- Explorer section architecture and runtime location population in `FileTreeView`
+- Center workspace now defaults to `file-list` view and ignores stale persisted `home` override during restore
+- Tauri `list_directory` IPC command and typed frontend integration (`DirectoryListing`, `FileEntry`)
+- `FileListView` delivered with details columns (Name/Type/Modified/Size), sorting, loading/error/empty states, compact table density, and draggable column resizing
+- File list regex filter/search-in-folder is implemented (live filtering with invalid-regex fallback)
+- File list row interactions are implemented (single-click select, keyboard navigation, Enter to open directory)
+- File list active-row keyboard feedback is implemented (high-contrast selected row styling)
+- Breadcrumb navigation is implemented, including clickable ancestors and editable full path mode
+- Breadcrumb full path copy is implemented (copy action with success/failure feedback)
+- Directory tabs are implemented for open/switch/close in center workspace
+- Directory tab path updates are in-place during navigation (active tab updates instead of creating a new tab)
+- Directory tab reordering is implemented with pointer/mouse interaction tuned for Tauri webview reliability
+- Global tab keyboard shortcuts are implemented (close, next/previous, open new tab from current directory)
+- File list -> tree active-directory synchronization is implemented for directory opens
+- Tree context menu supports "Open in New Tab" for directory targets
+- File list context menu supports "Open in New Tab" for directory rows
+- Ctrl/Cmd + left-click on a directory row in file list opens that directory in a new tab
+- Typed file-operation command layer is implemented end-to-end (frontend contracts + Rust command)
+- File operations are implemented end-to-end for rename, delete, new file, and new folder
+- File list context menus include copy/cut/paste actions with internal clipboard state
+- File list keyboard clipboard actions are implemented (Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V)
+- Workspace-level persistence is implemented for open directory tabs, active tab path, and selected directory
+- Center workspace restores the last open directory context on reload, including tab strip state
 
 ## Still Planned In MVP1
 
-- File management UI (Stage 3): file list views, tab system, breadcrumb, context menus
-- Workspace-level persistence (`workspaceStore`) and restore behavior (Stage 4 remaining)
+- Stage 3.4 remaining: replace prompt/confirm-based file-operation UX with app-native dialogs/feedback surfaces
+- User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented
+
+## Stage 4 Kickoff Focus
+
+1. Stage 3.4 polish: replace prompt/confirm file-operation UX with app-native dialogs/feedback.
+2. User-facing preferences framework: defer until preferences are designed at MVPx boundary.
 
 ## Agent Guidance
 

@@ -1,345 +1,327 @@
-# Session Resume Guide – How to Pick Up Tycho Work
+# Session Resume Guide - Tycho MVP1
 
-## Latest Session Snapshot (April 9, 2026)
+## Latest Session Snapshot (May 12, 2026 — Stage 3.4 App-Native File Operation Dialogs)
 
-Use this section first when resuming tomorrow. It reflects the current UI shell state from the latest edits.
+This file is the authoritative resume point for the latest implementation pass.
 
-### What Was Completed Today
-- Docking model is active and persisted by module: left = Primary, right = Secondary, bottom = tabbed.
-- Right-click context menu for module relocation is wired in the activity gutter and workspace shell.
-- Drag-to-dock is enabled with drop-zone highlighting for left, right, and bottom regions.
-- Bottom panel duplicate header issue was resolved: bottom tabs now render in the panel header row.
-- Duplicate panel sub-labels (internal view IDs such as `file-tree`, `search`, `home`) were removed from headers.
-- Left activity gutter shortcuts now toggle their panel:
-  - Click when closed -> opens panel and focuses module.
-  - Click when open and already active -> closes panel.
+## Current MVP1 Stage Status
 
-### Current UX Decisions (Locked For Now)
-- Settings and Account icons are in the left activity gutter (not in top header actions).
-- Home icon remains in gutter for now as a center-view shortcut; defer redesign/removal until later.
-- Bottom panel header uses tabs as the primary label/navigation surface.
+- Stage 1: Complete (stabilizing)
+- Stage 2: Complete
+- Stage 3: Complete functionally; Stage 3.4 polish still remains
+- Stage 4: **Complete**
+  - Panel persistence: complete
+  - Workspace/tab persistence: complete
+  - Per-tab view state persistence: complete
+  - Snapshot migration contract: complete
+  - Named workspace profile persistence: complete (store/action layer)
+  - User-facing profile UI: complete (Header.tsx controls)
+  - Profile E2E coverage: complete (E2E-PERSIST-003)
 
-### Files Touched For These Behaviors
-- `src/mainview/state/panelStore.ts`
-- `src/mainview/components/ActivityBar.tsx`
+## What Was Completed Today (May 12)
+
+### 1. App-native file operation dialogs in FileListView.tsx
+
+- Replaced browser-native `window.prompt` / `window.confirm` in rename/delete/new file/new folder flows with app-native modal dialogs
+- Added `operationDialog` state model with explicit kinds (`rename`, `delete`, `newFile`, `newFolder`)
+- Added submit/cancel lifecycle with Enter/Escape handling, submit guards, and context-aware button labels
+- Added focus management: input focus/select for name dialogs; confirm-button focus for delete dialogs
+
+### 2. Modal UX polish in FileListView.css
+
+- Added modal overlay, panel, animation, and action button styling
+- Added delete danger-state treatment for both message and confirm action
+- Added input invalid-state styling and inline validation message styling
+
+### 3. Updated E2E coverage for app-native dialogs
+
+- Updated `tests/e2e/file-operations.spec.ts` to remove prompt/confirm stubs
+- Tests now interact directly with app-native modal controls for rename/delete/new file/new folder
+- Existing persistence coverage remains green, including profile save/load/delete flow
+
+### 4. Documentation updated
+
+- `docs/STATUS.md`
+- `docs/MVP1/STAGE-3-FILE-UI.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/HANDOFF/SESSION-RESUME.md` (this file)
+
+## Validation Completed Today
+
+- `bun run test:rust` ✓ — 14 Rust unit tests passing
+- `bun run test:solid-tree` ✓ — 148 solid-tree tests passing
+- `bun run test:ts` ✓ — 65 TypeScript unit tests passing
+- `bun run test:e2e -- tests/e2e/file-operations.spec.ts` ✓ — 4/4 passing
+- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` ✓ — 3/3 passing
+- `bun run build` ✓ — clean production build
+
+## What Is User-Visible Right Now
+
+- Rename/delete/new file/new folder flows are now app-native dialogs
+- Delete actions now present explicit danger messaging in the dialog
+- Name-based dialogs show inline validation for invalid names and unchanged rename targets
+
+## Files Changed Today
+
+### Code
+
+- `src/mainview/components/views/FileListView.tsx`
+- `src/mainview/components/views/FileListView.css`
+
+### Tests
+
+- `tests/e2e/file-operations.spec.ts`
+
+### Docs
+
+- `docs/STATUS.md`
+- `docs/MVP1/STAGE-3-FILE-UI.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/HANDOFF/SESSION-RESUME.md`
+
+## Architectural Notes To Preserve
+
+- Keep profile storage separate from the active workspace snapshot storage.
+  - Active workspace key: `tycho:workspace-state`
+  - Profile storage key: `tycho:workspace-profiles`
+- Keep profile loading orchestration outside `workspaceStore`.
+  - `workspaceStore` owns persisted state.
+  - `workspaceProfileActions` coordinates application across tabs/explorer/file-list.
+- Do not reintroduce reactive coupling between `FileListView` load effects and persisted `tabViewState`.
+  - Continue using `untrack(() => ...)` around restore reads.
+
+## What Remains Next
+
+### Remaining MVP1 work
+
+1. Stage 3.4 final polish: continue refining dialog UX copy/interaction details and add any desired component-level coverage.
+2. User preference framework — deferred to MVP1/MVP2 boundary decision.
+
+## Recommended Resume Checklist
+
+1. Read `docs/STATUS.md`
+2. Read `docs/AGENTS/CURRENT-STATE.md`
+3. Read `docs/MVP1/STAGE-3-FILE-UI.md` (Stage 3.4 scope)
+4. Run:
+
+```bash
+bun run test:ts
+bun run build
+```
+
+5. Decide whether any additional Stage 3.4 UX refinements are needed before MVP1 closeout.
+
+## Suggested First File To Open
+
+- `src/mainview/components/views/FileListView.tsx`
+
+Reason: File operation dialogs now live here and remain the primary Stage 3.4 refinement surface.
+
+## Current Expected Baseline
+
+- `bun run test:ts` passes (65 tests)
+- `bun run test:e2e -- tests/e2e/file-operations.spec.ts` passes (4 tests)
+- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` passes (3 tests)
+- `bun run build` passes
+- Workspace persistence and file operation UX behavior both work end-to-end
+
+## Latest Session Snapshot (April 28, 2026 — Stage 4 Snapshot Migration + Named Profile Persistence)
+
+This file is the authoritative resume point for the latest implementation pass.
+
+## Current MVP1 Stage Status
+
+- Stage 1: Complete (stabilizing)
+- Stage 2: Complete
+- Stage 3: Complete functionally; Stage 3.4 polish still remains
+- Stage 4: Partial
+  - Panel persistence: complete
+  - Workspace/tab persistence: complete
+  - Per-tab view state persistence: complete
+  - Snapshot migration contract: complete
+  - Named workspace profile persistence: implemented at the store/action layer
+  - Remaining Stage 4 gap: user-facing profile UI/command surface + integration/E2E profile coverage
+
+## What Was Completed Today (April 28)
+
+### 1. Snapshot migration contract
+
+- Bumped `WORKSPACE_STATE_VERSION` from `1` to `2`
+- Added explicit version migration flow in `src/mainview/utils/workspaceStoreHelpers.ts`
+- Supported restore behavior now is:
+  - unversioned legacy snapshot -> v1 -> v2
+  - v1 snapshot -> v2
+  - unsupported future version -> safe default snapshot
+- `normalizeWorkspaceSnapshot()` now always returns the current version after normalization
+
+### 2. Named workspace profile persistence
+
+- Added `src/mainview/utils/workspaceProfilesHelpers.ts`
+- Added profile model and helpers:
+  - `WorkspaceProfile`
+  - `WorkspaceProfilesState`
+  - `normalizeProfileName()`
+  - `normalizeWorkspaceProfilesState()`
+  - `upsertWorkspaceProfile()`
+  - `removeWorkspaceProfile()`
+  - `getWorkspaceProfileNames()`
+- Added separate profile storage key: `tycho:workspace-profiles`
+- Extended `src/mainview/state/workspaceStore.ts` with:
+  - `profilesState`
+  - `setSnapshot()`
+  - `listProfiles()`
+  - `saveProfile(name)`
+  - `loadProfile(name)`
+  - `deleteProfile(name)`
+
+### 3. Profile application orchestration
+
+- Added `src/mainview/state/workspaceProfileActions.ts`
+- This module applies a loaded profile across the existing state boundaries instead of coupling stores directly together
+- Load flow currently does:
+  - restore tab roster and active tab via `directoryTabsStore.restoreFromWorkspaceSnapshot()`
+  - restore selected path via `explorerStore.restoreFromWorkspaceSnapshot()`
+  - restore file-list sort/filter state via `fileListActions.restoreTabViewState(path)`
+  - reset file-list view state for empty profiles via `fileListActions.resetViewState()`
+
+### 4. State store restore hooks
+
+- Added `restoreFromWorkspaceSnapshot(snapshot)` to `src/mainview/state/directoryTabsStore.ts`
+- Added `restoreFromWorkspaceSnapshot(snapshot)` to `src/mainview/state/explorerStore.ts`
+- Added `resetViewState()` to `src/mainview/state/fileListStore.ts`
+
+### 5. Tests added/updated
+
+- Updated `tests/unit/workspaceStoreHelpers.test.ts`
+  - added migration coverage for unversioned snapshots
+  - added migration coverage for v1 snapshots
+  - added future-version fallback coverage
+- Added `tests/unit/workspaceProfilesHelpers.test.ts`
+  - profile-name normalization
+  - invalid profile-state fallback
+  - migrated stored snapshot normalization
+  - profile upsert/delete behavior
+  - alphabetical listing behavior
+
+### 6. Documentation updated
+
+- `docs/STATUS.md`
+- `docs/MVP1/README.md`
+- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/MVP1/TEST-TRACKER.md`
+
+## Validation Completed Today
+
+Verified directly in this session:
+
+- `bun run test:ts` ✓
+  - 65 TypeScript unit tests passing
+- `bun run build` ✓
+
+Important note:
+
+- The full `bun run test` gate was not rerun after today’s profile-layer work.
+- The last documented full-gate baseline remains the previously verified all-suite run.
+
+## What Is User-Visible Right Now
+
+Currently user-visible in the UI:
+
+- existing workspace persistence behavior
+  - open directory tabs restore
+  - active directory restores
+  - per-tab sort/filter state restores
+
+Not yet user-visible in the UI:
+
+- named workspace profile save/load/delete
+
+The profile feature exists only at the store/action layer right now. There is no button, menu, dialog, or command surface wired to it yet.
+
+## Files Changed Today
+
+### Code
+
+- `src/mainview/utils/workspaceStoreHelpers.ts`
+- `src/mainview/utils/workspaceProfilesHelpers.ts`
+- `src/mainview/state/workspaceStore.ts`
+- `src/mainview/state/workspaceProfileActions.ts`
+- `src/mainview/state/directoryTabsStore.ts`
+- `src/mainview/state/explorerStore.ts`
+- `src/mainview/state/fileListStore.ts`
+
+### Tests
+
+- `tests/unit/workspaceStoreHelpers.test.ts`
+- `tests/unit/workspaceProfilesHelpers.test.ts`
+
+### Docs
+
+- `docs/STATUS.md`
+- `docs/MVP1/README.md`
+- `docs/MVP1/STAGE-4-PERSISTENCE.md`
+- `docs/AGENTS/CURRENT-STATE.md`
+- `docs/MVP1/TEST-TRACKER.md`
+
+## Architectural Notes To Preserve
+
+- Keep profile storage separate from the active workspace snapshot storage.
+  - Active workspace key: `tycho:workspace-state`
+  - Profile storage key: `tycho:workspace-profiles`
+- Keep profile loading orchestration outside `workspaceStore`.
+  - `workspaceStore` owns persisted state.
+  - `workspaceProfileActions` coordinates application across tabs/explorer/file-list.
+- Do not reintroduce reactive coupling between `FileListView` load effects and persisted `tabViewState`.
+  - Continue using `untrack(() => ...)` around restore reads.
+
+## What Remains Next
+
+### Immediate next Stage 4 work
+
+1. Add a user-facing workflow for saving, loading, and deleting workspace profiles.
+2. Add integration/E2E coverage for profile switching and restore behavior.
+3. Keep that UI minimal and MVP1-scoped.
+
+### Still pending outside this Stage 4 slice
+
+1. Stage 3.4 UX polish
+2. App-native dialogs/feedback replacing prompt/confirm flows
+3. Broader user preference framework
+
+## Recommended Resume Checklist For Tomorrow
+
+1. Read `docs/STATUS.md`
+2. Read `docs/AGENTS/CURRENT-STATE.md`
+3. Read `docs/MVP1/STAGE-4-PERSISTENCE.md`
+4. Read this file
+5. Run:
+
+```bash
+bun run test:ts
+bun run build
+```
+
+1. Decide the MVP1 profile surface before coding.
+
+- minimal menu in shell
+- temporary command-style UI
+- small dialog in an existing panel/header area
+
+1. After choosing the surface, wire `workspaceProfileActions` into that UI.
+1. Then add Playwright coverage for save/load/delete profile flow.
+
+## Suggested First File To Open Tomorrow
+
 - `src/mainview/components/WorkspaceShell.tsx`
-- `src/mainview/components/Panel.tsx`
-- `src/App.css`
 
-### Resume Tomorrow: Suggested First Steps
-1. Run app and verify interaction flow manually:
-  - Activity icon click toggle open/close
-  - Right-click move menu
-  - Drag module between docks
-  - Bottom tab switching in header
-2. Decide Home icon direction:
-  - keep as center reset shortcut, or
-  - remove from gutter and keep only initial landing behavior
-3. Add behavior to Settings and Account icons (currently visual only).
-4. Add targeted tests for `toggleModule` behavior in panel store to prevent regressions.
+Reason:
 
-### Known Follow-Up Gaps
-- No dedicated tests yet for the new gutter toggle behavior (`toggleModule`).
-- Context menu and drag interactions are implemented but would benefit from component-level tests.
+- It is the most likely minimal place to expose profile save/load/delete without introducing a large new UI system.
 
-This guide helps you resume Tycho development after a break, ensuring you understand the current state, recent changes, and what's next on the roadmap.
+## Current Expected Baseline
 
-## Quick Orientation (5 minutes)
-
-### Current Status
-- **MVP1: COMPLETE** (March 31, 2026)
-  - 📋 Shell foundation (dockable panels, activity bar, resize)
-  - 📋 File tree (virtualized, 50K+ nodes, keyboard accessible)
-  - 📋 File list views (list, details, grid, gallery modes)
-  - 📋 Tab system (create, close, reorder, persist)
-  - 📋 Breadcrumb navigation
-  - 📋 Context menus (cut, copy, paste, delete, rename)
-  - 📋 Workspace persistence (localStorage + profiles)
-  - 📋 200+ unit tests (>85% coverage)
-
-- **MVP2: PLANNED** (Q2 2026)
-  - 📋 Plugin host API
-  - 📋 4 built-in plugins (Git, Search, Diff, Formatter)
-  - 📋 Settings panel
-  - 📋 Manifest validation
-
-### Code Layout
-```
-/home/richard/dev/tycho-tauri/
-├── docs/                    # ← YOU ARE HERE
-│   ├── README.md           # Overview and quick nav
-│   ├── ARCHITECTURE.md     # Detailed design
-│   ├── ROADMAP.md          # MVP1–MVP4 timeline
-│   ├── DECISIONS.md        # ADR log
-│   ├── QUICK-START.md      # 5-min dev setup
-│   ├── MVP1/               # Historical docs (4 stages)
-│   ├── MVP2/MVP3/MVP4/     # Future milestone plans
-│   └── HANDOFF/            # This file + checklists
-├── src/                     # Frontend (SolidJS)
-│   ├── App.tsx             # Root component
-│   ├── mainview/           # Main UI (Shell, Panel, FileTree, etc.)
-│   └── stores/             # State (panelStore, workspaceStore)
-├── src-tauri/              # Rust backend
-│   ├── src/lib.rs          # Tauri initialization
-│   └── src/commands/       # IPC commands (files, git, etc.)
-├── packages/solid-tree/    # Headless tree library (npm package)
-├── docs-old/               # Legacy docs (reference only)
-└── [config files: vite.config.ts, tauri.conf.json, tsconfig.json, etc.]
-```
-
-### Key Files to Know
-
-| File | Purpose | Status |
-|------|---------|--------|
-| `src/App.tsx` | Root component | MVP1 📋 |
-| `src/mainview/WorkspaceShell.tsx` | Layout orchestrator | MVP1 📋 |
-| `src/stores/panelStore.ts` | Panel state | MVP1 📋 |
-| `src/stores/workspaceStore.ts` | Workspace state | MVP1 📋 |
-| `packages/solid-tree/src/index.ts` | Headless tree library | MVP1 📋 |
-| `src/mainview/FileTree.tsx` | Tree UI wrapper | MVP1 📋 |
-| `src/mainview/FileListView.tsx` | List/grid views | MVP1 📋 |
-| `src-tauri/src/commands/` | IPC handlers | MVP1 📋 |
-
-## Understanding MVP1
-
-Read the MVP1 docs in order:
-1. **[MVP1 Overview](../MVP1/README.md)** – Status, deliverables, testing
-2. **[Stage 1: Shell](../MVP1/STAGE-1-SHELL-FOUNDATION.md)** – Layout, panels, CSS Grid
-3. **[Stage 2: Tree](../MVP1/STAGE-2-TREE-NAVIGATION.md)** – Headless tree, virtualization, keyboard nav
-4. **[Stage 3: UI](../MVP1/STAGE-3-FILE-UI.md)** – List views, tabs, breadcrumb, context menus
-5. **[Stage 4: Persistence](../MVP1/STAGE-4-PERSISTENCE.md)** – localStorage, profiles, recovery
-
-**Time investment:** ~30 minutes for skimming, ~2 hours for deep understanding.
-
-## Building & Running
-
-### Setup (First Time Only)
-```bash
-cd /home/richard/dev/tycho-tauri
-bun install
-```
-
-### Development
-```bash
-bun run tauri dev
-```
-Launches Tauri + Vite dev server. Hot module reload enabled for TypeScript/SolidJS changes.
-
-### Testing
-```bash
-bun test
-# Runs all unit tests:
-# - @tycho/solid-tree: 148 tests
-# - panelStore: 24 tests
-# - workspaceStore: 18 tests
-# - UI components: 12+ tests
-```
-
-### Building
-```bash
-bun run tauri build
-```
-Produces platform-specific binaries (Windows, macOS, Linux).
-
-## Architecture Essentials
-
-### Three-Layer Design
-1. **Desktop Shell (Tauri + Rust)** – File I/O, process spawning, system resource access
-2. **UI Layer (SolidJS)** – Components rendering
-3. **State Layer (Signals + Stores)** – Reactive state, persistence
-
-### Data Flow
-```
-User Action → Component Event → Store Update → Signal fires → Component re-renders → UI changes
-```
-
-### Key Abstractions
-
-| Abstraction | Location | Purpose |
-|-------------|----------|---------|
-| `panelStore` | `src/stores/panelStore.ts` | Panel layout state (visible, collapsed, size, active view) |
-| `workspaceStore` | `src/stores/workspaceStore.ts` | Workspace state (active tab, files, selections, view mode) |
-| `createTreeState()` | `packages/solid-tree/src/index.ts` | Headless tree state manager |
-| `@tanstack/solid-virtual` | imported | Virtual rendering (50K+ nodes) |
-| `createTreeKeyboard()` | `packages/solid-tree/src/index.ts` | WAI-ARIA keyboard navigation |
-
-## Common Tasks
-
-### Add a New View to the Sidebar
-1. Create component in `src/mainview/NewView.tsx`
-2. Register view in `ActivityBar.tsx` (icon + view name)
-3. Add handler in `WorkspaceShell.tsx` `<Panel>` content switch
-4. Update `panelStore` to track new view type (if needed)
-
-### Add a File List Column
-1. Edit `src/mainview/FileListView.tsx` DetailsList template
-2. Add column header and cell renderer
-3. Update sort logic if column is sortable
-4. Test with large directories (10K+ files)
-
-### Add a Keyboard Shortcut
-1. Add key handler to `createTreeKeyboard()` or component `onkeydown`
-2. Dispatch action via `workspaceStore` or plugin command
-3. Test with keyboard-only user (no mouse)
-
-### Fix a State Persistence Bug
-1. Check serialization in `panelStore` and `workspaceStore`
-2. Verify `localStorage` writes (browser DevTools → Application → localStorage)
-3. Add validation to recovery code (Stage 4 docs)
-4. Test: corrupt localStorage → reopen → should fallback to defaults
-
-### Add a New Plugin Hook
-1. Add method to `PluginHost` interface (MVP2)
-2. Implement in plugin loader
-3. Add test in `plugin.test.ts`
-4. Document in `/docs/MVP2/README.md`
-
-## Debugging Tips
-
-### Frontend (TypeScript/SolidJS)
-- **DevTools:** F12 → Console for errors
-- **HMR:** Changes auto-reload; check console for build errors
-- **Store state:** Browser console: `localStorage.getItem("tycho:panel-state")`
-- **Component props:** Solid DevTools extension (install from Chrome Web Store)
-
-### Backend (Rust)
-- **IPC errors:** Check `src-tauri/src/lib.rs` command registration
-- **File I/O:** Use `std::fs` with error handling
-- **Logging:** Use `eprintln!()` or `tracing` crate (future)
-
-### Performance
-- **Tree slow?** Check virtual scroll overscan value (10 is default)
-- **State updates slow?** Use SolidJS DevTools to profile renders
-- **UI janky?** Check resize handler debouncing (100ms default)
-
-## Testing
-
-### Run All Tests
-```bash
-bun test
-```
-
-### Run Single Test File
-```bash
-bun test -- packages/solid-tree/src/tree.test.ts
-```
-
-### Watch Mode
-```bash
-bun test -- --watch
-```
-
-### Add a New Test
-1. Create `*.test.ts` file next to source
-2. Use vitest + solid-testing-library API
-3. Run `bun test` to verify
-
-## Code Style & Quality
-
-- **TypeScript:** Strict mode enforced; 0 errors required
-- **Linting:** ESLint + Prettier (auto-format on save)
-- **Commit:** Follow conventional commits (feat:, fix:, docs:, etc.)
-- **PR:** Link to GitHub issue, describe changes, ensure tests pass
-
-## Git Workflow
-
-### Branch Naming
-- Feature: `feature/plugin-host`
-- Bug fix: `fix/tree-scroll-bug`
-- Docs: `docs/mvp2-roadmap`
-
-### Commit Messages
-```
-feat: add PluginHost API for MVP2
-
-- Implement registerView() and registerCommand() methods
-- Add plugin manifest schema validation
-- Update architecture docs
-
-Fixes #42
-```
-
-### PR Process
-1. Create feature branch
-2. Make changes
-3. Run tests: `bun test`
-4. Run build: `bun run build`
-5. Push and open PR
-6. Wait for CI (GitLab) to pass
-7. Get review approval
-8. Merge to main
-
-## Next Milestones
-
-### MVP2 (Q2 2026) – Plugin Platform
-- [ ] Design PluginHost API
-- [ ] Implement plugin loader
-- [ ] Build Git plugin (status, blame, history)
-- [ ] Build Search plugin
-- [ ] Build Diff provider
-- [ ] Build Formatter plugin
-- [ ] Create Settings panel
-- [ ] Update architecture docs
-
-### MVP3 (Q3/Q4 2026) – Power Workflows
-- [ ] Implement dual-pane layout
-- [ ] Build file operation queue
-- [ ] Add advanced search (regex, filters)
-- [ ] Implement workspace mode presets
-- [ ] Deepen git integration (merge, stash)
-
-### MVP4 (2026+) – Devices & Remote
-- [ ] Create FS provider interface
-- [ ] Implement USB device enumeration
-- [ ] Implement SMB discovery
-- [ ] Implement SFTP provider
-- [ ] Test on all platforms
-
-## Resources & References
-
-- **[Architecture Deep Dive](../ARCHITECTURE.md)** – All layers explained
-- **[Decision Log](../DECISIONS.md)** – Why we chose Tauri, SolidJS, etc.
-- **[Roadmap](../ROADMAP.md)** – MVP1–MVP4 timeline
-- **[MVP1 Stage Docs](../MVP1/)** – 4 historical stage documents
-- **[Tauri Docs](https://tauri.app)** – Desktop framework reference
-- **[SolidJS Docs](https://docs.solidjs.com)** – UI framework reference
-- **[TypeScript Handbook](https://www.typescriptlang.org/docs)** – Type system
-
-## Quick Reference
-
-### Common Commands
-```bash
-bun run tauri dev        # Start dev server
-bun run tauri build      # Build for production
-bun test                 # Run all tests
-bun run build            # TypeScript check + Vite build
-bun run lint             # ESLint + Prettier check
-bun run lint:fix         # Auto-fix style issues
-```
-
-### File Structure Cheat Sheet
-```
-Stores (state):    src/stores/*.ts
-Components (UI):   src/mainview/*.tsx
-Core lib:          packages/solid-tree/src/
-Backend:           src-tauri/src/
-Tests:             **/*.test.ts (colocated with source)
-Docs:              docs/ (this folder)
-Config:            vite.config.ts, tsconfig.json, tauri.conf.json
-```
-
-## Asking for Help
-
-If stuck:
-1. Check existing tests (they are examples)
-2. Search [docs/](../) for related topics
-3. Review prior stage docs (may have solved the same problem)
-4. Check TypeScript errors first: `bun run build`
-
----
-
-**Last Updated:** March 31, 2026  
-**For:** Resuming development after break  
-**Time to Understand:** 30 min (skim) – 2 hours (deep)  
-
-**Next:** See [Implementation Readiness Checklist](IMPLEMENTATION-READY-CHECKLIST.md) before starting MVP2.
+- `bun run test:ts` passes
+- `bun run build` passes
+- Workspace persistence UI behavior still works
+- Profile persistence exists in code but is not manually testable in the app yet

@@ -2,7 +2,7 @@
 
 ## Current Status (April 2026)
 
-**MVP1 is still in progress.** Stage 1, the workspace shell foundation, is still being refined before later stages begin.
+**MVP1 is still in progress.** Stage 1 and Stage 2 are complete, Stage 3 is active (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial), and Stage 4 is partial.
 
 ## MVP1: Shell Foundation + File Manager Baseline 🚧
 
@@ -26,7 +26,7 @@
 - 📋 Layout persists across app restart
 - 📋 No layout regressions on 3+ monitor configurations
 
-#### Stage 2: File Tree & Navigation (Planned)
+#### Stage 2: File Tree & Navigation (Complete)
 - @tycho/solid-tree library with 148 passing tests
 - Virtualized rendering for 50K+ nodes at 60 fps
 - Full WAI-ARIA keyboard navigation (arrows, Home/End, Enter, Space, Delete, F2, type-ahead)
@@ -41,13 +41,31 @@
 - 📋 All WAI-ARIA tree behaviors work
 - 📋 Drag-drop moves/copies files correctly
 
-#### Stage 3: File Management UI (Planned)
-- FileTree wrapper component
-- File list views (list, details, grid variants)
-- Tab system (create, close, switch tabs)
-- Tab groups for multi-directory workflows
-- Breadcrumb navigation with clickable path segments
-- Context menus (right-click, cut/copy/paste)
+#### Stage 3: File Management UI (In Progress)
+- Stage 3.1 complete: sectioned explorer information architecture and location selection flow
+- Stage 3.2 complete: file list details surface in center workspace
+- Stage 3.3 substantially complete:
+  - directory tabs (open, switch, close)
+  - active-tab path updates in place during navigation
+  - tab reordering (pointer/mouse implementation for Tauri webview reliability)
+  - breadcrumb navigation with clickable path segments
+  - global tab shortcuts (close, cycle, open new tab from current directory)
+- Stage 3.4 partial:
+  - context menu entry point in tree for opening a directory in a new tab
+  - context menu entry point in file list for opening a directory in a new tab
+  - Ctrl/Cmd + left-click on file-list directory row opens in a new tab
+- Delivered in Stage 3 baseline:
+  - details columns (Name, Type, Modified, Size)
+  - sortable headers
+  - regex filtering/search-in-folder
+  - loading/empty/error states
+  - compact row density
+  - draggable column width resizing
+- Remaining for Stage 3:
+  - deep-path truncation/tooltip accessibility polish
+  - rapid tab-switch consistency hardening
+  - file operations (rename, delete, copy, cut, paste, new file, new folder)
+  - tab groups for multi-directory workflows
 
 **Acceptance Criteria:**
 - 📋 Navigation between tabs is instant
@@ -55,8 +73,11 @@
 - 📋 Context menu operations work (copy, move, delete)
 - 📋 Multiple tabs can be open simultaneously
 - 📋 Tab order persists
+- ✅ File list reflects explorer/tree selected directory
+- ✅ Details columns are visible and sortable
+- ✅ Loading, empty, and error states are distinct
 
-#### Stage 4: Persistence & Workspace State (Planned)
+#### Stage 4: Persistence & Workspace State (Partial)
 - Workspace state schema (panels, tabs, active location, view modes)
 - localStorage-based persistence
 - Safe restore on app boot with fallbacks for corrupted data
@@ -83,7 +104,7 @@
 | Component | Tests | Coverage | Status |
 |-----------|-------|----------|--------|
 | @tycho/solid-tree | 148 | 100% | ✅ Pass |
-| panelStore | 24 | 100% | ✅ Pass |
+| panelStore (panelStoreHelpers) | 30 | 100% | ✅ Pass |
 | workspaceStore | 18 | 100% | ✅ Pass |
 | UIComponents | 12+ | >80% | ✅ Pass |
 | **Total** | **200+** | **>85%** | **✅ PASS** |
@@ -363,5 +384,5 @@ interface FSProvider {
 2. MVP3 workflow interviews with power users → requirements refinement
 3. Community feedback loop → prioritize MVP4 vs deferral items
 
-**Last Updated:** March 31, 2026  
+**Last Updated:** April 13, 2026  
 **Roadmap Maintainer:** Richard

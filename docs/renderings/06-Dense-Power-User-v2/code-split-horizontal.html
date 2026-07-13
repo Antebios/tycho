@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tycho — Dense Power User Split Horizontal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+
+    :root {
+      --shell: #111317;
+      --panel: #161a20;
+      --table: #12161c;
+      --raised: #1b2129;
+      --active: #223247;
+      --accent: #4ea1ff;
+      --border: #28303a;
+      --text: #d7dde7;
+      --text-dim: #93a0b2;
+      --text-faint: #6e7a8a;
+      --green: #6fd3a6;
+      --yellow: #e7c76c;
+      --red: #ff8f8f;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: #0d1014;
+      color: var(--text);
+      font-family: Inter, system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    .mono { font-family: "JetBrains Mono", monospace; }
+
+    .frame {
+      width: calc(100vw - 24px);
+      height: calc(100vh - 24px);
+      margin: 12px;
+      background: var(--shell);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 28px 1fr 22px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.38);
+    }
+
+    .menu-bar {
+      background: #14181e;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .menu-left, .menu-right, .status-left, .status-right, .bottom-tabs, .crumbs, .tab-strip {
+      display: flex;
+      align-items: center;
+    }
+
+    .menu-left, .menu-right { gap: 14px; }
+    .brand { color: #eef4fb; font-weight: 600; letter-spacing: 0.02em; }
+    .menu-item, .ghost { color: var(--text-dim); }
+    .menu-item.active { color: var(--text); }
+
+    .workspace {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 48px 288px minmax(0, 1fr);
+    }
+
+    .activity-bar {
+      background: #101419;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      padding-top: 4px;
+    }
+
+    .activity-btn {
+      height: 40px;
+      color: var(--text-faint);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .activity-btn.active {
+      color: var(--text);
+      background: #151b23;
+    }
+
+    .activity-btn.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      bottom: 8px;
+      width: 2px;
+      background: var(--accent);
+    }
+
+    .activity-spacer { flex: 1; }
+
+    .sidebar {
+      min-height: 0;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: grid;
+      grid-template-rows: 30px 28px 1fr;
+    }
+
+    .pane-title {
+      background: var(--raised);
+      border-bottom: 1px solid var(--border);
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #bcc7d6;
+      font-weight: 600;
+    }
+
+    .explorer-toolbar {
+      background: #141920;
+      border-bottom: 1px solid rgba(40, 48, 58, 0.75);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .tree {
+      min-height: 0;
+      overflow: auto;
+      padding: 4px 0 10px;
+      font-size: 12px;
+    }
+
+    .tree-row {
+      height: 22px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 10px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .tree-row.selected {
+      background: var(--active);
+      color: var(--text);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .tree-row:hover { background: rgba(34, 50, 71, 0.45); }
+    .indent-0 { padding-left: 8px; }
+    .indent-1 { padding-left: 22px; }
+    .indent-2 { padding-left: 38px; }
+    .indent-3 { padding-left: 54px; }
+    .indent-4 { padding-left: 70px; }
+    .chev { color: var(--text-faint); width: 10px; text-align: center; }
+    .git-m { color: var(--yellow); }
+    .git-a { color: var(--green); }
+
+    .node {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+      flex: 0 0 auto;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .node.folder { background: #2a415c; }
+    .node.ts { background: #315b8a; }
+    .node.rs { background: #7b5430; }
+    .node.css { background: #36586a; }
+    .node.md { background: #386354; }
+    .node.json { background: #6d5f33; }
+    .node.misc { background: #4a5260; }
+
+    .content-col {
+      min-width: 0;
+      min-height: 0;
+      background: var(--table);
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) 128px;
+    }
+
+    .split-zone {
+      min-height: 0;
+      padding: 0;
+      display: grid;
+      background: var(--table);
+    }
+
+    .split-zone.vertical { grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr); }
+    .split-zone.horizontal { grid-template-rows: minmax(0, 1fr) 10px minmax(0, 1fr); }
+
+    .splitter {
+      position: relative;
+      background: var(--raised);
+      z-index: 2;
+    }
+
+    .splitter.vertical {
+      cursor: col-resize;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    .splitter.horizontal {
+      cursor: row-resize;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .splitter::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(180deg, transparent, rgba(215, 221, 231, 0.55), transparent);
+      opacity: 0.8;
+    }
+
+    .splitter.vertical::after { width: 2px; height: 56px; }
+    .splitter.horizontal::after { width: 56px; height: 2px; background: linear-gradient(90deg, transparent, rgba(215, 221, 231, 0.55), transparent); }
+
+    .pane {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 30px 32px 26px minmax(0, 1fr);
+      background: var(--table);
+      border-right: 1px solid var(--border);
+    }
+
+    .split-zone.vertical .pane:last-child { border-right: 0; }
+    .split-zone.horizontal .pane { border-right: 0; border-bottom: 1px solid var(--border); }
+    .split-zone.horizontal .pane:last-child { border-bottom: 0; }
+
+    .pane.active { box-shadow: inset 0 0 0 1px rgba(78, 161, 255, 0.12); }
+
+    .pane-tabs {
+      background: var(--raised);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+    }
+
+    .pane.active .pane-tabs { box-shadow: inset 0 2px 0 var(--accent); }
+
+    .tab {
+      min-width: 0;
+      max-width: 220px;
+      padding: 0 10px;
+      border-right: 1px solid rgba(40, 48, 58, 0.7);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-dim);
+      font-size: 12px;
+      background: rgba(17, 19, 23, 0.18);
+    }
+
+    .tab.active {
+      color: var(--text);
+      background: var(--table);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .tab-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tab-close { margin-left: auto; color: var(--text-faint); }
+
+    .breadcrumb {
+      background: var(--raised);
+      border-bottom: 1px solid var(--border);
+      padding: 0 8px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .crumbs {
+      min-width: 0;
+      gap: 7px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .crumb { color: var(--text-dim); }
+    .crumb.current {
+      color: var(--text);
+      background: var(--active);
+      padding: 1px 6px;
+      border-radius: 3px;
+    }
+
+    .crumb-sep, .pane-note { color: var(--text-faint); }
+
+    .pane-strip {
+      background: #151a20;
+      border-bottom: 1px solid rgba(40, 48, 58, 0.75);
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .chip-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .chip {
+      height: 18px;
+      padding: 0 6px;
+      border: 1px solid rgba(40, 48, 58, 0.9);
+      background: rgba(17, 19, 23, 0.28);
+      color: var(--text-dim);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+    }
+
+    .chip.strong {
+      color: #d7ebff;
+      border-color: rgba(78, 161, 255, 0.36);
+      background: rgba(34, 50, 71, 0.9);
+    }
+
+    .table-wrap {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 26px minmax(0, 1fr);
+    }
+
+    .table-head, .file-row {
+      display: grid;
+      grid-template-columns: minmax(240px, 1.9fr) 118px 88px 152px 96px 104px;
+      align-items: center;
+    }
+
+    .table-head {
+      background: var(--raised);
+      border-bottom: 1px solid var(--border);
+      color: #afbbcb;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+    }
+
+    .table-head > div,
+    .file-row > div {
+      padding: 0 10px;
+      border-right: 1px solid rgba(40, 48, 58, 0.6);
+      min-width: 0;
+    }
+
+    .table-head > div:last-child,
+    .file-row > div:last-child { border-right: 0; }
+
+    .sort { color: #d7ebff; }
+
+    .table-body {
+      min-height: 0;
+      overflow: auto;
+      background: var(--table);
+      font-size: 12px;
+    }
+
+    .file-row {
+      height: 22px;
+      color: var(--text-dim);
+      border-bottom: 1px solid rgba(40, 48, 58, 0.4);
+    }
+
+    .file-row.selected {
+      background: var(--active);
+      color: var(--text);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .file-row:hover { background: rgba(34, 50, 71, 0.45); }
+
+    .name-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bottom-panel {
+      background: #0f141a;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-rows: 28px minmax(0, 1fr);
+      min-height: 0;
+    }
+
+    .bottom-tabs {
+      background: #121821;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+    }
+
+    .bottom-tab {
+      height: 100%;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      border-right: 1px solid rgba(40, 48, 58, 0.75);
+    }
+
+    .bottom-tab.active {
+      color: var(--text);
+      background: #0f141a;
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .terminal {
+      padding: 8px 10px;
+      font-size: 12px;
+      color: #b8c4d2;
+      overflow: hidden;
+      background: linear-gradient(rgba(255,255,255,0.012), rgba(255,255,255,0.012)), #0d1218;
+    }
+
+    .term-line { height: 18px; white-space: pre; }
+    .prompt { color: #88c1ff; }
+    .ok { color: var(--green); }
+    .warn { color: var(--yellow); }
+
+    .status-bar {
+      background: #0f4a83;
+      border-top: 1px solid #175ea3;
+      color: #d7ebff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+    }
+
+    .status-left, .status-right { gap: 12px; white-space: nowrap; }
+    .pill {
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="menu-bar">
+      <div class="menu-left">
+        <div class="brand">Tycho</div>
+        <div class="menu-item active">File</div>
+        <div class="menu-item">Edit</div>
+        <div class="menu-item">Selection</div>
+        <div class="menu-item">View</div>
+        <div class="menu-item">Go</div>
+      </div>
+      <div class="menu-right">
+        <div class="menu-item mono">/home/richard/dev/tycho-tauri</div>
+        <div class="ghost mono">● ● ●</div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="activity-bar">
+        <div class="activity-btn active">EX</div>
+        <div class="activity-btn">RG</div>
+        <div class="activity-btn">GIT</div>
+        <div class="activity-btn">EXT</div>
+        <div class="activity-btn">CFG</div>
+        <div class="activity-spacer"></div>
+        <div class="activity-btn">ME</div>
+      </aside>
+
+      <section class="sidebar">
+        <div class="pane-title"><span>Explorer</span><span>⋯</span></div>
+        <div class="explorer-toolbar mono">project · tycho-tauri · workspace</div>
+        <div class="tree"><div class="tree-row indent-0"><span class="chev">▾</span><span class="node folder"></span><span>tycho-tauri</span></div><div class="tree-row indent-1"><span class="chev">▾</span><span class="node folder"></span><span>docs</span></div><div class="tree-row indent-2"><span class="chev">▾</span><span class="node folder"></span><span>renderings</span></div><div class="tree-row indent-3"><span class="chev">•</span><span class="node folder"></span><span>03-Dense-Power-User</span> <span class="git-m">M</span></div><div class="tree-row indent-3"><span class="chev">•</span><span class="node folder"></span><span>05-Dual-Pane-Commander</span></div><div class="tree-row indent-3"><span class="chev">•</span><span class="node folder"></span><span>06-Dense-Power-User-v2</span> <span class="git-a">A</span></div><div class="tree-row indent-1"><span class="chev">▾</span><span class="node folder"></span><span>src</span></div><div class="tree-row indent-2"><span class="chev">▾</span><span class="node folder"></span><span>components</span></div><div class="tree-row indent-3"><span class="chev">•</span><span class="node folder"></span><span>file-list</span></div><div class="tree-row indent-3"><span class="chev">•</span><span class="node folder"></span><span>workspace</span></div><div class="tree-row indent-2"><span class="chev">•</span><span class="node folder"></span><span>stores</span></div><div class="tree-row indent-1"><span class="chev">▾</span><span class="node folder"></span><span>src-tauri</span></div><div class="tree-row indent-2"><span class="chev">•</span><span class="node folder"></span><span>src</span></div><div class="tree-row selected indent-3"><span class="chev">•</span><span class="node folder"></span><span>commands</span></div><div class="tree-row indent-1"><span class="chev">•</span><span class="node md"></span><span>README.md</span></div></div>
+      </section>
+
+      <section class="content-col">
+        <!-- Preview panel hidden by default in split mode to preserve two full-density navigation panes. -->
+        <div class="split-zone horizontal">
+
+          <section class="pane active">
+            <div class="pane-tabs"><div class="tab active"><span class="node folder"></span><span class="tab-label">commands</span><span class="tab-close">×</span></div><div class="tab"><span class="node folder"></span><span class="tab-label">fs</span><span class="tab-close">×</span></div><div class="tab"><span class="node misc"></span><span class="tab-label">state</span><span class="tab-close">×</span></div></div>
+            <div class="breadcrumb">
+              <div class="crumbs mono"><span class="crumb">~</span><span class="crumb-sep">/</span><span class="crumb">dev</span><span class="crumb-sep">/</span><span class="crumb">tycho-tauri</span><span class="crumb-sep">/</span><span class="crumb">src-tauri</span><span class="crumb-sep">/</span><span class="crumb">src</span><span class="crumb-sep">/</span><span class="crumb current">commands</span></div>
+              <div class="pane-note mono">watching · clean</div>
+            </div>
+            <div class="pane-strip">
+              <div class="chip-row"><span class="chip strong">Active Pane</span><span class="chip">Sort: Modified ↓</span></div>
+              <div class="chip-row"><span class="chip">Filter: list_*</span><span class="chip">8 items</span></div>
+            </div>
+            <div class="table-wrap">
+              <div class="table-head">
+                <div class="sort">Name</div>
+                <div>Type</div>
+                <div>Size</div>
+                <div>Modified</div>
+                <div>Attrs</div>
+                <div>Owner</div>
+              </div>
+              <div class="table-body">
+                <div class="file-row selected">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">list_directory.rs</span></div>
+                    <div>Rust Source</div>
+                    <div class="mono">7 KB</div>
+                    <div class="mono">2026-07-10 22:24</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">execute_file_operation.rs</span></div>
+                    <div>Rust Source</div>
+                    <div class="mono">11 KB</div>
+                    <div class="mono">2026-07-10 21:49</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">read_dir_tree.rs</span></div>
+                    <div>Rust Source</div>
+                    <div class="mono">8 KB</div>
+                    <div class="mono">2026-07-10 21:03</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">workspace_profiles.rs</span></div>
+                    <div>Rust Source</div>
+                    <div class="mono">6 KB</div>
+                    <div class="mono">2026-07-10 20:42</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">path_validation.rs</span></div>
+                    <div>Rust Source</div>
+                    <div class="mono">4 KB</div>
+                    <div class="mono">2026-07-10 19:58</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">watch_directory.rs</span></div>
+                    <div>Rust Source</div>
+                    <div class="mono">5 KB</div>
+                    <div class="mono">2026-07-09 17:21</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node rs"></span><span class="label">mod.rs</span></div>
+                    <div>Rust Module</div>
+                    <div class="mono">1 KB</div>
+                    <div class="mono">2026-07-09 16:54</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node folder"></span><span class="label">tests</span></div>
+                    <div>Folder</div>
+                    <div class="mono">—</div>
+                    <div class="mono">2026-07-08 13:16</div>
+                    <div class="mono">drwxr-xr-x</div>
+                    <div class="mono">richard</div>
+                  </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="splitter horizontal"></div>
+
+          <section class="pane">
+            <div class="pane-tabs"><div class="tab active"><span class="node misc"></span><span class="tab-label">03-Dense-Power-User</span><span class="tab-close">×</span></div><div class="tab"><span class="node misc"></span><span class="tab-label">05-Dual-Pane-Commander</span><span class="tab-close">×</span></div><div class="tab"><span class="node folder"></span><span class="tab-label">docs/AGENTS</span><span class="tab-close">×</span></div></div>
+            <div class="breadcrumb">
+              <div class="crumbs mono"><span class="crumb">~</span><span class="crumb-sep">/</span><span class="crumb">dev</span><span class="crumb-sep">/</span><span class="crumb">tycho-tauri</span><span class="crumb-sep">/</span><span class="crumb">docs</span><span class="crumb-sep">/</span><span class="crumb">renderings</span><span class="crumb-sep">/</span><span class="crumb current">03-Dense-Power-User</span></div>
+              <div class="pane-note mono">watching · clean</div>
+            </div>
+            <div class="pane-strip">
+              <div class="chip-row"><span class="chip">Sort: Name ↑</span><span class="chip">View: Details</span></div>
+              <div class="chip-row"><span class="chip">Filter: .html | .md</span><span class="chip">6 items</span></div>
+            </div>
+            <div class="table-wrap">
+              <div class="table-head">
+                <div class="sort">Name</div>
+                <div>Type</div>
+                <div>Size</div>
+                <div>Modified</div>
+                <div>Attrs</div>
+                <div>Owner</div>
+              </div>
+              <div class="table-body">
+                <div class="file-row selected">
+                    <div class="name-cell"><span class="node md"></span><span class="label">DESIGN.md</span></div>
+                    <div>Markdown</div>
+                    <div class="mono">9 KB</div>
+                    <div class="mono">2026-07-10 20:18</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node misc"></span><span class="label">code.html</span></div>
+                    <div>HTML Mockup</div>
+                    <div class="mono">25 KB</div>
+                    <div class="mono">2026-07-10 19:57</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node md"></span><span class="label">layout-notes.md</span></div>
+                    <div>Markdown</div>
+                    <div class="mono">4 KB</div>
+                    <div class="mono">2026-07-09 15:10</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node json"></span><span class="label">palette.json</span></div>
+                    <div>JSON</div>
+                    <div class="mono">1 KB</div>
+                    <div class="mono">2026-07-09 14:42</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node folder"></span><span class="label">shots</span></div>
+                    <div>Folder</div>
+                    <div class="mono">—</div>
+                    <div class="mono">2026-07-08 18:03</div>
+                    <div class="mono">drwxr-xr-x</div>
+                    <div class="mono">richard</div>
+                  </div>
+<div class="file-row">
+                    <div class="name-cell"><span class="node misc"></span><span class="label">render-grid.txt</span></div>
+                    <div>Text</div>
+                    <div class="mono">2 KB</div>
+                    <div class="mono">2026-07-08 11:28</div>
+                    <div class="mono">rw-r--r--</div>
+                    <div class="mono">richard</div>
+                  </div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+
+        <section class="bottom-panel">
+          <div class="bottom-tabs">
+            <div class="bottom-tab active">Terminal</div>
+            <div class="bottom-tab">Output</div>
+            <div class="bottom-tab">Tasks</div>
+            <div class="bottom-tab">Problems</div>
+          </div>
+          <div class="terminal mono">
+            <div class="term-line"><span class="prompt">richard@tycho</span>:<span class="ok">~/dev/tycho-tauri</span>$ cargo test commands::list_directory -- --nocapture</div><div class="term-line"><span class="ok">ok</span>  list_directory_returns_entries_in_display_order</div><div class="term-line"><span class="prompt">richard@tycho</span>:<span class="ok">~/dev/tycho-tauri</span>$ note: top pane stays active while docs remain visible below</div><div class="term-line"><span class="warn">layout</span> horizontal split keeps terminal and status chrome unchanged</div>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-left"><span>Split: Horizontal</span><span>Active Pane: Top</span><span>Selection: list_directory.rs</span><span><span class="pill">Compact 22px</span></span></div>
+      <div class="status-right"><span>Sort: Modified ↓</span><span>Bottom Panel: Terminal</span><span>UTF-8</span><span>LF</span></div>
+    </div>
+  </div>
+</body>
+</html>

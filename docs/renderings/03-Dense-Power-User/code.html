@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tycho — Dense Power User Mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d1015;
+      --shell: #111317;
+      --menu: #14181e;
+      --panel: #161a20;
+      --panel-2: #1b2129;
+      --table: #12161c;
+      --table-2: #171c24;
+      --border: #28303a;
+      --border-soft: #202731;
+      --text: #d7dde7;
+      --text-dim: #93a0b2;
+      --text-faint: #6f7b8a;
+      --accent: #4ea1ff;
+      --accent-muted: #223247;
+      --green: #6fd3a6;
+      --yellow: #e7c76c;
+      --red: #ff8f8f;
+      --purple: #c8a9ff;
+      --row-hover: #18202a;
+      --row-selected: #1d2a39;
+      --status: #0f4a83;
+      --status-border: #175ea3;
+      --shadow: 0 0 0 1px rgba(255,255,255,0.02), 0 16px 40px rgba(0,0,0,0.4);
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: linear-gradient(180deg, #0b0e13 0%, #10141a 100%);
+      color: var(--text);
+      font-family: Inter, system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    .mono { font-family: "JetBrains Mono", monospace; }
+    .icon {
+      font-family: "Material Symbols Outlined";
+      font-weight: 400;
+      font-style: normal;
+      font-size: 16px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+    }
+
+    .frame {
+      width: calc(100vw - 20px);
+      height: calc(100vh - 20px);
+      margin: 10px;
+      background: var(--shell);
+      border: 1px solid #212832;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-rows: 28px 1fr 22px;
+      overflow: hidden;
+    }
+
+    .menu-bar {
+      background: var(--menu);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .menu-left, .menu-right { display: flex; align-items: center; gap: 14px; }
+    .brand { color: #eef5ff; font-weight: 600; letter-spacing: 0.02em; }
+    .menu-item { color: var(--text-dim); }
+    .menu-item.active { color: var(--text); }
+    .window-controls { display: flex; gap: 8px; color: var(--text-faint); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 48px 300px minmax(620px, 1fr) 320px;
+      min-height: 0;
+    }
+
+    .activity-bar {
+      background: #10141a;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      padding-top: 4px;
+    }
+
+    .activity-btn {
+      position: relative;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-faint);
+    }
+
+    .activity-btn.active {
+      color: var(--text);
+      background: #151b23;
+    }
+
+    .activity-btn.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 2px;
+      background: var(--accent);
+    }
+
+    .activity-spacer { flex: 1; }
+
+    .sidebar, .inspector {
+      background: var(--panel);
+      display: grid;
+      grid-template-rows: 30px 1fr;
+      min-height: 0;
+    }
+
+    .sidebar { border-right: 1px solid var(--border); }
+    .inspector { border-left: 1px solid var(--border); }
+
+    .pane-title {
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #bcc7d6;
+      font-weight: 600;
+    }
+
+    .sidebar-body, .inspector-body {
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .explorer-toolbar {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border-soft);
+      color: var(--text-dim);
+      font-size: 11px;
+      background: #141920;
+    }
+
+    .tree {
+      height: calc(100% - 28px);
+      overflow: auto;
+      padding: 4px 0 10px;
+      font-size: 12px;
+    }
+
+    .tree-row {
+      height: 22px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 10px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .tree-row:hover { background: var(--row-hover); }
+    .tree-row.selected {
+      background: var(--row-selected);
+      color: var(--text);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .indent-0 { padding-left: 8px; }
+    .indent-1 { padding-left: 22px; }
+    .indent-2 { padding-left: 38px; }
+    .indent-3 { padding-left: 54px; }
+    .indent-4 { padding-left: 70px; }
+    .indent-5 { padding-left: 86px; }
+
+    .tree .folder { color: #d9e5f7; }
+    .tree .muted { color: var(--text-faint); }
+    .tree .git-m { color: var(--yellow); }
+    .tree .git-a { color: var(--green); }
+
+    .main {
+      display: grid;
+      grid-template-rows: 30px 34px minmax(0,1fr) 132px;
+      min-width: 0;
+      min-height: 0;
+      background: var(--table);
+    }
+
+    .tabs {
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+      background: #101419;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab {
+      min-width: 150px;
+      max-width: 230px;
+      padding: 0 10px;
+      border-right: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-dim);
+      font-size: 12px;
+      background: #141921;
+    }
+
+    .tab.active {
+      color: var(--text);
+      background: var(--table);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .tab .close {
+      margin-left: auto;
+      color: var(--text-faint);
+      font-size: 14px;
+    }
+
+    .nav-bar {
+      display: grid;
+      grid-template-columns: auto 1fr 200px;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 8px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      min-width: 0;
+    }
+
+    .nav-actions { display: flex; gap: 4px; color: var(--text-dim); }
+    .nav-btn {
+      width: 24px; height: 24px;
+      display: grid; place-items: center;
+      border: 1px solid var(--border);
+      background: #151b22;
+      border-radius: 4px;
+    }
+
+    .path-combo {
+      min-width: 0;
+      height: 24px;
+      border: 1px solid var(--border);
+      background: #121822;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 8px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .crumb { color: var(--text-dim); white-space: nowrap; }
+    .crumb.current { color: var(--text); }
+    .path-input {
+      flex: 1;
+      min-width: 180px;
+      color: #b8d6ff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-left: 1px solid var(--border-soft);
+      padding-left: 8px;
+    }
+
+    .quick-filter {
+      height: 24px;
+      border: 1px solid var(--border);
+      background: #121822;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      color: var(--text-faint);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .table-wrap {
+      min-height: 0;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 26px 1fr;
+    }
+
+    .table-head,
+    .file-row {
+      display: grid;
+      grid-template-columns: minmax(300px, 1.8fr) 140px 90px 160px 100px 100px;
+      align-items: center;
+    }
+
+    .table-head {
+      background: var(--table-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: #afbbcb;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+    }
+
+    .table-head > div,
+    .file-row > div {
+      padding: 0 10px;
+      border-right: 1px solid rgba(40, 48, 58, 0.6);
+      min-width: 0;
+    }
+
+    .table-head > div:last-child,
+    .file-row > div:last-child { border-right: 0; }
+
+    .table-body {
+      overflow: auto;
+      background: var(--table);
+      font-size: 12px;
+    }
+
+    .file-row {
+      height: 22px;
+      color: var(--text-dim);
+      border-bottom: 1px solid rgba(32, 39, 49, 0.65);
+    }
+
+    .file-row:hover { background: var(--row-hover); }
+    .file-row.selected {
+      background: var(--row-selected);
+      color: var(--text);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .name-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .name-cell .label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kind-folder { color: #7cc5ff; }
+    .kind-rs { color: #f1aa6a; }
+    .kind-ts { color: #6eb1ff; }
+    .kind-md { color: #8fd1bf; }
+    .kind-json { color: #e9d38b; }
+    .kind-lock { color: #d0b3ff; }
+    .kind-img { color: #ff9ecb; }
+    .kind-bin { color: #ff8f8f; }
+
+    .sort { color: #d8e6fb; }
+    .attrs { color: #b9c5d5; }
+    .owner { color: #9fb0c4; }
+
+    .bottom-panel {
+      border-top: 1px solid var(--border);
+      background: #0f141a;
+      display: grid;
+      grid-template-rows: 28px 1fr;
+      min-height: 0;
+    }
+
+    .bottom-tabs {
+      display: flex;
+      align-items: stretch;
+      background: #121821;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .bottom-tab {
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      border-right: 1px solid var(--border-soft);
+    }
+
+    .bottom-tab.active {
+      color: var(--text);
+      background: #0f141a;
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .terminal {
+      padding: 8px 10px;
+      font-size: 12px;
+      color: #b8c4d2;
+      overflow: hidden;
+      background:
+        linear-gradient(rgba(255,255,255,0.015), rgba(255,255,255,0.015)),
+        #0d1218;
+    }
+
+    .term-line { height: 18px; white-space: pre; }
+    .prompt { color: #88c1ff; }
+    .ok { color: var(--green); }
+    .warn { color: var(--yellow); }
+
+    .inspector-body {
+      display: grid;
+      grid-template-rows: 28px auto auto 1fr;
+      min-height: 0;
+      background: var(--panel);
+    }
+
+    .inspector-tabs {
+      display: flex;
+      align-items: stretch;
+      border-bottom: 1px solid var(--border);
+      background: #141920;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .inspector-tab {
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      color: var(--text-dim);
+      border-right: 1px solid var(--border-soft);
+    }
+
+    .inspector-tab.active {
+      color: var(--text);
+      background: var(--panel);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .meta-block, .preview-block, .info-footer {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .selection-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #e6eef9;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 92px 1fr;
+      gap: 4px 8px;
+      font-size: 12px;
+      align-items: start;
+    }
+
+    .kv .k {
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-size: 10px;
+      padding-top: 2px;
+    }
+
+    .kv .v {
+      color: var(--text-dim);
+      min-width: 0;
+      word-break: break-word;
+    }
+
+    .preview-label,
+    .footer-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-faint);
+      margin-bottom: 8px;
+    }
+
+    .preview-box {
+      height: 170px;
+      border: 1px solid var(--border);
+      background: #10161d;
+      border-radius: 4px;
+      padding: 8px;
+      overflow: hidden;
+      color: #b9c7d6;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .info-footer {
+      border-bottom: 0;
+      overflow: auto;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .tag {
+      border: 1px solid var(--border);
+      background: #111821;
+      color: #bad3f4;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+    }
+
+    .mini-list {
+      display: grid;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .mini-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px dotted rgba(111, 123, 138, 0.3);
+      padding-bottom: 5px;
+    }
+
+    .status-bar {
+      background: var(--status);
+      border-top: 1px solid var(--status-border);
+      color: #d7ebff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      white-space: nowrap;
+    }
+
+    .pill {
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="menu-bar">
+      <div class="menu-left">
+        <div class="brand">Tycho</div>
+        <div class="menu-item active">File</div>
+        <div class="menu-item">Edit</div>
+        <div class="menu-item">Selection</div>
+        <div class="menu-item">View</div>
+        <div class="menu-item">Go</div>
+      </div>
+      <div class="menu-right">
+        <div class="menu-item mono">/home/richard/dev/tycho-tauri</div>
+        <div class="window-controls mono">● ● ●</div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="activity-bar">
+        <div class="activity-btn active"><span class="icon">folder</span></div>
+        <div class="activity-btn"><span class="icon">search</span></div>
+        <div class="activity-btn"><span class="icon">merge</span></div>
+        <div class="activity-btn"><span class="icon">extension</span></div>
+        <div class="activity-btn"><span class="icon">settings</span></div>
+        <div class="activity-spacer"></div>
+        <div class="activity-btn"><span class="icon">account_circle</span></div>
+      </aside>
+
+      <section class="sidebar">
+        <div class="pane-title">
+          <span>Explorer</span>
+          <span class="icon">more_horiz</span>
+        </div>
+        <div class="sidebar-body">
+          <div class="explorer-toolbar">
+            <span class="icon">folder_open</span>
+            <span>WORKSPACE</span>
+            <span class="mono" style="margin-left:auto;">3 roots</span>
+          </div>
+          <div class="tree mono">
+            <div class="tree-row indent-0 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>tycho-tauri</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>.github</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>docs</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>AGENTS</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>MVP1</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>renderings</span></div>
+            <div class="tree-row indent-3 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>01-Simple-Listing</span></div>
+            <div class="tree-row indent-3 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>03-Dense-Power-User</span></div>
+            <div class="tree-row indent-4 git-a"><span class="icon">description</span><span>DESIGN.md</span></div>
+            <div class="tree-row indent-4 selected"><span class="icon">html</span><span>code.html</span></div>
+            <div class="tree-row indent-2 git-m"><span class="icon">description</span><span>ARCHITECTURE.md</span></div>
+            <div class="tree-row indent-2"><span class="icon">description</span><span>STATUS.md</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>packages</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>solid-tree</span></div>
+            <div class="tree-row indent-3 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>src</span></div>
+            <div class="tree-row indent-3"><span class="icon">description</span><span>package.json</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>src</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>components</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>features</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>stores</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>src-tauri</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>capabilities</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>src</span></div>
+            <div class="tree-row indent-3"><span class="icon">description</span><span>main.rs</span></div>
+            <div class="tree-row indent-3"><span class="icon">description</span><span>lib.rs</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>tests</span></div>
+            <div class="tree-row indent-1"><span class="icon">description</span><span>bun.lock</span></div>
+            <div class="tree-row indent-1"><span class="icon">description</span><span>package.json</span></div>
+            <div class="tree-row indent-0 folder muted"><span class="icon">chevron_right</span><span class="icon">folder</span><span>/mnt/dev-snapshots</span></div>
+            <div class="tree-row indent-0 folder muted"><span class="icon">chevron_right</span><span class="icon">folder</span><span>~/.config/tycho-profiles</span></div>
+          </div>
+        </div>
+      </section>
+
+      <main class="main">
+        <div class="tabs mono">
+          <div class="tab"><span class="icon">folder_open</span><span>/home/richard/dev</span><span class="close">×</span></div>
+          <div class="tab"><span class="icon">folder_open</span><span>docs/renderings</span><span class="close">×</span></div>
+          <div class="tab active"><span class="icon">folder_open</span><span>03-Dense-Power-User</span><span class="close">×</span></div>
+          <div class="tab"><span class="icon">folder_open</span><span>src-tauri/src</span><span class="close">×</span></div>
+        </div>
+
+        <div class="nav-bar">
+          <div class="nav-actions">
+            <div class="nav-btn"><span class="icon">arrow_back</span></div>
+            <div class="nav-btn"><span class="icon">arrow_forward</span></div>
+            <div class="nav-btn"><span class="icon">arrow_upward</span></div>
+            <div class="nav-btn"><span class="icon">refresh</span></div>
+          </div>
+          <div class="path-combo mono">
+            <span class="crumb">home</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">richard</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">dev</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">tycho-tauri</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">docs</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">renderings</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb current">03-Dense-Power-User</span>
+            <span class="path-input">/home/richard/dev/tycho-tauri/docs/renderings/03-Dense-Power-User</span>
+          </div>
+          <div class="quick-filter mono"><span class="icon">filter_alt</span><span>filter: .*\.(html|md)$</span><span style="margin-left:auto;color:#bad3f4;">28 items</span></div>
+        </div>
+
+        <div class="table-wrap">
+          <div class="table-head mono">
+            <div class="sort">Name ▲</div>
+            <div>Type</div>
+            <div>Size</div>
+            <div>Modified</div>
+            <div>Attributes</div>
+            <div>Owner</div>
+          </div>
+          <div class="table-body mono">
+            <div class="file-row"><div class="name-cell"><span class="icon kind-folder">folder</span><span class="label">assets</span></div><div>Directory</div><div>4 KB</div><div>2026-07-10 22:58</div><div class="attrs">drwxr-xr-x</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-folder">folder</span><span class="label">exports</span></div><div>Directory</div><div>4 KB</div><div>2026-07-10 22:57</div><div class="attrs">drwxr-xr-x</div><div class="owner">richard</div></div>
+            <div class="file-row selected"><div class="name-cell"><span class="icon kind-html">html</span><span class="label">code.html</span></div><div>HTML Document</div><div>28 KB</div><div>2026-07-10 23:04</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-md">description</span><span class="label">DESIGN.md</span></div><div>Markdown</div><div>6.2 KB</div><div>2026-07-10 23:02</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-img">image</span><span class="label">dense-power-user-annotated.png</span></div><div>PNG Image</div><div>312 KB</div><div>2026-07-10 22:54</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-json">data_object</span><span class="label">layout-metrics.json</span></div><div>JSON File</div><div>3.8 KB</div><div>2026-07-10 22:49</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-json">data_object</span><span class="label">palette-map.json</span></div><div>JSON File</div><div>1.1 KB</div><div>2026-07-10 22:48</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-md">description</span><span class="label">README-notes.md</span></div><div>Markdown</div><div>2.6 KB</div><div>2026-07-10 22:43</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-ts">javascript</span><span class="label">rendering-fixtures.ts</span></div><div>TypeScript</div><div>9.4 KB</div><div>2026-07-09 18:21</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-rs">deployed_code</span><span class="label">shell-density-probe.rs</span></div><div>Rust Source</div><div>4.0 KB</div><div>2026-07-09 17:58</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-bin">inventory</span><span class="label">tree-snapshot.bin</span></div><div>Binary Data</div><div>128 KB</div><div>2026-07-09 17:42</div><div class="attrs">-rw-------</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-lock">lock</span><span class="label">rendering.lock</span></div><div>Lock File</div><div>612 B</div><div>2026-07-09 17:42</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-folder">folder</span><span class="label">archive</span></div><div>Directory</div><div>4 KB</div><div>2026-07-08 12:31</div><div class="attrs">drwxr-xr-x</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-folder">folder</span><span class="label">screens</span></div><div>Directory</div><div>4 KB</div><div>2026-07-08 11:04</div><div class="attrs">drwxr-xr-x</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-json">data_object</span><span class="label">column-presets.json</span></div><div>JSON File</div><div>2.1 KB</div><div>2026-07-08 09:18</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-json">data_object</span><span class="label">preview-metadata.json</span></div><div>JSON File</div><div>5.4 KB</div><div>2026-07-08 08:55</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-ts">javascript</span><span class="label">rightPaneMockData.ts</span></div><div>TypeScript</div><div>7.2 KB</div><div>2026-07-07 21:02</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-md">description</span><span class="label">inspection-panel-notes.md</span></div><div>Markdown</div><div>4.8 KB</div><div>2026-07-07 20:49</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-img">image</span><span class="label">info-pane-wireframe@2x.png</span></div><div>PNG Image</div><div>418 KB</div><div>2026-07-07 18:31</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-rs">deployed_code</span><span class="label">metadata_indexer.rs</span></div><div>Rust Source</div><div>11 KB</div><div>2026-07-06 16:18</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-ts">javascript</span><span class="label">denseTablePreview.ts</span></div><div>TypeScript</div><div>14 KB</div><div>2026-07-06 15:54</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-md">description</span><span class="label">selection-state-spec.md</span></div><div>Markdown</div><div>3.1 KB</div><div>2026-07-06 15:18</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-json">data_object</span><span class="label">tab-layout.json</span></div><div>JSON File</div><div>1.9 KB</div><div>2026-07-06 14:59</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-bin">inventory</span><span class="label">thumbnail-cache.db</span></div><div>SQLite DB</div><div>2.4 MB</div><div>2026-07-05 10:12</div><div class="attrs">-rw-------</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-folder">folder</span><span class="label">z-legacy</span></div><div>Directory</div><div>4 KB</div><div>2026-07-04 08:21</div><div class="attrs">drwxr-x---</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-lock">lock</span><span class="label">workspace.snapshot.lock</span></div><div>Lock File</div><div>223 B</div><div>2026-07-03 18:04</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-json">data_object</span><span class="label">owner-map.json</span></div><div>JSON File</div><div>944 B</div><div>2026-07-03 09:48</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+            <div class="file-row"><div class="name-cell"><span class="icon kind-md">description</span><span class="label">why-compact-matters.md</span></div><div>Markdown</div><div>5.9 KB</div><div>2026-07-02 22:10</div><div class="attrs">-rw-r--r--</div><div class="owner">richard</div></div>
+          </div>
+        </div>
+
+        <div class="bottom-panel">
+          <div class="bottom-tabs">
+            <div class="bottom-tab active">Terminal</div>
+            <div class="bottom-tab">Output</div>
+            <div class="bottom-tab">Tasks</div>
+            <div class="bottom-tab">Problems</div>
+          </div>
+          <div class="terminal mono">
+            <div class="term-line"><span class="prompt">$</span> ls -lah docs/renderings/03-Dense-Power-User</div>
+            <div class="term-line">total 824K   drwxr-xr-x  5 richard dev   4.0K Jul 10 23:04 .</div>
+            <div class="term-line">drwxr-xr-x 10 richard dev   4.0K Jul 10 22:57 ..</div>
+            <div class="term-line"><span class="ok">-rw-r--r--</span> 1 richard dev   6.2K Jul 10 23:02 DESIGN.md</div>
+            <div class="term-line"><span class="ok">-rw-r--r--</span> 1 richard dev    28K Jul 10 23:04 code.html</div>
+            <div class="term-line"><span class="warn">info</span> Preview cache warm: 18/28 items · column preset: dense-details · sort: name asc</div>
+            <div class="term-line">Selection: 1 file (28 KB) · SHA256 pending · Preview renderer: HTML/Text</div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="inspector">
+        <div class="pane-title">
+          <span>Info / Preview</span>
+          <span class="mono">F4</span>
+        </div>
+        <div class="inspector-body">
+          <div class="inspector-tabs">
+            <div class="inspector-tab active">Info</div>
+            <div class="inspector-tab">Preview</div>
+            <div class="inspector-tab">Hashes</div>
+          </div>
+
+          <div class="meta-block">
+            <div class="selection-title mono"><span class="icon kind-html">html</span><span>code.html</span></div>
+            <div class="kv mono">
+              <div class="k">Path</div><div class="v">docs/renderings/03-Dense-Power-User/code.html</div>
+              <div class="k">Kind</div><div class="v">HTML Document</div>
+              <div class="k">Size</div><div class="v">28,336 bytes</div>
+              <div class="k">Modified</div><div class="v">2026-07-10 23:04:12 CDT</div>
+              <div class="k">Created</div><div class="v">2026-07-10 22:31:44 CDT</div>
+              <div class="k">Owner</div><div class="v">richard:dev</div>
+              <div class="k">Mode</div><div class="v">0644 (-rw-r--r--)</div>
+              <div class="k">Git</div><div class="v">Untracked in working tree</div>
+            </div>
+          </div>
+
+          <div class="preview-block">
+            <div class="preview-label">Quick Preview</div>
+            <div class="preview-box mono">&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8" /&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1.0" /&gt;
+  &lt;title&gt;Tycho — Dense Power User Mockup&lt;/title&gt;
+  &lt;style&gt;
+    :root {
+      --bg: #0d1015;
+      --shell: #111317;
+      --panel: #161a20;
+      --accent: #4ea1ff;
+    }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;…</div>
+          </div>
+
+          <div class="info-footer">
+            <div class="footer-label">Metadata Flags</div>
+            <div class="tag-row mono">
+              <span class="tag">text/html</span>
+              <span class="tag">utf-8</span>
+              <span class="tag">lf</span>
+              <span class="tag">previewable</span>
+              <span class="tag">no xattr</span>
+            </div>
+            <div class="footer-label">Related Facts</div>
+            <div class="mini-list mono">
+              <div class="mini-row"><span>Directory item count</span><span>28 visible</span></div>
+              <div class="mini-row"><span>Largest sibling</span><span>thumbnail-cache.db</span></div>
+              <div class="mini-row"><span>Checksum</span><span>sha256: queued</span></div>
+              <div class="mini-row"><span>Preview mode</span><span>Raw text / HTML</span></div>
+              <div class="mini-row"><span>Open with</span><span>System Browser</span></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="status-bar mono">
+      <div class="status-left">
+        <span>workspace: tycho-tauri</span>
+        <span>items 28</span>
+        <span>selected 1 (28 KB)</span>
+        <span>sort name ↑</span>
+        <span>free 183.4 GB</span>
+      </div>
+      <div class="status-right">
+        <span class="pill">UTF-8</span>
+        <span class="pill">LF</span>
+        <span class="pill">permissions visible</span>
+        <span>notif 2</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

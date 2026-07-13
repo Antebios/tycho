@@ -118,6 +118,11 @@ export function TreeNode<T>(props: TreeNodeProps<T>): JSX.Element {
   function handleLabelClick(e: MouseEvent) {
     focusTreeContainer(e.currentTarget);
     state().focusNode(vn().node.id);
+    // Avoid firing a second select on the second click of a double-click.
+    // TreeView handles the double-click action at the container level.
+    if (e.detail >= 2) {
+      return;
+    }
     if (props.onLabelClick) {
       props.onLabelClick(vn());
     } else {

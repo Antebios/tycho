@@ -1,4 +1,4 @@
-import { For, JSX, Show, createSignal } from "solid-js";
+import { For, JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
 import {
   AiOutlineArrowLeft,
   AiOutlineArrowRight,
@@ -10,7 +10,10 @@ import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { StatusBar } from "./StatusBar";
 import { panelStore } from "../state/panelStore";
+import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
+import { directoryTabsStore } from "../state/directoryTabsStore";
+import { explorerStore, fileListNavigation } from "../state/explorerStore";
 import type {
   ModuleDock,
   ModuleId,
@@ -53,6 +56,76 @@ export function WorkspaceShell(): JSX.Element {
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
 
+  // -------------------------------------------------------------------------
+  // Global tab keyboard shortcuts — active regardless of which element has focus
+  // -------------------------------------------------------------------------
+  onMount(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+
+      const key = e.key.toLowerCase();
+
+      if (key === "w") {
+        // Ctrl+W: Close active tab
+        const tabId = directoryTabsStore.state.activeTabId;
+        if (!tabId) return;
+        e.preventDefault();
+        directoryTabsStore.closeTab(tabId);
+        const nextActive = directoryTabsStore.state.tabs.find(
+          (t) => t.id === directoryTabsStore.state.activeTabId,
+        );
+        if (
+          nextActive &&
+          nextActive.path !== explorerStore.state.selectedPath
+        ) {
+          fileListNavigation.navigate(nextActive.path);
+        }
+        return;
+      }
+
+      if (key === "n" || key === "t") {
+        // Ctrl+N / Ctrl+T: Open new tab (duplicate of current directory)
+        const path =
+          explorerStore.state.selectedPath ??
+          directoryTabsStore.state.tabs.find(
+            (t) => t.id === directoryTabsStore.state.activeTabId,
+          )?.path;
+        if (!path) return;
+        e.preventDefault();
+        const newTab = directoryTabsStore.openTab(path);
+        directoryTabsStore.activateTab(newTab.id);
+        fileListNavigation.navigate(path);
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const tabs = directoryTabsStore.state.tabs;
+        if (tabs.length <= 1) return;
+        e.preventDefault();
+        const currentIdx = tabs.findIndex(
+          (t) => t.id === directoryTabsStore.state.activeTabId,
+        );
+        const nextIdx = e.shiftKey
+          ? currentIdx <= 0
+            ? tabs.length - 1
+            : currentIdx - 1
+          : currentIdx >= tabs.length - 1
+            ? 0
+            : currentIdx + 1;
+        const nextTab = tabs[nextIdx];
+        if (nextTab) {
+          directoryTabsStore.activateTab(nextTab.id);
+          fileListNavigation.navigate(nextTab.path);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleGlobalKeyDown, true);
+    onCleanup(() =>
+      window.removeEventListener("keydown", handleGlobalKeyDown, true),
+    );
+  });
+
   const left = () => panelStore.state.panels["left-sidebar"];
   const center = () => panelStore.state.panels.center;
   const right = () => panelStore.state.panels["right-sidebar"];
@@ -67,13 +140,13 @@ export function WorkspaceShell(): JSX.Element {
       .map(([moduleId]) => moduleId);
   };
 
-  const activeModuleForDock = (dock: ModuleDock): ModuleId | null => {
+  const activeModuleForDock = (dock: ModuleDock): ModuleId | undefined => {
     const active = panelStore.state.activeByDock[dock];
     if (active && panelStore.state.moduleDock[active] === dock) {
       return active;
     }
 
-    return modulesInDock(dock)[0] ?? null;
+    return modulesInDock(dock)[0];
   };
 
   const panelForDock = (
@@ -143,6 +216,18 @@ export function WorkspaceShell(): JSX.Element {
       panelStore.moveModule(moduleId as ModuleId, dock);
     }
     setDragOverDock(null);
+    // Safety net: ensure the shared drag flag clears even if a dragend
+    // event doesn't fire on the source element (can happen across some
+    // Tauri webview / browser combinations).
+    dragState.end();
+  };
+
+  const handlePanelHeaderDragStart = (event: DragEvent, moduleId: ModuleId) => {
+    dragState.start(moduleId, event);
+  };
+
+  const handlePanelHeaderDragEnd = () => {
+    dragState.end();
   };
 
   const bottomModules = () =>
@@ -154,10 +239,21 @@ export function WorkspaceShell(): JSX.Element {
   const activeRight = () => activeModuleForDock("right");
   const activeBottom = () => activeModuleForDock("bottom");
 
+  // A dock region is "closed" (zero-width) when hidden or collapsed. While a
+  // module drag is in progress we reveal a slim drop target for closed
+  // regions so users can redock into a currently hidden/collapsed sidebar
+  // or panel, not just ones that are already open.
+  const leftClosed = () => !left().visible || left().collapsed;
+  const rightClosed = () => !right().visible || right().collapsed;
+  const bottomClosed = () => !bottom().visible || bottom().collapsed;
+
+  const closedDockSize = (isClosed: boolean, openSize: number) =>
+    isClosed ? (dragState.isActive() ? 10 : 0) : openSize;
+
   const style = () => ({
-    "--left-width": `${left().visible && !left().collapsed ? left().size : 0}px`,
-    "--right-width": `${right().visible && !right().collapsed ? right().size : 0}px`,
-    "--bottom-height": `${bottom().visible && !bottom().collapsed ? bottom().size : 0}px`,
+    "--left-width": `${closedDockSize(leftClosed(), left().size)}px`,
+    "--right-width": `${closedDockSize(rightClosed(), right().size)}px`,
+    "--bottom-height": `${closedDockSize(bottomClosed(), bottom().size)}px`,
   });
 
   return (
@@ -170,20 +266,25 @@ export function WorkspaceShell(): JSX.Element {
 
       <ActivityBar />
 
-      <Show when={left().visible}>
-        <div
-          class="grid-left drop-zone"
-          classList={{ "is-drag-over": dragOverDock() === "left" }}
-          onDragOver={(e) => handleDragOver(e, "left")}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => handleDrop(e, "left")}
-        >
+      <div
+        class="grid-left drop-zone"
+        classList={{
+          "is-drag-over": dragOverDock() === "left",
+          "is-closed": leftClosed(),
+        }}
+        onDragOver={(e) => handleDragOver(e, "left")}
+        onDragLeave={handleDragLeave}
+        onDrop={(e) => handleDrop(e, "left")}
+      >
+        <Show when={!leftClosed()}>
           <Panel
             panel={leftPanel()}
             moduleId={activeLeft()}
             onHeaderContextMenu={
               activeLeft() ? handleBottomTabContextMenu : undefined
             }
+            onHeaderDragStart={handlePanelHeaderDragStart}
+            onHeaderDragEnd={handlePanelHeaderDragEnd}
             onToggleCollapse={() => panelStore.toggleCollapse("left-sidebar")}
             onDockChange={(dockSide) => moveActiveModule("left", dockSide)}
           >
@@ -191,19 +292,20 @@ export function WorkspaceShell(): JSX.Element {
               ? renderView(activeLeft() as ModuleId)
               : renderEmptyDock("No modules docked to Primary.")}
           </Panel>
-          <Show when={!left().collapsed}>
-            <PanelResizeHandle
-              axis="x"
-              onResize={(delta) =>
-                panelStore.setSize("left-sidebar", left().size + delta, false)
-              }
-              onResizeEnd={() =>
-                panelStore.setSize("left-sidebar", left().size)
-              }
-            />
-          </Show>
-        </div>
-      </Show>
+          <PanelResizeHandle
+            axis="x"
+            onResize={(delta) =>
+              panelStore.setSize("left-sidebar", left().size + delta, false)
+            }
+            onResizeEnd={() => panelStore.setSize("left-sidebar", left().size)}
+          />
+        </Show>
+        <Show when={leftClosed() && dragState.isActive()}>
+          <div class="dock-drop-hint" aria-hidden="true">
+            <span class="material-symbols-outlined">west</span>
+          </div>
+        </Show>
+      </div>
 
       <div class="grid-center">
         <Panel
@@ -214,31 +316,34 @@ export function WorkspaceShell(): JSX.Element {
         </Panel>
       </div>
 
-      <Show when={right().visible}>
-        <div
-          class="grid-right drop-zone"
-          classList={{ "is-drag-over": dragOverDock() === "right" }}
-          onDragOver={(e) => handleDragOver(e, "right")}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => handleDrop(e, "right")}
-        >
-          <Show when={!right().collapsed}>
-            <PanelResizeHandle
-              axis="x"
-              onResize={(delta) =>
-                panelStore.setSize("right-sidebar", right().size - delta, false)
-              }
-              onResizeEnd={() =>
-                panelStore.setSize("right-sidebar", right().size)
-              }
-            />
-          </Show>
+      <div
+        class="grid-right drop-zone"
+        classList={{
+          "is-drag-over": dragOverDock() === "right",
+          "is-closed": rightClosed(),
+        }}
+        onDragOver={(e) => handleDragOver(e, "right")}
+        onDragLeave={handleDragLeave}
+        onDrop={(e) => handleDrop(e, "right")}
+      >
+        <Show when={!rightClosed()}>
+          <PanelResizeHandle
+            axis="x"
+            onResize={(delta) =>
+              panelStore.setSize("right-sidebar", right().size - delta, false)
+            }
+            onResizeEnd={() =>
+              panelStore.setSize("right-sidebar", right().size)
+            }
+          />
           <Panel
             panel={rightPanel()}
             moduleId={activeRight()}
             onHeaderContextMenu={
               activeRight() ? handleBottomTabContextMenu : undefined
             }
+            onHeaderDragStart={handlePanelHeaderDragStart}
+            onHeaderDragEnd={handlePanelHeaderDragEnd}
             onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
           >
@@ -246,26 +351,32 @@ export function WorkspaceShell(): JSX.Element {
               ? renderView(activeRight() as ModuleId)
               : renderEmptyDock("No modules docked to Secondary.")}
           </Panel>
-        </div>
-      </Show>
+        </Show>
+        <Show when={rightClosed() && dragState.isActive()}>
+          <div class="dock-drop-hint" aria-hidden="true">
+            <span class="material-symbols-outlined">east</span>
+          </div>
+        </Show>
+      </div>
 
-      <Show when={bottom().visible}>
-        <div
-          class="grid-bottom drop-zone"
-          classList={{ "is-drag-over": dragOverDock() === "bottom" }}
-          onDragOver={(e) => handleDragOver(e, "bottom")}
-          onDragLeave={handleDragLeave}
-          onDrop={(e) => handleDrop(e, "bottom")}
-        >
-          <Show when={!bottom().collapsed}>
-            <PanelResizeHandle
-              axis="y"
-              onResize={(delta) =>
-                panelStore.setSize("bottom", bottom().size - delta, false)
-              }
-              onResizeEnd={() => panelStore.setSize("bottom", bottom().size)}
-            />
-          </Show>
+      <div
+        class="grid-bottom drop-zone"
+        classList={{
+          "is-drag-over": dragOverDock() === "bottom",
+          "is-closed": bottomClosed(),
+        }}
+        onDragOver={(e) => handleDragOver(e, "bottom")}
+        onDragLeave={handleDragLeave}
+        onDrop={(e) => handleDrop(e, "bottom")}
+      >
+        <Show when={!bottomClosed()}>
+          <PanelResizeHandle
+            axis="y"
+            onResize={(delta) =>
+              panelStore.setSize("bottom", bottom().size - delta, false)
+            }
+            onResizeEnd={() => panelStore.setSize("bottom", bottom().size)}
+          />
           <Panel
             panel={bottomPanel()}
             moduleId={activeBottom()}
@@ -286,12 +397,16 @@ export function WorkspaceShell(): JSX.Element {
                       class={`bottom-tab ${activeBottom() === moduleId ? "is-active" : ""}`}
                       role="tab"
                       aria-selected={activeBottom() === moduleId}
+                      draggable
+                      title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
                       onClick={() =>
                         panelStore.setActiveDockModule("bottom", moduleId)
                       }
                       onContextMenu={(e) =>
                         handleBottomTabContextMenu(e, moduleId)
                       }
+                      onDragStart={(e) => handlePanelHeaderDragStart(e, moduleId)}
+                      onDragEnd={handlePanelHeaderDragEnd}
                     >
                       {moduleTitles[moduleId]}
                     </button>
@@ -304,8 +419,13 @@ export function WorkspaceShell(): JSX.Element {
               ? renderView(activeBottom() as ModuleId)
               : renderEmptyDock("No modules docked to Bottom.")}
           </Panel>
-        </div>
-      </Show>
+        </Show>
+        <Show when={bottomClosed() && dragState.isActive()}>
+          <div class="dock-drop-hint" aria-hidden="true">
+            <span class="material-symbols-outlined">south</span>
+          </div>
+        </Show>
+      </div>
 
       <div class="grid-status">
         <StatusBar />

@@ -16,6 +16,8 @@ interface PanelProps {
   onDockChange?: (dockSide: DockTarget) => void;
   moduleId?: ModuleId;
   onHeaderContextMenu?: (event: MouseEvent, moduleId: ModuleId) => void;
+  onHeaderDragStart?: (event: DragEvent, moduleId: ModuleId) => void;
+  onHeaderDragEnd?: () => void;
   headerContent?: JSX.Element;
   children: JSX.Element;
 }
@@ -27,12 +29,32 @@ export function Panel(props: PanelProps): JSX.Element {
     }
   };
 
+  const isHeaderDraggable = () =>
+    Boolean(props.moduleId && props.onHeaderDragStart && !props.headerContent);
+
+  const handleHeaderDragStart = (event: DragEvent) => {
+    if (props.moduleId && props.onHeaderDragStart) {
+      props.onHeaderDragStart(event, props.moduleId);
+    }
+  };
+
   return (
     <section
       class={`panel panel-${props.panel.id} ${props.panel.collapsed ? "is-collapsed" : ""}`}
     >
       <header class="panel-header" onContextMenu={handleHeaderContextMenu}>
-        <div class="panel-title-wrap">
+        <div
+          class="panel-title-wrap"
+          classList={{ "is-draggable": isHeaderDraggable() }}
+          draggable={isHeaderDraggable()}
+          onDragStart={handleHeaderDragStart}
+          onDragEnd={props.onHeaderDragEnd}
+          title={
+            isHeaderDraggable()
+              ? `Drag to move ${props.panel.title} to another dock`
+              : undefined
+          }
+        >
           <Show
             when={props.headerContent}
             fallback={

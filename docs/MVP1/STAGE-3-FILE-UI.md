@@ -1,20 +1,44 @@
 ﻿# MVP1 Stage 3: File Management UI
 
-Status: Not Started (April 2026)
+Status: In Progress (May 2026)
 
 ## Objective
 Build user-facing file management components beyond the shell and tree primitives.
 
 ## Accomplished
-- No production Stage 3 feature implementation yet.
-- Stage 1 shell and Stage 2 tree library foundation are now ready to support Stage 3 work.
+- Stage 3.1 implemented: sectioned explorer information architecture and location selection flow.
+- Stage 3.2 implemented: file list surface in center workspace with details-style table and interactions.
+- Active directory -> file list sync implemented (tree/explorer selection drives file listing).
+- Tauri backend integration for file listing is active (`list_directory` command).
+- Details columns are visible and sortable (Name, Type, Modified, Size).
+- Loading/empty/error states are implemented and verified.
+- Compact table density and draggable column width resizing are implemented.
+- Draggable file-list column reordering is implemented.
+- Regex filtering/search-in-folder is implemented for current directory results.
+- Row interactions are implemented (single-click select, keyboard navigation, Enter to open directory).
+- Row active-state visual feedback for keyboard navigation is implemented.
+- Stage 3.3 partial: breadcrumb path bar is implemented with clickable ancestors.
+- Breadcrumb inline full-path edit mode is implemented (click area or Edit Path).
+- Breadcrumb full-path copy to clipboard is implemented.
+- Stage 3.3 partial: directory tabs are implemented for open/switch/close behavior.
+- Stage 3.3 partial: directory tab reordering is implemented via pointer/mouse interactions (Tauri-webview-safe).
+- Stage 3.3 partial: active tab updates in-place during directory navigation (prevents unintended extra tab creation).
+- Stage 3.3 partial: global tab shortcuts are implemented (close, next/prev, open new tab from current directory).
+- Tree/list synchronization is implemented for directory opens initiated from list and breadcrumb.
+- Stage 3.4 partial: context-menu entry points are implemented for opening directories in a new tab from tree and file list.
+- Stage 3.4 partial: Ctrl/Cmd+left-click on directory rows in file list opens in new tab.
 
 ## Remaining
-- File list views (details/list/grid, plus sorting/filter interactions).
-- Tab system (open/switch/close/reorder behavior).
-- Breadcrumb navigation for current directory path.
-- File operation context menus (copy/cut/paste/delete/rename) and shortcut support.
+- File operation commands in context menus (copy/cut/paste/delete/rename) and shortcut support.
 - Integration with backend/file operations and state persistence.
+- Workspace/tab persistence integration for center directory tabs.
+
+## Completed in Latest Pass (April 15, 2026)
+- Stage 3.3 complete: breadcrumb deep-path truncation with ellipsis (max-width: 120px per segment, 200px for current)
+- Stage 3.3 complete: breadcrumb tooltips and aria-labels for accessibility (title={segment.path}, aria-label)
+- Stage 3.3 complete: breadcrumb trail horizontal scroll support with smooth behavior
+- Stage 3.3 complete: rapid tab-switch consistency hardening (guards for non-existent tabs, redundant state checks)
+- Stage 3.3 complete: active-tab semantics strengthened (guards for tab existence, prevents unnecessary navigation during rapid clicks)
 
 ## Exit Criteria
 - Users can navigate directories and manage files through list/tab/breadcrumb UX.
@@ -24,6 +48,8 @@ Build user-facing file management components beyond the shell and tree primitive
 ## Implementation Breakdown
 
 ### Stage 3.1 - Explorer Information Architecture and Sectioned Navigation
+
+Status: Complete
 
 Goal: Establish a modern, grouped explorer foundation before deeper file-management interactions.
 
@@ -57,6 +83,8 @@ Acceptance Criteria:
 
 ### Stage 3.2 - File List Surface and Directory Interaction Model
 
+Status: Complete
+
 Goal: Deliver primary directory browsing experience synchronized with Stage 3.1 navigation.
 
 Scope:
@@ -66,14 +94,21 @@ Scope:
 - Wire row interactions (single-click select, double-click/open semantics).
 
 Acceptance Criteria:
-- File list always reflects the directory selected from tree or explorer sections.
-- Minimum columns in details view are visible and readable (Name, Type, Modified, Size).
-- Sorting by Name and Modified works in both directions and is stable.
-- Basic filtering/search-in-folder works on current list results.
-- Empty, loading, and error states are visually distinct and non-blocking.
-- Large directories remain responsive (no UI lock on typical folders).
+- [x] File list always reflects the directory selected from tree or explorer sections.
+- [x] Minimum columns in details view are visible and readable (Name, Type, Modified, Size).
+- [x] Sorting by Name and Modified works in both directions and is stable.
+- [x] Basic filtering/search-in-folder works on current list results.
+- [x] Empty, loading, and error states are visually distinct and non-blocking.
+- [x] Large directories remain responsive (no UI lock on typical folders).
+
+Delivered beyond baseline:
+- [x] Keyboard row navigation (Arrow Up/Down/Home/End).
+- [x] Enter-to-open for directories.
+- [x] Active row visual feedback tuned for keyboard use.
 
 ### Stage 3.3 - Tabs and Breadcrumb Navigation Integration
+
+Status: In Progress (substantially delivered)
 
 Goal: Support multi-location workflow and fast wayfinding across directories/files.
 
@@ -84,12 +119,14 @@ Scope:
 - Synchronize tree, sectioned explorer, list, and breadcrumb as one navigation system.
 
 Acceptance Criteria:
-- Opening folders/files creates tabs with predictable labels and activation behavior.
-- Switching tabs updates file list, breadcrumb, and highlighted navigation source.
-- Closing active tab selects the next logical tab without state corruption.
-- Breadcrumb segments are clickable and navigate correctly to ancestor levels.
-- Deep paths truncate safely while preserving full-path tooltip/accessible name.
-- Navigation state remains consistent after rapid tab switching.
+- [x] Opening folders creates directory tabs with predictable labels and activation behavior.
+- [x] Switching tabs updates file list and navigation source.
+- [x] Closing active tab selects the next logical tab without state corruption.
+- [x] Breadcrumb segments are clickable and navigate correctly to ancestor levels.
+- [ ] Deep paths truncate safely while preserving full-path tooltip/accessible name.
+- [x] Tab reordering is implemented.
+- [x] Active-tab semantics are stable for close and breadcrumb/list/tree navigation flows.
+- [ ] Navigation state remains consistent after rapid tab switching and reordering.
 
 ### Stage 3.4 - File Operations, Context Menus, and Keyboard Actions
 
@@ -100,6 +137,18 @@ Scope:
 - Implement core operations: rename, delete, copy, cut, paste, new file, new folder.
 - Add keyboard shortcuts for core operations where platform-safe.
 - Add optimistic UI updates with reliable rollback/error handling.
+
+Current partial delivery:
+- Tree folder and file-list directory rows expose "Open in New Tab" via context menu.
+- File-list directory rows support Ctrl/Cmd+left-click to open in new tab.
+- File-list keyboard parity now includes F2 rename, Delete remove, and Ctrl/Cmd+C/X/V clipboard actions.
+- Shared rename/delete handlers are reused by both context menu and keyboard entry points.
+- Rename/delete/new file/new folder now use app-native modal dialog UI (no browser-native prompt/confirm dialogs).
+- App-native operation dialogs include Enter/Escape keyboard support and explicit focus management.
+- File operation feedback is surfaced inline (success/error/info) with actionable messages.
+- Create/delete now use optimistic UI updates with rollback safety on backend failure.
+- Failure feedback includes conflict-aware messaging (already exists, permission denied, not found).
+- Paste now applies a deterministic conflict policy: when same-name target exists, copy/cut auto-renames using incremental suffixes (for example, `name (1)`), preserving extension when present.
 
 Acceptance Criteria:
 - Context menu options are context-aware (file vs folder vs background).

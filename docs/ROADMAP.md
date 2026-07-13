@@ -104,7 +104,7 @@
 | Component | Tests | Coverage | Status |
 |-----------|-------|----------|--------|
 | @tycho/solid-tree | 148 | 100% | ✅ Pass |
-| panelStore | 24 | 100% | ✅ Pass |
+| panelStore (panelStoreHelpers) | 30 | 100% | ✅ Pass |
 | workspaceStore | 18 | 100% | ✅ Pass |
 | UIComponents | 12+ | >80% | ✅ Pass |
 | **Total** | **200+** | **>85%** | **✅ PASS** |

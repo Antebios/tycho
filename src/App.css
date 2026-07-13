@@ -381,6 +381,14 @@ body,
   gap: 8px;
 }
 
+.panel-title-wrap.is-draggable {
+  cursor: grab;
+}
+
+.panel-title-wrap.is-draggable:active {
+  cursor: grabbing;
+}
+
 .panel-title {
   margin: 0;
   font-family: "Space Grotesk", sans-serif;
@@ -709,7 +717,11 @@ body,
   font-size: 11px;
   line-height: 1;
   padding: 6px 8px;
-  cursor: pointer;
+  cursor: grab;
+}
+
+.bottom-tab:active {
+  cursor: grabbing;
 }
 
 .bottom-tab:hover {
@@ -849,6 +861,26 @@ body,
 .drop-zone.is-drag-over {
   background: color-mix(in srgb, var(--primary-container) 15%, transparent);
   border: 2px solid var(--primary);
+}
+
+.drop-zone.is-closed {
+  transition: width 120ms cubic-bezier(0.2, 0, 0, 1),
+    height 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.dock-drop-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--primary-container) 25%, var(--surface-container-low));
+  color: var(--primary);
+  pointer-events: none;
+}
+
+.dock-drop-hint .material-symbols-outlined {
+  font-size: 14px;
 }
 
 @media (max-width: 1200px) {

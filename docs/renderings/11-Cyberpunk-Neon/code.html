@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tycho — Cyberpunk Neon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05060a;
+      --bg-2: #0b0d14;
+      --panel: #101522;
+      --panel-2: #151b2c;
+      --panel-3: #0d1120;
+      --text: #f3f6ff;
+      --muted: #98a2bf;
+      --dim: #697391;
+      --line: rgba(120, 140, 190, 0.18);
+      --magenta: #ff2e9a;
+      --magenta-soft: rgba(255, 46, 154, 0.16);
+      --cyan: #00f0ff;
+      --cyan-soft: rgba(0, 240, 255, 0.14);
+      --violet: #8b5cf6;
+      --ok: #6dffb2;
+      --warn: #ffd166;
+      --danger: #ff6f91;
+      --shadow: 0 0 0 1px rgba(255,255,255,0.025), 0 18px 40px rgba(0,0,0,0.45);
+      --glow-magenta: 0 0 0 1px rgba(255, 46, 154, 0.45), 0 0 14px rgba(255, 46, 154, 0.22), inset 0 0 18px rgba(255, 46, 154, 0.08);
+      --glow-cyan: 0 0 0 1px rgba(0, 240, 255, 0.4), 0 0 14px rgba(0, 240, 255, 0.18), inset 0 0 18px rgba(0, 240, 255, 0.07);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at top left, rgba(255,46,154,0.12), transparent 28%),
+        radial-gradient(circle at top right, rgba(0,240,255,0.10), transparent 26%),
+        linear-gradient(180deg, #06070c 0%, #04050a 100%);
+      color: var(--text);
+      font-family: "Inter", sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100vw;
+      height: 100vh;
+      padding: 16px;
+      background:
+        linear-gradient(135deg, rgba(255,46,154,0.04), transparent 22%),
+        linear-gradient(225deg, rgba(0,240,255,0.035), transparent 24%);
+    }
+
+    .window {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-rows: 34px 1fr 26px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.005));
+      border: 1px solid rgba(120, 140, 190, 0.14);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.025), 0 0 40px rgba(0,0,0,0.6);
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+      overflow: hidden;
+      position: relative;
+    }
+
+    .window::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(255,46,154,0.18), transparent 16%, transparent 84%, rgba(0,240,255,0.18)),
+        linear-gradient(180deg, rgba(255,255,255,0.03), transparent 12%);
+      mix-blend-mode: screen;
+      opacity: 0.45;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px 0 12px;
+      background: rgba(7, 9, 16, 0.9);
+      border-bottom: 1px solid rgba(0, 240, 255, 0.18);
+      position: relative;
+      z-index: 2;
+    }
+
+    .topbar::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(0,240,255,0.8), transparent);
+      box-shadow: 0 0 10px rgba(0,240,255,0.35);
+    }
+
+    .brand,
+    .menu,
+    .meta,
+    .sidebar-title,
+    .section-title,
+    .tab,
+    .panel-tab,
+    .status,
+    .path-chip {
+      font-family: "Rajdhani", sans-serif;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .brand {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+      text-shadow: 0 0 14px rgba(0, 240, 255, 0.22);
+    }
+
+    .menu-row {
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+      color: #c7d2f5;
+    }
+
+    .menu {
+      position: relative;
+      padding-top: 1px;
+    }
+
+    .menu.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -9px;
+      height: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 12px rgba(0,240,255,0.8);
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .signal {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--ok);
+      box-shadow: 0 0 10px rgba(109,255,178,0.8);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 56px 296px 1fr;
+      min-height: 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    .activity {
+      background: linear-gradient(180deg, #070a12 0%, #06070c 100%);
+      border-right: 1px solid rgba(255,255,255,0.05);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 0;
+      gap: 10px;
+    }
+
+    .activity-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      align-items: center;
+    }
+
+    .activity-group.bottom {
+      margin-top: auto;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      color: #7280a7;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+    }
+
+    .icon-btn svg {
+      width: 19px;
+      height: 19px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .icon-btn.active {
+      color: var(--magenta);
+      background: linear-gradient(135deg, rgba(255,46,154,0.16), rgba(255,46,154,0.05));
+      box-shadow: var(--glow-magenta);
+    }
+
+    .icon-btn.active::before {
+      content: "";
+      position: absolute;
+      left: -2px;
+      top: 7px;
+      bottom: 7px;
+      width: 2px;
+      background: var(--magenta);
+      box-shadow: 0 0 10px rgba(255,46,154,0.9);
+    }
+
+    .sidebar {
+      background: linear-gradient(180deg, rgba(16,21,34,0.98), rgba(11,14,24,0.98));
+      border-right: 1px solid rgba(120, 140, 190, 0.14);
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      min-height: 0;
+    }
+
+    .sidebar-header,
+    .sidebar-toolbar,
+    .tabs,
+    .breadcrumbs,
+    .table-head,
+    .panel-head {
+      background: linear-gradient(180deg, rgba(21,27,44,0.86), rgba(13,17,32,0.86));
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .sidebar-title {
+      font-size: 14px;
+      color: #d8def7;
+    }
+
+    .sidebar-toolbar {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+
+    .chip {
+      font-size: 10px;
+      color: var(--cyan);
+      padding: 4px 8px;
+      border: 1px solid rgba(0,240,255,0.25);
+      clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+      background: rgba(0,240,255,0.08);
+      box-shadow: inset 0 0 10px rgba(0,240,255,0.05);
+    }
+
+    .tree {
+      padding: 10px 8px 14px 10px;
+      overflow: auto;
+      font-size: 13px;
+      color: #cad3ee;
+    }
+
+    .tree-section { margin-bottom: 12px; }
+    .section-title {
+      color: var(--dim);
+      font-size: 11px;
+      margin: 8px 0 6px 8px;
+    }
+
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 28px;
+      padding: 0 10px;
+      margin: 2px 0;
+      color: #cfd7ef;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+    }
+
+    .tree-item .twisty,
+    .tree-item .glyph { color: var(--dim); }
+    .tree-item.folder > .glyph { color: var(--cyan); }
+    .tree-item.file > .glyph { color: #9da8ca; }
+    .tree-item.indent-1 { padding-left: 28px; }
+    .tree-item.indent-2 { padding-left: 46px; }
+    .tree-item.indent-3 { padding-left: 64px; }
+
+    .tree-item.selected {
+      color: #fff3fb;
+      background: linear-gradient(90deg, rgba(255,46,154,0.22), rgba(255,46,154,0.08));
+      box-shadow: var(--glow-magenta);
+    }
+
+    .tree-item.selected::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-left: 2px solid var(--magenta);
+      box-shadow: 0 0 12px rgba(255,46,154,0.8);
+    }
+
+    .muted { color: var(--muted); }
+
+    .main {
+      display: grid;
+      grid-template-rows: 38px 34px 1fr 164px;
+      min-height: 0;
+      background: linear-gradient(180deg, rgba(8,11,19,0.96), rgba(7,8,13,0.98));
+    }
+
+    .tabs {
+      display: flex;
+      align-items: end;
+      gap: 2px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tab {
+      height: 31px;
+      min-width: 168px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 14px;
+      color: #92a0c4;
+      background: linear-gradient(180deg, rgba(11,14,24,0.95), rgba(11,14,24,0.55));
+      clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 0 100%);
+      border-top: 1px solid rgba(255,255,255,0.04);
+      position: relative;
+      font-size: 13px;
+    }
+
+    .tab.active {
+      color: #ecffff;
+      background: linear-gradient(180deg, rgba(21,27,44,0.95), rgba(11,14,24,0.82));
+    }
+
+    .tab.active::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 20px;
+      bottom: 0;
+      height: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 12px rgba(0,240,255,0.85);
+    }
+
+    .tab .close {
+      margin-left: auto;
+      color: #6e7a9d;
+      font-size: 12px;
+    }
+
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      min-width: 0;
+    }
+
+    .crumbs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      color: #c1d8ff;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .crumbs .sep { color: #5070a8; }
+    .crumbs .current { color: var(--cyan); text-shadow: 0 0 10px rgba(0,240,255,0.35); }
+
+    .toolbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .path-chip {
+      font-size: 11px;
+      color: var(--cyan);
+      padding: 5px 9px 4px;
+      background: rgba(0,240,255,0.08);
+      border: 1px solid rgba(0,240,255,0.22);
+      clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+    }
+
+    .table-wrap {
+      display: grid;
+      grid-template-rows: 34px 1fr;
+      min-height: 0;
+    }
+
+    .table-head {
+      display: grid;
+      grid-template-columns: 1.7fr 0.9fr 1fr 0.55fr;
+      align-items: center;
+      padding: 0 16px;
+      color: #8aa4d8;
+      font-size: 11px;
+      border-bottom: 1px solid rgba(0,240,255,0.08);
+      text-shadow: 0 0 10px rgba(0,240,255,0.12);
+    }
+
+    .rows {
+      overflow: auto;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.015), transparent 20%),
+        linear-gradient(90deg, rgba(255,46,154,0.02), transparent 18%, transparent 82%, rgba(0,240,255,0.02));
+    }
+
+    .row {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1.7fr 0.9fr 1fr 0.55fr;
+      align-items: center;
+      min-height: 38px;
+      padding: 0 16px;
+      font-size: 13px;
+      color: #dbe2fa;
+    }
+
+    .row::after {
+      content: "";
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 0;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(0,240,255,0.35), rgba(255,46,154,0.12), transparent 78%);
+    }
+
+    .row:hover { background: rgba(0,240,255,0.045); }
+
+    .row.selected {
+      background: linear-gradient(90deg, rgba(255,46,154,0.18), rgba(255,46,154,0.07) 58%, transparent);
+      box-shadow: inset 0 0 0 1px rgba(255,46,154,0.18);
+    }
+
+    .row.selected::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 3px;
+      background: var(--magenta);
+      box-shadow: 0 0 12px rgba(255,46,154,0.95);
+    }
+
+    .name-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .name-cell .label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-icon {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 auto;
+      display: inline-block;
+      position: relative;
+      clip-path: polygon(0 0, 75% 0, 100% 25%, 100% 100%, 0 100%);
+      background: rgba(0,240,255,0.16);
+      border: 1px solid rgba(0,240,255,0.35);
+      box-shadow: inset 0 0 10px rgba(0,240,255,0.06);
+    }
+
+    .file-icon.folder {
+      clip-path: polygon(0 24%, 36% 24%, 44% 0, 100% 0, 100% 100%, 0 100%);
+      background: rgba(255,46,154,0.14);
+      border-color: rgba(255,46,154,0.35);
+    }
+
+    .type,
+    .mod,
+    .size {
+      color: #a8b2d0;
+    }
+
+    .mod,
+    .size {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+    }
+
+    .bottom-panel {
+      display: grid;
+      grid-template-rows: 32px 1fr;
+      background: linear-gradient(180deg, rgba(6,8,14,0.98), rgba(4,6,11,0.99));
+      border-top: 1px solid rgba(255,255,255,0.06);
+      min-height: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 0 10px;
+      border-bottom: 1px solid rgba(0,240,255,0.08);
+    }
+
+    .panel-tab {
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 12px;
+      color: #8793b7;
+      font-size: 12px;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+    }
+
+    .panel-tab.active {
+      color: #dffcff;
+      background: rgba(0,240,255,0.08);
+    }
+
+    .panel-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 0;
+      height: 2px;
+      background: var(--cyan);
+      box-shadow: 0 0 10px rgba(0,240,255,0.75);
+    }
+
+    .terminal {
+      padding: 12px 16px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #8cf7ff;
+      overflow: auto;
+      text-shadow: 0 0 10px rgba(0,240,255,0.08);
+    }
+
+    .terminal .prompt { color: var(--magenta); }
+    .terminal .ok { color: var(--ok); }
+    .terminal .warn { color: var(--warn); }
+    .terminal .dim { color: #6b789c; }
+
+    .statusbar {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: #06080e;
+      color: var(--cyan);
+      font-size: 11px;
+      overflow: hidden;
+    }
+
+    .statusbar::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--magenta), var(--cyan));
+      box-shadow: 0 0 12px rgba(0,240,255,0.45);
+    }
+
+    .status-left,
+    .status-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .status { color: #9deeff; }
+    .pill {
+      padding: 3px 8px 2px;
+      border: 1px solid rgba(0,240,255,0.22);
+      background: rgba(0,240,255,0.08);
+      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="window">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="brand">Tycho</div>
+          <div class="menu-row">
+            <div class="menu active">File</div>
+            <div class="menu">Edit</div>
+            <div class="menu">Selection</div>
+            <div class="menu">View</div>
+            <div class="menu">Go</div>
+          </div>
+        </div>
+        <div class="top-right">
+          <div class="signal"><span class="dot"></span><span>Workspace synced</span></div>
+          <div>PROFILE // MVP1-shell</div>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside class="activity">
+          <div class="activity-group">
+            <div class="icon-btn active" title="Explorer">
+              <svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M3 8h18"></path></svg>
+            </div>
+            <div class="icon-btn" title="Search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+            </div>
+            <div class="icon-btn" title="Git">
+              <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"></circle><circle cx="18" cy="6" r="2"></circle><circle cx="12" cy="18" r="2"></circle><path d="M8 6h8M12 8v8"></path></svg>
+            </div>
+            <div class="icon-btn" title="Tasks">
+              <svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"></path><path d="M8 9h8M8 13h8M8 17h5"></path></svg>
+            </div>
+            <div class="icon-btn" title="Extensions">
+              <svg viewBox="0 0 24 24"><path d="M12 3l3 3-3 3-3-3z"></path><path d="M6 9l3 3-3 3-3-3z"></path><path d="M18 9l3 3-3 3-3-3z"></path><path d="M12 15l3 3-3 3-3-3z"></path></svg>
+            </div>
+          </div>
+          <div class="activity-group bottom">
+            <div class="icon-btn" title="Notifications">
+              <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0v5l2 2H4l2-2z"></path><path d="M10 19a2 2 0 0 0 4 0"></path></svg>
+            </div>
+            <div class="icon-btn" title="Settings">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V22a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H2a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H8a1.7 1.7 0 0 0 1-1.5V2a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H22a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1z"></path></svg>
+            </div>
+          </div>
+        </aside>
+
+        <aside class="sidebar">
+          <div class="sidebar-header">
+            <div class="sidebar-title">Explorer</div>
+            <div class="muted">12 roots</div>
+          </div>
+          <div class="sidebar-toolbar">
+            <div class="chip">workspace</div>
+            <div class="chip">git clean</div>
+          </div>
+          <div class="tree">
+            <div class="tree-section">
+              <div class="section-title">Project</div>
+              <div class="tree-item folder"><span class="twisty">▾</span><span class="glyph">▣</span><span>tycho-tauri</span></div>
+              <div class="tree-item folder indent-1"><span class="twisty">▸</span><span class="glyph">▣</span><span>.github</span></div>
+              <div class="tree-item folder indent-1"><span class="twisty">▸</span><span class="glyph">▣</span><span>packages</span></div>
+              <div class="tree-item folder indent-1"><span class="twisty">▾</span><span class="glyph">▣</span><span>docs</span></div>
+              <div class="tree-item folder indent-2"><span class="twisty">▾</span><span class="glyph">▣</span><span>renderings</span></div>
+              <div class="tree-item folder indent-3"><span class="twisty">▾</span><span class="glyph">▣</span><span>11-Cyberpunk-Neon</span></div>
+              <div class="tree-item file indent-3"><span class="twisty"></span><span class="glyph">◫</span><span>DESIGN.md</span></div>
+              <div class="tree-item file indent-3 selected"><span class="twisty"></span><span class="glyph">◫</span><span>code.html</span></div>
+              <div class="tree-item folder indent-1"><span class="twisty">▾</span><span class="glyph">▣</span><span>src</span></div>
+              <div class="tree-item file indent-2"><span class="twisty"></span><span class="glyph">◫</span><span>App.tsx</span></div>
+              <div class="tree-item file indent-2"><span class="twisty"></span><span class="glyph">◫</span><span>main.tsx</span></div>
+              <div class="tree-item folder indent-1"><span class="twisty">▸</span><span class="glyph">▣</span><span>src-tauri</span></div>
+              <div class="tree-item file indent-1"><span class="twisty"></span><span class="glyph">◫</span><span>bun.lock</span></div>
+              <div class="tree-item file indent-1"><span class="twisty"></span><span class="glyph">◫</span><span>package.json</span></div>
+            </div>
+
+            <div class="tree-section">
+              <div class="section-title">Pinned</div>
+              <div class="tree-item folder"><span class="twisty"></span><span class="glyph">▣</span><span>/home/richard/dev</span></div>
+              <div class="tree-item folder"><span class="twisty"></span><span class="glyph">▣</span><span>/home/richard/dev/tycho-tauri/docs</span></div>
+            </div>
+          </div>
+        </aside>
+
+        <main class="main">
+          <div class="tabs">
+            <div class="tab">/docs/renderings/06-Dense-Power-User-v2 <span class="close">×</span></div>
+            <div class="tab active">/docs/renderings/11-Cyberpunk-Neon <span class="close">×</span></div>
+            <div class="tab">/src-tauri/src <span class="close">×</span></div>
+          </div>
+
+          <div class="breadcrumbs">
+            <div class="crumbs">
+              <span>/home</span><span class="sep">/</span>
+              <span>richard</span><span class="sep">/</span>
+              <span>dev</span><span class="sep">/</span>
+              <span>tycho-tauri</span><span class="sep">/</span>
+              <span>docs</span><span class="sep">/</span>
+              <span>renderings</span><span class="sep">/</span>
+              <span class="current">11-Cyberpunk-Neon</span>
+            </div>
+            <div class="toolbar-meta">
+              <div class="path-chip">details view</div>
+              <div class="path-chip">9 items</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <div class="table-head">
+              <div>Name</div>
+              <div>Type</div>
+              <div>Modified</div>
+              <div>Size</div>
+            </div>
+            <div class="rows">
+              <div class="row">
+                <div class="name-cell"><span class="file-icon folder"></span><span class="label">assets</span></div>
+                <div class="type">Folder</div>
+                <div class="mod">2026-07-11 21:18</div>
+                <div class="size">—</div>
+              </div>
+              <div class="row selected">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">code.html</span></div>
+                <div class="type">HTML Document</div>
+                <div class="mod">2026-07-12 02:07</div>
+                <div class="size">24.7 KB</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">DESIGN.md</span></div>
+                <div class="type">Markdown</div>
+                <div class="mod">2026-07-12 01:59</div>
+                <div class="size">6.2 KB</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">screen.png</span></div>
+                <div class="type">PNG Image</div>
+                <div class="mod">2026-07-12 02:09</div>
+                <div class="size">812 KB</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">theme-notes.txt</span></div>
+                <div class="type">Text Document</div>
+                <div class="mod">2026-07-11 22:34</div>
+                <div class="size">2.1 KB</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon folder"></span><span class="label">references</span></div>
+                <div class="type">Folder</div>
+                <div class="mod">2026-07-11 20:14</div>
+                <div class="size">—</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">grid-study.svg</span></div>
+                <div class="type">SVG Document</div>
+                <div class="mod">2026-07-11 19:48</div>
+                <div class="size">18.3 KB</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">palette.json</span></div>
+                <div class="type">JSON</div>
+                <div class="mod">2026-07-11 19:22</div>
+                <div class="size">1.4 KB</div>
+              </div>
+              <div class="row">
+                <div class="name-cell"><span class="file-icon"></span><span class="label">readme-snippets.md</span></div>
+                <div class="type">Markdown</div>
+                <div class="mod">2026-07-10 23:41</div>
+                <div class="size">9.8 KB</div>
+              </div>
+            </div>
+          </div>
+
+          <section class="bottom-panel">
+            <div class="panel-head">
+              <div class="panel-tab active">Terminal</div>
+              <div class="panel-tab">Output</div>
+            </div>
+            <div class="terminal">
+              <div><span class="prompt">richard@tycho</span>:<span class="dim">~/dev/tycho-tauri</span>$ bun run test:ts</div>
+              <div class="ok">✓ 65 TypeScript tests passed</div>
+              <div><span class="prompt">richard@tycho</span>:<span class="dim">~/dev/tycho-tauri</span>$ cargo check --manifest-path src-tauri/Cargo.toml</div>
+              <div class="ok">✓ Finished dev profile [unoptimized + debuginfo] target(s) in 2.84s</div>
+              <div><span class="prompt">richard@tycho</span>:<span class="dim">~/dev/tycho-tauri</span>$ git status --short</div>
+              <div class="warn">?? docs/renderings/11-Cyberpunk-Neon/DESIGN.md</div>
+              <div class="warn">?? docs/renderings/11-Cyberpunk-Neon/code.html</div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <footer class="statusbar">
+        <div class="status-left">
+          <div class="pill status">BRANCH // redesign/renderings</div>
+          <div class="status">ITEMS 9</div>
+          <div class="status">SELECTED 1</div>
+          <div class="status">SORT modified ↓</div>
+        </div>
+        <div class="status-right">
+          <div class="status">TREE live</div>
+          <div class="status">IPC ready</div>
+          <div class="status">TAURI desktop</div>
+        </div>
+      </footer>
+    </div>
+  </div>
+</body>
+</html>

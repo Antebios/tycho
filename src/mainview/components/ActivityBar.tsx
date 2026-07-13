@@ -10,6 +10,7 @@ import {
   type ModuleDock,
   type ViewId,
 } from "../state/panelStore";
+import { dragState } from "../state/dragState";
 
 interface ActivityAction {
   id: ViewId;
@@ -35,10 +36,6 @@ export function ActivityBar(): JSX.Element {
     x: number;
     y: number;
   } | null>(null);
-  const [draggedModule, setDraggedModule] = createSignal<ModuleId | null>(null);
-  // Ghost position for drag preview (future drag-drop implementation)
-  // const [ghostPos, setGhostPos] = createSignal({ x: 0, y: 0 });
-
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
     event.stopPropagation();
@@ -60,16 +57,11 @@ export function ActivityBar(): JSX.Element {
   const closeContextMenu = () => setContextMenu(null);
 
   const handleDragStart = (moduleId: ModuleId, event: DragEvent) => {
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("moduleId", moduleId);
-    }
-
-    setDraggedModule(moduleId);
+    dragState.start(moduleId, event);
   };
 
   const handleDragEnd = () => {
-    setDraggedModule(null);
+    dragState.end();
   };
 
   const renderLauncher = (action: ActivityAction) => {
@@ -97,7 +89,7 @@ export function ActivityBar(): JSX.Element {
       <button
         class={`activity-btn ${isActive() ? "is-active" : ""}`}
         classList={{
-          "is-dragged": draggedModule() === action.id,
+          "is-dragged": dragState.current() === action.id,
         }}
         onClick={onClick}
         onContextMenu={(e) =>

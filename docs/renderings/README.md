@@ -6,14 +6,29 @@ Before investing further engineering effort into Tycho's GUI (which the user was
 
 **Read this file first if resuming UX/rendering work.** It supersedes re-deriving context from scratch.
 
-## Status: Direction narrowed, NOT yet finalized
+## Status: Direction FINALIZED. Re-skin implementation still pending (deferred).
 
-The user has expressed a strong preference for **Dense Power User** (`03-Dense-Power-User/`) and its extended variant set (`06-Dense-Power-User-v2/`), but explicitly flagged concern that this is personal taste and asked whether a future preferences framework could let other users choose something simpler. That concern has been addressed architecturally (see `docs/DECISIONS.md` ADR-013), but **the user has not yet given final sign-off to proceed to real implementation.**
+**Final decision (user-confirmed):** the chosen visual direction is **Dense Power User** — `03-Dense-Power-User/` + `06-Dense-Power-User-v2/`. The user also loved `08-Retro-Terminal`, and wants to support it (plus its own future keyboard-command style) as a **future theme**, not as the default — it was explicitly deferred, not rejected.
 
-### Next steps when resuming
-1. Confirm with the user: is `06-Dense-Power-User-v2` the final chosen direction, or do they want to tweak anything first (icon/grid spacing, split-pane info-panel behavior, etc. were open questions)?
-2. Once confirmed, move to implementation planning: define the initial CSS custom-property token set (colors, density scale, typography) and a minimal settings/feature-flag schema per ADR-013, before writing real SolidJS components.
-3. Do not skip step 2 — components must consume tokens/flags from the start, not hardcoded values (see ADR-013 rationale).
+The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which any future re-skin implementation must follow so density/features can later be adjusted per user without a rewrite.
+
+**The actual re-skin (real SolidJS components matching this design system) has NOT started.** Instead, the user asked to prioritize a separate, real-code workstream first: hardening the existing panel-docking system (moving Explorer/Git/Console/etc. between left/right/bottom docks). That work is complete — see the "Panel-Docking Hardening" section below and `docs/STATUS.md` for details.
+
+### Next steps when resuming the visual re-skin
+1. Define the initial CSS custom-property token set (colors, density scale, typography) from `03-Dense-Power-User/DESIGN.md` and the `06-Dense-Power-User-v2/DESIGN-*-addendum.md` files, and a minimal settings/feature-flag schema per ADR-013, before writing real SolidJS components.
+2. Do not skip step 1 — components must consume tokens/flags from the start, not hardcoded values (see ADR-013 rationale).
+3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
+
+## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)
+
+While the visual re-skin remains deferred, the user asked for real, working improvements to Tycho's existing panel-docking system:
+
+- Shared `dragState` module (`src/mainview/state/dragState.ts`) makes ActivityBar icons, panel headers, and bottom-dock tabs all consistent drag sources for redocking modules.
+- Fixed a bug where hidden/collapsed dock regions rendered no dropzone element, making it impossible to drag a module back into a closed dock (`WorkspaceShell.tsx`); dropzones are now always mounted with a drop-hint sliver shown while dragging.
+- Panel headers and individual bottom-dock tabs are now directly draggable.
+- Extracted panel-docking's state-transition logic into pure functions (`src/mainview/state/panelStoreHelpers.ts`), matching the repo's existing convention of keeping testable logic outside of solid-js `createStore` modules (which can't be exercised directly inside this repo's Vitest setup). `panelStore.ts` now delegates to these helpers.
+- Fixed a real bug found during extraction: moving a module out of the bottom dock could incorrectly wipe unrelated `bottomTabOrder` entries.
+- Added 30 new unit tests (`tests/unit/panelStoreHelpers.test.ts`). Full suite (95 tests) and `bun run build` both pass.
 
 ## Round 1 — Five initial directions (all dark theme, per user preference; theming system to come later)
 
@@ -44,6 +59,20 @@ Goal: stress-test whether the Dense Power User visual language holds up across a
 | `DESIGN-sidepanel-addendum.md` | Side-panel tab-strip pattern for adding future panel types; toolbar control placement/behavior |
 
 All reuse `03-Dense-Power-User/DESIGN.md`'s exact color tokens (`#111317` shell / `#161a20` panel / `#12161c` table / `#1b2129` raised strip / `#223247` active highlight / `#4ea1ff` accent / `#28303a` borders / `#d7dde7`+`#93a0b2` text) and Inter + JetBrains Mono typography — this is one consistent system, not five competing ones.
+
+## Round 3 — Five more distinct new directions (all dark theme)
+
+Requested after round 2 to widen the option space with entirely new personalities (not more Dense-Power-User variations). All under `docs/renderings/0N-*/`, each with `DESIGN.md` + `code.html` + `screen.png`:
+
+| Folder | Direction | Notes |
+|---|---|---|
+| `07-Minimal-Focus` | Linear/Arc/Raycast-inspired calm, low-chrome, low-cognitive-load | Explicitly targets users who find dense UIs overwhelming |
+| `08-Retro-Terminal` | CRT phosphor amber/green monochrome, all-monospace, DOS/Norton-Commander lineage | Niche/nostalgic; fully monospace including menus |
+| `09-macOS-Native` | Finder/Xcode-style vibrancy & translucency, source-list sidebar, native segmented view-mode control | Traffic-light window controls, macOS path-bar breadcrumb |
+| `10-Fluent-Mica` | Windows 11 Mica/acrylic material, native File Explorer command bar & tabs | Windows-style min/max/close controls, rounded nav-pane highlights |
+| `11-Cyberpunk-Neon` | Synthwave/gaming-hardware energy, neon magenta/cyan glow accents, angular geometry | High-energy option; glow used sparingly to preserve legibility |
+
+Status: reviewed by the user. Final decision made — **`03`/`06-Dense-Power-User-v2` chosen** as the visual direction; **`08-Retro-Terminal` loved and explicitly kept as a desired future theme** (plus future keyboard-command-style support), not adopted as the default. `07`, `09`, `10`, `11` were not chosen but remain available as reference/inspiration if a future theme gallery is built.
 
 ## Architecture commitments made as a result of this exploration
 

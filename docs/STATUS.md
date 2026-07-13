@@ -5,13 +5,21 @@
 - Overall status: In progress
 - Last reviewed: July 10, 2026
 
-## ⚠️ In-Progress: GUI Redesign Exploration (Not Yet Finalized)
+## ✅ GUI Direction Decided; Panel-Docking Hardened (Re-skin Still Pending)
 
-The user is dissatisfied with the current MVP1 GUI look and feel and wants a VS Code-like redesign before further feature work. A UX rendering exploration session produced multiple static HTML mockups and narrowed toward a direction, **but final sign-off has not been given yet.**
+The user was dissatisfied with the current MVP1 GUI look and feel and wanted a VS Code-like redesign before further feature work. A multi-round UX rendering exploration (11 static HTML mockups across `docs/renderings/`) concluded with a **final decision**: the visual direction is **Dense Power User** (`docs/renderings/03-Dense-Power-User/` + `docs/renderings/06-Dense-Power-User-v2/`, covering List/Tree/Icon/Grid views, split panes, and an extensible side panel). `08-Retro-Terminal` was loved but explicitly **deferred** as a future theme (plus its own future keyboard-command style), not rejected.
 
-**Before doing any further GUI/redesign work, read `docs/renderings/README.md` first** — it has the full session log, current decision status, and explicit "next steps when resuming." Do not restart this exploration from scratch.
+**The full visual re-skin to Dense Power User has NOT started yet** — it remains future work and must follow `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering) when undertaken. See `docs/renderings/README.md` for the full exploration log and resume instructions.
 
-Short version: user favors "Dense Power User" (`docs/renderings/03-Dense-Power-User/` and its extended `06-Dense-Power-User-v2/` variant set covering List/Tree/Icon/Grid views, split panes, and an extensible side panel). A related architecture decision was made and recorded as `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering, so a future settings/theming system can adjust density/features per user without a rewrite). Real SolidJS implementation has **not** started — this is still at the mockup/decision stage.
+Instead, the user asked for a separate, real-code workstream first: **hardening the existing panel-docking system** (moving Explorer/Git/Console/etc. sub-panels between left/right/bottom docks). This is **done**:
+
+- Added a shared `dragState` module (`src/mainview/state/dragState.ts`) so panel headers, bottom-dock tabs, and ActivityBar icons are all consistent drag sources for redocking.
+- Fixed a real bug in `WorkspaceShell.tsx`: hidden/collapsed dock regions previously rendered no dropzone element at all, making it impossible to drag a module back into a closed dock. Dropzones are now always mounted, with a slim animated drop-hint sliver shown while dragging.
+- Made panel headers and individual bottom-dock tabs directly draggable (previously only ActivityBar icons could initiate a redock).
+- Extracted panel-docking's state-transition logic into pure, framework-free functions in `src/mainview/state/panelStoreHelpers.ts` (solid-js's `createStore` dev instrumentation cannot be exercised inside Vitest in this repo, so testable logic must live outside the store itself — matching the existing convention used by `fileListStoreHelpers.ts`/`workspaceStoreHelpers.ts`). `panelStore.ts` is now a thin shell delegating to these helpers.
+- Fixed a real bug found during extraction: moving a module *out of* the bottom dock could incorrectly wipe unrelated entries from `bottomTabOrder`.
+- Added 30 new unit tests in `tests/unit/panelStoreHelpers.test.ts` covering moveModule, toggleModule, openModule, setActiveDockModule, and stored-state merging/self-healing. (Note: `docs/ROADMAP.md`'s Testing Evidence table previously claimed pre-existing panelStore coverage that did not actually exist — this is now real.)
+- Verified: `bun run test:ts` (95/95 passing) and `bun run build` both pass with no regressions.
 
 ## Summary
 

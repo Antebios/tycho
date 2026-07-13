@@ -3,15 +3,26 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented)
 - Overall status: In progress
-- Last reviewed: July 10, 2026
+- Last reviewed: July 13, 2026
 
-## ✅ GUI Direction Decided; Panel-Docking Hardened (Re-skin Still Pending)
+## ✅ GUI Re-skin Phase 1 Landed (Dense Power User)
 
 The user was dissatisfied with the current MVP1 GUI look and feel and wanted a VS Code-like redesign before further feature work. A multi-round UX rendering exploration (11 static HTML mockups across `docs/renderings/`) concluded with a **final decision**: the visual direction is **Dense Power User** (`docs/renderings/03-Dense-Power-User/` + `docs/renderings/06-Dense-Power-User-v2/`, covering List/Tree/Icon/Grid views, split panes, and an extensible side panel). `08-Retro-Terminal` was loved but explicitly **deferred** as a future theme (plus its own future keyboard-command style), not rejected.
 
-**The full visual re-skin to Dense Power User has NOT started yet** — it remains future work and must follow `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering) when undertaken. See `docs/renderings/README.md` for the full exploration log and resume instructions.
+**Phase 1 of the visual re-skin (style-parity, no new functionality) is now complete**, landed across 6 reviewable sub-passes per `docs/DECISIONS.md` ADR-013 (token-based styling):
 
-Instead, the user asked for a separate, real-code workstream first: **hardening the existing panel-docking system** (moving Explorer/Git/Console/etc. sub-panels between left/right/bottom docks). This is **done**:
+1. **Design tokens** — `src/App.css` `:root` now defines the full Dense Power User palette/spacing/typography as `--dpu-*` custom properties, sourced directly from the mockup's own CSS (`docs/renderings/03-Dense-Power-User/code.html`). Pre-existing semantic names (`--surface`, `--primary`, `--outline`, `--on-surface`, etc.) were remapped onto these tokens via `var()` indirection so every consuming component re-skinned automatically.
+2. **Shell chrome** — `Header.tsx`/`ActivityBar.tsx`/`StatusBar.tsx` restyled to a 28px dense menu bar, a narrowed 48px activity rail with a 2px accent-strip active state, and a distinctive blue accent-banner status bar.
+3. **Explorer tree** — `FileTreeView.tsx` restyled to 22px dense rows, flat hover/selected states with a left accent rail, and 16px indent steps matching the mockup.
+4. **File list / table** — `FileListView.tsx`/`.css` restyled: directory tabs with an accent-underline active state, a bordered "nav instrument" breadcrumb, 22px table rows, uppercase column headers, and monospace tabular numerals for size/modified columns.
+5. **Side panel & bottom dock** — `Panel.tsx` headers restyled to uppercase small-caps "pane-title" treatment matching the mockup; bottom-dock tab strip switched to flat tabs with an accent-underline active state.
+6. **Final polish** — cross-cutting sweep: fixed several icon/border colors that were mismapped to the wrong semantic token (e.g. header search icon/placeholder was using a border-color token instead of a text-color token, header action buttons used a near-invisible container tone), confirmed no stray hardcoded hex values remain outside the token definitions themselves, and verified panel-docking (drag/drop between left/right/bottom docks) still works correctly against the new chrome.
+
+Verification for every sub-pass: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (95/95 passing throughout, zero regressions), `bun run build` (clean), plus Playwright screenshots of the running dev server confirming each visual change and all dock states (collapsed/expanded/hover/panel-swap).
+
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) has NOT started** and requires a settings/feature-flag schema per ADR-013 before implementation. See `docs/renderings/README.md` for the full exploration log, decision record, and Phase 2 resume instructions.
+
+### Panel-Docking Hardening (prior workstream, completed before the re-skin)
 
 - Added a shared `dragState` module (`src/mainview/state/dragState.ts`) so panel headers, bottom-dock tabs, and ActivityBar icons are all consistent drag sources for redocking.
 - Fixed a real bug in `WorkspaceShell.tsx`: hidden/collapsed dock regions previously rendered no dropzone element at all, making it impossible to drag a module back into a closed dock. Dropzones are now always mounted, with a slim animated drop-hint sliver shown while dragging.

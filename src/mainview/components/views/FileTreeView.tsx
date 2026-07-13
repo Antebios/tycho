@@ -816,6 +816,7 @@ export function FileTreeView(): JSX.Element {
             <TreeNodeRenderer
               node={visibleNode}
               state={state}
+              indentSize={16}
               label={(vn) => (
                 <>
                   <span class="file-tree-icon" aria-hidden="true">

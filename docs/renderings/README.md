@@ -6,17 +6,27 @@ Before investing further engineering effort into Tycho's GUI (which the user was
 
 **Read this file first if resuming UX/rendering work.** It supersedes re-deriving context from scratch.
 
-## Status: Direction FINALIZED. Re-skin implementation still pending (deferred).
+## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED (Phase 2 pending).
 
 **Final decision (user-confirmed):** the chosen visual direction is **Dense Power User** — `03-Dense-Power-User/` + `06-Dense-Power-User-v2/`. The user also loved `08-Retro-Terminal`, and wants to support it (plus its own future keyboard-command style) as a **future theme**, not as the default — it was explicitly deferred, not rejected.
 
-The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which any future re-skin implementation must follow so density/features can later be adjusted per user without a rewrite.
+The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which the Phase 1 re-skin followed and any future Phase 2 work must also follow.
 
-**The actual re-skin (real SolidJS components matching this design system) has NOT started.** Instead, the user asked to prioritize a separate, real-code workstream first: hardening the existing panel-docking system (moving Explorer/Git/Console/etc. between left/right/bottom docks). That work is complete — see the "Panel-Docking Hardening" section below and `docs/STATUS.md` for details.
+**Phase 1 (visual re-skin, style-parity with existing behavior) is complete.** The real SolidJS app now matches the Dense Power User mockup's colors, spacing, and typography via CSS custom-property tokens in `src/App.css`, landed across 6 reviewable sub-passes:
+1. Design tokens (`--dpu-*` palette, spacing, typography — sourced directly from `03-Dense-Power-User/code.html`'s own `:root` block)
+2. Shell chrome (28px menu bar, 48px activity rail with accent-strip active state, blue accent-banner status bar)
+3. Explorer tree (22px dense rows, flat hover/selected states with left accent rail, 16px indent steps)
+4. File list / table (dense tabs with accent-underline active state, "nav instrument" breadcrumb, 22px table rows, monospace numeric columns)
+5. Side panel & bottom dock (uppercase pane-title headers matching mockup, flat bottom-dock tabs with accent-underline)
+6. Final polish (cross-cutting sweep: fixed several icon/border colors that were mismapped to the wrong semantic tokens — e.g. header search icon/placeholder using a border color, header action buttons using a near-invisible container tone — plus a stray-hex grep across all touched CSS)
 
-### Next steps when resuming the visual re-skin
-1. Define the initial CSS custom-property token set (colors, density scale, typography) from `03-Dense-Power-User/DESIGN.md` and the `06-Dense-Power-User-v2/DESIGN-*-addendum.md` files, and a minimal settings/feature-flag schema per ADR-013, before writing real SolidJS components.
-2. Do not skip step 1 — components must consume tokens/flags from the start, not hardcoded values (see ADR-013 rationale).
+Panel-docking (drag/drop between left/right/bottom docks, hardened in the prior session) was verified to still work correctly against the new chrome throughout.
+
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) has NOT started.** It requires real settings/feature-flag scaffolding per ADR-013 and was explicitly deferred to a future session; see `06-Dense-Power-User-v2/DESIGN-density-addendum.md` and `DESIGN-sidepanel-addendum.md` for the target specs when that work begins.
+
+### Next steps when resuming for Phase 2
+1. Design the settings/feature-flag schema (density presets, panel visibility toggles, etc.) per ADR-013 before adding any new view modes.
+2. Implement List/Tree/Icon/Grid view switcher, Compact/Comfortable/Spacious density presets, and split-pane (horizontal/vertical) layouts described in `06-Dense-Power-User-v2/`.
 3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
 
 ## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)

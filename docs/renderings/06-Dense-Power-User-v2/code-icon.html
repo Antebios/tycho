@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tycho — Dense Power User Icon View</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --shell: #111317;
+      --panel: #161a20;
+      --table: #12161c;
+      --raised: #1b2129;
+      --active: #223247;
+      --accent: #4ea1ff;
+      --border: #28303a;
+      --text: #d7dde7;
+      --text-dim: #93a0b2;
+      --text-faint: #6f7b8a;
+      --green: #6fd3a6;
+      --yellow: #e7c76c;
+      --pink: #ff9ecb;
+      --orange: #f1aa6a;
+      --purple: #c8a9ff;
+      --blue-soft: #7cc5ff;
+      --status: #0f4a83;
+      --status-border: #175ea3;
+      --shadow: 0 0 0 1px rgba(255,255,255,0.02), 0 16px 40px rgba(0,0,0,0.42);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: linear-gradient(180deg, #0c0f14 0%, #10141a 100%);
+      color: var(--text);
+      font-family: Inter, system-ui, sans-serif;
+      overflow: hidden;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .icon {
+      font-family: 'Material Symbols Outlined';
+      font-weight: 400;
+      font-style: normal;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      user-select: none;
+    }
+    .frame {
+      width: calc(100vw - 20px);
+      height: calc(100vh - 20px);
+      margin: 10px;
+      background: var(--shell);
+      border: 1px solid #212832;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 28px 1fr 22px;
+    }
+    .menu-bar {
+      background: #14181e;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+    .menu-left, .menu-right { display: flex; align-items: center; gap: 14px; }
+    .brand { color: #eef5ff; font-weight: 600; letter-spacing: 0.02em; }
+    .menu-item { color: var(--text-dim); }
+    .menu-item.active { color: var(--text); }
+    .workspace {
+      display: grid;
+      grid-template-columns: 48px 290px minmax(660px, 1fr) 310px;
+      min-height: 0;
+    }
+    .activity-bar {
+      background: #10141a;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding-top: 4px;
+    }
+    .activity-btn {
+      height: 40px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-faint);
+    }
+    .activity-btn.active { color: var(--text); background: #151b23; }
+    .activity-btn.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 2px;
+      background: var(--accent);
+    }
+    .activity-spacer { flex: 1; }
+    .sidebar, .inspector {
+      background: var(--panel);
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 30px 1fr;
+    }
+    .sidebar { border-right: 1px solid var(--border); }
+    .inspector { border-left: 1px solid var(--border); }
+    .pane-title {
+      background: var(--raised);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #bcc7d6;
+      font-weight: 600;
+    }
+    .explorer-toolbar {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border-bottom: 1px solid #202731;
+      color: var(--text-dim);
+      font-size: 11px;
+      background: #141920;
+    }
+    .tree {
+      height: calc(100% - 28px);
+      overflow: auto;
+      padding: 4px 0 10px;
+      font-size: 12px;
+    }
+    .tree-row {
+      height: 22px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 10px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+    .tree-row:hover { background: #18202a; }
+    .tree-row.selected {
+      background: var(--active);
+      color: var(--text);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+    .indent-0 { padding-left: 8px; }
+    .indent-1 { padding-left: 22px; }
+    .indent-2 { padding-left: 38px; }
+    .indent-3 { padding-left: 54px; }
+    .indent-4 { padding-left: 70px; }
+    .folder { color: #dbe8fa; }
+    .git-a { color: var(--green); }
+    .git-m { color: var(--yellow); }
+    .muted { color: var(--text-faint); }
+    .main {
+      display: grid;
+      grid-template-rows: 30px 34px 30px minmax(0,1fr) 132px;
+      min-width: 0;
+      min-height: 0;
+      background: var(--table);
+    }
+    .tabs {
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+      background: #101419;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      min-width: 150px;
+      max-width: 220px;
+      padding: 0 10px;
+      border-right: 1px solid #202731;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-dim);
+      font-size: 12px;
+      background: #141921;
+    }
+    .tab.active {
+      color: var(--text);
+      background: var(--table);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .tab .close { margin-left: auto; color: var(--text-faint); }
+    .nav-bar {
+      display: grid;
+      grid-template-columns: auto 1fr 176px;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 8px;
+      background: var(--raised);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      min-width: 0;
+    }
+    .nav-actions, .toolbar-right { display: flex; gap: 4px; align-items: center; }
+    .nav-btn, .mode-btn, .density-btn {
+      height: 22px;
+      min-width: 22px;
+      padding: 0 6px;
+      border: 1px solid var(--border);
+      background: #151b22;
+      color: var(--text-dim);
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11px;
+    }
+    .path-combo {
+      min-width: 0;
+      height: 24px;
+      border: 1px solid var(--border);
+      background: #121822;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 8px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .crumb { color: var(--text-dim); white-space: nowrap; }
+    .crumb.current { color: var(--text); }
+    .path-input {
+      flex: 1;
+      min-width: 180px;
+      color: #b8d6ff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-left: 1px solid #202731;
+      padding-left: 8px;
+    }
+    .quick-filter {
+      height: 24px;
+      border: 1px solid var(--border);
+      background: #121822;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      color: var(--text-faint);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .toolbar {
+      background: #161c24;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+      gap: 10px;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .toolbar-label {
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-faint);
+      font-weight: 600;
+    }
+    .mode-group, .density-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border: 1px solid var(--border);
+      background: #121822;
+      border-radius: 5px;
+    }
+    .mode-btn.active, .density-btn.active {
+      background: var(--active);
+      color: #dff0ff;
+      border-color: rgba(78,161,255,0.45);
+      box-shadow: inset 0 0 0 1px rgba(78,161,255,0.18);
+    }
+    .content-wrap {
+      min-height: 0;
+      overflow: auto;
+      background: var(--table);
+      padding: 10px 12px 14px;
+    }
+    .icon-canvas {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 10px 8px;
+    }
+    .icon-item {
+      width: 96px;
+      min-height: 106px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 8px 6px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      color: var(--text-dim);
+    }
+    .icon-item:hover { background: #171e27; border-color: #202731; }
+    .icon-item.selected {
+      background: var(--active);
+      border-color: rgba(78,161,255,0.35);
+      color: var(--text);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+    .file-glyph {
+      width: 60px;
+      height: 60px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.05);
+      background: #18202a;
+      display: grid;
+      place-items: center;
+      position: relative;
+      font-size: 36px;
+      color: var(--text);
+    }
+    .file-glyph.folder {
+      background: linear-gradient(180deg, #24364b 0%, #1b2938 100%);
+      color: var(--blue-soft);
+    }
+    .file-glyph.ts { color: var(--blue-soft); background: #172230; }
+    .file-glyph.rs { color: var(--orange); background: #211a16; }
+    .file-glyph.md { color: #8fd1bf; background: #16201d; }
+    .file-glyph.img { color: var(--pink); background: #251925; }
+    .file-glyph.zip { color: var(--purple); background: #1d1825; }
+    .file-glyph.json { color: #e9d38b; background: #221f15; }
+    .file-glyph.cfg { color: #9fc2ff; background: #16202a; }
+    .item-name {
+      max-width: 100%;
+      text-align: center;
+      font-size: 12px;
+      line-height: 1.25;
+      color: inherit;
+      word-break: break-word;
+    }
+    .item-meta {
+      font-size: 10px;
+      color: var(--text-faint);
+      text-align: center;
+      line-height: 1.2;
+    }
+    .selection-strip {
+      margin-bottom: 10px;
+      padding: 6px 8px;
+      background: #151c24;
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-size: 11px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .bottom-panel {
+      border-top: 1px solid var(--border);
+      background: #0f141a;
+      display: grid;
+      grid-template-rows: 28px 1fr;
+      min-height: 0;
+    }
+    .bottom-tabs {
+      display: flex;
+      align-items: stretch;
+      background: #121821;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .bottom-tab {
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      border-right: 1px solid #202731;
+    }
+    .bottom-tab.active {
+      color: var(--text);
+      background: #0f141a;
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .terminal {
+      padding: 8px 10px;
+      font-size: 12px;
+      color: #b8c4d2;
+      overflow: hidden;
+      background: linear-gradient(rgba(255,255,255,0.015), rgba(255,255,255,0.015)), #0d1218;
+    }
+    .term-line { height: 18px; white-space: pre; }
+    .prompt { color: #88c1ff; }
+    .ok { color: var(--green); }
+    .warn { color: var(--yellow); }
+    .inspector-body {
+      display: grid;
+      grid-template-rows: 28px auto auto 1fr;
+      min-height: 0;
+      background: var(--panel);
+    }
+    .inspector-tabs {
+      display: flex;
+      align-items: stretch;
+      border-bottom: 1px solid var(--border);
+      background: #141920;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .inspector-tab {
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      color: var(--text-dim);
+      border-right: 1px solid #202731;
+    }
+    .inspector-tab.active {
+      color: var(--text);
+      background: var(--panel);
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .meta-block, .preview-block, .info-footer {
+      padding: 10px 12px;
+      border-bottom: 1px solid #202731;
+    }
+    .selection-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #e6eef9;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: 92px 1fr;
+      gap: 4px 8px;
+      font-size: 12px;
+      align-items: start;
+    }
+    .k {
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-size: 10px;
+      padding-top: 2px;
+    }
+    .v { color: var(--text-dim); min-width: 0; word-break: break-word; }
+    .preview-label, .footer-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-faint);
+      margin-bottom: 8px;
+    }
+    .preview-box {
+      height: 168px;
+      border: 1px solid var(--border);
+      background: #10161d;
+      border-radius: 4px;
+      padding: 8px;
+      overflow: hidden;
+      color: #b9c7d6;
+      font-size: 11px;
+      line-height: 1.42;
+    }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tag {
+      border: 1px solid var(--border);
+      background: #111821;
+      color: #bad3f4;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+    }
+    .mini-list { display: grid; gap: 7px; font-size: 12px; color: var(--text-dim); }
+    .mini-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px dotted rgba(111, 123, 138, 0.3);
+      padding-bottom: 5px;
+    }
+    .status-bar {
+      background: var(--status);
+      border-top: 1px solid var(--status-border);
+      color: #d7ebff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+    }
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      white-space: nowrap;
+    }
+    .pill {
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="menu-bar">
+      <div class="menu-left">
+        <div class="brand">Tycho</div>
+        <div class="menu-item active">File</div>
+        <div class="menu-item">Edit</div>
+        <div class="menu-item">Selection</div>
+        <div class="menu-item">View</div>
+        <div class="menu-item">Go</div>
+      </div>
+      <div class="menu-right">
+        <div class="menu-item mono">/home/richard/dev/tycho-tauri</div>
+        <div class="menu-item mono">● ● ●</div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="activity-bar">
+        <div class="activity-btn active"><span class="icon">folder</span></div>
+        <div class="activity-btn"><span class="icon">search</span></div>
+        <div class="activity-btn"><span class="icon">merge</span></div>
+        <div class="activity-btn"><span class="icon">extension</span></div>
+        <div class="activity-btn"><span class="icon">settings</span></div>
+        <div class="activity-spacer"></div>
+        <div class="activity-btn"><span class="icon">account_circle</span></div>
+      </aside>
+
+      <section class="sidebar">
+        <div class="pane-title"><span>Explorer</span><span class="icon">more_horiz</span></div>
+        <div>
+          <div class="explorer-toolbar">
+            <span class="icon">folder_open</span>
+            <span>WORKSPACE</span>
+            <span class="mono" style="margin-left:auto;">4 roots</span>
+          </div>
+          <div class="tree mono">
+            <div class="tree-row indent-0 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>tycho-tauri</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>.github</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>docs</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>AGENTS</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>MVP1</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>renderings</span></div>
+            <div class="tree-row indent-3 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>03-Dense-Power-User</span></div>
+            <div class="tree-row indent-3 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>06-Dense-Power-User-v2</span></div>
+            <div class="tree-row indent-4 selected"><span class="icon">html</span><span>code-icon.html</span></div>
+            <div class="tree-row indent-4 git-a"><span class="icon">html</span><span>code-grid.html</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>packages</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>solid-tree</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>src</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>components</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>features</span></div>
+            <div class="tree-row indent-2 git-m"><span class="icon">javascript</span><span>App.tsx</span></div>
+            <div class="tree-row indent-2"><span class="icon">palette</span><span>App.css</span></div>
+            <div class="tree-row indent-1 folder"><span class="icon">expand_more</span><span class="icon">folder_open</span><span>src-tauri</span></div>
+            <div class="tree-row indent-2 folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>src</span></div>
+            <div class="tree-row indent-1 muted folder"><span class="icon">chevron_right</span><span class="icon">folder</span><span>~/.config/tycho-profiles</span></div>
+          </div>
+        </div>
+      </section>
+
+      <main class="main">
+        <div class="tabs mono">
+          <div class="tab"><span class="icon">folder_open</span><span>src</span><span class="close">×</span></div>
+          <div class="tab"><span class="icon">folder_open</span><span>docs/renderings</span><span class="close">×</span></div>
+          <div class="tab active"><span class="icon">folder_open</span><span>tycho-tauri</span><span class="close">×</span></div>
+          <div class="tab"><span class="icon">folder_open</span><span>assets</span><span class="close">×</span></div>
+        </div>
+
+        <div class="nav-bar">
+          <div class="nav-actions">
+            <div class="nav-btn"><span class="icon">arrow_back</span></div>
+            <div class="nav-btn"><span class="icon">arrow_forward</span></div>
+            <div class="nav-btn"><span class="icon">arrow_upward</span></div>
+            <div class="nav-btn"><span class="icon">refresh</span></div>
+          </div>
+          <div class="path-combo mono">
+            <span class="crumb">home</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">richard</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb">dev</span>
+            <span class="icon">chevron_right</span>
+            <span class="crumb current">tycho-tauri</span>
+            <span class="path-input">/home/richard/dev/tycho-tauri</span>
+          </div>
+          <div class="quick-filter mono"><span class="icon">filter_alt</span><span>filter: project root</span><span style="margin-left:auto;color:#bad3f4;">24 items</span></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <span class="toolbar-label">View</span>
+            <div class="mode-group">
+              <div class="mode-btn" title="List"><span class="icon">table_rows</span></div>
+              <div class="mode-btn" title="Tree"><span class="icon">account_tree</span></div>
+              <div class="mode-btn active" title="Icon"><span class="icon">apps</span></div>
+              <div class="mode-btn" title="Grid"><span class="icon">dashboard</span></div>
+            </div>
+            <span class="toolbar-label">Density</span>
+            <div class="density-group">
+              <div class="density-btn active">Compact</div>
+              <div class="density-btn">Comfort</div>
+              <div class="density-btn">Spacious</div>
+            </div>
+          </div>
+          <div class="toolbar-right mono">
+            <span>sort: kind · folders first</span>
+            <span style="color:var(--text-faint);">|</span>
+            <span>icon 56px</span>
+          </div>
+        </div>
+
+        <div class="content-wrap">
+          <div class="selection-strip mono">
+            <span>Icon view · tight wrap · 1 selected · secondary labels hidden until focus</span>
+            <span>workspace: tycho-tauri</span>
+          </div>
+          <div class="icon-canvas">
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">src</div><div class="item-meta mono">18 items</div></div>
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">src-tauri</div><div class="item-meta mono">9 items</div></div>
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">packages</div><div class="item-meta mono">3 items</div></div>
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">docs</div><div class="item-meta mono">37 items</div></div>
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">assets</div><div class="item-meta mono">11 items</div></div>
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">tests</div><div class="item-meta mono">12 items</div></div>
+            <div class="icon-item selected"><div class="file-glyph ts"><span class="icon">javascript</span></div><div class="item-name">package.json</div><div class="item-meta mono">2.3 KB</div></div>
+            <div class="icon-item"><div class="file-glyph json"><span class="icon">data_object</span></div><div class="item-name">bun.lock</div><div class="item-meta mono">119 KB</div></div>
+            <div class="icon-item"><div class="file-glyph cfg"><span class="icon">settings</span></div><div class="item-name">tauri.conf.json</div><div class="item-meta mono">3.7 KB</div></div>
+            <div class="icon-item"><div class="file-glyph md"><span class="icon">description</span></div><div class="item-name">README.md</div><div class="item-meta mono">5.8 KB</div></div>
+            <div class="icon-item"><div class="file-glyph md"><span class="icon">description</span></div><div class="item-name">ARCHITECTURE.md</div><div class="item-meta mono">14 KB</div></div>
+            <div class="icon-item"><div class="file-glyph md"><span class="icon">description</span></div><div class="item-name">STATUS.md</div><div class="item-meta mono">11 KB</div></div>
+            <div class="icon-item"><div class="file-glyph ts"><span class="icon">javascript</span></div><div class="item-name">vite.config.ts</div><div class="item-meta mono">1.9 KB</div></div>
+            <div class="icon-item"><div class="file-glyph ts"><span class="icon">code</span></div><div class="item-name">tailwind.config.ts</div><div class="item-meta mono">1.2 KB</div></div>
+            <div class="icon-item"><div class="file-glyph rs"><span class="icon">deployed_code</span></div><div class="item-name">Cargo.toml</div><div class="item-meta mono">948 B</div></div>
+            <div class="icon-item"><div class="file-glyph img"><span class="icon">image</span></div><div class="item-name">shell-density.png</div><div class="item-meta mono">412 KB</div></div>
+            <div class="icon-item"><div class="file-glyph img"><span class="icon">photo</span></div><div class="item-name">workspace-shot@2x.jpg</div><div class="item-meta mono">1.2 MB</div></div>
+            <div class="icon-item"><div class="file-glyph zip"><span class="icon">folder_zip</span></div><div class="item-name">renderings-archive.zip</div><div class="item-meta mono">6.8 MB</div></div>
+            <div class="icon-item"><div class="file-glyph cfg"><span class="icon">terminal</span></div><div class="item-name">.gitignore</div><div class="item-meta mono">612 B</div></div>
+            <div class="icon-item"><div class="file-glyph cfg"><span class="icon">terminal</span></div><div class="item-name">.editorconfig</div><div class="item-meta mono">248 B</div></div>
+            <div class="icon-item"><div class="file-glyph json"><span class="icon">data_object</span></div><div class="item-name">components.json</div><div class="item-meta mono">702 B</div></div>
+            <div class="icon-item"><div class="file-glyph folder"><span class="icon">folder</span></div><div class="item-name">scripts</div><div class="item-meta mono">7 items</div></div>
+            <div class="icon-item"><div class="file-glyph rs"><span class="icon">memory</span></div><div class="item-name">rust-toolchain.toml</div><div class="item-meta mono">164 B</div></div>
+            <div class="icon-item"><div class="file-glyph md"><span class="icon">article</span></div><div class="item-name">CONTRIBUTING.md</div><div class="item-meta mono">3.1 KB</div></div>
+          </div>
+        </div>
+
+        <div class="bottom-panel">
+          <div class="bottom-tabs">
+            <div class="bottom-tab active">Terminal</div>
+            <div class="bottom-tab">Output</div>
+            <div class="bottom-tab">Tasks</div>
+            <div class="bottom-tab">Problems</div>
+          </div>
+          <div class="terminal mono">
+            <div class="term-line"><span class="prompt">$</span> ls --group-directories-first -1 /home/richard/dev/tycho-tauri</div>
+            <div class="term-line"><span class="ok">src</span>  <span class="ok">src-tauri</span>  <span class="ok">packages</span>  <span class="ok">docs</span>  <span class="ok">assets</span>  <span class="ok">tests</span></div>
+            <div class="term-line">package.json  bun.lock  tauri.conf.json  README.md  ARCHITECTURE.md</div>
+            <div class="term-line"><span class="warn">info</span> Icon layout cache: 24 tiles · wrap width: 978px · density: compact</div>
+            <div class="term-line">Selection: package.json · kind: JSON package manifest · size: 2,318 bytes</div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="inspector">
+        <div class="pane-title"><span>Info / Preview</span><span class="mono">F4</span></div>
+        <div class="inspector-body">
+          <div class="inspector-tabs">
+            <div class="inspector-tab active">Info</div>
+            <div class="inspector-tab">Preview</div>
+            <div class="inspector-tab">Hashes</div>
+          </div>
+          <div class="meta-block">
+            <div class="selection-title mono"><span class="icon" style="color:var(--blue-soft);">javascript</span><span>package.json</span></div>
+            <div class="kv mono">
+              <div class="k">Path</div><div class="v">/home/richard/dev/tycho-tauri/package.json</div>
+              <div class="k">Kind</div><div class="v">JSON package manifest</div>
+              <div class="k">Size</div><div class="v">2,318 bytes</div>
+              <div class="k">Modified</div><div class="v">2026-07-10 22:14:09 CDT</div>
+              <div class="k">Owner</div><div class="v">richard:dev</div>
+              <div class="k">Mode</div><div class="v">0644 (-rw-r--r--)</div>
+              <div class="k">Git</div><div class="v">Tracked · clean</div>
+            </div>
+          </div>
+          <div class="preview-block">
+            <div class="preview-label">Quick Preview</div>
+            <div class="preview-box mono">{
+  "name": "tycho-tauri",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "test:ts": "vitest run"
+  },
+  "workspaces": ["packages/*"]
+}</div>
+          </div>
+          <div class="info-footer">
+            <div class="footer-label">Signals</div>
+            <div class="tag-row">
+              <span class="tag">workspace root</span>
+              <span class="tag">manifest</span>
+              <span class="tag">npm/bun</span>
+            </div>
+            <div class="mini-list mono">
+              <div class="mini-row"><span>Sibling items</span><span>23</span></div>
+              <div class="mini-row"><span>Folder size (est.)</span><span>84.3 MB</span></div>
+              <div class="mini-row"><span>Selected set</span><span>1 file</span></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-left">
+        <span>24 items</span>
+        <span>1 selected</span>
+        <span class="pill">Icon</span>
+        <span class="mono">Sort: Kind</span>
+      </div>
+      <div class="status-right">
+        <span class="mono">Free 118 GB</span>
+        <span class="mono">UTF-8</span>
+        <span class="mono">LF</span>
+        <span class="mono">Render v2</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

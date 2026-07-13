@@ -26,6 +26,7 @@ export {
   flattenTree,
   findNodeById,
   collectAllBranchIds,
+  findDeepestAncestorNodeById,
 } from "./core/flattenTree";
 
 // ---------------------------------------------------------------------------
@@ -57,6 +58,7 @@ export {
   isHiddenName,
   detectPlatform,
   nativeSort,
+  isAncestorPath,
 } from "./core/pathUtils";
 
 // ---------------------------------------------------------------------------

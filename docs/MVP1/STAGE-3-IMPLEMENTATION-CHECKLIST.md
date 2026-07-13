@@ -150,6 +150,214 @@ Acceptance criteria:
 - [ ] Sprint B: Complete Stage 3.2 and deliver Stage 3.3
 - [ ] Sprint C: Deliver Stage 3.4 and run hardening pass
 
+## File UI PR-Sized Execution Plan (Added April 14, 2026)
+
+Use these as small, reviewable PR slices for remaining File UI work. Keep each PR scoped to one capability.
+
+### PR 1 - File Operation Command Layer
+
+Status: Partial (command layer and typed IPC delivered)
+
+Goal:
+
+- Add a shared command layer for file operations used by both context menus and keyboard shortcuts.
+
+Checklist:
+
+- [x] Add frontend command handlers for rename, delete, new file, new folder, copy, cut, paste.
+- [x] Add typed IPC request/response contracts for file operations.
+- [ ] Keep UI wiring minimal in this PR.
+
+Acceptance criteria:
+
+- [x] All operations are invokable through one command pathway.
+- [x] IPC responses are structured and error-safe.
+- [ ] Existing file list behaviors (sort/filter/tabs/columns) do not regress.
+
+### PR 2 - Context Menus (File, Folder, Background)
+
+Status: Complete
+
+Already implemented baseline:
+
+- [x] Folder row context menu action includes Open in New Tab.
+- [x] File/folder row context menu includes initial Rename/Delete actions.
+- [x] Background context menu includes initial New File/New Folder actions.
+
+Goal:
+
+- Add discoverable context-aware action surfaces for file operations.
+
+Checklist:
+
+- [x] File row menu: rename, delete, copy, cut.
+- [x] Folder row menu: rename, delete, copy, cut, open in new tab.
+- [x] Background menu: paste, new file, new folder.
+
+Acceptance criteria:
+
+- [x] Menus change correctly by target context.
+- [x] Menu actions use the shared command layer.
+- [x] Errors are surfaced without invalidating UI state.
+
+### PR 3 - Keyboard Shortcut Parity
+
+Status: In progress (F2/Delete + clipboard shortcuts)
+
+Already implemented baseline:
+
+- [x] Existing keyboard navigation shortcuts are wired for list traversal and open-directory actions.
+- [x] Input-focus guard is in place for existing keyboard handling.
+
+Goal:
+
+- Ensure keyboard users can trigger the same operations as context menus.
+
+Checklist:
+
+- [x] Add shortcuts for F2, Delete, Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V.
+- [x] Route all shortcut actions through shared handlers.
+- [x] Guard inputs so typing in search/path fields does not trigger file actions.
+
+Progress notes:
+
+- [x] Ctrl/Cmd+C, Ctrl/Cmd+X, and Ctrl/Cmd+V are wired in `FileListView`.
+- [x] F2 and Delete shortcuts are wired to shared rename/delete handlers.
+- [x] Operation feedback is shown inline (success/error/info) instead of blocking alert flows.
+
+Acceptance criteria:
+
+- [ ] Keyboard actions behave the same as menu actions.
+- [ ] No duplicate trigger behavior.
+- [ ] No input-focus regressions.
+
+### PR 4 - Rename Flow End-To-End
+
+Status: In progress
+
+Goal:
+
+- Implement a complete rename experience with validation and conflict handling.
+
+Checklist:
+
+- [x] Add rename input flow (prompt-based) with validation.
+- [x] Add conflict/error messaging and safe failure handling.
+- [x] Preserve/restore selection to renamed entry when possible.
+
+Acceptance criteria:
+
+- [ ] Rename succeeds for valid targets and returns actionable errors for invalid targets.
+- [ ] List and selection remain stable after rename.
+- [ ] Tree/list/breadcrumb synchronization remains correct.
+
+### PR 5 - Create and Delete Flows
+
+Status: In progress
+
+Goal:
+
+- Deliver new file/new folder/delete operations with reliable UX feedback.
+
+Checklist:
+
+- [x] Add new file and new folder actions from background context.
+- [x] Add delete confirmation for file/folder.
+- [x] Add optimistic update with rollback on failure where safe.
+
+Acceptance criteria:
+
+- [x] Create and delete operations complete end-to-end.
+- [x] User gets clear success/failure feedback.
+- [x] UI remains valid after failure paths.
+
+### PR 6 - Copy/Cut/Paste Clipboard Flow
+
+Status: Partial
+
+Goal:
+
+- Implement practical clipboard-based file operations.
+
+Checklist:
+
+- [x] Add internal clipboard state for copy/cut payloads.
+- [x] Add paste behavior into active directory.
+- [x] Add deterministic conflict handling policy (replace/skip/rename prompt flow).
+
+Acceptance criteria:
+
+- [x] Copy/cut state is reliable and paste applies to active target.
+- [x] Conflict paths are explicit and recoverable.
+- [x] List refresh and synchronization remain correct.
+
+### PR 7 - Multi-Select and Range Select
+
+Status: Not started
+
+Goal:
+
+- Support efficient bulk file operations.
+
+Checklist:
+
+- [ ] Add Ctrl/Cmd toggle selection.
+- [ ] Add Shift range selection.
+- [ ] Apply bulk operations using existing command handlers.
+
+Acceptance criteria:
+
+- [ ] Selection interactions match expected desktop semantics.
+- [ ] Bulk operations execute on selected items only.
+- [ ] Selection remains predictable under sorting/filtering.
+
+### PR 8 - File Tab Semantics
+
+Status: Partial (directory tab system is delivered; file tabs not started)
+
+Already implemented baseline:
+
+- [x] Directory tab open/switch/close behavior is implemented.
+- [x] Directory tab reordering is implemented with drag ghost and insertion feedback.
+- [x] Directory tab navigation synchronization with tree/list/breadcrumb is implemented.
+
+Goal:
+
+- Extend tab system from directory-only to file-aware workflows.
+
+Checklist:
+
+- [ ] Add open/switch/close flows for file tabs.
+- [ ] Keep close/fallback behavior consistent for mixed directory/file tabs.
+- [ ] Maintain synchronization contracts with tree/list/breadcrumb.
+
+Acceptance criteria:
+
+- [ ] File opens produce predictable tab behavior.
+- [ ] Close behavior remains logically stable.
+- [ ] Navigation sync remains valid during rapid switching.
+
+### PR 9 - Workspace Persistence for File UI State
+
+Status: Not started
+
+Goal:
+
+- Persist core file workspace state across app restarts.
+
+Checklist:
+
+- [ ] Persist and restore open tabs and active tab.
+- [ ] Persist and restore active directory and view preferences.
+- [ ] Persist and restore file-list column order and widths.
+- [ ] Persist and restore sort/filter state with defensive fallback.
+
+Acceptance criteria:
+
+- [ ] Restart restores expected file workspace state.
+- [ ] Invalid persisted state falls back safely.
+- [ ] Docs updated in [../STATUS.md](../STATUS.md), [README.md](README.md), and [STAGE-3-FILE-UI.md](STAGE-3-FILE-UI.md).
+
 ## Stage 3 Sign-Off
 
 - [ ] Stage 3.1 through Stage 3.4 acceptance criteria all pass.

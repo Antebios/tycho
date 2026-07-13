@@ -506,6 +506,46 @@ If `@codingame/monaco-vscode-api` significantly lags the VS Code API version, or
 
 ---
 
+## ADR-013: Theming & Preference Extensibility Commitments (Token-Based Styling + Capability-Driven Rendering)
+
+**Status:** DECIDED (MVP1)
+**Date:** 2026-07-10
+**Affected Components:** All UI components, `workspaceStore`/`WorkspaceProfile`, future Settings UI (MVP2), future Workspace Mode Presets (MVP3)
+
+### Problem
+During UX rendering exploration (see `docs/renderings/06-Dense-Power-User-v2/` and `docs/renderings/README.md`), the user raised a forward-looking concern: personal design taste (e.g., preferring a dense UI) may not suit all users, and preferences may change over time. Tycho needs to guarantee that a future settings/preferences framework can:
+- Enable/disable individual GUI features and panels
+- Change the style, size, and spacing of components (e.g., row density: Compact/Comfortable/Spacious)
+- Support full user-defined/custom themes (not just a fixed dark/light toggle)
+- Offer complexity presets (e.g., a simpler view for users who find a dense UI overwhelming)
+
+This is largely already anticipated in existing docs (`WorkspaceProfile.theme`/`settings` fields in `ARCHITECTURE.md`, MVP2 Settings UI, MVP3 Workspace Mode Presets), but nothing enforced *how* components must be built during MVP1 to make that future work land without a rewrite.
+
+### Options Considered
+1. **Retrofit later** — build MVP1 UI with hardcoded Tailwind classes/pixel values now, refactor to tokens/flags when MVP2/MVP3 settings work begins.
+2. **Commit now** — require token-based styling and capability-driven rendering as a baseline convention starting with MVP1 UI implementation, even though the full Settings UI/theming engine ships later.
+
+### Decision
+**Commit now (Option 2).** Two concrete conventions apply to all new UI work starting with the MVP1 Stage 1 shell/GUI redesign:
+
+1. **Token-based styling, not hardcoded values.** Visual values that a future theme or density setting must be able to change (colors, row height, spacing, font size, radii) must be expressed as CSS custom properties (a Tailwind theme layer bound to `:root`-level variables), not literal hex/px values inlined in components or Tailwind arbitrary values. A future theme/density change becomes swapping variable values, not editing every component.
+2. **Capability-driven rendering, not fixed JSX trees.** Panels, toolbar controls, and optional UI surfaces must check a settings/feature-flag signal to decide whether they render, rather than being unconditionally present. This is what allows a future "Simple" mode (per MVP3 Workspace Mode Presets) to hide density controls, side-panel tabs, etc., without duplicating components per mode.
+
+### Rationale
+- Avoids a costly MVP2/MVP3 refactor of every UI component once the real Settings UI and theming engine are built.
+- Matches already-planned architecture: `WorkspaceProfile.theme`/`settings` (ARCHITECTURE.md), MVP2 Settings UI (theme/appearance settings, per-plugin JSON-schema settings), MVP3 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex, adjustable toolbar density).
+- Low cost now: defining CSS variables and flag-gated conditionals is not meaningfully slower than hardcoding, if done from the start of implementation.
+
+### Tradeoffs
+- Slightly more upfront ceremony per component (define/consume tokens and flags instead of literals) during MVP1 UI implementation.
+- Token/flag naming conventions need to be settled early (see follow-up work) to avoid inconsistent ad-hoc schemes across components.
+
+### Follow-Up Work (tracked, not yet scheduled)
+- Define the initial token set (colors, spacing/density scale, typography) once a rendering direction is selected from `docs/renderings/`.
+- Define a minimal settings/feature-flag schema shape (even a placeholder `Record<string, boolean>` in `WorkspaceProfile.settings`) so components have something concrete to read during MVP1, ahead of the full MVP2 Settings UI.
+
+---
+
 ## Decision Reconsideration Process
 
 1. **Trigger:** New information suggests prior decision is suboptimal
@@ -519,9 +559,10 @@ If `@codingame/monaco-vscode-api` significantly lags the VS Code API version, or
 - **ADR-008 (Sidecars):** If search is slow → implement ripgrep + Bun sidecar
 - **ADR-009 (Bun):** If stability issues arise → fallback to pnpm
 - **ADR-012 (Monaco VS Code API):** If `@codingame/monaco-vscode-api` version falls too far behind VS Code → evaluate partial Theia hosting
+- **ADR-013 (Theming/Preference Extensibility):** Revisit token/flag naming conventions once the MVP2 Settings UI design starts, to make sure the placeholder schema matches the real implementation
 
 ---
 
-**Last Updated:** March 31, 2026  
+**Last Updated:** April 13, 2026  
 **Maintained By:** Richard (Tycho core team)  
 **Review Cycle:** Quarterly + on-demand for new architectures

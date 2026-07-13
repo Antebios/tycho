@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tycho — Retro Terminal / Phosphor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #050403;
+        --panel: #0b0907;
+        --panel-hi: #120f0b;
+        --line: rgba(255, 176, 0, 0.28);
+        --line-strong: rgba(255, 176, 0, 0.48);
+        --text-dim: #7a5a1b;
+        --text: #ffb000;
+        --text-bright: #ffd36a;
+        --select-bg: #ffb000;
+        --select-text: #050403;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: #000;
+        color: var(--text);
+        font-family: "IBM Plex Mono", monospace;
+      }
+
+      body {
+        position: relative;
+        overflow: hidden;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.03) 0,
+          rgba(255, 255, 255, 0.03) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+        opacity: 0.08;
+        pointer-events: none;
+      }
+
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.4) 100%);
+        pointer-events: none;
+      }
+
+      .screen {
+        position: relative;
+        height: 100vh;
+        padding: 14px;
+        background:
+          radial-gradient(circle at top, rgba(255, 176, 0, 0.05), transparent 30%),
+          linear-gradient(180deg, rgba(255, 176, 0, 0.015), transparent 20%),
+          var(--bg);
+      }
+
+      .frame {
+        height: 100%;
+        border: 1px solid var(--line-strong);
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 176, 0, 0.05),
+          inset 0 0 28px rgba(255, 176, 0, 0.03),
+          0 0 30px rgba(255, 176, 0, 0.025);
+        background: linear-gradient(180deg, rgba(18, 15, 11, 0.72), rgba(5, 4, 3, 0.92));
+        display: flex;
+        flex-direction: column;
+      }
+
+      .menu-bar,
+      .status-bar {
+        height: 34px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 176, 0, 0.03);
+        text-shadow: 0 0 6px rgba(255, 176, 0, 0.22);
+      }
+
+      .status-bar {
+        border-top: 1px solid var(--line);
+        border-bottom: 0;
+        background: rgba(255, 176, 0, 0.04);
+      }
+
+      .menu-left,
+      .menu-right,
+      .status-left,
+      .status-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        white-space: nowrap;
+      }
+
+      .menu-item,
+      .status-segment,
+      .chip,
+      .tab,
+      .panel-tab {
+        letter-spacing: 0.02em;
+      }
+
+      .bright {
+        color: var(--text-bright);
+      }
+
+      .dim {
+        color: var(--text-dim);
+      }
+
+      .workspace {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 52px 320px 1fr;
+        min-height: 0;
+      }
+
+      .activity-bar,
+      .sidebar,
+      .main {
+        min-height: 0;
+      }
+
+      .activity-bar {
+        border-right: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(255, 176, 0, 0.04), transparent 24%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 10px 0;
+        gap: 10px;
+      }
+
+      .activity-glyph {
+        width: 32px;
+        height: 32px;
+        border: 1px solid transparent;
+        display: grid;
+        place-items: center;
+        color: var(--text-dim);
+      }
+
+      .activity-glyph.active {
+        border-color: var(--line-strong);
+        color: var(--text-bright);
+        background: rgba(255, 176, 0, 0.06);
+      }
+
+      .activity-spacer {
+        flex: 1;
+      }
+
+      .sidebar {
+        border-right: 1px solid var(--line);
+        background: rgba(11, 9, 7, 0.96);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .sidebar-head,
+      .sidebar-subhead,
+      .tabs,
+      .crumbs,
+      .list-head,
+      .panel-tabs,
+      .panel-toolbar {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .sidebar-head,
+      .sidebar-subhead,
+      .tabs,
+      .crumbs,
+      .list-head,
+      .panel-tabs,
+      .panel-toolbar {
+        padding: 0 12px;
+      }
+
+      .sidebar-head,
+      .sidebar-subhead,
+      .list-head,
+      .panel-toolbar {
+        height: 34px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .sidebar-tree {
+        flex: 1;
+        overflow: hidden;
+        padding: 10px 0 10px 12px;
+      }
+
+      .tree-line {
+        padding: 2px 12px 2px 0;
+        white-space: pre;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .tree-line.selected {
+        background: rgba(255, 176, 0, 0.08);
+        color: var(--text-bright);
+      }
+
+      .main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .tabs {
+        height: 38px;
+        display: flex;
+        align-items: end;
+        gap: 8px;
+        background: rgba(255, 176, 0, 0.02);
+      }
+
+      .tab {
+        height: 28px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        display: flex;
+        align-items: center;
+        background: rgba(255, 176, 0, 0.035);
+        color: var(--text-dim);
+      }
+
+      .tab.active {
+        background: var(--panel-hi);
+        color: var(--text-bright);
+        box-shadow: inset 0 1px 0 rgba(255, 211, 106, 0.15);
+      }
+
+      .crumbs {
+        height: 34px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        background: rgba(255, 176, 0, 0.015);
+      }
+
+      .crumbs .path {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .list-wrap {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: rgba(11, 9, 7, 0.6);
+      }
+
+      .list-head {
+        background: rgba(255, 176, 0, 0.025);
+      }
+
+      .list-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 13px;
+      }
+
+      .list-table thead th {
+        text-align: left;
+        color: var(--text-dim);
+        font-weight: 500;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .list-table tbody td {
+        padding: 7px 12px;
+        border-bottom: 1px solid rgba(255, 176, 0, 0.08);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .list-table tbody tr:hover {
+        background: rgba(255, 176, 0, 0.05);
+      }
+
+      .list-table tbody tr.selected {
+        background: var(--select-bg);
+        color: var(--select-text);
+      }
+
+      .name-col {
+        width: 46%;
+      }
+
+      .type-col {
+        width: 20%;
+      }
+
+      .mod-col {
+        width: 22%;
+      }
+
+      .size-col {
+        width: 12%;
+        text-align: right;
+      }
+
+      .list-table thead .size-col,
+      .list-table tbody .size-col {
+        padding-right: 18px;
+      }
+
+      .footer-panel {
+        height: 208px;
+        border-top: 1px solid var(--line);
+        background: rgba(8, 7, 5, 0.98);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .panel-tabs {
+        height: 34px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgba(255, 176, 0, 0.02);
+      }
+
+      .panel-tab {
+        padding: 4px 10px;
+        border: 1px solid transparent;
+        color: var(--text-dim);
+      }
+
+      .panel-tab.active {
+        border-color: var(--line);
+        color: var(--text-bright);
+        background: rgba(255, 176, 0, 0.05);
+      }
+
+      .panel-toolbar {
+        gap: 12px;
+        justify-content: flex-start;
+        color: var(--text-dim);
+      }
+
+      .terminal {
+        flex: 1;
+        margin: 0;
+        padding: 12px;
+        overflow: hidden;
+        color: var(--text);
+        line-height: 1.45;
+        font-size: 13px;
+        text-shadow: 0 0 7px rgba(255, 176, 0, 0.18);
+      }
+
+      .terminal .prompt {
+        color: var(--text-bright);
+      }
+
+      .terminal .muted {
+        color: var(--text-dim);
+      }
+
+      .terminal .cursor {
+        display: inline-block;
+        width: 8px;
+        height: 15px;
+        background: var(--text);
+        vertical-align: -2px;
+        margin-left: 4px;
+      }
+
+      .mono-grid {
+        display: grid;
+        grid-template-columns: repeat(4, auto);
+        gap: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="screen">
+      <div class="frame">
+        <div class="menu-bar">
+          <div class="menu-left">
+            <span class="bright">TYCHO // FILE MANAGER</span>
+            <span class="menu-item"><span class="bright">[F]</span>ile</span>
+            <span class="menu-item"><span class="bright">[E]</span>dit</span>
+            <span class="menu-item"><span class="bright">[S]</span>election</span>
+            <span class="menu-item"><span class="bright">[V]</span>iew</span>
+            <span class="menu-item"><span class="bright">[G]</span>o</span>
+          </div>
+          <div class="menu-right dim">
+            <span>PROFILE: DEV</span>
+            <span>UTF-8</span>
+            <span>LF</span>
+            <span class="bright">02:12</span>
+          </div>
+        </div>
+
+        <div class="workspace">
+          <aside class="activity-bar">
+            <div class="activity-glyph active">[=]</div>
+            <div class="activity-glyph">[?]</div>
+            <div class="activity-glyph">[#]</div>
+            <div class="activity-glyph">[>]</div>
+            <div class="activity-glyph">[*]</div>
+            <div class="activity-spacer"></div>
+            <div class="activity-glyph">[~]</div>
+            <div class="activity-glyph">[!]</div>
+          </aside>
+
+          <aside class="sidebar">
+            <div class="sidebar-head">
+              <span class="bright">EXPLORER</span>
+              <span class="dim">ROOT: 01</span>
+            </div>
+            <div class="sidebar-subhead">
+              <span>tycho-tauri</span>
+              <span class="dim">git: main *</span>
+            </div>
+            <div class="sidebar-tree">
+              <div class="tree-line"><span class="bright">.</span></div>
+              <div class="tree-line"><span class="dim">├──</span> <span class="bright">src/</span></div>
+              <div class="tree-line"><span class="dim">│   ├──</span> app.tsx</div>
+              <div class="tree-line"><span class="dim">│   ├──</span> main.tsx</div>
+              <div class="tree-line"><span class="dim">│   ├──</span> routes/</div>
+              <div class="tree-line"><span class="dim">│   └──</span> components/</div>
+              <div class="tree-line"><span class="dim">├──</span> <span class="bright">src-tauri/</span></div>
+              <div class="tree-line"><span class="dim">│   ├──</span> Cargo.toml</div>
+              <div class="tree-line"><span class="dim">│   ├──</span> tauri.conf.json</div>
+              <div class="tree-line"><span class="dim">│   └──</span> src/</div>
+              <div class="tree-line"><span class="dim">├──</span> <span class="bright">packages/</span></div>
+              <div class="tree-line"><span class="dim">│   └──</span> solid-tree/</div>
+              <div class="tree-line selected"><span class="dim">├──</span> <span class="bright">docs/</span></div>
+              <div class="tree-line"><span class="dim">│   ├──</span> AGENTS/</div>
+              <div class="tree-line"><span class="dim">│   ├──</span> MVP1/</div>
+              <div class="tree-line"><span class="dim">│   └──</span> renderings/</div>
+              <div class="tree-line"><span class="dim">│       ├──</span> 01-Simple-Listing/</div>
+              <div class="tree-line"><span class="dim">│       ├──</span> 05-Dual-Pane-Commander/</div>
+              <div class="tree-line"><span class="dim">│       └──</span> <span class="bright">08-Retro-Terminal/</span></div>
+              <div class="tree-line"><span class="dim">├──</span> .github/</div>
+              <div class="tree-line"><span class="dim">├──</span> package.json</div>
+              <div class="tree-line"><span class="dim">├──</span> bun.lock</div>
+              <div class="tree-line"><span class="dim">└──</span> README.md</div>
+            </div>
+          </aside>
+
+          <main class="main">
+            <div class="tabs">
+              <div class="tab active">[ROOT] tycho-tauri/</div>
+              <div class="tab">[DOCS] renderings/</div>
+              <div class="tab">[SRC] src/</div>
+            </div>
+
+            <div class="crumbs">
+              <div class="path"><span class="dim">PATH:</span> <span class="bright">/home/richard/dev/tycho-tauri</span></div>
+              <div class="mono-grid dim">
+                <span>MODE: LIST</span>
+                <span>SORT: NAME</span>
+                <span>FILTER: *</span>
+                <span>HIDDEN: OFF</span>
+              </div>
+            </div>
+
+            <section class="list-wrap">
+              <div class="list-head">
+                <span class="bright">DIRECTORY LISTING</span>
+                <span class="dim">14 ITEMS // 1 SELECTED // 3.4 MB</span>
+              </div>
+
+              <table class="list-table" aria-label="Tycho file list mockup">
+                <thead>
+                  <tr>
+                    <th class="name-col">Name</th>
+                    <th class="type-col">Type</th>
+                    <th class="mod-col">Modified</th>
+                    <th class="size-col">Size</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="name-col">.github/</td>
+                    <td class="type-col">Directory</td>
+                    <td class="mod-col">2026-07-11 17:42</td>
+                    <td class="size-col">—</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">docs/</td>
+                    <td class="type-col">Directory</td>
+                    <td class="mod-col">2026-07-12 01:58</td>
+                    <td class="size-col">—</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">packages/</td>
+                    <td class="type-col">Directory</td>
+                    <td class="mod-col">2026-07-10 21:19</td>
+                    <td class="size-col">—</td>
+                  </tr>
+                  <tr class="selected">
+                    <td class="name-col">src/</td>
+                    <td class="type-col">Directory</td>
+                    <td class="mod-col">2026-07-12 02:04</td>
+                    <td class="size-col">—</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">src-tauri/</td>
+                    <td class="type-col">Directory</td>
+                    <td class="mod-col">2026-07-11 23:08</td>
+                    <td class="size-col">—</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">.gitignore</td>
+                    <td class="type-col">Ignore File</td>
+                    <td class="mod-col">2026-07-09 09:31</td>
+                    <td class="size-col">612 B</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">bun.lock</td>
+                    <td class="type-col">Lockfile</td>
+                    <td class="mod-col">2026-07-10 15:12</td>
+                    <td class="size-col">187 KB</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">components.json</td>
+                    <td class="type-col">Config</td>
+                    <td class="mod-col">2026-07-08 22:54</td>
+                    <td class="size-col">1.1 KB</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">package.json</td>
+                    <td class="type-col">Manifest</td>
+                    <td class="mod-col">2026-07-11 20:46</td>
+                    <td class="size-col">2.3 KB</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">README.md</td>
+                    <td class="type-col">Markdown</td>
+                    <td class="mod-col">2026-07-10 11:03</td>
+                    <td class="size-col">6.8 KB</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">tailwind.config.ts</td>
+                    <td class="type-col">TypeScript</td>
+                    <td class="mod-col">2026-07-09 14:44</td>
+                    <td class="size-col">944 B</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">tsconfig.json</td>
+                    <td class="type-col">JSON</td>
+                    <td class="mod-col">2026-07-08 20:17</td>
+                    <td class="size-col">732 B</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">vite.config.ts</td>
+                    <td class="type-col">TypeScript</td>
+                    <td class="mod-col">2026-07-11 18:09</td>
+                    <td class="size-col">1.5 KB</td>
+                  </tr>
+                  <tr>
+                    <td class="name-col">workspace.json</td>
+                    <td class="type-col">Workspace</td>
+                    <td class="mod-col">2026-07-09 08:56</td>
+                    <td class="size-col">2.9 KB</td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section class="footer-panel">
+              <div class="panel-tabs">
+                <div class="panel-tab active">[TERMINAL]</div>
+                <div class="panel-tab">[OUTPUT]</div>
+                <div class="panel-tab">[TASKS]</div>
+                <div class="panel-tab">[INDEXER]</div>
+              </div>
+              <div class="panel-toolbar">
+                <span class="bright">shell://zsh</span>
+                <span>cwd=/home/richard/dev/tycho-tauri</span>
+                <span>job=idle</span>
+                <span>pty=1</span>
+              </div>
+              <pre class="terminal"><span class="prompt">richard@tycho</span>:<span class="bright">~/dev/tycho-tauri</span>$ ls -1
+.github
+ docs
+ packages
+ src
+ src-tauri
+ package.json
+ vite.config.ts
+
+<span class="prompt">richard@tycho</span>:<span class="bright">~/dev/tycho-tauri</span>$ git status --short
+<span class="muted"> M docs/renderings/08-Retro-Terminal/DESIGN.md</span>
+<span class="muted"> M docs/renderings/08-Retro-Terminal/code.html</span>
+
+<span class="prompt">richard@tycho</span>:<span class="bright">~/dev/tycho-tauri</span>$ tycho --panel terminal --path ./src
+<span class="muted">opened list view // selection synced // preview disabled</span>
+
+<span class="prompt">richard@tycho</span>:<span class="bright">~/dev/tycho-tauri</span>$ <span class="cursor"></span></pre>
+            </section>
+          </main>
+        </div>
+
+        <div class="status-bar">
+          <div class="status-left">
+            <span class="status-segment bright">READY</span>
+            <span class="status-segment">SELECTED: src/</span>
+            <span class="status-segment">TYPE: DIRECTORY</span>
+            <span class="status-segment dim">SPACE open // ENTER descend // TAB next pane</span>
+          </div>
+          <div class="status-right dim">
+            <span>ITEMS 14</span>
+            <span>SEL 1</span>
+            <span>FREE 81.2 GB</span>
+            <span class="bright">MAIN</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

@@ -23,6 +23,31 @@ import { For, type JSX, mergeProps, splitProps } from "solid-js";
 import type { TreeState, VisibleNode } from "../core/types";
 
 // ---------------------------------------------------------------------------
+// Double-click tracking (persists across component re-renders)
+// ---------------------------------------------------------------------------
+
+const dblClickState = {
+  lastTime: 0,
+  lastId: "",
+  THRESHOLD_MS: 300,
+};
+
+/**
+ * Check if a click on a node ID might be the first click of a double-click.
+ * Returns true if we should SUPPRESS the single-click action (select/focus)
+ * so the double-click handler can take over.
+ *
+ * Used by TreeNode to conditionally suppress selectNode() on first clicks.
+ */
+export function isLikelyDoubleClickInProgress(nodeId: string): boolean {
+  const now = Date.now();
+  return (
+    now - dblClickState.lastTime < dblClickState.THRESHOLD_MS &&
+    dblClickState.lastId === nodeId
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
 
@@ -55,15 +80,6 @@ export function TreeView<T>(props: TreeViewProps<T>): JSX.Element {
     ["onClick"],
   );
 
-  // --- Synthetic double-click detection ------------------------------------
-  // The native `dblclick` event is unreliable here: SolidJS reactive updates
-  // between the two clicks can cause node elements to remount, so the browser
-  // never sees both clicks on the same target. We track timing on the stable
-  // container element instead.
-  let dblClickLastTime = 0;
-  let dblClickLastId = "";
-  const DOUBLE_CLICK_MS = 300;
-
   function handleClick(e: MouseEvent) {
     // Forward to any caller-provided onClick first.
     (handlers.onClick as ((e: MouseEvent) => void) | undefined)?.(e);
@@ -77,10 +93,13 @@ export function TreeView<T>(props: TreeViewProps<T>): JSX.Element {
     if (!nodeId) return;
 
     const now = Date.now();
-    if (now - dblClickLastTime < DOUBLE_CLICK_MS && dblClickLastId === nodeId) {
+    const timeSinceLastClick = now - dblClickState.lastTime;
+    const isClickOnSameNode = dblClickState.lastId === nodeId;
+
+    if (timeSinceLastClick < dblClickState.THRESHOLD_MS && isClickOnSameNode) {
       // Second click within threshold on the same node — treat as double-click.
-      dblClickLastTime = 0;
-      dblClickLastId = "";
+      dblClickState.lastTime = 0;
+      dblClickState.lastId = "";
       const vn = local.state.visibleNodes().find((n) => n.node.id === nodeId);
       if (!vn) return;
       // Allow consumer to override; returning false suppresses default.
@@ -91,8 +110,8 @@ export function TreeView<T>(props: TreeViewProps<T>): JSX.Element {
         local.state.activateNode(nodeId);
       }
     } else {
-      dblClickLastTime = now;
-      dblClickLastId = nodeId;
+      dblClickState.lastTime = now;
+      dblClickState.lastId = nodeId;
     }
   }
 

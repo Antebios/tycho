@@ -10,6 +10,7 @@ import {
   type ModuleDock,
   type ViewId,
 } from "../state/panelStore";
+import { dragState } from "../state/dragState";
 
 interface ActivityAction {
   id: ViewId;
@@ -35,9 +36,6 @@ export function ActivityBar(): JSX.Element {
     x: number;
     y: number;
   } | null>(null);
-  const [draggedModule, setDraggedModule] = createSignal<ModuleId | null>(null);
-  const [ghostPos, setGhostPos] = createSignal({ x: 0, y: 0 });
-
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
     event.stopPropagation();
@@ -59,19 +57,14 @@ export function ActivityBar(): JSX.Element {
   const closeContextMenu = () => setContextMenu(null);
 
   const handleDragStart = (moduleId: ModuleId, event: DragEvent) => {
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("moduleId", moduleId);
-    }
-
-    setDraggedModule(moduleId);
+    dragState.start(moduleId, event);
   };
 
   const handleDragEnd = () => {
-    setDraggedModule(null);
+    dragState.end();
   };
 
-  const renderLauncher = (action: ActivityAction, isBottom: boolean) => {
+  const renderLauncher = (action: ActivityAction) => {
     const isModule = action.id !== "home";
 
     const isActive = () => {
@@ -96,7 +89,7 @@ export function ActivityBar(): JSX.Element {
       <button
         class={`activity-btn ${isActive() ? "is-active" : ""}`}
         classList={{
-          "is-dragged": draggedModule() === action.id,
+          "is-dragged": dragState.current() === action.id,
         }}
         onClick={onClick}
         onContextMenu={(e) =>
@@ -120,14 +113,14 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <div class="activity-bar-section">
-        <For each={actions}>{(action) => renderLauncher(action, false)}</For>
+        <For each={actions}>{(action) => renderLauncher(action)}</For>
       </div>
 
       <div class="activity-bar-divider" />
 
       <div class="activity-bottom">
         <For each={bottomActions}>
-          {(action) => renderLauncher(action, true)}
+          {(action) => renderLauncher(action)}
         </For>
 
         <div class="activity-bar-divider" />

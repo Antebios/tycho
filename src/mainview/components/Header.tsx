@@ -1,4 +1,5 @@
 import { JSX, createSignal } from "solid-js";
+import { workspaceProfileActions } from "../state/workspaceProfileActions";
 
 interface HeaderProps {
   onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
@@ -7,8 +8,77 @@ interface HeaderProps {
 export function Header(props: HeaderProps): JSX.Element {
   const [searchQuery, setSearchQuery] = createSignal("");
   const [activeMenu, setActiveMenu] = createSignal<string | null>(null);
+  const [profileName, setProfileName] = createSignal("");
+  const [profiles, setProfiles] = createSignal<string[]>(
+    workspaceProfileActions.listProfiles(),
+  );
+  const [selectedProfile, setSelectedProfile] = createSignal("");
+  const [profileStatus, setProfileStatus] = createSignal("");
 
   const menuItems = ["File", "Edit", "Selection", "View", "Go"];
+
+  const refreshProfiles = (preferred?: string) => {
+    const nextProfiles = workspaceProfileActions.listProfiles();
+    setProfiles(nextProfiles);
+
+    if (preferred && nextProfiles.includes(preferred)) {
+      setSelectedProfile(preferred);
+      return;
+    }
+
+    if (selectedProfile() && nextProfiles.includes(selectedProfile())) {
+      return;
+    }
+
+    setSelectedProfile(nextProfiles[0] ?? "");
+  };
+
+  const handleSaveProfile = () => {
+    const savedName = workspaceProfileActions.saveProfile(profileName());
+    if (!savedName) {
+      setProfileStatus("Enter a profile name to save.");
+      return;
+    }
+
+    setProfileName("");
+    refreshProfiles(savedName);
+    setProfileStatus(`Saved profile: ${savedName}`);
+  };
+
+  const handleLoadProfile = () => {
+    const name = selectedProfile();
+    if (!name) {
+      setProfileStatus("Select a profile to load.");
+      return;
+    }
+
+    const snapshot = workspaceProfileActions.loadProfile(name);
+    if (!snapshot) {
+      setProfileStatus(`Could not load profile: ${name}`);
+      refreshProfiles();
+      return;
+    }
+
+    setProfileStatus(`Loaded profile: ${name}`);
+  };
+
+  const handleDeleteProfile = () => {
+    const name = selectedProfile();
+    if (!name) {
+      setProfileStatus("Select a profile to delete.");
+      return;
+    }
+
+    const deleted = workspaceProfileActions.deleteProfile(name);
+    if (!deleted) {
+      setProfileStatus(`Could not delete profile: ${name}`);
+      refreshProfiles();
+      return;
+    }
+
+    refreshProfiles();
+    setProfileStatus(`Deleted profile: ${name}`);
+  };
 
   return (
     <header class="workspace-header">
@@ -39,6 +109,61 @@ export function Header(props: HeaderProps): JSX.Element {
           value={searchQuery()}
           onInput={(e) => setSearchQuery(e.currentTarget.value)}
         />
+      </div>
+
+      <div class="header-profiles" aria-label="Workspace profiles">
+        <input
+          type="text"
+          class="header-profile-input"
+          value={profileName()}
+          placeholder="Profile name"
+          aria-label="Profile name"
+          onInput={(e) => setProfileName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              handleSaveProfile();
+            }
+          }}
+        />
+        <button
+          class="header-profile-btn"
+          type="button"
+          onClick={handleSaveProfile}
+          aria-label="Save workspace profile"
+        >
+          Save
+        </button>
+        <select
+          class="header-profile-select"
+          value={selectedProfile()}
+          aria-label="Saved workspace profiles"
+          onChange={(e) => setSelectedProfile(e.currentTarget.value)}
+        >
+          <option value="">Profiles</option>
+          {profiles().map((name) => (
+            <option value={name}>{name}</option>
+          ))}
+        </select>
+        <button
+          class="header-profile-btn"
+          type="button"
+          onClick={handleLoadProfile}
+          aria-label="Load workspace profile"
+        >
+          Load
+        </button>
+        <button
+          class="header-profile-btn danger"
+          type="button"
+          onClick={handleDeleteProfile}
+          aria-label="Delete workspace profile"
+        >
+          Delete
+        </button>
+        <span class="header-profile-status" aria-live="polite">
+          {profileStatus()}
+        </span>
       </div>
 
       {/* Action Buttons */}

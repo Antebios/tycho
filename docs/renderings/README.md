@@ -6,11 +6,11 @@ Before investing further engineering effort into Tycho's GUI (which the user was
 
 **Read this file first if resuming UX/rendering work.** It supersedes re-deriving context from scratch.
 
-## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED (Phase 2 pending).
+## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED. Phase 2 mostly landed — split-pane UX under active revision.
 
 **Final decision (user-confirmed):** the chosen visual direction is **Dense Power User** — `03-Dense-Power-User/` + `06-Dense-Power-User-v2/`. The user also loved `08-Retro-Terminal`, and wants to support it (plus its own future keyboard-command style) as a **future theme**, not as the default — it was explicitly deferred, not rejected.
 
-The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which the Phase 1 re-skin followed and any future Phase 2 work must also follow.
+The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which the Phase 1 re-skin followed and Phase 2 work has also followed.
 
 **Phase 1 (visual re-skin, style-parity with existing behavior) is complete.** The real SolidJS app now matches the Dense Power User mockup's colors, spacing, and typography via CSS custom-property tokens in `src/App.css`, landed across 6 reviewable sub-passes:
 1. Design tokens (`--dpu-*` palette, spacing, typography — sourced directly from `03-Dense-Power-User/code.html`'s own `:root` block)
@@ -22,11 +22,20 @@ The "personal taste" concern the user raised has been addressed architecturally:
 
 Panel-docking (drag/drop between left/right/bottom docks, hardened in the prior session) was verified to still work correctly against the new chrome throughout.
 
-**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) has NOT started.** It requires real settings/feature-flag scaffolding per ADR-013 and was explicitly deferred to a future session; see `06-Dense-Power-User-v2/DESIGN-density-addendum.md` and `DESIGN-sidepanel-addendum.md` for the target specs when that work begins.
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) is implemented across 8 sub-passes on branch `feature/phase2-view-modes`, but is NOT considered finished — the user is not yet satisfied with the split-pane UX specifically** and asked to revisit it in a future session. Everything else (settings scaffold, density presets, view-mode switcher, side-panel tabs + Preview) is solid.
 
-### Next steps when resuming for Phase 2
-1. Design the settings/feature-flag schema (density presets, panel visibility toggles, etc.) per ADR-013 before adding any new view modes.
-2. Implement List/Tree/Icon/Grid view switcher, Compact/Comfortable/Spacious density presets, and split-pane (horizontal/vertical) layouts described in `06-Dense-Power-User-v2/`.
+Sub-pass summary:
+1. Settings/feature-flag scaffold (`settingsStore.ts`) — density + per-path view-mode persistence.
+2. Density presets (Compact/Comfortable/Spacious), wired app-wide.
+3. List/Tree/Icon/Grid view-mode switcher with real Icon/Grid/Tree renderers.
+4-7. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split, independent secondary-pane navigation/selection, tabs within each split pane, a vertical-split row-alignment fix, and per-tab (not per-path) view-mode independence. This is the area the user says **"is still not quite there"** — no specific new complaint was filed at end-of-session; **ask the user what feels wrong (layout? discoverability? interaction model?) before changing anything further.**
+8. Side-panel tab extensibility: right dock now shows a visible module tab strip (Explorer/Search/Git/Details/Preview) with `+N` overflow, plus a real Preview module (text/image, backed by a new Rust `read_file_preview` command). Explorer stays the default active tab.
+
+See `docs/DESIGN-density-addendum.md` / `DESIGN-sidepanel-addendum.md` under `06-Dense-Power-User-v2/` for the original target specs, and the session checkpoint history for `feature/phase2-view-modes` for the detailed fix-by-fix history (tabs-in-splits, alignment bug, per-tab view mode).
+
+### Next steps when resuming split-pane work
+1. Ask the user specifically what's unsatisfying about the current split-pane UX before making changes — the last three rounds of fixes were all reactive to distinct, specific complaints (shared tabs, misaligned toolbars, shared view mode), and the pattern so far has been: don't guess, ask first.
+2. Once the concrete issue is identified, decide whether it's a layout/CSS issue (like the prior alignment bug) or a deeper interaction-model issue (e.g., maybe the whole "secondary pane is a separate, simpler component that duplicates rendering logic" approach in `SplitPaneView.tsx` needs to be unified with `FileListView.tsx` instead of kept as a parallel implementation — worth considering if further per-feature duplication bugs keep appearing).
 3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
 
 ## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)

@@ -1,9 +1,24 @@
 # Tycho Status
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented)
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) sub-passes 1-8 implemented but **split-pane UX is under active revision** — not yet considered done.
 - Overall status: In progress
 - Last reviewed: July 13, 2026
+
+## 🚧 GUI Re-skin Phase 2 — In Progress, Split-Pane UX Being Reworked (branch `feature/phase2-view-modes`)
+
+All 8 planned Phase 2 sub-passes have working, committed implementations, but **the user is not yet satisfied with the split-pane UX** and asked to revisit it in a future session — treat split panes as the open item, not the extensibility/Preview work.
+
+Landed and considered solid:
+1. Settings/feature-flag scaffold (`settingsStore.ts`, `settingsStoreHelpers.ts`) — density preset + per-path view-mode persistence.
+2. Density presets (Compact/Comfortable/Spacious) wired app-wide via `data-density` + `--dpu-row-height`/font tokens.
+3. List/Tree/Icon/Grid view-mode switcher with real Icon/Grid/Tree renderers in `FileListView.tsx`.
+4. Sub-pass 8: side-panel tab extensibility — right dock now has a visible module tab strip (Explorer/Search/Git/Details/Preview) with a `+N` overflow menu, plus a real **Preview** module (`PreviewView.tsx` + new Rust `read_file_preview` command: text content or inline base64 image data URL). Explorer remains the default active right-dock tab to preserve existing navigation UX.
+
+Still being iterated (**resume here**):
+5. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split with fully independent secondary-pane navigation, selection, and per-tab view mode. Went through several rounds of fixes this session (tabs-in-splits, vertical-split row alignment, per-tab view-mode independence — see `docs/renderings/06-Dense-Power-User-v2/` addenda and the session checkpoint history for `feature/phase2-view-modes`), but the user says the overall split-pane UX **"is still not quite there"** as of the end of this session and wants to pick it up fresh next time. No specific new complaint was filed yet — **start the next session by asking the user what specifically feels wrong** (layout, discoverability, interaction model, something else) before making further changes.
+
+Verification convention maintained throughout sub-passes: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (104/104 passing, zero regressions), `bun run build` (clean), `cargo build` (clean, for the Rust preview command), plus Playwright screenshot verification (including Tauri's official `mockIPC` for exercising IPC-backed features like Preview without a real desktop build).
 
 ## ✅ GUI Re-skin Phase 1 Landed (Dense Power User)
 
@@ -20,9 +35,10 @@ The user was dissatisfied with the current MVP1 GUI look and feel and wanted a V
 
 Verification for every sub-pass: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (95/95 passing throughout, zero regressions), `bun run build` (clean), plus Playwright screenshots of the running dev server confirming each visual change and all dock states (collapsed/expanded/hover/panel-swap).
 
-**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) has NOT started** and requires a settings/feature-flag schema per ADR-013 before implementation. See `docs/renderings/README.md` for the full exploration log, decision record, and Phase 2 resume instructions.
+See `docs/renderings/README.md` for the full exploration log, decision record, and Phase 2 status/resume instructions.
 
 ### Panel-Docking Hardening (prior workstream, completed before the re-skin)
+
 
 - Added a shared `dragState` module (`src/mainview/state/dragState.ts`) so panel headers, bottom-dock tabs, and ActivityBar icons are all consistent drag sources for redocking.
 - Fixed a real bug in `WorkspaceShell.tsx`: hidden/collapsed dock regions previously rendered no dropzone element at all, making it impossible to drag a module back into a closed dock. Dropzones are now always mounted, with a slim animated drop-hint sliver shown while dragging.

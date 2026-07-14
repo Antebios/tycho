@@ -27,6 +27,7 @@ const actions: ActivityAction[] = [
 
 const bottomActions: ActivityAction[] = [
   { id: "details", label: "Details", icon: "info" },
+  { id: "preview", label: "Preview", icon: "visibility" },
   { id: "tasks", label: "Tasks", icon: "terminal" },
 ];
 

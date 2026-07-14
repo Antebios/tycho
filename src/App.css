@@ -908,6 +908,130 @@ html[data-density="spacious"] {
   font-size: 12px;
 }
 
+/* Side panel (right dock) module tab strip — same visual language as the
+   bottom-tabs, but scrollable since the sidebar is much narrower than the
+   bottom bar and can host several modules (Explorer/Search/Git/Details/
+   Preview) at once. */
+.side-tabs {
+  overflow: hidden;
+  scrollbar-width: thin;
+}
+
+.side-tabs-scroll {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+}
+
+.side-tabs .bottom-tab {
+  flex-shrink: 0;
+}
+
+.side-tabs-overflow {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.side-tabs-overflow-btn {
+  font-family: var(--font-mono);
+  padding: 0 10px;
+}
+
+.side-tabs-overflow-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  margin-top: 2px;
+  padding: 4px;
+  background: var(--dpu-menu);
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.side-tabs-overflow-item {
+  border: none;
+  background: transparent;
+  color: var(--on-surface);
+  text-align: left;
+  font-size: var(--dpu-font-ui);
+  padding: 6px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.side-tabs-overflow-item:hover {
+  background: var(--dpu-row-hover);
+}
+
+/* Preview module (side panel) */
+.preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+}
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview-image-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  background: var(--dpu-panel);
+  border: 1px solid var(--outline-variant);
+  border-radius: 4px;
+}
+
+.preview-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.preview-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  background: var(--dpu-panel);
+  border: 1px solid var(--outline-variant);
+  border-radius: 4px;
+}
+
+.preview-truncated-note {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  font-style: italic;
+}
+
 .context-menu-overlay {
   position: fixed;
   top: 0;

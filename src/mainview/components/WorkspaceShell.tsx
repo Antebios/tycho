@@ -35,6 +35,7 @@ const moduleTitles: Record<ModuleId, string> = {
   search: "Search",
   git: "Git",
   details: "Details",
+  preview: "Preview",
   tasks: "Tasks",
 };
 
@@ -64,6 +65,7 @@ export function WorkspaceShell(): JSX.Element {
     y: number;
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
+  const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
 
   // -------------------------------------------------------------------------
   // Sync active density preset onto <html data-density> so CSS custom
@@ -253,6 +255,29 @@ export function WorkspaceShell(): JSX.Element {
       (moduleId) => panelStore.state.moduleDock[moduleId] === "bottom",
     );
 
+  // Right dock doesn't need a persisted custom order (no drag-to-reorder
+  // requirement yet) — MODULE_IDS declaration order is stable enough for a
+  // predictable, discoverable side-panel tab strip (Explorer/Search/Git/
+  // Details/Preview), mirroring the bottom-tabs pattern above.
+  const rightModules = () => modulesInDock("right");
+
+  // The side panel is narrower than the bottom bar, so once modules assigned
+  // to "right" grow beyond a handful, the tab strip collapses the rest
+  // behind a compact "+N" overflow tab (per the dense-power-user mockup),
+  // rather than requiring horizontal scrolling to discover them. The active
+  // module always stays visible even if it would otherwise be collapsed.
+  const RIGHT_TABS_VISIBLE_MAX = 3;
+  const orderedRightModules = () => {
+    const active = activeRight();
+    const modules = rightModules();
+    if (!active) return modules;
+    return [active, ...modules.filter((id) => id !== active)];
+  };
+  const visibleRightTabs = () =>
+    orderedRightModules().slice(0, RIGHT_TABS_VISIBLE_MAX);
+  const overflowRightTabs = () =>
+    orderedRightModules().slice(RIGHT_TABS_VISIBLE_MAX);
+
   const activeLeft = () => activeModuleForDock("left");
   const activeRight = () => activeModuleForDock("right");
   const activeBottom = () => activeModuleForDock("bottom");
@@ -364,6 +389,86 @@ export function WorkspaceShell(): JSX.Element {
             onHeaderDragEnd={handlePanelHeaderDragEnd}
             onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
+            headerContent={
+              <div
+                class="bottom-tabs in-header side-tabs"
+                role="tablist"
+                aria-label="Side panel modules"
+              >
+                <div class="side-tabs-scroll">
+                  <For each={visibleRightTabs()}>
+                    {(moduleId) => (
+                      <button
+                        class={`bottom-tab ${activeRight() === moduleId ? "is-active" : ""}`}
+                        role="tab"
+                        aria-selected={activeRight() === moduleId}
+                        draggable
+                        title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
+                        onClick={() =>
+                          panelStore.setActiveDockModule("right", moduleId)
+                        }
+                        onContextMenu={(e) =>
+                          handleBottomTabContextMenu(e, moduleId)
+                        }
+                        onDragStart={(e) =>
+                          handlePanelHeaderDragStart(e, moduleId)
+                        }
+                        onDragEnd={handlePanelHeaderDragEnd}
+                      >
+                        {moduleTitles[moduleId]}
+                      </button>
+                    )}
+                  </For>
+                </div>
+                <Show when={overflowRightTabs().length > 0}>
+                  <div class="side-tabs-overflow">
+                    <button
+                      class="bottom-tab side-tabs-overflow-btn"
+                      title="More side panel modules"
+                      aria-label="More side panel modules"
+                      aria-haspopup="true"
+                      aria-expanded={rightOverflowOpen()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRightOverflowOpen((open) => !open);
+                      }}
+                    >
+                      +{overflowRightTabs().length}
+                    </button>
+                    <Show when={rightOverflowOpen()}>
+                      <div
+                        class="context-menu-overlay"
+                        onClick={() => setRightOverflowOpen(false)}
+                        onContextMenu={(e) => e.preventDefault()}
+                      />
+                      <div
+                        class="side-tabs-overflow-menu"
+                        role="menu"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <For each={overflowRightTabs()}>
+                          {(moduleId) => (
+                            <button
+                              class="side-tabs-overflow-item"
+                              role="menuitem"
+                              onClick={() => {
+                                panelStore.setActiveDockModule(
+                                  "right",
+                                  moduleId,
+                                );
+                                setRightOverflowOpen(false);
+                              }}
+                            >
+                              {moduleTitles[moduleId]}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            }
           >
             {activeRight()
               ? renderView(activeRight() as ModuleId)

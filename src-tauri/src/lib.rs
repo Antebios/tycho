@@ -1,3 +1,4 @@
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -473,6 +474,95 @@ fn list_directory(path: String) -> Result<DirectoryListing, String> {
     })
 }
 
+const PREVIEW_TEXT_MAX_BYTES: usize = 65_536; // 64 KB
+const PREVIEW_IMAGE_MAX_BYTES: u64 = 8 * 1024 * 1024; // 8 MB
+
+/// Result of a side-panel Preview-tab request: text content, an inline
+/// base64 image data URL, or an "unsupported" reason shown as a placeholder.
+/// Returning bytes directly (rather than relying on Tauri's asset protocol)
+/// keeps preview support self-contained without touching capability scopes.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum FilePreview {
+    Text {
+        content: String,
+        truncated: bool,
+    },
+    Image {
+        #[serde(rename = "dataUrl")]
+        data_url: String,
+    },
+    Unsupported {
+        reason: String,
+    },
+}
+
+fn guess_image_mime(ext: &str) -> Option<&'static str> {
+    match ext.to_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "bmp" => Some("image/bmp"),
+        "svg" => Some("image/svg+xml"),
+        "ico" => Some("image/x-icon"),
+        _ => None,
+    }
+}
+
+/// Heuristic text/binary sniff: a NUL byte in the sampled prefix almost
+/// always indicates a binary file.
+fn looks_like_text(bytes: &[u8]) -> bool {
+    !bytes.contains(&0)
+}
+
+#[tauri::command]
+fn read_file_preview(path: String) -> Result<FilePreview, String> {
+    let file_path = Path::new(&path);
+    let metadata = fs::metadata(file_path).map_err(|e| e.to_string())?;
+
+    if metadata.is_dir() {
+        return Ok(FilePreview::Unsupported {
+            reason: "Directories don't have a preview.".to_string(),
+        });
+    }
+
+    let ext = file_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_string();
+
+    if let Some(mime) = guess_image_mime(&ext) {
+        if metadata.len() > PREVIEW_IMAGE_MAX_BYTES {
+            return Ok(FilePreview::Unsupported {
+                reason: "Image is too large to preview.".to_string(),
+            });
+        }
+        let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(FilePreview::Image {
+            data_url: format!("data:{};base64,{}", mime, encoded),
+        });
+    }
+
+    let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+    let truncated = bytes.len() > PREVIEW_TEXT_MAX_BYTES;
+    let sample_len = bytes.len().min(PREVIEW_TEXT_MAX_BYTES);
+    let sample = &bytes[..sample_len];
+
+    if !looks_like_text(sample) {
+        return Ok(FilePreview::Unsupported {
+            reason: "Binary file — no text preview available.".to_string(),
+        });
+    }
+
+    Ok(FilePreview::Text {
+        content: String::from_utf8_lossy(sample).to_string(),
+        truncated,
+    })
+}
+
 #[tauri::command]
 fn get_home_directory() -> Result<String, String> {
     dirs::home_dir()
@@ -731,7 +821,8 @@ pub fn run() {
             read_dir_tree,
             list_directory,
             get_home_directory,
-            execute_file_operation
+            execute_file_operation,
+            read_file_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

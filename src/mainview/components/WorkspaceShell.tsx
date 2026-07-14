@@ -1,4 +1,12 @@
-import { For, JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
+import {
+  For,
+  JSX,
+  Show,
+  createEffect,
+  createSignal,
+  onMount,
+  onCleanup,
+} from "solid-js";
 import {
   AiOutlineArrowLeft,
   AiOutlineArrowRight,
@@ -10,6 +18,7 @@ import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { StatusBar } from "./StatusBar";
 import { panelStore } from "../state/panelStore";
+import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
 import { directoryTabsStore } from "../state/directoryTabsStore";
@@ -55,6 +64,15 @@ export function WorkspaceShell(): JSX.Element {
     y: number;
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
+
+  // -------------------------------------------------------------------------
+  // Sync active density preset onto <html data-density> so CSS custom
+  // property overrides in App.css take effect app-wide (explorer tree,
+  // panels, file list all consume the same --dpu-row-height/font tokens).
+  // -------------------------------------------------------------------------
+  createEffect(() => {
+    document.documentElement.dataset.density = settingsStore.state.density;
+  });
 
   // -------------------------------------------------------------------------
   // Global tab keyboard shortcuts — active regardless of which element has focus

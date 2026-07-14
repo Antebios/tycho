@@ -40,8 +40,10 @@
   --dpu-red: #ff8f8f;
   --dpu-purple: #c8a9ff;
 
-  /* Compact-density scale (Phase 1 ships Compact only; density presets are
-     Phase 2 work). See docs/renderings/06-Dense-Power-User-v2/DESIGN-density-addendum.md. */
+  /* Density scale (Phase 2). Compact values below are the default/root
+     values; Comfortable/Spacious override them via [data-density="..."] on
+     <html> (see rules further down), per
+     docs/renderings/06-Dense-Power-User-v2/DESIGN-density-addendum.md. */
   --dpu-row-height: 22px;
   --dpu-row-padding-x: 10px;
   --dpu-font-body: 12px;
@@ -90,6 +92,28 @@ body,
   height: 100%;
   background: var(--surface);
   color: var(--on-surface);
+}
+
+/*
+ * Density presets (Phase 2). Applied via [data-density] on <html>, set
+ * reactively from settingsStore.state.density (see WorkspaceShell.tsx).
+ * Compact values match the :root defaults above; Comfortable/Spacious
+ * override row height, cell padding, and type scale only per
+ * docs/renderings/06-Dense-Power-User-v2/DESIGN-density-addendum.md.
+ * Columns, hierarchy, and chrome are unaffected by density.
+ */
+html[data-density="comfortable"] {
+  --dpu-row-height: 30px;
+  --dpu-row-padding-x: 12px;
+  --dpu-font-body: 13px;
+  --dpu-font-ui: 12px;
+}
+
+html[data-density="spacious"] {
+  --dpu-row-height: 38px;
+  --dpu-row-padding-x: 16px;
+  --dpu-font-body: 14px;
+  --dpu-font-ui: 13px;
 }
 
 .material-symbols-outlined {

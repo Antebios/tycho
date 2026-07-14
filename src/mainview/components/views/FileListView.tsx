@@ -20,6 +20,13 @@ import {
 } from "../../state/fileListStore";
 import { explorerStore, fileListNavigation } from "../../state/explorerStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
+import { paneStore } from "../../state/paneStore";
+import { SplitPaneView } from "./SplitPaneView";
+import {
+  settingsStore,
+  type DensityPreset,
+  type ViewMode,
+} from "../../state/settingsStore";
 import { fileOperationCommands } from "../../state/fileOperationCommands";
 import { isTauriRuntime } from "../../utils/tauri";
 import {
@@ -177,6 +184,18 @@ export function FileListView(): JSX.Element {
   const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
     "idle",
   );
+
+  /**
+   * View-mode (List/Tree/Icon/Grid) is per-tab (see directoryTabsStore),
+   * not per-path — so two tabs/panes pointed at the same directory don't
+   * fight over a single global setting. Falls back to "list" if there's no
+   * active tab yet.
+   */
+  const activeViewMode = () => directoryTabsStore.getActiveViewMode();
+  const setActiveViewMode = (mode: ViewMode) => {
+    const activeTabId = directoryTabsStore.state.activeTabId;
+    if (activeTabId) directoryTabsStore.setTabViewMode(activeTabId, mode);
+  };
   const [columnOrder, setColumnOrder] =
     createSignal<ColumnKey[]>(DEFAULT_COLUMN_ORDER);
   const [draggingColumn, setDraggingColumn] = createSignal<ColumnKey | null>(
@@ -1591,451 +1610,890 @@ export function FileListView(): JSX.Element {
           {tabDragGhost()!.label}
         </div>
       </Show>
-      <div class="file-list-search-bar">
-        <input
-          type="text"
-          class="file-list-search-input"
-          placeholder="Filter by regex (e.g., '^.*\\.ts$' for TypeScript files)"
-          value={fileListStore.filterText}
-          onInput={(e) =>
-            fileListActions.setFilterText((e.target as HTMLInputElement).value)
-          }
-        />
-        {fileListStore.filterText && (
-          <button
-            type="button"
-            class="file-list-search-clear"
-            title="Clear search"
-            onClick={() => fileListActions.setFilterText("")}
-          >
-            ✕
-          </button>
-        )}
-      </div>
 
-      <Show when={operationFeedback() !== null}>
-        <div
-          class={`file-list-operation-feedback file-list-operation-feedback-${operationFeedback()!.kind}`}
-          role={operationFeedback()!.kind === "error" ? "alert" : "status"}
-          aria-live={
-            operationFeedback()!.kind === "error" ? "assertive" : "polite"
-          }
+      <div
+        class="split-zone"
+        classList={{
+          vertical: paneStore.state.orientation === "vertical",
+          horizontal: paneStore.state.orientation === "horizontal",
+        }}
+      >
+        <section
+          class="pane"
+          classList={{ active: paneStore.state.orientation === "single" }}
         >
-          {operationFeedback()!.message}
-        </div>
-      </Show>
-
-      <Show when={operationDialog() !== null}>
-        <div
-          class="file-list-operation-dialog-overlay"
-          role="presentation"
-          onClick={() => closeOperationDialog()}
-        >
-          <div
-            ref={(el) => {
-              operationDialogRef = el;
-            }}
-            class="file-list-operation-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={operationDialogAriaLabel()}
-            aria-describedby="op-dialog-description"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                closeOperationDialog();
-                return;
-              }
-
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void submitOperationDialog();
-                return;
-              }
-
-              if (e.key === "Tab" && operationDialogRef) {
-                const focusable = Array.from(
-                  operationDialogRef.querySelectorAll<HTMLElement>(
-                    "button:not([disabled]), input:not([disabled])",
-                  ),
-                );
-                if (focusable.length === 0) return;
-                const currentIndex = focusable.indexOf(
-                  document.activeElement as HTMLElement,
-                );
-                e.preventDefault();
-                if (e.shiftKey) {
-                  const prevIndex =
-                    currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1;
-                  focusable[prevIndex].focus();
-                } else {
-                  const nextIndex =
-                    currentIndex >= focusable.length - 1 ? 0 : currentIndex + 1;
-                  focusable[nextIndex].focus();
+          <div class="file-list-search-bar">
+            <div class="density-selector" role="group" aria-label="Row density">
+              <For
+                each={
+                  [
+                    { value: "compact", label: "Compact", short: "Cp" },
+                    { value: "comfortable", label: "Comfortable", short: "Cf" },
+                    { value: "spacious", label: "Spacious", short: "Sp" },
+                  ] as { value: DensityPreset; label: string; short: string }[]
                 }
-              }
-            }}
-          >
-            <div class="file-list-operation-dialog-title">
-              {operationDialogTitle()}
-            </div>
-
-            <p
-              id="op-dialog-description"
-              class="file-list-operation-dialog-description"
-            >
-              {operationDialogDescription()}
-            </p>
-
-            <Show when={operationDialog()!.kind === "delete"}>
-              <p class="file-list-operation-dialog-message danger">
-                {operationDialogDeleteMessage()}
-              </p>
-            </Show>
-
-            <Show when={operationDialog()!.kind !== "delete"}>
-              <label
-                class="file-list-operation-dialog-label"
-                for="op-name-input"
               >
-                Name
-              </label>
-              <input
-                ref={(el) => {
-                  operationDialogInputRef = el;
-                }}
-                id="op-name-input"
-                class="file-list-operation-dialog-input"
-                value={operationDialogName()}
-                placeholder={operationDialogNamePlaceholder()}
-                onInput={(e) =>
-                  setOperationDialogName((e.target as HTMLInputElement).value)
+                {(preset) => (
+                  <button
+                    type="button"
+                    class="density-btn"
+                    classList={{
+                      "is-active": settingsStore.state.density === preset.value,
+                    }}
+                    aria-pressed={settingsStore.state.density === preset.value}
+                    title={`${preset.label} density`}
+                    onClick={() => settingsStore.setDensity(preset.value)}
+                  >
+                    {preset.short}
+                  </button>
+                )}
+              </For>
+            </div>
+            <div
+              class="viewmode-selector"
+              role="group"
+              aria-label="Content view mode"
+            >
+              <For
+                each={
+                  [
+                    { value: "list", label: "List" },
+                    { value: "tree", label: "Tree" },
+                    { value: "icon", label: "Icon" },
+                    { value: "grid", label: "Grid" },
+                  ] as { value: ViewMode; label: string }[]
                 }
-                aria-label="Operation name"
-                aria-invalid={
-                  operationDialogNameValidationMessage() ? "true" : "false"
-                }
-              />
-              <Show when={operationDialogNameValidationMessage()}>
-                <p class="file-list-operation-dialog-validation" role="status">
-                  {operationDialogNameValidationMessage()}
-                </p>
-              </Show>
-            </Show>
-
-            <div class="file-list-operation-dialog-actions">
+              >
+                {(mode) => (
+                  <button
+                    type="button"
+                    class="viewmode-btn"
+                    classList={{ "is-active": activeViewMode() === mode.value }}
+                    aria-pressed={activeViewMode() === mode.value}
+                    title={`${mode.label} view`}
+                    onClick={() => setActiveViewMode(mode.value)}
+                  >
+                    {mode.label}
+                  </button>
+                )}
+              </For>
+            </div>
+            <input
+              type="text"
+              class="file-list-search-input"
+              placeholder="Filter by regex (e.g., '^.*\\.ts$' for TypeScript files)"
+              value={fileListStore.filterText}
+              onInput={(e) =>
+                fileListActions.setFilterText(
+                  (e.target as HTMLInputElement).value,
+                )
+              }
+            />
+            {fileListStore.filterText && (
               <button
                 type="button"
-                class="file-list-op-dialog-cancel"
-                onClick={closeOperationDialog}
-                disabled={isOperationDialogSubmitting()}
+                class="file-list-search-clear"
+                title="Clear search"
+                onClick={() => fileListActions.setFilterText("")}
               >
-                Cancel
+                ✕
+              </button>
+            )}
+            <div class="split-selector" role="group" aria-label="Split view">
+              <button
+                type="button"
+                class="split-btn"
+                classList={{
+                  "is-active": paneStore.state.orientation === "vertical",
+                }}
+                aria-pressed={paneStore.state.orientation === "vertical"}
+                title="Split vertically"
+                onClick={() =>
+                  paneStore.state.orientation === "vertical"
+                    ? paneStore.closeSplit()
+                    : paneStore.splitVertical(explorerStore.state.selectedPath)
+                }
+              >
+                ⬓
               </button>
               <button
-                ref={(el) => {
-                  operationDialogConfirmRef = el;
-                }}
                 type="button"
-                class={`file-list-op-dialog-confirm${operationDialogIsDanger() ? " danger" : ""}`}
-                onClick={() => void submitOperationDialog()}
-                disabled={!operationDialogCanSubmit()}
+                class="split-btn"
+                classList={{
+                  "is-active": paneStore.state.orientation === "horizontal",
+                }}
+                aria-pressed={paneStore.state.orientation === "horizontal"}
+                title="Split horizontally"
+                onClick={() =>
+                  paneStore.state.orientation === "horizontal"
+                    ? paneStore.closeSplit()
+                    : paneStore.splitHorizontal(
+                        explorerStore.state.selectedPath,
+                      )
+                }
               >
-                {operationDialogConfirmLabel()}
+                ▤
               </button>
             </div>
           </div>
-        </div>
-      </Show>
 
-      <Show when={directoryTabsStore.state.tabs.length > 0}>
-        <div
-          class="file-list-tabs"
-          role="tablist"
-          aria-label="Open directories"
-        >
-          <For each={directoryTabsStore.state.tabs}>
-            {(tab) => {
-              const isActive = () =>
-                directoryTabsStore.state.activeTabId === tab.id;
-              const canClose = () => directoryTabsStore.state.tabs.length > 1;
-              const isDragging = () => draggingTabId() === tab.id;
-              const isDropBefore = () =>
-                tabDropPreview()?.targetId === tab.id &&
-                tabDropPreview()?.position === "before";
-              const isDropAfter = () =>
-                tabDropPreview()?.targetId === tab.id &&
-                tabDropPreview()?.position === "after";
-              return (
-                <button
-                  ref={(el) => {
-                    tabRefs[tab.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive()}
-                  class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
-                  onClick={() => handleTabClick(tab.id)}
-                  onMouseDown={(event) => handleTabMouseDown(tab.id, event)}
-                  title={tab.path}
-                >
-                  <span class="file-list-tab-label" draggable={false}>
-                    {tab.label}
-                  </span>
-                  <Show when={canClose()}>
-                    <span
-                      class="file-list-tab-close"
-                      role="button"
-                      draggable={false}
-                      aria-label={`Close ${tab.label} tab`}
-                      onClick={(event) => handleTabClose(tab.id, event)}
-                    >
-                      ×
-                    </span>
-                  </Show>
-                </button>
-              );
-            }}
-          </For>
-        </div>
-      </Show>
+          <Show when={operationFeedback() !== null}>
+            <div
+              class={`file-list-operation-feedback file-list-operation-feedback-${operationFeedback()!.kind}`}
+              role={operationFeedback()!.kind === "error" ? "alert" : "status"}
+              aria-live={
+                operationFeedback()!.kind === "error" ? "assertive" : "polite"
+              }
+            >
+              {operationFeedback()!.message}
+            </div>
+          </Show>
 
-      <Show when={breadcrumbSegments().length > 0}>
-        <nav
-          class="file-list-breadcrumb"
-          aria-label="Current directory path"
-          onClick={handleBreadcrumbAreaClick}
-        >
-          <Show
-            when={!isPathEditMode()}
-            fallback={
-              <input
+          <Show when={operationDialog() !== null}>
+            <div
+              class="file-list-operation-dialog-overlay"
+              role="presentation"
+              onClick={() => closeOperationDialog()}
+            >
+              <div
                 ref={(el) => {
-                  breadcrumbInputRef = el;
+                  operationDialogRef = el;
                 }}
-                type="text"
-                class="file-list-breadcrumb-input"
-                value={pathDraft()}
-                onInput={(e) =>
-                  setPathDraft((e.target as HTMLInputElement).value)
-                }
-                onFocus={(e) => e.currentTarget.select()}
-                onBlur={exitPathEditMode}
+                class="file-list-operation-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label={operationDialogAriaLabel()}
+                aria-describedby="op-dialog-description"
+                onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    applyPathDraft();
-                  }
                   if (e.key === "Escape") {
                     e.preventDefault();
-                    exitPathEditMode();
+                    closeOperationDialog();
+                    return;
+                  }
+
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void submitOperationDialog();
+                    return;
+                  }
+
+                  if (e.key === "Tab" && operationDialogRef) {
+                    const focusable = Array.from(
+                      operationDialogRef.querySelectorAll<HTMLElement>(
+                        "button:not([disabled]), input:not([disabled])",
+                      ),
+                    );
+                    if (focusable.length === 0) return;
+                    const currentIndex = focusable.indexOf(
+                      document.activeElement as HTMLElement,
+                    );
+                    e.preventDefault();
+                    if (e.shiftKey) {
+                      const prevIndex =
+                        currentIndex <= 0
+                          ? focusable.length - 1
+                          : currentIndex - 1;
+                      focusable[prevIndex].focus();
+                    } else {
+                      const nextIndex =
+                        currentIndex >= focusable.length - 1
+                          ? 0
+                          : currentIndex + 1;
+                      focusable[nextIndex].focus();
+                    }
                   }
                 }}
-                aria-label="Edit current path"
-              />
-            }
-          >
-            <div class="file-list-breadcrumb-trail">
-              <For each={breadcrumbSegments()}>
-                {(segment, index) => {
-                  const isLast = () =>
-                    index() === breadcrumbSegments().length - 1;
+              >
+                <div class="file-list-operation-dialog-title">
+                  {operationDialogTitle()}
+                </div>
+
+                <p
+                  id="op-dialog-description"
+                  class="file-list-operation-dialog-description"
+                >
+                  {operationDialogDescription()}
+                </p>
+
+                <Show when={operationDialog()!.kind === "delete"}>
+                  <p class="file-list-operation-dialog-message danger">
+                    {operationDialogDeleteMessage()}
+                  </p>
+                </Show>
+
+                <Show when={operationDialog()!.kind !== "delete"}>
+                  <label
+                    class="file-list-operation-dialog-label"
+                    for="op-name-input"
+                  >
+                    Name
+                  </label>
+                  <input
+                    ref={(el) => {
+                      operationDialogInputRef = el;
+                    }}
+                    id="op-name-input"
+                    class="file-list-operation-dialog-input"
+                    value={operationDialogName()}
+                    placeholder={operationDialogNamePlaceholder()}
+                    onInput={(e) =>
+                      setOperationDialogName(
+                        (e.target as HTMLInputElement).value,
+                      )
+                    }
+                    aria-label="Operation name"
+                    aria-invalid={
+                      operationDialogNameValidationMessage() ? "true" : "false"
+                    }
+                  />
+                  <Show when={operationDialogNameValidationMessage()}>
+                    <p
+                      class="file-list-operation-dialog-validation"
+                      role="status"
+                    >
+                      {operationDialogNameValidationMessage()}
+                    </p>
+                  </Show>
+                </Show>
+
+                <div class="file-list-operation-dialog-actions">
+                  <button
+                    type="button"
+                    class="file-list-op-dialog-cancel"
+                    onClick={closeOperationDialog}
+                    disabled={isOperationDialogSubmitting()}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    ref={(el) => {
+                      operationDialogConfirmRef = el;
+                    }}
+                    type="button"
+                    class={`file-list-op-dialog-confirm${operationDialogIsDanger() ? " danger" : ""}`}
+                    onClick={() => void submitOperationDialog()}
+                    disabled={!operationDialogCanSubmit()}
+                  >
+                    {operationDialogConfirmLabel()}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Show>
+
+          <Show when={directoryTabsStore.state.tabs.length > 0}>
+            <div
+              class="file-list-tabs"
+              role="tablist"
+              aria-label="Open directories"
+            >
+              <For each={directoryTabsStore.state.tabs}>
+                {(tab) => {
+                  const isActive = () =>
+                    directoryTabsStore.state.activeTabId === tab.id;
+                  const canClose = () =>
+                    directoryTabsStore.state.tabs.length > 1;
+                  const isDragging = () => draggingTabId() === tab.id;
+                  const isDropBefore = () =>
+                    tabDropPreview()?.targetId === tab.id &&
+                    tabDropPreview()?.position === "before";
+                  const isDropAfter = () =>
+                    tabDropPreview()?.targetId === tab.id &&
+                    tabDropPreview()?.position === "after";
                   return (
-                    <>
-                      <button
-                        type="button"
-                        class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
-                        disabled={isLast()}
-                        onClick={() => handleBreadcrumbClick(segment.path)}
-                        title={segment.path}
-                        aria-label={`Navigate to ${segment.path}`}
-                      >
-                        {segment.label}
-                      </button>
-                      <Show when={!isLast()}>
+                    <button
+                      ref={(el) => {
+                        tabRefs[tab.id] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive()}
+                      class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
+                      onClick={() => handleTabClick(tab.id)}
+                      onMouseDown={(event) => handleTabMouseDown(tab.id, event)}
+                      title={tab.path}
+                    >
+                      <span class="file-list-tab-label" draggable={false}>
+                        {tab.label}
+                      </span>
+                      <Show when={canClose()}>
                         <span
-                          class="file-list-breadcrumb-sep"
-                          aria-hidden="true"
+                          class="file-list-tab-close"
+                          role="button"
+                          draggable={false}
+                          aria-label={`Close ${tab.label} tab`}
+                          onClick={(event) => handleTabClose(tab.id, event)}
                         >
-                          /
+                          ×
                         </span>
                       </Show>
-                    </>
+                    </button>
                   );
                 }}
               </For>
             </div>
           </Show>
 
-          <div class="file-list-breadcrumb-actions">
-            <button
-              type="button"
-              class="file-list-breadcrumb-action"
-              onClick={() => void copyPathToClipboard()}
-              title="Copy full path"
+          <Show when={breadcrumbSegments().length > 0}>
+            <nav
+              class="file-list-breadcrumb"
+              aria-label="Current directory path"
+              onClick={handleBreadcrumbAreaClick}
             >
-              {copyState() === "copied"
-                ? "Copied"
-                : copyState() === "error"
-                  ? "Copy failed"
-                  : "Copy Path"}
-            </button>
-            <button
-              type="button"
-              class="file-list-breadcrumb-action"
-              onClick={enterPathEditMode}
-              title="Edit full path"
+              <Show
+                when={!isPathEditMode()}
+                fallback={
+                  <input
+                    ref={(el) => {
+                      breadcrumbInputRef = el;
+                    }}
+                    type="text"
+                    class="file-list-breadcrumb-input"
+                    value={pathDraft()}
+                    onInput={(e) =>
+                      setPathDraft((e.target as HTMLInputElement).value)
+                    }
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={exitPathEditMode}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyPathDraft();
+                      }
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        exitPathEditMode();
+                      }
+                    }}
+                    aria-label="Edit current path"
+                  />
+                }
+              >
+                <div class="file-list-breadcrumb-trail">
+                  <For each={breadcrumbSegments()}>
+                    {(segment, index) => {
+                      const isLast = () =>
+                        index() === breadcrumbSegments().length - 1;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
+                            disabled={isLast()}
+                            onClick={() => handleBreadcrumbClick(segment.path)}
+                            title={segment.path}
+                            aria-label={`Navigate to ${segment.path}`}
+                          >
+                            {segment.label}
+                          </button>
+                          <Show when={!isLast()}>
+                            <span
+                              class="file-list-breadcrumb-sep"
+                              aria-hidden="true"
+                            >
+                              /
+                            </span>
+                          </Show>
+                        </>
+                      );
+                    }}
+                  </For>
+                </div>
+              </Show>
+
+              <div class="file-list-breadcrumb-actions">
+                <button
+                  type="button"
+                  class="file-list-breadcrumb-action"
+                  onClick={() => void copyPathToClipboard()}
+                  title="Copy full path"
+                >
+                  {copyState() === "copied"
+                    ? "Copied"
+                    : copyState() === "error"
+                      ? "Copy failed"
+                      : "Copy Path"}
+                </button>
+                <button
+                  type="button"
+                  class="file-list-breadcrumb-action"
+                  onClick={enterPathEditMode}
+                  title="Edit full path"
+                >
+                  Edit Path
+                </button>
+              </div>
+            </nav>
+          </Show>
+          <Show when={activeViewMode() === "icon"}>
+            <Show when={fileListStore.isLoading}>
+              <div class="file-list-loading">
+                <div class="file-list-spinner" />
+                <div class="file-list-loading-text">Loading...</div>
+              </div>
+            </Show>
+
+            <Show when={fileListStore.loadError}>
+              <div class="file-list-error">
+                <div class="file-list-error-icon">⚠️</div>
+                <div class="file-list-error-title">
+                  Failed to load directory
+                </div>
+                <div class="file-list-error-message">
+                  {fileListStore.loadError}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length === 0
+              }
             >
-              Edit Path
-            </button>
-          </div>
-        </nav>
-      </Show>
+              <div class="file-list-empty">
+                <div class="file-list-empty-icon">
+                  {fileListStore.entries.length === 0 ? "📁" : "🔍"}
+                </div>
+                <div class="file-list-empty-title">
+                  {fileListStore.entries.length === 0
+                    ? "No files"
+                    : "No matches"}
+                </div>
+                <div class="file-list-empty-hint">
+                  {fileListStore.entries.length === 0
+                    ? explorerStore.state.selectedPath
+                      ? isTauriRuntime()
+                        ? "This directory is empty"
+                        : "File listing only available in Tauri desktop app"
+                      : "Select a directory to view files"
+                    : `No files match the filter pattern "${fileListStore.filterText}"`}
+                </div>
+              </div>
+            </Show>
 
-      <Show when={fileListStore.isLoading}>
-        <div class="file-list-loading">
-          <div class="file-list-spinner" />
-          <div class="file-list-loading-text">Loading...</div>
-        </div>
-      </Show>
-
-      <Show when={fileListStore.loadError}>
-        <div class="file-list-error">
-          <div class="file-list-error-icon">⚠️</div>
-          <div class="file-list-error-title">Failed to load directory</div>
-          <div class="file-list-error-message">{fileListStore.loadError}</div>
-        </div>
-      </Show>
-
-      <Show
-        when={
-          !fileListStore.isLoading &&
-          !fileListStore.loadError &&
-          fileListStore.entries.length === 0
-        }
-      >
-        <div class="file-list-empty">
-          <div class="file-list-empty-icon">📁</div>
-          <div class="file-list-empty-title">No files</div>
-          <div class="file-list-empty-hint">
-            {explorerStore.state.selectedPath
-              ? isTauriRuntime()
-                ? "This directory is empty"
-                : "File listing only available in Tauri desktop app"
-              : "Select a directory to view files"}
-          </div>
-        </div>
-      </Show>
-
-      <Show
-        when={
-          !fileListStore.isLoading &&
-          !fileListStore.loadError &&
-          fileListStore.entries.length > 0 &&
-          filteredAndSortedEntries().length === 0
-        }
-      >
-        <div class="file-list-empty">
-          <div class="file-list-empty-icon">🔍</div>
-          <div class="file-list-empty-title">No matches</div>
-          <div class="file-list-empty-hint">
-            No files match the filter pattern "{fileListStore.filterText}"
-          </div>
-        </div>
-      </Show>
-
-      <Show
-        when={
-          !fileListStore.isLoading &&
-          !fileListStore.loadError &&
-          fileListStore.entries.length > 0 &&
-          filteredAndSortedEntries().length > 0
-        }
-      >
-        <div
-          class="file-list-table-wrap"
-          onContextMenu={handleBackgroundContextMenu}
-        >
-          <table class="file-list-table">
-            <colgroup>
-              <For each={columnOrder()}>
-                {(column) => (
-                  <col style={{ width: `${columnWidths()[column]}px` }} />
-                )}
-              </For>
-            </colgroup>
-            <thead>
-              <tr class="file-list-header-row">
-                <For each={columnOrder()}>
-                  {(column) => {
-                    const isDragging = () => draggingColumn() === column;
-                    const isDropBefore = () =>
-                      columnDropPreview()?.target === column &&
-                      columnDropPreview()?.position === "before";
-                    const isDropAfter = () =>
-                      columnDropPreview()?.target === column &&
-                      columnDropPreview()?.position === "after";
-                    return (
-                      <th
-                        ref={(el) => {
-                          columnHeaderRefs[column] = el;
-                        }}
-                        class={`file-list-column file-list-column-${column}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
-                        onMouseDown={(event) =>
-                          handleColumnMouseDown(column, event)
-                        }
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length > 0
+              }
+            >
+              <div
+                class="icon-canvas-wrap"
+                onContextMenu={handleBackgroundContextMenu}
+              >
+                <div class="icon-canvas">
+                  <For each={filteredAndSortedEntries()}>
+                    {(entry, index) => (
+                      <div
+                        data-row-index={index()}
+                        aria-selected={fileListStore.selectedIndex === index()}
+                        class={`icon-item${
+                          fileListStore.selectedIndex === index()
+                            ? " selected"
+                            : ""
+                        }${entry.isDirectory ? " is-directory" : ""}`}
+                        onClick={(e) => handleRowClick(e, index(), entry)}
+                        onDblClick={() => handleRowDblClick(entry)}
+                        onContextMenu={(e) => handleRowContextMenu(e, entry)}
                       >
-                        <button
-                          type="button"
-                          class={`file-list-column-btn${column === "size" ? " file-list-column-btn-size" : ""}`}
-                          onClick={() => handleSort(column)}
-                        >
-                          <span class="file-list-column-label">
-                            {COLUMN_LABELS[column]}
-                          </span>
-                          {sortArrow(column)}
-                        </button>
                         <div
-                          class="file-list-resize-handle"
-                          role="separator"
-                          aria-orientation="vertical"
-                          onMouseDown={(event) => beginResize(column, event)}
-                        />
-                      </th>
-                    );
-                  }}
+                          class={`file-glyph${entry.isDirectory ? " folder" : ""}`}
+                        >
+                          {entry.isDirectory ? "📁" : "📄"}
+                        </div>
+                        <div class="item-name" title={entry.name}>
+                          {entry.name}
+                        </div>
+                        <div class="item-meta">
+                          {entry.isDirectory ? "—" : formatSize(entry.size)}
+                        </div>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </div>
+              <div class="file-list-footer">
+                {filteredAndSortedEntries().length} item
+                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+              </div>
+            </Show>
+          </Show>
+
+          <Show when={activeViewMode() === "grid"}>
+            <Show when={fileListStore.isLoading}>
+              <div class="file-list-loading">
+                <div class="file-list-spinner" />
+                <div class="file-list-loading-text">Loading...</div>
+              </div>
+            </Show>
+
+            <Show when={fileListStore.loadError}>
+              <div class="file-list-error">
+                <div class="file-list-error-icon">⚠️</div>
+                <div class="file-list-error-title">
+                  Failed to load directory
+                </div>
+                <div class="file-list-error-message">
+                  {fileListStore.loadError}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length === 0
+              }
+            >
+              <div class="file-list-empty">
+                <div class="file-list-empty-icon">
+                  {fileListStore.entries.length === 0 ? "📁" : "🔍"}
+                </div>
+                <div class="file-list-empty-title">
+                  {fileListStore.entries.length === 0
+                    ? "No files"
+                    : "No matches"}
+                </div>
+                <div class="file-list-empty-hint">
+                  {fileListStore.entries.length === 0
+                    ? explorerStore.state.selectedPath
+                      ? isTauriRuntime()
+                        ? "This directory is empty"
+                        : "File listing only available in Tauri desktop app"
+                      : "Select a directory to view files"
+                    : `No files match the filter pattern "${fileListStore.filterText}"`}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length > 0
+              }
+            >
+              <div
+                class="grid-canvas-wrap"
+                onContextMenu={handleBackgroundContextMenu}
+              >
+                <div class="grid-canvas">
+                  <For each={filteredAndSortedEntries()}>
+                    {(entry, index) => (
+                      <div
+                        data-row-index={index()}
+                        aria-selected={fileListStore.selectedIndex === index()}
+                        class={`grid-card${
+                          fileListStore.selectedIndex === index()
+                            ? " selected"
+                            : ""
+                        }${entry.isDirectory ? " is-directory" : ""}`}
+                        onClick={(e) => handleRowClick(e, index(), entry)}
+                        onDblClick={() => handleRowDblClick(entry)}
+                        onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                      >
+                        <div
+                          class={`grid-thumb${entry.isDirectory ? " folder" : ""}`}
+                        >
+                          <span class="grid-thumb-glyph">
+                            {entry.isDirectory ? "📁" : "📄"}
+                          </span>
+                          <span class="grid-thumb-badge">
+                            {entry.isDirectory
+                              ? "folder"
+                              : inferFileType(entry.name)}
+                          </span>
+                        </div>
+                        <div class="grid-card-title" title={entry.name}>
+                          {entry.name}
+                        </div>
+                        <div class="grid-card-meta">
+                          <div>
+                            {entry.isDirectory
+                              ? "Folder"
+                              : formatSize(entry.size)}
+                          </div>
+                          <div>Modified {formatModified(entry.modified)}</div>
+                        </div>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </div>
+              <div class="file-list-footer">
+                {filteredAndSortedEntries().length} item
+                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+              </div>
+            </Show>
+          </Show>
+
+          <Show when={activeViewMode() === "tree"}>
+            <Show when={fileListStore.isLoading}>
+              <div class="file-list-loading">
+                <div class="file-list-spinner" />
+                <div class="file-list-loading-text">Loading...</div>
+              </div>
+            </Show>
+
+            <Show when={fileListStore.loadError}>
+              <div class="file-list-error">
+                <div class="file-list-error-icon">⚠️</div>
+                <div class="file-list-error-title">
+                  Failed to load directory
+                </div>
+                <div class="file-list-error-message">
+                  {fileListStore.loadError}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length === 0
+              }
+            >
+              <div class="file-list-empty">
+                <div class="file-list-empty-icon">
+                  {fileListStore.entries.length === 0 ? "📁" : "🔍"}
+                </div>
+                <div class="file-list-empty-title">
+                  {fileListStore.entries.length === 0
+                    ? "No files"
+                    : "No matches"}
+                </div>
+                <div class="file-list-empty-hint">
+                  {fileListStore.entries.length === 0
+                    ? explorerStore.state.selectedPath
+                      ? isTauriRuntime()
+                        ? "This directory is empty"
+                        : "File listing only available in Tauri desktop app"
+                      : "Select a directory to view files"
+                    : `No files match the filter pattern "${fileListStore.filterText}"`}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length > 0
+              }
+            >
+              <div
+                class="content-tree-wrap"
+                onContextMenu={handleBackgroundContextMenu}
+              >
+                <For each={filteredAndSortedEntries()}>
+                  {(entry, index) => (
+                    <div
+                      data-row-index={index()}
+                      aria-selected={fileListStore.selectedIndex === index()}
+                      class={`content-tree-row${
+                        fileListStore.selectedIndex === index()
+                          ? " selected"
+                          : ""
+                      }${entry.isDirectory ? " is-directory" : ""}`}
+                      onClick={(e) => handleRowClick(e, index(), entry)}
+                      onDblClick={() => handleRowDblClick(entry)}
+                      onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                    >
+                      <span class="content-tree-twisty" aria-hidden="true">
+                        {entry.isDirectory ? "▸" : ""}
+                      </span>
+                      <span class="content-tree-icon" aria-hidden="true">
+                        {entry.isDirectory ? "📁" : "📄"}
+                      </span>
+                      <span class="content-tree-name">{entry.name}</span>
+                    </div>
+                  )}
                 </For>
-              </tr>
-            </thead>
-            <tbody ref={tbodyRef}>
-              <For each={filteredAndSortedEntries()}>
-                {(entry, index) => (
-                  <tr
-                    data-row-index={index()}
-                    aria-selected={fileListStore.selectedIndex === index()}
-                    class={`file-list-row${
-                      fileListStore.selectedIndex === index() ? " selected" : ""
-                    }${entry.isDirectory ? " is-directory" : ""}`}
-                    onClick={(e) => handleRowClick(e, index(), entry)}
-                    onDblClick={() => handleRowDblClick(entry)}
-                    onContextMenu={(e) => handleRowContextMenu(e, entry)}
-                  >
+              </div>
+              <div class="file-list-footer">
+                {filteredAndSortedEntries().length} item
+                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+              </div>
+            </Show>
+          </Show>
+
+          <Show when={activeViewMode() === "list"}>
+            <Show when={fileListStore.isLoading}>
+              <div class="file-list-loading">
+                <div class="file-list-spinner" />
+                <div class="file-list-loading-text">Loading...</div>
+              </div>
+            </Show>
+
+            <Show when={fileListStore.loadError}>
+              <div class="file-list-error">
+                <div class="file-list-error-icon">⚠️</div>
+                <div class="file-list-error-title">
+                  Failed to load directory
+                </div>
+                <div class="file-list-error-message">
+                  {fileListStore.loadError}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                fileListStore.entries.length === 0
+              }
+            >
+              <div class="file-list-empty">
+                <div class="file-list-empty-icon">📁</div>
+                <div class="file-list-empty-title">No files</div>
+                <div class="file-list-empty-hint">
+                  {explorerStore.state.selectedPath
+                    ? isTauriRuntime()
+                      ? "This directory is empty"
+                      : "File listing only available in Tauri desktop app"
+                    : "Select a directory to view files"}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                fileListStore.entries.length > 0 &&
+                filteredAndSortedEntries().length === 0
+              }
+            >
+              <div class="file-list-empty">
+                <div class="file-list-empty-icon">🔍</div>
+                <div class="file-list-empty-title">No matches</div>
+                <div class="file-list-empty-hint">
+                  No files match the filter pattern "{fileListStore.filterText}"
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                fileListStore.entries.length > 0 &&
+                filteredAndSortedEntries().length > 0
+              }
+            >
+              <div
+                class="file-list-table-wrap"
+                onContextMenu={handleBackgroundContextMenu}
+              >
+                <table class="file-list-table">
+                  <colgroup>
                     <For each={columnOrder()}>
-                      {(column) => renderEntryCell(column, entry)}
+                      {(column) => (
+                        <col style={{ width: `${columnWidths()[column]}px` }} />
+                      )}
                     </For>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-        <div class="file-list-footer">
-          {filteredAndSortedEntries().length} item
-          {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-          {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
-        </div>
-      </Show>
+                  </colgroup>
+                  <thead>
+                    <tr class="file-list-header-row">
+                      <For each={columnOrder()}>
+                        {(column) => {
+                          const isDragging = () => draggingColumn() === column;
+                          const isDropBefore = () =>
+                            columnDropPreview()?.target === column &&
+                            columnDropPreview()?.position === "before";
+                          const isDropAfter = () =>
+                            columnDropPreview()?.target === column &&
+                            columnDropPreview()?.position === "after";
+                          return (
+                            <th
+                              ref={(el) => {
+                                columnHeaderRefs[column] = el;
+                              }}
+                              class={`file-list-column file-list-column-${column}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
+                              onMouseDown={(event) =>
+                                handleColumnMouseDown(column, event)
+                              }
+                            >
+                              <button
+                                type="button"
+                                class={`file-list-column-btn${column === "size" ? " file-list-column-btn-size" : ""}`}
+                                onClick={() => handleSort(column)}
+                              >
+                                <span class="file-list-column-label">
+                                  {COLUMN_LABELS[column]}
+                                </span>
+                                {sortArrow(column)}
+                              </button>
+                              <div
+                                class="file-list-resize-handle"
+                                role="separator"
+                                aria-orientation="vertical"
+                                onMouseDown={(event) =>
+                                  beginResize(column, event)
+                                }
+                              />
+                            </th>
+                          );
+                        }}
+                      </For>
+                    </tr>
+                  </thead>
+                  <tbody ref={tbodyRef}>
+                    <For each={filteredAndSortedEntries()}>
+                      {(entry, index) => (
+                        <tr
+                          data-row-index={index()}
+                          aria-selected={
+                            fileListStore.selectedIndex === index()
+                          }
+                          class={`file-list-row${
+                            fileListStore.selectedIndex === index()
+                              ? " selected"
+                              : ""
+                          }${entry.isDirectory ? " is-directory" : ""}`}
+                          onClick={(e) => handleRowClick(e, index(), entry)}
+                          onDblClick={() => handleRowDblClick(entry)}
+                          onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                        >
+                          <For each={columnOrder()}>
+                            {(column) => renderEntryCell(column, entry)}
+                          </For>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
+              <div class="file-list-footer">
+                {filteredAndSortedEntries().length} item
+                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+              </div>
+            </Show>
+          </Show>
+        </section>
+
+        <Show when={paneStore.state.orientation !== "single"}>
+          <div
+            class="splitter"
+            classList={{
+              vertical: paneStore.state.orientation === "vertical",
+              horizontal: paneStore.state.orientation === "horizontal",
+            }}
+          />
+          <SplitPaneView />
+        </Show>
+      </div>
     </div>
   );
 }

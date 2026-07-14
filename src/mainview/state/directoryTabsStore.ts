@@ -1,11 +1,21 @@
 import { createStore } from "solid-js/store";
 import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
 import { workspaceStore } from "./workspaceStore";
+import { settingsStore, type ViewMode } from "./settingsStore";
 
 export type DirectoryTab = {
   id: string;
   path: string;
   label: string;
+  /**
+   * Independent per-tab view mode (List/Tree/Icon/Grid). Each tab — whether
+   * in the primary pane or a split-pane secondary tab strip — tracks its
+   * own view mode so two tabs/panes pointed at the same directory don't
+   * fight over a single global setting. Seeded from the last view mode used
+   * for this path (see settingsStore) when the tab is first created, purely
+   * as a convenience default; changing it afterwards only affects this tab.
+   */
+  viewMode: ViewMode;
 };
 
 type DirectoryTabsState = {
@@ -36,10 +46,235 @@ function makeTab(path: string): DirectoryTab {
     id: `tab-${tabSequence}`,
     path,
     label: getPathLabel(path),
+    viewMode: settingsStore.getViewModeForPath(path),
   };
 }
 
-function buildInitialState(): DirectoryTabsState {
+export interface DirectoryTabsController {
+  state: DirectoryTabsState;
+  restoreFromWorkspaceSnapshot: (snapshot: WorkspaceSnapshot) => void;
+  openTab: (path: string) => DirectoryTab;
+  updateActiveTab: (path: string) => void;
+  ensureTab: (path: string) => void;
+  activateTab: (tabId: string) => void;
+  closeTab: (tabId: string) => string | null;
+  reorderTabs: (sourceTabId: string, targetTabId: string) => void;
+  reorderTabsWithPosition: (
+    sourceTabId: string,
+    targetTabId: string,
+    position: "before" | "after",
+  ) => void;
+  /** Sets the view mode for a specific tab, independent of any other tab. */
+  setTabViewMode: (tabId: string, mode: ViewMode) => void;
+  /** Convenience getter for the active tab's view mode (defaults to "list"). */
+  getActiveViewMode: () => ViewMode;
+}
+
+/**
+ * Creates an independent directory-tabs controller (tab strip + active tab).
+ * `onTabsChanged` is invoked after every mutation so callers can persist
+ * state (e.g. the primary pane persists to the workspace snapshot) or react
+ * to the new active path (e.g. driving a pane's file-list navigation).
+ * Pass a no-op to opt out of persistence, as split-pane secondary tab
+ * strips currently do (session-only, not restored across app restarts).
+ */
+export function createDirectoryTabsController(
+  initialTabs: DirectoryTab[],
+  initialActiveTabId: string | null,
+  onTabsChanged: (state: DirectoryTabsState) => void,
+): DirectoryTabsController {
+  const [state, setState] = createStore<DirectoryTabsState>({
+    tabs: initialTabs,
+    activeTabId: initialActiveTabId,
+  });
+
+  function notify() {
+    onTabsChanged(state);
+  }
+
+  const controller: DirectoryTabsController = {
+    state,
+
+    restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
+      const tabs = snapshot.openPaths.map((path) => makeTab(path));
+      const activeTab = tabs.find((tab) => tab.path === snapshot.activePath);
+      setState({
+        tabs,
+        activeTabId: activeTab?.id ?? tabs[0]?.id ?? null,
+      });
+    },
+
+    openTab(path: string) {
+      const nextTab = makeTab(path);
+      setState((prev) => ({
+        tabs: [...prev.tabs, nextTab],
+        activeTabId: nextTab.id,
+      }));
+      notify();
+      return nextTab;
+    },
+
+    /**
+     * Updates the active tab's path and label in place.
+     * If there is no active tab, creates one.
+     */
+    updateActiveTab(path: string) {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      if (activeTab) {
+        if (activeTab.path !== path) {
+          setState("tabs", (tab) => tab.id === activeTab.id, {
+            path,
+            label: getPathLabel(path),
+          });
+          notify();
+        }
+        return;
+      }
+      // No active tab yet — create one.
+      const nextTab = makeTab(path);
+      setState((prev) => ({
+        tabs: [...prev.tabs, nextTab],
+        activeTabId: nextTab.id,
+      }));
+      notify();
+    },
+
+    ensureTab(path: string) {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      if (activeTab?.path === path) {
+        return;
+      }
+
+      const existing = state.tabs.find((tab) => tab.path === path);
+      if (existing) {
+        setState({ activeTabId: existing.id });
+        notify();
+        return;
+      }
+
+      const nextTab = makeTab(path);
+      setState((prev) => ({
+        tabs: [...prev.tabs, nextTab],
+        activeTabId: nextTab.id,
+      }));
+      notify();
+    },
+
+    activateTab(tabId: string) {
+      // Guard: verify tab exists before activation
+      const targetTab = state.tabs.find((tab) => tab.id === tabId);
+      if (!targetTab) {
+        console.warn(
+          `[Tab Store] Attempted to activate non-existent tab: ${tabId}`,
+        );
+        return;
+      }
+      // Guard: prevent redundant state updates
+      if (state.activeTabId === tabId) {
+        return;
+      }
+      setState({ activeTabId: tabId });
+      notify();
+    },
+
+    closeTab(tabId: string): string | null {
+      const idx = state.tabs.findIndex((tab) => tab.id === tabId);
+      if (idx === -1) {
+        return null;
+      }
+
+      // Keep at least one tab so the pane always has an active directory context.
+      if (state.tabs.length === 1) {
+        return state.tabs[0]?.path ?? null;
+      }
+
+      const wasActive = state.activeTabId === tabId;
+      const nextTabs = state.tabs.filter((tab) => tab.id !== tabId);
+
+      let nextActiveId = state.activeTabId;
+      if (wasActive) {
+        const fallback = nextTabs[idx] ?? nextTabs[idx - 1] ?? nextTabs[0];
+        nextActiveId = fallback?.id ?? null;
+      }
+
+      setState({
+        tabs: nextTabs,
+        activeTabId: nextActiveId,
+      });
+      notify();
+
+      return nextTabs.find((tab) => tab.id === nextActiveId)?.path ?? null;
+    },
+
+    reorderTabs(sourceTabId: string, targetTabId: string) {
+      controller.reorderTabsWithPosition(sourceTabId, targetTabId, "before");
+    },
+
+    reorderTabsWithPosition(
+      sourceTabId: string,
+      targetTabId: string,
+      position: "before" | "after",
+    ) {
+      if (sourceTabId === targetTabId) {
+        return;
+      }
+
+      const sourceIndex = state.tabs.findIndex(
+        (tab) => tab.id === sourceTabId,
+      );
+      const targetIndex = state.tabs.findIndex(
+        (tab) => tab.id === targetTabId,
+      );
+
+      if (sourceIndex === -1 || targetIndex === -1) {
+        return;
+      }
+
+      const nextTabs = [...state.tabs];
+      const [moved] = nextTabs.splice(sourceIndex, 1);
+      if (!moved) return;
+
+      const adjustedTargetIndex = nextTabs.findIndex(
+        (tab) => tab.id === targetTabId,
+      );
+      if (adjustedTargetIndex === -1) return;
+
+      const insertIndex =
+        position === "after" ? adjustedTargetIndex + 1 : adjustedTargetIndex;
+
+      nextTabs.splice(insertIndex, 0, moved);
+      setState({ tabs: nextTabs });
+      notify();
+    },
+
+    setTabViewMode(tabId: string, mode: ViewMode) {
+      const tab = state.tabs.find((t) => t.id === tabId);
+      if (!tab || tab.viewMode === mode) return;
+      setState("tabs", (t) => t.id === tabId, { viewMode: mode });
+      // Remember as the "last used" default for this path, for future tabs.
+      settingsStore.setViewModeForPath(tab.path, mode);
+      notify();
+    },
+
+    getActiveViewMode(): ViewMode {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      return activeTab?.viewMode ?? "list";
+    },
+  };
+
+  return controller;
+}
+
+// ---------------------------------------------------------------------------
+// Primary (singleton) controller — persists to the workspace snapshot.
+// Preserved as a named export for backward compatibility with existing
+// consumers (FileListView, WorkspaceShell, etc.).
+// ---------------------------------------------------------------------------
+
+function buildInitialPrimaryTabs(): {
+  tabs: DirectoryTab[];
+  activeTabId: string | null;
+} {
   const tabs = workspaceStore.state.openPaths.map((path) => makeTab(path));
   const activeTab = tabs.find(
     (tab) => tab.path === workspaceStore.state.activePath,
@@ -50,9 +285,9 @@ function buildInitialState(): DirectoryTabsState {
   };
 }
 
-const [state, setState] = createStore<DirectoryTabsState>(buildInitialState());
+const initialPrimary = buildInitialPrimaryTabs();
 
-function persistWorkspaceTabs() {
+function persistPrimaryWorkspaceTabs(state: DirectoryTabsState) {
   const activeTab =
     state.tabs.find((tab) => tab.id === state.activeTabId) ?? null;
   workspaceStore.setTabs(
@@ -61,158 +296,8 @@ function persistWorkspaceTabs() {
   );
 }
 
-export const directoryTabsStore = {
-  state,
-
-  restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
-    const tabs = snapshot.openPaths.map((path) => makeTab(path));
-    const activeTab = tabs.find((tab) => tab.path === snapshot.activePath);
-    setState({
-      tabs,
-      activeTabId: activeTab?.id ?? tabs[0]?.id ?? null,
-    });
-  },
-
-  openTab(path: string) {
-    const nextTab = makeTab(path);
-    setState((prev) => ({
-      tabs: [...prev.tabs, nextTab],
-      activeTabId: nextTab.id,
-    }));
-    persistWorkspaceTabs();
-    return nextTab;
-  },
-
-  /**
-   * Updates the active tab's path and label in place.
-   * If there is no active tab, creates one.
-   */
-  updateActiveTab(path: string) {
-    const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-    if (activeTab) {
-      if (activeTab.path !== path) {
-        setState("tabs", (tab) => tab.id === activeTab.id, {
-          path,
-          label: getPathLabel(path),
-        });
-        persistWorkspaceTabs();
-      }
-      return;
-    }
-    // No active tab yet — create one.
-    const nextTab = makeTab(path);
-    setState((prev) => ({
-      tabs: [...prev.tabs, nextTab],
-      activeTabId: nextTab.id,
-    }));
-    persistWorkspaceTabs();
-  },
-
-  ensureTab(path: string) {
-    const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-    if (activeTab?.path === path) {
-      return;
-    }
-
-    const existing = state.tabs.find((tab) => tab.path === path);
-    if (existing) {
-      setState({ activeTabId: existing.id });
-      persistWorkspaceTabs();
-      return;
-    }
-
-    const nextTab = makeTab(path);
-    setState((prev) => ({
-      tabs: [...prev.tabs, nextTab],
-      activeTabId: nextTab.id,
-    }));
-    persistWorkspaceTabs();
-  },
-
-  activateTab(tabId: string) {
-    // Guard: verify tab exists before activation
-    const targetTab = state.tabs.find((tab) => tab.id === tabId);
-    if (!targetTab) {
-      console.warn(
-        `[Tab Store] Attempted to activate non-existent tab: ${tabId}`,
-      );
-      return;
-    }
-    // Guard: prevent redundant state updates
-    if (state.activeTabId === tabId) {
-      return;
-    }
-    setState({ activeTabId: tabId });
-    persistWorkspaceTabs();
-  },
-
-  closeTab(tabId: string): string | null {
-    const idx = state.tabs.findIndex((tab) => tab.id === tabId);
-    if (idx === -1) {
-      return null;
-    }
-
-    // Keep at least one tab so workspace always has an active directory context.
-    if (state.tabs.length === 1) {
-      return state.tabs[0]?.path ?? null;
-    }
-
-    const wasActive = state.activeTabId === tabId;
-    const nextTabs = state.tabs.filter((tab) => tab.id !== tabId);
-
-    let nextActiveId = state.activeTabId;
-    if (wasActive) {
-      const fallback = nextTabs[idx] ?? nextTabs[idx - 1] ?? nextTabs[0];
-      nextActiveId = fallback?.id ?? null;
-    }
-
-    setState({
-      tabs: nextTabs,
-      activeTabId: nextActiveId,
-    });
-    persistWorkspaceTabs();
-
-    return nextTabs.find((tab) => tab.id === nextActiveId)?.path ?? null;
-  },
-
-  reorderTabs(sourceTabId: string, targetTabId: string) {
-    directoryTabsStore.reorderTabsWithPosition(
-      sourceTabId,
-      targetTabId,
-      "before",
-    );
-  },
-
-  reorderTabsWithPosition(
-    sourceTabId: string,
-    targetTabId: string,
-    position: "before" | "after",
-  ) {
-    if (sourceTabId === targetTabId) {
-      return;
-    }
-
-    const sourceIndex = state.tabs.findIndex((tab) => tab.id === sourceTabId);
-    const targetIndex = state.tabs.findIndex((tab) => tab.id === targetTabId);
-
-    if (sourceIndex === -1 || targetIndex === -1) {
-      return;
-    }
-
-    const nextTabs = [...state.tabs];
-    const [moved] = nextTabs.splice(sourceIndex, 1);
-    if (!moved) return;
-
-    const adjustedTargetIndex = nextTabs.findIndex(
-      (tab) => tab.id === targetTabId,
-    );
-    if (adjustedTargetIndex === -1) return;
-
-    const insertIndex =
-      position === "after" ? adjustedTargetIndex + 1 : adjustedTargetIndex;
-
-    nextTabs.splice(insertIndex, 0, moved);
-    setState({ tabs: nextTabs });
-    persistWorkspaceTabs();
-  },
-};
+export const directoryTabsStore = createDirectoryTabsController(
+  initialPrimary.tabs,
+  initialPrimary.activeTabId,
+  persistPrimaryWorkspaceTabs,
+);

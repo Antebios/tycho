@@ -1,0 +1,463 @@
+import { Show, For, createEffect, createSignal } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import { paneStore } from "../../state/paneStore";
+import {
+  formatSize,
+  formatModified,
+  type SortBy,
+} from "../../state/fileListStore";
+import type { ViewMode } from "../../state/settingsStore";
+import { isTauriRuntime } from "../../utils/tauri";
+import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
+
+/**
+ * Secondary pane rendered when the workspace content area is split
+ * (horizontal or vertical). Fully independent navigation, sort, filter,
+ * view-mode switching, AND its own tab strip — separate from the primary
+ * pane — using its own path and fileListStore/directoryTabs controllers
+ * (see paneStore.getSecondaryController() / getSecondaryTabs()).
+ *
+ * Scope note: mutation actions (create/rename/delete/paste, drag & drop)
+ * are intentionally left to the primary pane for this pass — the secondary
+ * pane is a fully independent *navigation* surface. Its tabs are session-only
+ * (not persisted to the workspace snapshot across app restarts), unlike the
+ * primary pane's tabs.
+ */
+export function SplitPaneView() {
+  const controller = paneStore.getSecondaryController();
+  const { state, actions, filteredAndSortedEntries } = controller;
+  const tabs = paneStore.getSecondaryTabs();
+
+  const [pathDraft, setPathDraft] = createSignal("");
+  const [tabContextMenu, setTabContextMenu] = createSignal<{
+    x: number;
+    y: number;
+    entry: FileEntry;
+  } | null>(null);
+
+  const currentPath = () => paneStore.state.secondaryPath;
+
+  /** Per-tab view mode (see directoryTabsStore) — independent of the primary pane. */
+  const activeViewMode = (): ViewMode => tabs.getActiveViewMode();
+
+  const setActiveViewMode = (mode: ViewMode) => {
+    const activeTabId = tabs.state.activeTabId;
+    if (activeTabId) tabs.setTabViewMode(activeTabId, mode);
+  };
+
+  function parentOf(path: string): string | null {
+    const normalized = path.replace(/[\\/]+$/, "");
+    const idx = Math.max(
+      normalized.lastIndexOf("/"),
+      normalized.lastIndexOf("\\"),
+    );
+    if (idx <= 0) return normalized.length > 0 && idx === 0 ? "/" : null;
+    return normalized.slice(0, idx) || "/";
+  }
+
+  const loadDirectory = (path: string) => {
+    if (!isTauriRuntime()) {
+      actions.setEntries([]);
+      return;
+    }
+    actions.setLoading(true);
+    invoke<DirectoryListing>("list_directory", { path })
+      .then((result) => actions.setEntries(result.entries))
+      .catch((err) => actions.setError(String(err)));
+  };
+
+  createEffect(() => {
+    const path = currentPath();
+    // Reset any in-progress path-edit draft whenever the resolved path
+    // changes (via Enter/up-button navigation OR switching tabs) so the
+    // input always reflects the active tab's real path instead of stale
+    // text left over from editing a different tab.
+    setPathDraft("");
+    if (!path) {
+      actions.setEntries([]);
+      return;
+    }
+    actions.restoreTabViewState(path);
+    loadDirectory(path);
+  });
+
+  const handleRowClick = (index: number, _entry: FileEntry) => {
+    actions.selectEntry(index);
+  };
+
+  const handleRowDblClick = (entry: FileEntry) => {
+    if (entry.isDirectory) {
+      actions.setFilterText("");
+      paneStore.navigateSecondary(entry.path);
+    }
+  };
+
+  const handleRowContextMenu = (e: MouseEvent, entry: FileEntry) => {
+    if (!entry.isDirectory) return;
+    e.preventDefault();
+    setTabContextMenu({ x: e.clientX, y: e.clientY, entry });
+  };
+
+  const openEntryInNewTab = (entry: FileEntry) => {
+    const newTab = tabs.openTab(entry.path);
+    tabs.activateTab(newTab.id);
+    setTabContextMenu(null);
+  };
+
+  const navigateUp = () => {
+    const path = currentPath();
+    if (!path) return;
+    const parent = parentOf(path);
+    if (parent) paneStore.navigateSecondary(parent);
+  };
+
+  const commitPathEdit = () => {
+    const target = pathDraft().trim();
+    if (target) paneStore.navigateSecondary(target);
+  };
+
+  const handleTabClick = (tabId: string) => {
+    tabs.activateTab(tabId);
+  };
+
+  const handleTabClose = (tabId: string, e: MouseEvent) => {
+    e.stopPropagation();
+    tabs.closeTab(tabId);
+  };
+
+  const openNewTabAtCurrentPath = () => {
+    const path = currentPath();
+    const newTab = tabs.openTab(path ?? "/");
+    tabs.activateTab(newTab.id);
+  };
+
+  return (
+    <section
+      class="pane split-pane"
+      onClick={() => setTabContextMenu(null)}
+    >
+      <Show when={tabContextMenu() !== null}>
+        <ul
+          class="tree-context-menu"
+          role="menu"
+          style={{
+            left: `${tabContextMenu()!.x}px`,
+            top: `${tabContextMenu()!.y}px`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => openEntryInNewTab(tabContextMenu()!.entry)}
+          >
+            Open in New Tab
+          </li>
+        </ul>
+      </Show>
+
+      <Show when={tabs.state.tabs.length > 0}>
+        <div
+          class="file-list-tabs split-pane-tabs"
+          role="tablist"
+          aria-label="Split pane open directories"
+        >
+          <For each={tabs.state.tabs}>
+            {(tab) => {
+              const isActive = () => tabs.state.activeTabId === tab.id;
+              const canClose = () => tabs.state.tabs.length > 1;
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive()}
+                  class={`file-list-tab${isActive() ? " is-active" : ""}`}
+                  onClick={() => handleTabClick(tab.id)}
+                  title={tab.path}
+                >
+                  <span class="file-list-tab-label">{tab.label}</span>
+                  <Show when={canClose()}>
+                    <span
+                      class="file-list-tab-close"
+                      role="button"
+                      aria-label={`Close ${tab.label} tab`}
+                      onClick={(event) => handleTabClose(tab.id, event)}
+                    >
+                      ×
+                    </span>
+                  </Show>
+                </button>
+              );
+            }}
+          </For>
+          <button
+            type="button"
+            class="split-pane-tab-add"
+            title="New tab"
+            onClick={openNewTabAtCurrentPath}
+          >
+            +
+          </button>
+        </div>
+      </Show>
+
+      <div class="split-pane-toolbar">
+        <button
+          type="button"
+          class="split-pane-up-btn"
+          title="Go up"
+          onClick={navigateUp}
+        >
+          ▲
+        </button>
+        <input
+          type="text"
+          class="split-pane-path-input"
+          value={pathDraft() || currentPath() || ""}
+          onFocus={() => setPathDraft(currentPath() || "")}
+          onInput={(e) => setPathDraft((e.target as HTMLInputElement).value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitPathEdit();
+          }}
+        />
+        <div
+          class="viewmode-selector"
+          role="group"
+          aria-label="Split pane content view mode"
+        >
+          <For
+            each={
+              [
+                { value: "list", label: "List" },
+                { value: "tree", label: "Tree" },
+                { value: "icon", label: "Icon" },
+                { value: "grid", label: "Grid" },
+              ] as { value: ViewMode; label: string }[]
+            }
+          >
+            {(mode) => (
+              <button
+                type="button"
+                class="viewmode-btn"
+                classList={{ "is-active": activeViewMode() === mode.value }}
+                title={`${mode.label} view`}
+                onClick={() => setActiveViewMode(mode.value)}
+              >
+                {mode.label}
+              </button>
+            )}
+          </For>
+        </div>
+        <button
+          type="button"
+          class="split-pane-close-btn"
+          title="Close split"
+          onClick={() => paneStore.closeSplit()}
+        >
+          ✕
+        </button>
+      </div>
+
+      <Show when={state.isLoading}>
+        <div class="file-list-loading">
+          <div class="file-list-spinner" />
+          <div class="file-list-loading-text">Loading...</div>
+        </div>
+      </Show>
+
+      <Show when={state.loadError}>
+        <div class="file-list-error">
+          <div class="file-list-error-icon">⚠️</div>
+          <div class="file-list-error-title">Failed to load directory</div>
+          <div class="file-list-error-message">{state.loadError}</div>
+        </div>
+      </Show>
+
+      <Show
+        when={
+          !state.isLoading &&
+          !state.loadError &&
+          filteredAndSortedEntries().length === 0
+        }
+      >
+        <div class="file-list-empty">
+          <div class="file-list-empty-icon">
+            {state.entries.length === 0 ? "📁" : "🔍"}
+          </div>
+          <div class="file-list-empty-title">
+            {state.entries.length === 0 ? "No files" : "No matches"}
+          </div>
+          <div class="file-list-empty-hint">
+            {state.entries.length === 0
+              ? currentPath()
+                ? isTauriRuntime()
+                  ? "This directory is empty"
+                  : "File listing only available in Tauri desktop app"
+                : "Enter a path above to browse"
+              : `No files match the filter pattern "${state.filterText}"`}
+          </div>
+        </div>
+      </Show>
+
+      <Show
+        when={
+          !state.isLoading &&
+          !state.loadError &&
+          filteredAndSortedEntries().length > 0
+        }
+      >
+        <Show when={activeViewMode() === "icon"}>
+          <div class="icon-canvas-wrap">
+            <div class="icon-canvas">
+              <For each={filteredAndSortedEntries()}>
+                {(entry, index) => (
+                  <div
+                    class={`icon-item${
+                      state.selectedIndex === index() ? " selected" : ""
+                    }${entry.isDirectory ? " is-directory" : ""}`}
+                    onClick={() => handleRowClick(index(), entry)}
+                    onDblClick={() => handleRowDblClick(entry)}
+                    onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                  >
+                    <div
+                      class={`file-glyph${entry.isDirectory ? " folder" : ""}`}
+                    >
+                      {entry.isDirectory ? "📁" : "📄"}
+                    </div>
+                    <div class="item-name" title={entry.name}>
+                      {entry.name}
+                    </div>
+                    <div class="item-meta">
+                      {entry.isDirectory ? "—" : formatSize(entry.size)}
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
+
+        <Show when={activeViewMode() === "grid"}>
+          <div class="grid-canvas-wrap">
+            <div class="grid-canvas">
+              <For each={filteredAndSortedEntries()}>
+                {(entry, index) => (
+                  <div
+                    class={`grid-card${
+                      state.selectedIndex === index() ? " selected" : ""
+                    }${entry.isDirectory ? " is-directory" : ""}`}
+                    onClick={() => handleRowClick(index(), entry)}
+                    onDblClick={() => handleRowDblClick(entry)}
+                    onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                  >
+                    <div
+                      class={`grid-thumb${entry.isDirectory ? " folder" : ""}`}
+                    >
+                      {entry.isDirectory ? "📁" : "📄"}
+                    </div>
+                    <div class="card-title" title={entry.name}>
+                      {entry.name}
+                    </div>
+                    <div class="card-meta">
+                      {entry.isDirectory ? "Folder" : formatSize(entry.size)}
+                      {" · "}
+                      {formatModified(entry.modified)}
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
+
+        <Show when={activeViewMode() === "tree"}>
+          <div class="content-tree-wrap">
+            <For each={filteredAndSortedEntries()}>
+              {(entry, index) => (
+                <div
+                  class={`content-tree-row${
+                    state.selectedIndex === index() ? " selected" : ""
+                  }`}
+                  onClick={() => handleRowClick(index(), entry)}
+                  onDblClick={() => handleRowDblClick(entry)}
+                  onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                >
+                  <span class="content-tree-twisty">
+                    {entry.isDirectory ? "▸" : ""}
+                  </span>
+                  <span
+                    class={`content-tree-icon${
+                      entry.isDirectory ? " folder" : ""
+                    }`}
+                  >
+                    {entry.isDirectory ? "📁" : "📄"}
+                  </span>
+                  <span class="content-tree-name">{entry.name}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={activeViewMode() === "list"}>
+          <div class="file-list-table-wrap">
+            <table class="file-list-table">
+              <thead>
+                <tr class="file-list-header-row">
+                  <th
+                    class="file-list-column file-list-column-name"
+                    onClick={() =>
+                      state.sortBy === ("name" as SortBy)
+                        ? actions.toggleSortDir()
+                        : actions.setSortBy("name")
+                    }
+                  >
+                    Name
+                  </th>
+                  <th class="file-list-column file-list-column-size">Size</th>
+                  <th class="file-list-column file-list-column-modified">
+                    Modified
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={filteredAndSortedEntries()}>
+                  {(entry, index) => (
+                    <tr
+                      class={`file-list-row${
+                        state.selectedIndex === index() ? " selected" : ""
+                      }${entry.isDirectory ? " is-directory" : ""}`}
+                      onClick={() => handleRowClick(index(), entry)}
+                      onDblClick={() => handleRowDblClick(entry)}
+                      onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                    >
+                      <td class="file-list-cell-name">
+                        <span
+                          class={`file-list-icon${
+                            entry.isDirectory ? " folder" : ""
+                          }`}
+                        >
+                          {entry.isDirectory ? "📁" : "📄"}
+                        </span>
+                        {entry.name}
+                      </td>
+                      <td>{entry.isDirectory ? "—" : formatSize(entry.size)}</td>
+                      <td>{formatModified(entry.modified)}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </div>
+        </Show>
+
+        <div class="file-list-footer">
+          {filteredAndSortedEntries().length} item
+          {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+          {state.selectedIndex !== null ? " · 1 selected" : ""}
+        </div>
+      </Show>
+    </section>
+  );
+}

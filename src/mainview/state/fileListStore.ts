@@ -20,132 +20,171 @@ export interface FileListState {
   filterText: string;
 }
 
-const initialState: FileListState = {
-  entries: [],
-  sortBy: "name",
-  sortAsc: true,
-  selectedIndex: null,
-  isLoading: false,
-  loadError: null,
-  filterText: "",
-};
-
-export const [fileListStore, setFileListStore] =
-  createStore<FileListState>(initialState);
-
-function persistCurrentTabViewState() {
-  const path = explorerStore.state.selectedPath;
-  if (!path) return;
-  workspaceStore.setTabViewState(path, {
-    sortBy: fileListStore.sortBy,
-    sortAsc: fileListStore.sortAsc,
-    filterText: fileListStore.filterText,
-  });
+function initialFileListState(): FileListState {
+  return {
+    entries: [],
+    sortBy: "name",
+    sortAsc: true,
+    selectedIndex: null,
+    isLoading: false,
+    loadError: null,
+    filterText: "",
+  };
 }
 
-export const fileListActions = {
-  /** Replace entire entries list (typically from IPC load) */
-  setEntries: (entries: FileEntry[]) => {
-    setFileListStore({
-      entries,
-      selectedIndex: null,
-      isLoading: false,
-      loadError: null,
+export interface FileListController {
+  state: FileListState;
+  actions: {
+    setEntries: (entries: FileEntry[]) => void;
+    setSortBy: (sortBy: SortBy) => void;
+    toggleSortDir: () => void;
+    selectEntry: (index: number | null) => void;
+    setLoading: (isLoading: boolean) => void;
+    setError: (error: string) => void;
+    setFilterText: (filterText: string) => void;
+    resetViewState: () => void;
+    restoreTabViewState: (path: string) => void;
+  };
+  sortedEntries: () => FileEntry[];
+  filteredAndSortedEntries: () => FileEntry[];
+}
+
+/**
+ * Creates an independent file-list controller (state + actions) bound to a
+ * given path resolver. Used for the primary pane (bound to the global
+ * explorer selection) and for split-pane secondary panes (bound to their own
+ * independent path).
+ */
+export function createFileListController(
+  getPersistPath: () => string | null,
+): FileListController {
+  const [state, setState] = createStore<FileListState>(
+    initialFileListState(),
+  );
+
+  function persistCurrentTabViewState() {
+    const path = getPersistPath();
+    if (!path) return;
+    workspaceStore.setTabViewState(path, {
+      sortBy: state.sortBy,
+      sortAsc: state.sortAsc,
+      filterText: state.filterText,
     });
-  },
+  }
 
-  /** Change sort column */
-  setSortBy: (sortBy: SortBy) => {
-    setFileListStore({ sortBy, sortAsc: true, selectedIndex: null });
-    persistCurrentTabViewState();
-  },
+  const actions: FileListController["actions"] = {
+    setEntries: (entries) => {
+      setState({
+        entries,
+        selectedIndex: null,
+        isLoading: false,
+        loadError: null,
+      });
+    },
 
-  /** Toggle sort direction for current column */
-  toggleSortDir: () => {
-    setFileListStore((state) => ({ sortAsc: !state.sortAsc }));
-    persistCurrentTabViewState();
-  },
+    setSortBy: (sortBy) => {
+      setState({ sortBy, sortAsc: true, selectedIndex: null });
+      persistCurrentTabViewState();
+    },
 
-  /** Set selected row index */
-  selectEntry: (index: number | null) => {
-    setFileListStore({ selectedIndex: index });
-  },
+    toggleSortDir: () => {
+      setState((prev) => ({ sortAsc: !prev.sortAsc }));
+      persistCurrentTabViewState();
+    },
 
-  /** Set loading state during IPC fetch */
-  setLoading: (isLoading: boolean) => {
-    setFileListStore({ isLoading, loadError: null, entries: [] });
-  },
+    selectEntry: (index) => {
+      setState({ selectedIndex: index });
+    },
 
-  /** Set error state */
-  setError: (error: string) => {
-    setFileListStore({ loadError: error, isLoading: false, entries: [] });
-  },
+    setLoading: (isLoading) => {
+      setState({ isLoading, loadError: null, entries: [] });
+    },
 
-  /** Set filter text for regex matching */
-  setFilterText: (filterText: string) => {
-    setFileListStore({ filterText, selectedIndex: null });
-    persistCurrentTabViewState();
-  },
+    setError: (error) => {
+      setState({ loadError: error, isLoading: false, entries: [] });
+    },
 
-  resetViewState: () => {
-    setFileListStore({
-      sortBy: "name",
-      sortAsc: true,
-      filterText: "",
-      selectedIndex: null,
-    });
-  },
+    setFilterText: (filterText) => {
+      setState({ filterText, selectedIndex: null });
+      persistCurrentTabViewState();
+    },
 
-  /** Restore saved view state for the given directory path, or reset to defaults */
-  restoreTabViewState: (path: string) => {
-    const saved = workspaceStore.state.tabViewState[path];
-    const validSortBy = (v: unknown): v is SortBy =>
-      v === "name" || v === "modified" || v === "size" || v === "type";
+    resetViewState: () => {
+      setState({
+        sortBy: "name",
+        sortAsc: true,
+        filterText: "",
+        selectedIndex: null,
+      });
+    },
 
-    const targetSortBy =
-      saved && validSortBy(saved.sortBy) ? saved.sortBy : "name";
-    const targetSortAsc =
-      saved && typeof saved.sortAsc === "boolean" ? saved.sortAsc : true;
-    const targetFilterText =
-      saved && typeof saved.filterText === "string" ? saved.filterText : "";
+    restoreTabViewState: (path) => {
+      const saved = workspaceStore.state.tabViewState[path];
+      const validSortBy = (v: unknown): v is SortBy =>
+        v === "name" || v === "modified" || v === "size" || v === "type";
 
-    // Skip the store write if nothing actually changes to avoid extra re-renders
-    if (
-      fileListStore.sortBy === targetSortBy &&
-      fileListStore.sortAsc === targetSortAsc &&
-      fileListStore.filterText === targetFilterText
-    ) {
-      return;
-    }
+      const targetSortBy =
+        saved && validSortBy(saved.sortBy) ? saved.sortBy : "name";
+      const targetSortAsc =
+        saved && typeof saved.sortAsc === "boolean" ? saved.sortAsc : true;
+      const targetFilterText =
+        saved && typeof saved.filterText === "string" ? saved.filterText : "";
 
-    setFileListStore({
-      sortBy: targetSortBy,
-      sortAsc: targetSortAsc,
-      filterText: targetFilterText,
-      selectedIndex: null,
-    });
-  },
-};
+      // Skip the store write if nothing actually changes to avoid extra re-renders
+      if (
+        state.sortBy === targetSortBy &&
+        state.sortAsc === targetSortAsc &&
+        state.filterText === targetFilterText
+      ) {
+        return;
+      }
+
+      setState({
+        sortBy: targetSortBy,
+        sortAsc: targetSortAsc,
+        filterText: targetFilterText,
+        selectedIndex: null,
+      });
+    },
+  };
+
+  return {
+    state,
+    actions,
+    sortedEntries: () =>
+      sortEntries(state.entries, state.sortBy, state.sortAsc),
+    filteredAndSortedEntries: () =>
+      filterAndSortEntries(
+        state.entries,
+        state.filterText,
+        state.sortBy,
+        state.sortAsc,
+      ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Primary (singleton) controller — bound to the global explorer selection.
+// Preserved as named exports for backward compatibility with existing
+// consumers (FileListView, workspaceProfileActions).
+// ---------------------------------------------------------------------------
+
+const primaryController = createFileListController(
+  () => explorerStore.state.selectedPath,
+);
+
+export const fileListStore = primaryController.state;
+export const fileListActions = primaryController.actions;
 
 /** Sorted entries based on current sort column and direction */
-export const sortedEntries = () => {
-  const state = fileListStore;
-  return sortEntries(state.entries, state.sortBy, state.sortAsc);
-};
+export const sortedEntries = primaryController.sortedEntries;
 
 /**
  * Filter entries based on regex pattern, then sort by current sort column.
  * Builds regex dynamically from filter text. If regex is invalid, shows all entries.
  */
-export const filteredAndSortedEntries = () => {
-  const state = fileListStore;
-  return filterAndSortEntries(
-    state.entries,
-    state.filterText,
-    state.sortBy,
-    state.sortAsc,
-  );
-};
+export const filteredAndSortedEntries =
+  primaryController.filteredAndSortedEntries;
 
 export { formatSize, formatModified } from "../utils/formatters";
 export { getNextSelectionIndex } from "../utils/fileListStoreHelpers";

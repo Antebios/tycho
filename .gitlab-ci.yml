@@ -11,5 +11,11 @@ docker-dind-test:
     DOCKER_TLS_CERTDIR: ""
 
   script:
+    - |
+      for i in $(seq 1 30); do
+        docker info >/dev/null 2>&1 && break
+        echo "Waiting for Docker daemon... ($i/30)"
+        sleep 1
+      done
     - docker version
     - docker info

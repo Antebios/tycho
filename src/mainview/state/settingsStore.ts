@@ -45,6 +45,16 @@ export const settingsStore = {
     persist();
   },
 
+  setShowPathActionButtons(value: boolean) {
+    setState({ showPathActionButtons: value });
+    persist();
+  },
+
+  setShowSplitCloseButton(value: boolean) {
+    setState({ showSplitCloseButton: value });
+    persist();
+  },
+
   setViewModeForPath(path: string, mode: ViewMode) {
     const next = setViewModeForPath(state, path, mode);
     setState({ viewModeByPath: next.viewModeByPath });

@@ -95,3 +95,66 @@ export function buildPasteSuccessMessage(
 
   return `${verb} ${targetLeaf}`;
 }
+
+export type BreadcrumbSegment = {
+  label: string;
+  path: string;
+};
+
+/**
+ * Builds the clickable breadcrumb trail segments for a given path, handling
+ * POSIX absolute paths, Windows drive paths, and relative fallback paths.
+ * Shared between the primary pane (FileListView) and split-pane secondary
+ * views so both render an identical breadcrumb.
+ */
+export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
+  const usesBackslash = path.includes("\\");
+  const normalize = (value: string) => value.replace(/\\/g, "/");
+  const denormalize = (value: string) =>
+    usesBackslash ? value.replace(/\//g, "\\") : value;
+
+  const normalized = normalize(path).replace(/\/+$/, "");
+  if (!normalized) return [];
+
+  const segments: BreadcrumbSegment[] = [];
+
+  // Windows drive path, e.g. C:/Users/Richard
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    const drive = normalized.slice(0, 2);
+    let current = `${drive}/`;
+    segments.push({ label: drive, path: denormalize(current) });
+
+    const parts = normalized.slice(3).split("/").filter(Boolean);
+    for (const part of parts) {
+      current += `${part}/`;
+      segments.push({ label: part, path: denormalize(current) });
+    }
+
+    return segments;
+  }
+
+  // POSIX absolute path, e.g. /home/richard/dev
+  if (normalized.startsWith("/")) {
+    let current = "/";
+    segments.push({ label: "root", path: denormalize(current) });
+
+    const parts = normalized.slice(1).split("/").filter(Boolean);
+    for (const part of parts) {
+      current = current.endsWith("/")
+        ? `${current}${part}`
+        : `${current}/${part}`;
+      segments.push({ label: part, path: denormalize(current) });
+    }
+
+    return segments;
+  }
+
+  // Relative fallback path
+  let current = "";
+  for (const part of normalized.split("/").filter(Boolean)) {
+    current = current ? `${current}/${part}` : part;
+    segments.push({ label: part, path: denormalize(current) });
+  }
+
+  return segments;
+}

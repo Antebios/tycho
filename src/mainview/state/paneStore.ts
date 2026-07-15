@@ -9,15 +9,23 @@ import {
 } from "./directoryTabsStore";
 
 export type PaneOrientation = "single" | "vertical" | "horizontal";
+export type FocusedPane = "primary" | "secondary";
 
 interface PaneState {
   orientation: PaneOrientation;
   secondaryPath: string | null;
+  /**
+   * Which pane last had user focus/interaction. Drives the global toolbar's
+   * search box (and any other "act on the active tab" global controls) so
+   * they target whichever pane's tab the user is actually working in.
+   */
+  focusedPane: FocusedPane;
 }
 
 const [state, setState] = createStore<PaneState>({
   orientation: "single",
   secondaryPath: null,
+  focusedPane: "primary",
 });
 
 /**
@@ -96,11 +104,20 @@ export const paneStore = {
   },
 
   closeSplit() {
-    setState({ orientation: "single" });
+    setState({ orientation: "single", focusedPane: "primary" });
   },
 
-  /** Navigate the secondary pane's active tab to a new directory. */
-  navigateSecondary(path: string) {
-    getSecondaryTabs().updateActiveTab(path);
+  /** Records which pane (primary or secondary) last had user focus/interaction. */
+  setFocusedPane(pane: FocusedPane) {
+    if (state.focusedPane !== pane) setState({ focusedPane: pane });
+  },
+
+  /**
+   * Navigate the secondary pane's active tab to a new directory. Pass
+   * `{ recordHistory: false }` for back/forward navigation, which has
+   * already updated the active tab's history itself.
+   */
+  navigateSecondary(path: string, options?: { recordHistory?: boolean }) {
+    getSecondaryTabs().updateActiveTab(path, options);
   },
 };

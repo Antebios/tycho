@@ -6,7 +6,7 @@ Before investing further engineering effort into Tycho's GUI (which the user was
 
 **Read this file first if resuming UX/rendering work.** It supersedes re-deriving context from scratch.
 
-## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED. Phase 2 mostly landed — split-pane UX under active revision.
+## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED. Phase 2 mostly landed — split-pane UX unification landed this session, pending user sign-off.
 
 **Final decision (user-confirmed):** the chosen visual direction is **Dense Power User** — `03-Dense-Power-User/` + `06-Dense-Power-User-v2/`. The user also loved `08-Retro-Terminal`, and wants to support it (plus its own future keyboard-command style) as a **future theme**, not as the default — it was explicitly deferred, not rejected.
 
@@ -22,20 +22,22 @@ The "personal taste" concern the user raised has been addressed architecturally:
 
 Panel-docking (drag/drop between left/right/bottom docks, hardened in the prior session) was verified to still work correctly against the new chrome throughout.
 
-**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) is implemented across 8 sub-passes on branch `feature/phase2-view-modes`, but is NOT considered finished — the user is not yet satisfied with the split-pane UX specifically** and asked to revisit it in a future session. Everything else (settings scaffold, density presets, view-mode switcher, side-panel tabs + Preview) is solid.
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) is implemented across 8 sub-passes on branch `feature/phase2-view-modes`. The split-pane UX (previously flagged as unsatisfying) was substantially reworked this session per an explicit user spec** — a fully unified per-pane toolbar (tab strip → breadcrumb/nav/view-mode/optional path actions), a new global toolbar for density + search, and back/forward/reload navigation history — but has **not yet been reviewed/confirmed by the user**.
 
 Sub-pass summary:
 1. Settings/feature-flag scaffold (`settingsStore.ts`) — density + per-path view-mode persistence.
 2. Density presets (Compact/Comfortable/Spacious), wired app-wide.
 3. List/Tree/Icon/Grid view-mode switcher with real Icon/Grid/Tree renderers.
-4-7. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split, independent secondary-pane navigation/selection, tabs within each split pane, a vertical-split row-alignment fix, and per-tab (not per-path) view-mode independence. This is the area the user says **"is still not quite there"** — no specific new complaint was filed at end-of-session; **ask the user what feels wrong (layout? discoverability? interaction model?) before changing anything further.**
+4-7. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split, independent secondary-pane navigation/selection, tabs within each split pane, a vertical-split row-alignment fix, per-tab (not per-path) view-mode independence, and (this session) per-tab back/forward navigation history.
 8. Side-panel tab extensibility: right dock now shows a visible module tab strip (Explorer/Search/Git/Details/Preview) with `+N` overflow, plus a real Preview module (text/image, backed by a new Rust `read_file_preview` command). Explorer stays the default active tab.
 
-See `docs/DESIGN-density-addendum.md` / `DESIGN-sidepanel-addendum.md` under `06-Dense-Power-User-v2/` for the original target specs, and the session checkpoint history for `feature/phase2-view-modes` for the detailed fix-by-fix history (tabs-in-splits, alignment bug, per-tab view mode).
+**This session's split-pane toolbar unification** (per user spec, addressing "still not quite there" from the prior session): both panes now render *identical* chrome — tab strip, then a breadcrumb nav row with Back/Forward/Reload buttons, the breadcrumb trail, the List/Tree/Icon/Grid view-mode selector, and optional Copy Path/Edit Path buttons. The density selector (Cp/Cf/Sp) and search box moved out of each pane's toolbar into one new global toolbar rendered above both panes; the search box now filters whichever pane/tab last had focus (`paneStore.state.focusedPane`). Two new settings gate the optional chrome: `showPathActionButtons` (Copy/Edit Path, default on) and `showSplitCloseButton` (secondary pane's "✕", default off) — both togglable via a new Settings popover in `ActivityBar.tsx`. Back/forward/reload required building per-tab navigation history from scratch (`directoryTabsStore.ts`: `goBack`/`goForward`/`canGoBack`/`canGoForward`), shared by both panes' tab controllers. A reactive feedback-loop bug was found and fixed during verification: `SplitPaneView.tsx`'s path-change effect called `restoreTabViewState()` without `untrack()`, causing every search keystroke to re-trigger the effect and reset the filter text — fixed by matching the primary pane's existing `untrack()` usage.
+
+See `docs/DESIGN-density-addendum.md` / `DESIGN-sidepanel-addendum.md` under `06-Dense-Power-User-v2/` for the original target specs, and the session checkpoint history for `feature/phase2-view-modes` for the detailed fix-by-fix history.
 
 ### Next steps when resuming split-pane work
-1. Ask the user specifically what's unsatisfying about the current split-pane UX before making changes — the last three rounds of fixes were all reactive to distinct, specific complaints (shared tabs, misaligned toolbars, shared view mode), and the pattern so far has been: don't guess, ask first.
-2. Once the concrete issue is identified, decide whether it's a layout/CSS issue (like the prior alignment bug) or a deeper interaction-model issue (e.g., maybe the whole "secondary pane is a separate, simpler component that duplicates rendering logic" approach in `SplitPaneView.tsx` needs to be unified with `FileListView.tsx` instead of kept as a parallel implementation — worth considering if further per-feature duplication bugs keep appearing).
+1. **Get user confirmation** that the new unified toolbar (tabs → breadcrumb/nav/view-mode/path-actions per pane, global density+search toolbar) resolves their dissatisfaction — show them a split-view screenshot and the new Settings popover toggles.
+2. If further layout complaints arise (e.g., the per-pane toolbar row feels cramped in narrow vertical splits — full-word List/Tree/Icon/Grid buttons + nav buttons + path-action buttons all compete for space), consider icon-only buttons or a wrap/overflow strategy as a follow-up, once confirmed as an actual issue rather than a hypothetical.
 3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
 
 ## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)

@@ -113,10 +113,10 @@ export const explorerStore = {
   restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
     setState("selectedPath", snapshot.selectedPath);
   },
-  selectPath(path: string) {
+  selectPath(path: string, options?: { recordHistory?: boolean }) {
     console.log("[explorerStore.selectPath]", path);
     setState("selectedPath", path);
-    directoryTabsStore.updateActiveTab(path);
+    directoryTabsStore.updateActiveTab(path, options);
     workspaceStore.setSelectedPath(path);
   },
   toggleSection(sectionId: ExplorerSectionId) {
@@ -143,9 +143,11 @@ export const fileListNavigation = {
   /**
    * Called by FileListView when the user navigates into a directory.
    * Also calls explorerStore.selectPath so the file list reacts normally.
+   * Pass `{ recordHistory: false }` for back/forward navigation, which has
+   * already updated the active tab's history itself.
    */
-  navigate(path: string) {
-    explorerStore.selectPath(path);
+  navigate(path: string, options?: { recordHistory?: boolean }) {
+    explorerStore.selectPath(path, options);
     setPendingListNavigation(path);
   },
 

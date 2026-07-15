@@ -1,24 +1,27 @@
 # Tycho Status
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) sub-passes 1-8 implemented but **split-pane UX is under active revision** — not yet considered done.
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) sub-passes 1-8 implemented, including a full split-pane toolbar unification pass — pending final user sign-off.
 - Overall status: In progress
-- Last reviewed: July 13, 2026
+- Last reviewed: July 14, 2026
 
-## 🚧 GUI Re-skin Phase 2 — In Progress, Split-Pane UX Being Reworked (branch `feature/phase2-view-modes`)
+## 🚧 GUI Re-skin Phase 2 — Split-Pane UX Unification Landed, Pending User Review (branch `feature/phase2-view-modes`)
 
-All 8 planned Phase 2 sub-passes have working, committed implementations, but **the user is not yet satisfied with the split-pane UX** and asked to revisit it in a future session — treat split panes as the open item, not the extensibility/Preview work.
+All 8 planned Phase 2 sub-passes have working, committed implementations. The split-pane UX (previously flagged as unsatisfying) was substantially reworked this session per explicit user spec:
 
 Landed and considered solid:
 1. Settings/feature-flag scaffold (`settingsStore.ts`, `settingsStoreHelpers.ts`) — density preset + per-path view-mode persistence.
 2. Density presets (Compact/Comfortable/Spacious) wired app-wide via `data-density` + `--dpu-row-height`/font tokens.
 3. List/Tree/Icon/Grid view-mode switcher with real Icon/Grid/Tree renderers in `FileListView.tsx`.
 4. Sub-pass 8: side-panel tab extensibility — right dock now has a visible module tab strip (Explorer/Search/Git/Details/Preview) with a `+N` overflow menu, plus a real **Preview** module (`PreviewView.tsx` + new Rust `read_file_preview` command: text content or inline base64 image data URL). Explorer remains the default active right-dock tab to preserve existing navigation UX.
+5. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split with fully independent secondary-pane navigation, selection, per-tab view mode, and (new this session) per-tab **back/forward navigation history** (`directoryTabsStore.ts`: `goBack`/`goForward`/`canGoBack`/`canGoForward`, shared by both primary and secondary tab controllers).
+6. **Unified per-pane toolbar (this session)** — both split panes now render an identical chrome: tab strip → breadcrumb nav row (Back/Forward/Reload buttons, breadcrumb trail, List/Tree/Icon/Grid view-mode selector, optional Copy Path/Edit Path buttons). The density selector (Cp/Cf/Sp) and search box moved out of the per-pane toolbar into a new **global toolbar** rendered once above both panes (`.global-toolbar` in `FileListView.tsx`); the search box filters whichever pane/tab last had focus, tracked via `paneStore.state.focusedPane` (set on pane `mousedown`).
+7. Two new settings (`settingsStoreHelpers.ts` schema v2): `showPathActionButtons` (Copy/Edit Path buttons, default **on**) and `showSplitCloseButton` (secondary pane's "✕" close button, default **off**) — both togglable via a new functional Settings popover in `ActivityBar.tsx`.
+8. **Bug fix found during this session's verification**: `SplitPaneView.tsx`'s path-change effect called `actions.restoreTabViewState(path)` without `untrack()`, so it implicitly re-subscribed to `state.filterText`/`sortBy`/`sortAsc` (read internally by `restoreTabViewState` for its no-op comparison) — every keystroke in the (now-global) search box reran the effect and clobbered the just-typed filter text back to the last-persisted value. Fixed by wrapping in `untrack()`, matching the primary pane's `FileListView.tsx` (which already had this fix). Confirmed via Playwright: typing in the search box while the secondary pane is focused now persists correctly and filters only that pane.
 
-Still being iterated (**resume here**):
-5. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split with fully independent secondary-pane navigation, selection, and per-tab view mode. Went through several rounds of fixes this session (tabs-in-splits, vertical-split row alignment, per-tab view-mode independence — see `docs/renderings/06-Dense-Power-User-v2/` addenda and the session checkpoint history for `feature/phase2-view-modes`), but the user says the overall split-pane UX **"is still not quite there"** as of the end of this session and wants to pick it up fresh next time. No specific new complaint was filed yet — **start the next session by asking the user what specifically feels wrong** (layout, discoverability, interaction model, something else) before making further changes.
+Verification convention maintained throughout sub-passes: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (104/104 passing, zero regressions), `bun run build` (clean), plus Playwright DOM verification (mocked Tauri IPC, including `plugin:path|resolve_directory`) confirming: unified toolbar layout in both panes, back/forward/reload history, settings-gated Copy/Edit Path and split-close buttons, and focused-pane-scoped search filtering.
 
-Verification convention maintained throughout sub-passes: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (104/104 passing, zero regressions), `bun run build` (clean), `cargo build` (clean, for the Rust preview command), plus Playwright screenshot verification (including Tauri's official `mockIPC` for exercising IPC-backed features like Preview without a real desktop build).
+**Not yet done:** committing this session's work, and getting explicit user sign-off that the new unified split-pane UX resolves their dissatisfaction (screenshots were reviewed by the assistant but not yet by the user).
 
 ## ✅ GUI Re-skin Phase 1 Landed (Dense Power User)
 

@@ -16,6 +16,13 @@ export type DirectoryTab = {
    * as a convenience default; changing it afterwards only affects this tab.
    */
   viewMode: ViewMode;
+  /**
+   * Per-tab back/forward navigation history (paths visited via normal
+   * navigation, not via goBack/goForward themselves). `historyIndex` points
+   * at the current entry within `history`.
+   */
+  history: string[];
+  historyIndex: number;
 };
 
 type DirectoryTabsState = {
@@ -47,6 +54,8 @@ function makeTab(path: string): DirectoryTab {
     path,
     label: getPathLabel(path),
     viewMode: settingsStore.getViewModeForPath(path),
+    history: [path],
+    historyIndex: 0,
   };
 }
 
@@ -54,7 +63,10 @@ export interface DirectoryTabsController {
   state: DirectoryTabsState;
   restoreFromWorkspaceSnapshot: (snapshot: WorkspaceSnapshot) => void;
   openTab: (path: string) => DirectoryTab;
-  updateActiveTab: (path: string) => void;
+  updateActiveTab: (
+    path: string,
+    options?: { recordHistory?: boolean },
+  ) => void;
   ensureTab: (path: string) => void;
   activateTab: (tabId: string) => void;
   closeTab: (tabId: string) => string | null;
@@ -68,6 +80,14 @@ export interface DirectoryTabsController {
   setTabViewMode: (tabId: string, mode: ViewMode) => void;
   /** Convenience getter for the active tab's view mode (defaults to "list"). */
   getActiveViewMode: () => ViewMode;
+  /** Navigates the active tab back one step in its history. Returns the resulting path, or null if there's nowhere to go. */
+  goBack: () => string | null;
+  /** Navigates the active tab forward one step in its history. Returns the resulting path, or null if there's nowhere to go. */
+  goForward: () => string | null;
+  /** Whether the active tab can navigate back. */
+  canGoBack: () => boolean;
+  /** Whether the active tab can navigate forward. */
+  canGoForward: () => boolean;
 }
 
 /**
@@ -115,17 +135,35 @@ export function createDirectoryTabsController(
     },
 
     /**
-     * Updates the active tab's path and label in place.
+     * Updates the active tab's path and label in place, recording the new
+     * path onto that tab's back/forward history (truncating any forward
+     * entries) unless `options.recordHistory` is explicitly false — used by
+     * goBack()/goForward() themselves, which have already updated history.
      * If there is no active tab, creates one.
      */
-    updateActiveTab(path: string) {
+    updateActiveTab(path: string, options?: { recordHistory?: boolean }) {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
       if (activeTab) {
         if (activeTab.path !== path) {
-          setState("tabs", (tab) => tab.id === activeTab.id, {
-            path,
-            label: getPathLabel(path),
-          });
+          const recordHistory = options?.recordHistory !== false;
+          if (recordHistory) {
+            const truncated = activeTab.history.slice(
+              0,
+              activeTab.historyIndex + 1,
+            );
+            const nextHistory = [...truncated, path];
+            setState("tabs", (tab) => tab.id === activeTab.id, {
+              path,
+              label: getPathLabel(path),
+              history: nextHistory,
+              historyIndex: nextHistory.length - 1,
+            });
+          } else {
+            setState("tabs", (tab) => tab.id === activeTab.id, {
+              path,
+              label: getPathLabel(path),
+            });
+          }
           notify();
         }
         return;
@@ -259,6 +297,46 @@ export function createDirectoryTabsController(
     getActiveViewMode(): ViewMode {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
       return activeTab?.viewMode ?? "list";
+    },
+
+    goBack(): string | null {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      if (!activeTab || activeTab.historyIndex <= 0) return null;
+      const nextIndex = activeTab.historyIndex - 1;
+      const nextPath = activeTab.history[nextIndex];
+      setState("tabs", (tab) => tab.id === activeTab.id, {
+        path: nextPath,
+        label: getPathLabel(nextPath),
+        historyIndex: nextIndex,
+      });
+      notify();
+      return nextPath;
+    },
+
+    goForward(): string | null {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      if (!activeTab || activeTab.historyIndex >= activeTab.history.length - 1) {
+        return null;
+      }
+      const nextIndex = activeTab.historyIndex + 1;
+      const nextPath = activeTab.history[nextIndex];
+      setState("tabs", (tab) => tab.id === activeTab.id, {
+        path: nextPath,
+        label: getPathLabel(nextPath),
+        historyIndex: nextIndex,
+      });
+      notify();
+      return nextPath;
+    },
+
+    canGoBack(): boolean {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      return !!activeTab && activeTab.historyIndex > 0;
+    },
+
+    canGoForward(): boolean {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      return !!activeTab && activeTab.historyIndex < activeTab.history.length - 1;
     },
   };
 

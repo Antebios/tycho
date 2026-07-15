@@ -1,4 +1,4 @@
-import { Show, For, createEffect, createSignal } from "solid-js";
+import { Show, For, createEffect, createSignal, untrack } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
 import {
@@ -6,16 +6,23 @@ import {
   formatModified,
   type SortBy,
 } from "../../state/fileListStore";
-import type { ViewMode } from "../../state/settingsStore";
+import { settingsStore, type ViewMode } from "../../state/settingsStore";
+import { buildBreadcrumbSegments } from "../../utils/fileListViewHelpers";
 import { isTauriRuntime } from "../../utils/tauri";
 import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
 
 /**
  * Secondary pane rendered when the workspace content area is split
  * (horizontal or vertical). Fully independent navigation, sort, filter,
- * view-mode switching, AND its own tab strip — separate from the primary
- * pane — using its own path and fileListStore/directoryTabs controllers
- * (see paneStore.getSecondaryController() / getSecondaryTabs()).
+ * view-mode switching, back/forward history, AND its own tab strip —
+ * separate from the primary pane — using its own path and
+ * fileListStore/directoryTabs controllers (see
+ * paneStore.getSecondaryController() / getSecondaryTabs()).
+ *
+ * Deliberately mirrors FileListView's chrome (tab strip, then breadcrumb +
+ * nav buttons + view-mode toggles [+ optional Copy/Edit Path]) so both
+ * panes look and behave identically — the only secondary-only addition is
+ * the (opt-in, off by default) "close split" button.
  *
  * Scope note: mutation actions (create/rename/delete/paste, drag & drop)
  * are intentionally left to the primary pane for this pass — the secondary
@@ -28,14 +35,25 @@ export function SplitPaneView() {
   const { state, actions, filteredAndSortedEntries } = controller;
   const tabs = paneStore.getSecondaryTabs();
 
+  const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
+  const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
+    "idle",
+  );
   const [tabContextMenu, setTabContextMenu] = createSignal<{
     x: number;
     y: number;
     entry: FileEntry;
   } | null>(null);
 
-  const currentPath = () => paneStore.state.secondaryPath;
+  let copyStateTimeout: number | undefined;
+
+  const currentPath = () => paneStore.state.secondaryPath ?? "";
+
+  const breadcrumbSegments = () => {
+    const path = currentPath();
+    return path ? buildBreadcrumbSegments(path) : [];
+  };
 
   /** Per-tab view mode (see directoryTabsStore) — independent of the primary pane. */
   const activeViewMode = (): ViewMode => tabs.getActiveViewMode();
@@ -44,16 +62,6 @@ export function SplitPaneView() {
     const activeTabId = tabs.state.activeTabId;
     if (activeTabId) tabs.setTabViewMode(activeTabId, mode);
   };
-
-  function parentOf(path: string): string | null {
-    const normalized = path.replace(/[\\/]+$/, "");
-    const idx = Math.max(
-      normalized.lastIndexOf("/"),
-      normalized.lastIndexOf("\\"),
-    );
-    if (idx <= 0) return normalized.length > 0 && idx === 0 ? "/" : null;
-    return normalized.slice(0, idx) || "/";
-  }
 
   const loadDirectory = (path: string) => {
     if (!isTauriRuntime()) {
@@ -69,7 +77,7 @@ export function SplitPaneView() {
   createEffect(() => {
     const path = currentPath();
     // Reset any in-progress path-edit draft whenever the resolved path
-    // changes (via Enter/up-button navigation OR switching tabs) so the
+    // changes (via Enter/breadcrumb navigation OR switching tabs) so the
     // input always reflects the active tab's real path instead of stale
     // text left over from editing a different tab.
     setPathDraft("");
@@ -77,7 +85,13 @@ export function SplitPaneView() {
       actions.setEntries([]);
       return;
     }
-    actions.restoreTabViewState(path);
+    // untrack: restoreTabViewState reads state.filterText/sortBy/sortAsc to
+    // decide whether anything changed. Without untrack(), this effect would
+    // (re-)subscribe to those fields too and re-fire on every filter
+    // keystroke, clobbering the just-typed filter text back to whatever was
+    // last persisted (see FileListView.tsx's matching effect for the same
+    // fix on the primary pane).
+    untrack(() => actions.restoreTabViewState(path));
     loadDirectory(path);
   });
 
@@ -104,17 +118,103 @@ export function SplitPaneView() {
     setTabContextMenu(null);
   };
 
-  const navigateUp = () => {
-    const path = currentPath();
-    if (!path) return;
-    const parent = parentOf(path);
-    if (parent) paneStore.navigateSecondary(parent);
+  const handleBreadcrumbClick = (path: string) => {
+    paneStore.navigateSecondary(path);
   };
 
-  const commitPathEdit = () => {
-    const target = pathDraft().trim();
-    if (target) paneStore.navigateSecondary(target);
+  /** Back/forward/reload — see directoryTabsStore for the per-tab history model. */
+  const canGoBack = () => tabs.canGoBack();
+  const canGoForward = () => tabs.canGoForward();
+
+  const goBack = () => {
+    const path = tabs.goBack();
+    if (path !== null) paneStore.navigateSecondary(path, { recordHistory: false });
   };
+
+  const goForward = () => {
+    const path = tabs.goForward();
+    if (path !== null) paneStore.navigateSecondary(path, { recordHistory: false });
+  };
+
+  const reload = () => {
+    const path = currentPath();
+    if (path) loadDirectory(path);
+  };
+
+  const setCopyFeedback = (next: "idle" | "copied" | "error") => {
+    setCopyState(next);
+    if (copyStateTimeout !== undefined) {
+      window.clearTimeout(copyStateTimeout);
+    }
+    if (next !== "idle") {
+      copyStateTimeout = window.setTimeout(() => setCopyState("idle"), 1400);
+    }
+  };
+
+  const copyPathToClipboard = async () => {
+    const path = currentPath();
+    if (!path) return;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(path);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = path;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopyFeedback("copied");
+    } catch {
+      setCopyFeedback("error");
+    }
+  };
+
+  const enterPathEditMode = () => {
+    const path = currentPath();
+    if (!path) return;
+    setPathDraft(path);
+    setIsPathEditMode(true);
+  };
+
+  const exitPathEditMode = () => {
+    setIsPathEditMode(false);
+  };
+
+  const applyPathDraft = () => {
+    const nextPath = pathDraft().trim();
+    setIsPathEditMode(false);
+    if (!nextPath || nextPath === currentPath()) return;
+    actions.setFilterText("");
+    paneStore.navigateSecondary(nextPath);
+  };
+
+  const handleBreadcrumbAreaClick = (event: MouseEvent) => {
+    const target = event.target as HTMLElement;
+    if (
+      target.closest(".file-list-breadcrumb-segment") ||
+      target.closest(".file-list-breadcrumb-action") ||
+      target.closest(".file-list-breadcrumb-input") ||
+      target.closest(".pane-nav-buttons") ||
+      target.closest(".viewmode-selector")
+    ) {
+      return;
+    }
+    enterPathEditMode();
+  };
+
+  let breadcrumbInputRef: HTMLInputElement | undefined;
+
+  createEffect(() => {
+    if (isPathEditMode() && breadcrumbInputRef) {
+      breadcrumbInputRef.focus();
+      breadcrumbInputRef.select();
+    }
+  });
 
   const handleTabClick = (tabId: string) => {
     tabs.activateTab(tabId);
@@ -127,7 +227,7 @@ export function SplitPaneView() {
 
   const openNewTabAtCurrentPath = () => {
     const path = currentPath();
-    const newTab = tabs.openTab(path ?? "/");
+    const newTab = tabs.openTab(path || "/");
     tabs.activateTab(newTab.id);
   };
 
@@ -135,6 +235,7 @@ export function SplitPaneView() {
     <section
       class="pane split-pane"
       onClick={() => setTabContextMenu(null)}
+      onMouseDown={() => paneStore.setFocusedPane("secondary")}
     >
       <Show when={tabContextMenu() !== null}>
         <ul
@@ -202,62 +303,174 @@ export function SplitPaneView() {
         </div>
       </Show>
 
-      <div class="split-pane-toolbar">
-        <button
-          type="button"
-          class="split-pane-up-btn"
-          title="Go up"
-          onClick={navigateUp}
+      <Show when={breadcrumbSegments().length > 0}>
+        <nav
+          class="file-list-breadcrumb"
+          aria-label="Split pane current directory path"
+          onClick={handleBreadcrumbAreaClick}
         >
-          ▲
-        </button>
-        <input
-          type="text"
-          class="split-pane-path-input"
-          value={pathDraft() || currentPath() || ""}
-          onFocus={() => setPathDraft(currentPath() || "")}
-          onInput={(e) => setPathDraft((e.target as HTMLInputElement).value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commitPathEdit();
-          }}
-        />
-        <div
-          class="viewmode-selector"
-          role="group"
-          aria-label="Split pane content view mode"
-        >
-          <For
-            each={
-              [
-                { value: "list", label: "List" },
-                { value: "tree", label: "Tree" },
-                { value: "icon", label: "Icon" },
-                { value: "grid", label: "Grid" },
-              ] as { value: ViewMode; label: string }[]
+          <div
+            class="pane-nav-buttons"
+            role="group"
+            aria-label="Navigation history"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              class="pane-nav-btn"
+              disabled={!canGoBack()}
+              title="Back"
+              aria-label="Back"
+              onClick={goBack}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              class="pane-nav-btn"
+              disabled={!canGoForward()}
+              title="Forward"
+              aria-label="Forward"
+              onClick={goForward}
+            >
+              ›
+            </button>
+            <button
+              type="button"
+              class="pane-nav-btn"
+              title="Reload"
+              aria-label="Reload"
+              onClick={reload}
+            >
+              ⟳
+            </button>
+          </div>
+
+          <Show
+            when={!isPathEditMode()}
+            fallback={
+              <input
+                ref={(el) => {
+                  breadcrumbInputRef = el;
+                }}
+                type="text"
+                class="file-list-breadcrumb-input"
+                value={pathDraft()}
+                onInput={(e) =>
+                  setPathDraft((e.target as HTMLInputElement).value)
+                }
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={exitPathEditMode}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyPathDraft();
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    exitPathEditMode();
+                  }
+                }}
+                aria-label="Edit current path"
+              />
             }
           >
-            {(mode) => (
+            <div class="file-list-breadcrumb-trail">
+              <For each={breadcrumbSegments()}>
+                {(segment, index) => {
+                  const isLast = () =>
+                    index() === breadcrumbSegments().length - 1;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
+                        disabled={isLast()}
+                        onClick={() => handleBreadcrumbClick(segment.path)}
+                        title={segment.path}
+                        aria-label={`Navigate to ${segment.path}`}
+                      >
+                        {segment.label}
+                      </button>
+                      <Show when={!isLast()}>
+                        <span class="file-list-breadcrumb-sep" aria-hidden="true">
+                          /
+                        </span>
+                      </Show>
+                    </>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+
+          <div
+            class="viewmode-selector"
+            role="group"
+            aria-label="Split pane content view mode"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <For
+              each={
+                [
+                  { value: "list", label: "List" },
+                  { value: "tree", label: "Tree" },
+                  { value: "icon", label: "Icon" },
+                  { value: "grid", label: "Grid" },
+                ] as { value: ViewMode; label: string }[]
+              }
+            >
+              {(mode) => (
+                <button
+                  type="button"
+                  class="viewmode-btn"
+                  classList={{ "is-active": activeViewMode() === mode.value }}
+                  title={`${mode.label} view`}
+                  onClick={() => setActiveViewMode(mode.value)}
+                >
+                  {mode.label}
+                </button>
+              )}
+            </For>
+          </div>
+
+          <Show when={settingsStore.state.showPathActionButtons}>
+            <div class="file-list-breadcrumb-actions">
               <button
                 type="button"
-                class="viewmode-btn"
-                classList={{ "is-active": activeViewMode() === mode.value }}
-                title={`${mode.label} view`}
-                onClick={() => setActiveViewMode(mode.value)}
+                class="file-list-breadcrumb-action"
+                onClick={() => void copyPathToClipboard()}
+                title="Copy full path"
               >
-                {mode.label}
+                {copyState() === "copied"
+                  ? "Copied"
+                  : copyState() === "error"
+                    ? "Copy failed"
+                    : "Copy Path"}
               </button>
-            )}
-          </For>
-        </div>
-        <button
-          type="button"
-          class="split-pane-close-btn"
-          title="Close split"
-          onClick={() => paneStore.closeSplit()}
-        >
-          ✕
-        </button>
-      </div>
+              <button
+                type="button"
+                class="file-list-breadcrumb-action"
+                onClick={enterPathEditMode}
+                title="Edit full path"
+              >
+                Edit Path
+              </button>
+            </div>
+          </Show>
+
+          <Show when={settingsStore.state.showSplitCloseButton}>
+            <button
+              type="button"
+              class="split-pane-close-btn"
+              title="Close split"
+              onClick={() => paneStore.closeSplit()}
+            >
+              ✕
+            </button>
+          </Show>
+        </nav>
+      </Show>
 
       <Show when={state.isLoading}>
         <div class="file-list-loading">

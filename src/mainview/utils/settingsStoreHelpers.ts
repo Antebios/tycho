@@ -9,9 +9,21 @@ export interface SettingsSnapshot {
   density: DensityPreset;
   /** Per-directory-tab view mode, keyed by directory path (mirrors workspaceStore.tabViewState). */
   viewModeByPath: Record<string, ViewMode>;
+  /**
+   * Whether the "Copy Path" / "Edit Path" action buttons are shown next to
+   * the breadcrumb trail, in both the primary pane and any split panes.
+   * Defaults to on (matches the pre-existing primary-pane behavior).
+   */
+  showPathActionButtons: boolean;
+  /**
+   * Whether the "✕ Close split" button is shown on split panes. Defaults to
+   * off — closing a split is available via the global split toggle buttons,
+   * so the per-pane close button is an opt-in convenience.
+   */
+  showSplitCloseButton: boolean;
 }
 
-export const SETTINGS_STATE_VERSION = 1;
+export const SETTINGS_STATE_VERSION = 2;
 
 function isDensityPreset(value: unknown): value is DensityPreset {
   return value === "compact" || value === "comfortable" || value === "spacious";
@@ -48,6 +60,8 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     version: SETTINGS_STATE_VERSION,
     density: DEFAULT_DENSITY,
     viewModeByPath: {},
+    showPathActionButtons: true,
+    showSplitCloseButton: false,
   };
 }
 
@@ -68,11 +82,21 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     ? candidate.density
     : fallback.density;
   const viewModeByPath = normalizeViewModeByPath(candidate.viewModeByPath);
+  const showPathActionButtons =
+    typeof candidate.showPathActionButtons === "boolean"
+      ? candidate.showPathActionButtons
+      : fallback.showPathActionButtons;
+  const showSplitCloseButton =
+    typeof candidate.showSplitCloseButton === "boolean"
+      ? candidate.showSplitCloseButton
+      : fallback.showSplitCloseButton;
 
   return {
     version: SETTINGS_STATE_VERSION,
     density,
     viewModeByPath,
+    showPathActionButtons,
+    showSplitCloseButton,
   };
 }
 

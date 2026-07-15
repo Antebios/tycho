@@ -9,9 +9,11 @@ import {
 describe("createDefaultSettingsSnapshot", () => {
   it("defaults to compact density and an empty view-mode map", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
-      version: 1,
+      version: 2,
       density: "compact",
       viewModeByPath: {},
+      showPathActionButtons: true,
+      showSplitCloseButton: false,
     });
   });
 });
@@ -51,12 +53,14 @@ describe("normalizeSettingsSnapshot", () => {
     });
 
     expect(result).toEqual({
-      version: 1,
+      version: 2,
       density: "comfortable",
       viewModeByPath: {
         "/home/docs": "icon",
         "/home/tree": "tree",
       },
+      showPathActionButtons: true,
+      showSplitCloseButton: false,
     });
   });
 

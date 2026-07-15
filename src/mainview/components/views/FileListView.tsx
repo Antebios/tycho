@@ -34,6 +34,7 @@ import {
   validateLeafName,
   buildErrorFeedbackMessage as buildErrorFeedbackMessagePure,
   buildPasteSuccessMessage,
+  buildBreadcrumbSegments,
 } from "../../utils/fileListViewHelpers";
 import type {
   DirectoryListing,
@@ -69,11 +70,6 @@ function inferFileType(name: string): string {
   return typeMap[ext] || ext.toUpperCase();
 }
 
-type BreadcrumbSegment = {
-  label: string;
-  path: string;
-};
-
 type OperationFeedback = {
   kind: "success" | "error" | "info";
   message: string;
@@ -97,58 +93,6 @@ type FileOperationRunOptions = {
   optimisticApply?: () => (() => void) | null;
   successMessage?: string | ((response: FileOperationResponse) => string);
 };
-
-function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
-  const usesBackslash = path.includes("\\");
-  const normalize = (value: string) => value.replace(/\\/g, "/");
-  const denormalize = (value: string) =>
-    usesBackslash ? value.replace(/\//g, "\\") : value;
-
-  const normalized = normalize(path).replace(/\/+$/, "");
-  if (!normalized) return [];
-
-  const segments: BreadcrumbSegment[] = [];
-
-  // Windows drive path, e.g. C:/Users/Richard
-  if (/^[A-Za-z]:\//.test(normalized)) {
-    const drive = normalized.slice(0, 2);
-    let current = `${drive}/`;
-    segments.push({ label: drive, path: denormalize(current) });
-
-    const parts = normalized.slice(3).split("/").filter(Boolean);
-    for (const part of parts) {
-      current += `${part}/`;
-      segments.push({ label: part, path: denormalize(current) });
-    }
-
-    return segments;
-  }
-
-  // POSIX absolute path, e.g. /home/richard/dev
-  if (normalized.startsWith("/")) {
-    let current = "/";
-    segments.push({ label: "root", path: denormalize(current) });
-
-    const parts = normalized.slice(1).split("/").filter(Boolean);
-    for (const part of parts) {
-      current = current.endsWith("/")
-        ? `${current}${part}`
-        : `${current}/${part}`;
-      segments.push({ label: part, path: denormalize(current) });
-    }
-
-    return segments;
-  }
-
-  // Relative fallback path
-  let current = "";
-  for (const part of normalized.split("/").filter(Boolean)) {
-    current = current ? `${current}/${part}` : part;
-    segments.push({ label: part, path: denormalize(current) });
-  }
-
-  return segments;
-}
 
 export function FileListView(): JSX.Element {
   type ColumnKey = SortBy;
@@ -1231,6 +1175,28 @@ export function FileListView(): JSX.Element {
 
   const currentPath = () => explorerStore.state.selectedPath ?? "";
 
+  /**
+   * The global toolbar's search box applies to whichever pane's active tab
+   * last had focus (see paneStore.state.focusedPane) — falls back to the
+   * primary pane whenever there's no split (or focus hasn't moved yet).
+   */
+  const isSecondaryFocused = () =>
+    paneStore.state.orientation !== "single" &&
+    paneStore.state.focusedPane === "secondary";
+
+  const activeFilterText = () =>
+    isSecondaryFocused()
+      ? paneStore.getSecondaryController().state.filterText
+      : fileListStore.filterText;
+
+  const setActiveFilterText = (value: string) => {
+    if (isSecondaryFocused()) {
+      paneStore.getSecondaryController().actions.setFilterText(value);
+    } else {
+      fileListActions.setFilterText(value);
+    }
+  };
+
   const breadcrumbSegments = () => {
     const path = currentPath();
     return path ? buildBreadcrumbSegments(path) : [];
@@ -1238,6 +1204,24 @@ export function FileListView(): JSX.Element {
 
   const handleBreadcrumbClick = (path: string) => {
     fileListNavigation.navigate(path);
+  };
+
+  /** Back/forward/reload — see directoryTabsStore for the per-tab history model. */
+  const canGoBack = () => directoryTabsStore.canGoBack();
+  const canGoForward = () => directoryTabsStore.canGoForward();
+
+  const goBack = () => {
+    const path = directoryTabsStore.goBack();
+    if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
+  };
+
+  const goForward = () => {
+    const path = directoryTabsStore.goForward();
+    if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
+  };
+
+  const reload = () => {
+    void refreshActiveDirectory();
   };
 
   const handleTabClick = (tabId: string) => {
@@ -1611,6 +1595,90 @@ export function FileListView(): JSX.Element {
         </div>
       </Show>
 
+      <div class="global-toolbar" role="toolbar" aria-label="Workspace display controls">
+        <div class="density-selector" role="group" aria-label="Row density">
+          <For
+            each={
+              [
+                { value: "compact", label: "Compact", short: "Cp" },
+                { value: "comfortable", label: "Comfortable", short: "Cf" },
+                { value: "spacious", label: "Spacious", short: "Sp" },
+              ] as { value: DensityPreset; label: string; short: string }[]
+            }
+          >
+            {(preset) => (
+              <button
+                type="button"
+                class="density-btn"
+                classList={{
+                  "is-active": settingsStore.state.density === preset.value,
+                }}
+                aria-pressed={settingsStore.state.density === preset.value}
+                title={`${preset.label} density`}
+                onClick={() => settingsStore.setDensity(preset.value)}
+              >
+                {preset.short}
+              </button>
+            )}
+          </For>
+        </div>
+        <input
+          type="text"
+          class="file-list-search-input global-toolbar-search"
+          placeholder="Filter by regex (e.g., '^.*\\.ts$' for TypeScript files)"
+          value={activeFilterText()}
+          onInput={(e) =>
+            setActiveFilterText((e.target as HTMLInputElement).value)
+          }
+        />
+        {activeFilterText() && (
+          <button
+            type="button"
+            class="file-list-search-clear"
+            title="Clear search"
+            onClick={() => setActiveFilterText("")}
+          >
+            ✕
+          </button>
+        )}
+        <div class="split-selector" role="group" aria-label="Split view">
+          <button
+            type="button"
+            class="split-btn"
+            classList={{
+              "is-active": paneStore.state.orientation === "vertical",
+            }}
+            aria-pressed={paneStore.state.orientation === "vertical"}
+            title="Split vertically"
+            onClick={() =>
+              paneStore.state.orientation === "vertical"
+                ? paneStore.closeSplit()
+                : paneStore.splitVertical(explorerStore.state.selectedPath)
+            }
+          >
+            ⬓
+          </button>
+          <button
+            type="button"
+            class="split-btn"
+            classList={{
+              "is-active": paneStore.state.orientation === "horizontal",
+            }}
+            aria-pressed={paneStore.state.orientation === "horizontal"}
+            title="Split horizontally"
+            onClick={() =>
+              paneStore.state.orientation === "horizontal"
+                ? paneStore.closeSplit()
+                : paneStore.splitHorizontal(
+                    explorerStore.state.selectedPath,
+                  )
+            }
+          >
+            ▤
+          </button>
+        </div>
+      </div>
+
       <div
         class="split-zone"
         classList={{
@@ -1621,121 +1689,9 @@ export function FileListView(): JSX.Element {
         <section
           class="pane"
           classList={{ active: paneStore.state.orientation === "single" }}
+          onMouseDown={() => paneStore.setFocusedPane("primary")}
         >
-          <div class="file-list-search-bar">
-            <div class="density-selector" role="group" aria-label="Row density">
-              <For
-                each={
-                  [
-                    { value: "compact", label: "Compact", short: "Cp" },
-                    { value: "comfortable", label: "Comfortable", short: "Cf" },
-                    { value: "spacious", label: "Spacious", short: "Sp" },
-                  ] as { value: DensityPreset; label: string; short: string }[]
-                }
-              >
-                {(preset) => (
-                  <button
-                    type="button"
-                    class="density-btn"
-                    classList={{
-                      "is-active": settingsStore.state.density === preset.value,
-                    }}
-                    aria-pressed={settingsStore.state.density === preset.value}
-                    title={`${preset.label} density`}
-                    onClick={() => settingsStore.setDensity(preset.value)}
-                  >
-                    {preset.short}
-                  </button>
-                )}
-              </For>
-            </div>
-            <div
-              class="viewmode-selector"
-              role="group"
-              aria-label="Content view mode"
-            >
-              <For
-                each={
-                  [
-                    { value: "list", label: "List" },
-                    { value: "tree", label: "Tree" },
-                    { value: "icon", label: "Icon" },
-                    { value: "grid", label: "Grid" },
-                  ] as { value: ViewMode; label: string }[]
-                }
-              >
-                {(mode) => (
-                  <button
-                    type="button"
-                    class="viewmode-btn"
-                    classList={{ "is-active": activeViewMode() === mode.value }}
-                    aria-pressed={activeViewMode() === mode.value}
-                    title={`${mode.label} view`}
-                    onClick={() => setActiveViewMode(mode.value)}
-                  >
-                    {mode.label}
-                  </button>
-                )}
-              </For>
-            </div>
-            <input
-              type="text"
-              class="file-list-search-input"
-              placeholder="Filter by regex (e.g., '^.*\\.ts$' for TypeScript files)"
-              value={fileListStore.filterText}
-              onInput={(e) =>
-                fileListActions.setFilterText(
-                  (e.target as HTMLInputElement).value,
-                )
-              }
-            />
-            {fileListStore.filterText && (
-              <button
-                type="button"
-                class="file-list-search-clear"
-                title="Clear search"
-                onClick={() => fileListActions.setFilterText("")}
-              >
-                ✕
-              </button>
-            )}
-            <div class="split-selector" role="group" aria-label="Split view">
-              <button
-                type="button"
-                class="split-btn"
-                classList={{
-                  "is-active": paneStore.state.orientation === "vertical",
-                }}
-                aria-pressed={paneStore.state.orientation === "vertical"}
-                title="Split vertically"
-                onClick={() =>
-                  paneStore.state.orientation === "vertical"
-                    ? paneStore.closeSplit()
-                    : paneStore.splitVertical(explorerStore.state.selectedPath)
-                }
-              >
-                ⬓
-              </button>
-              <button
-                type="button"
-                class="split-btn"
-                classList={{
-                  "is-active": paneStore.state.orientation === "horizontal",
-                }}
-                aria-pressed={paneStore.state.orientation === "horizontal"}
-                title="Split horizontally"
-                onClick={() =>
-                  paneStore.state.orientation === "horizontal"
-                    ? paneStore.closeSplit()
-                    : paneStore.splitHorizontal(
-                        explorerStore.state.selectedPath,
-                      )
-                }
-              >
-                ▤
-              </button>
-            </div>
-          </div>
+
 
           <Show when={operationFeedback() !== null}>
             <div
@@ -1941,6 +1897,43 @@ export function FileListView(): JSX.Element {
               aria-label="Current directory path"
               onClick={handleBreadcrumbAreaClick}
             >
+              <div
+                class="pane-nav-buttons"
+                role="group"
+                aria-label="Navigation history"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  class="pane-nav-btn"
+                  disabled={!canGoBack()}
+                  title="Back"
+                  aria-label="Back"
+                  onClick={goBack}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  class="pane-nav-btn"
+                  disabled={!canGoForward()}
+                  title="Forward"
+                  aria-label="Forward"
+                  onClick={goForward}
+                >
+                  ›
+                </button>
+                <button
+                  type="button"
+                  class="pane-nav-btn"
+                  title="Reload"
+                  aria-label="Reload"
+                  onClick={reload}
+                >
+                  ⟳
+                </button>
+              </div>
+
               <Show
                 when={!isPathEditMode()}
                 fallback={
@@ -2002,28 +1995,63 @@ export function FileListView(): JSX.Element {
                 </div>
               </Show>
 
-              <div class="file-list-breadcrumb-actions">
-                <button
-                  type="button"
-                  class="file-list-breadcrumb-action"
-                  onClick={() => void copyPathToClipboard()}
-                  title="Copy full path"
+              <div
+                class="viewmode-selector"
+                role="group"
+                aria-label="Content view mode"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <For
+                  each={
+                    [
+                      { value: "list", label: "List" },
+                      { value: "tree", label: "Tree" },
+                      { value: "icon", label: "Icon" },
+                      { value: "grid", label: "Grid" },
+                    ] as { value: ViewMode; label: string }[]
+                  }
                 >
-                  {copyState() === "copied"
-                    ? "Copied"
-                    : copyState() === "error"
-                      ? "Copy failed"
-                      : "Copy Path"}
-                </button>
-                <button
-                  type="button"
-                  class="file-list-breadcrumb-action"
-                  onClick={enterPathEditMode}
-                  title="Edit full path"
-                >
-                  Edit Path
-                </button>
+                  {(mode) => (
+                    <button
+                      type="button"
+                      class="viewmode-btn"
+                      classList={{
+                        "is-active": activeViewMode() === mode.value,
+                      }}
+                      aria-pressed={activeViewMode() === mode.value}
+                      title={`${mode.label} view`}
+                      onClick={() => setActiveViewMode(mode.value)}
+                    >
+                      {mode.label}
+                    </button>
+                  )}
+                </For>
               </div>
+
+              <Show when={settingsStore.state.showPathActionButtons}>
+                <div class="file-list-breadcrumb-actions">
+                  <button
+                    type="button"
+                    class="file-list-breadcrumb-action"
+                    onClick={() => void copyPathToClipboard()}
+                    title="Copy full path"
+                  >
+                    {copyState() === "copied"
+                      ? "Copied"
+                      : copyState() === "error"
+                        ? "Copy failed"
+                        : "Copy Path"}
+                  </button>
+                  <button
+                    type="button"
+                    class="file-list-breadcrumb-action"
+                    onClick={enterPathEditMode}
+                    title="Edit full path"
+                  >
+                    Edit Path
+                  </button>
+                </div>
+              </Show>
             </nav>
           </Show>
           <Show when={activeViewMode() === "icon"}>

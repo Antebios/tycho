@@ -1,0 +1,104 @@
+# Tycho GitLab CI/CD pipeline
+#
+# Self-hosted, home-lab GitLab instance (gitlab.cosmiklab.com). All jobs are
+# manual for now (`when: manual`) while the pipeline is being validated — see
+# docs/CI_CD_PIPELINE.md for the full write-up and docs/GITLAB_SETUP.md for
+# runner registration (including the not-yet-created Windows 11 runner).
+#
+# Stages:
+#   test  - fast frontend sanity check (typecheck + vitest unit tests)
+#   build - native desktop builds, gated behind the test stage passing
+#
+# Platforms covered "for now" (per project scope): Arch Linux (AppImage) and
+# Windows 11 (MSI + NSIS installer). macOS and automatic triggers are
+# intentionally out of scope until requested.
+
+stages:
+  - test
+  - build
+
+variables:
+  GIT_DEPTH: "1"
+
+# ---------------------------------------------------------------------------
+# test stage
+# ---------------------------------------------------------------------------
+
+test:frontend:
+  stage: test
+  tags: [docker]
+  image: oven/bun:1
+  script:
+    - bun install --frozen-lockfile
+    - bun run typecheck
+    - bun run test:ts
+  cache:
+    key:
+      files:
+        - bun.lock
+    paths:
+      - node_modules
+
+# ---------------------------------------------------------------------------
+# build stage
+# ---------------------------------------------------------------------------
+
+build:linux:
+  stage: build
+  tags: [docker]
+  image: archlinux:latest
+  when: manual
+  needs:
+    - test:frontend
+  before_script:
+    # Tauri's Linux bundler needs webkit2gtk/gtk3/appindicator/librsvg at
+    # build time; patchelf + file are used by the AppImage bundler step.
+    - pacman -Syu --noconfirm --needed base-devel curl webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg patchelf file openssl
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    - source "$HOME/.cargo/env"
+    - curl -fsSL https://bun.sh/install | bash
+    - export PATH="$HOME/.bun/bin:$PATH"
+  script:
+    - bun install --frozen-lockfile
+    # `--bundles appimage` restricts the bundler to AppImage only. The
+    # default tauri.conf.json "targets": "all" would also try deb/rpm, which
+    # need dpkg-deb/rpmbuild that aren't present (or meaningful) on Arch.
+    # NO_STRIP=true matches the existing `tauri:arch` package.json script —
+    # stripping the binary on Arch has previously caused issues locally.
+    - NO_STRIP=true bun run tauri build --bundles appimage
+  artifacts:
+    name: "tycho-linux-appimage-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - src-tauri/target/release/bundle/appimage/*.AppImage
+    expire_in: "2 weeks"
+  cache:
+    key:
+      files:
+        - src-tauri/Cargo.lock
+    paths:
+      - src-tauri/target
+      - $HOME/.cargo/registry
+
+build:windows:
+  stage: build
+  tags: [windows]
+  when: manual
+  needs:
+    - test:frontend
+  before_script:
+    # Assumes a Windows 11 GitLab Runner (shell executor, PowerShell) that
+    # does not exist yet — see docs/GITLAB_SETUP.md for one-time setup.
+    # WebView2 (required by the built app at runtime) ships with Windows 11
+    # by default, so it isn't installed here.
+    - if (!(Get-Command rustup -ErrorAction SilentlyContinue)) { Invoke-WebRequest -Uri https://win.rustup.rs/x86_64 -OutFile rustup-init.exe; ./rustup-init.exe -y --default-host x86_64-pc-windows-msvc }
+    - if (!(Get-Command bun -ErrorAction SilentlyContinue)) { irm bun.sh/install.ps1 | iex }
+    - $env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\.bun\bin;$env:Path"
+  script:
+    - bun install --frozen-lockfile
+    - bun run build:tauri
+  artifacts:
+    name: "tycho-windows-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - src-tauri/target/release/bundle/msi/*.msi
+      - src-tauri/target/release/bundle/nsis/*.exe
+    expire_in: "2 weeks"

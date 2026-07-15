@@ -5,6 +5,29 @@
 - Overall status: In progress
 - Last reviewed: July 14, 2026
 
+## ✅ GitLab CI/CD Pipeline — Initial Build Pipeline Landed
+
+Added `.gitlab-ci.yml` (repo root) for Tycho's private, self-hosted GitLab
+instance (`gitlab.cosmiklab.com`, home lab — not gitlab.com). Covers, "for
+now" per explicit scope: a fast `test` stage (typecheck + `test:ts` on the
+existing Docker runner, tag `docker`), then two **manual-trigger** native
+build jobs — `build:linux` (Arch Linux Docker image → AppImage) and
+`build:windows` (assumes a not-yet-registered `windows`-tagged runner → MSI +
+NSIS installer). Artifacts are plain GitLab CI job artifacts (2-week
+retention), no package registry publishing yet. See
+`docs/CI_CD_PIPELINE.md` for the full pipeline reference and
+`docs/GITLAB_SETUP.md` for runner registration (including step-by-step setup
+for the future Windows 11 runner). Explicitly out of scope for this pass:
+macOS build, automatic triggers, package registry/Release publishing,
+SAST/semgrep scanning — all flagged as easy follow-ups once requested.
+`scripts/validate-ci.sh` (pre-existing, previously pointing at nothing) now
+finds all the files it expects.
+
+**Not yet verified end-to-end** — this was authored/validated for YAML
+syntax and structural expectations only; no access to the home-lab GitLab
+instance/runners from this environment to actually trigger a pipeline run.
+User should try a manual "Run pipeline" once pushed.
+
 ## 🚧 GUI Re-skin Phase 2 — Split-Pane UX Unification Landed, Pending User Review (branch `feature/phase2-view-modes`)
 
 All 8 planned Phase 2 sub-passes have working, committed implementations. The split-pane UX (previously flagged as unsatisfying) was substantially reworked this session per explicit user spec:

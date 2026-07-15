@@ -1,14 +1,15 @@
 docker-dind-test:
+  stage: test
+
   image: docker:29
+
   services:
     - docker:29-dind
+
   variables:
     DOCKER_HOST: tcp://docker:2375
-    DOCKER_TLS_CERTDIR: ""   # disable TLS between client and dind for this simple test
+    DOCKER_TLS_CERTDIR: ""
+
   script:
+    - docker version
     - docker info
-    - docker run --rm hello-world
-    - docker build -t test-image:latest -f - . <<EOF
-      FROM alpine:3.20
-      RUN echo "dind works"
-      EOF

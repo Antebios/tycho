@@ -82,9 +82,11 @@ Runs on the `docker` runner using the official `archlinux:latest` image.
 
 1. Installs system packages Tauri's Linux bundler needs at build time via
    `pacman` (`webkit2gtk-4.1`, `gtk3`, `libappindicator-gtk3`, `librsvg`,
-   plus `base-devel`/`patchelf`/`file` for the AppImage step itself, and
-   `unzip`, which the Bun installer script requires and the base Arch image
-   doesn't ship).
+   plus `base-devel`/`patchelf`/`file` for the AppImage step itself,
+   `unzip`, which the Bun installer script requires, and `xdg-utils`, which
+   provides `xdg-open` — required by the Tauri AppImage bundler even though
+   it's never actually invoked in this headless build — none of which the
+   base Arch image ships).
 2. Installs Rust via `rustup` and Bun via its official installer script
    (neither ships in the base Arch image).
 3. Runs `NO_STRIP=true bun run tauri build --bundles appimage`.

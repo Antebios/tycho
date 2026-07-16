@@ -51,6 +51,18 @@ native build jobs already exercise the Rust side by compiling it) and
 quick. Both build jobs `needs: [test:frontend]`, so they only become
 available once this passes.
 
+> **Workspace package gotcha (fixed):** `packages/solid-tree/dist` is
+> gitignored (built output, not committed), so a fresh clone/CI checkout has
+> no `@tycho/solid-tree` type declarations until that workspace package is
+> built — this previously made `bun run typecheck` (and any Vite build that
+> imports it, i.e. `FileTreeView.tsx`) fail with `Cannot find module
+> '@tycho/solid-tree'` on a clean checkout, even though it worked fine on a
+> dev machine that already had `dist/` sitting around from a prior manual
+> build. Fixed by adding `"postinstall": "bun run --cwd packages/solid-tree
+> build"` to the root `package.json`, so `bun install` (the first step of
+> every CI job) always produces a fresh `dist/` for the workspace package
+> before typecheck/build/test run.
+
 ### `build` stage — `build:linux`
 
 Runs on the `docker` runner using the official `archlinux:latest` image.

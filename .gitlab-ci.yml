@@ -81,7 +81,7 @@ build:linux:
     # need dpkg-deb/rpmbuild that aren't present (or meaningful) on Arch.
     # NO_STRIP=true matches the existing `tauri:arch` package.json script —
     # stripping the binary on Arch has previously caused issues locally.
-    - NO_STRIP=true bun run tauri build --bundles appimage
+    - NO_STRIP=true bun run tauri build --bundles appimage --verbose
   artifacts:
     name: "tycho-linux-appimage-$CI_COMMIT_SHORT_SHA"
     paths:

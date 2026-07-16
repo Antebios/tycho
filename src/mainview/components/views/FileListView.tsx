@@ -1817,7 +1817,7 @@ export function FileListView(): JSX.Element {
                   <button
                     type="button"
                     class="file-list-op-dialog-cancel"
-                    onClick={closeOperationDialog}
+                    onClick={() => closeOperationDialog()}
                     disabled={isOperationDialogSubmitting()}
                   >
                     Cancel

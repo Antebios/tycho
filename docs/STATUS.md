@@ -23,18 +23,19 @@ SAST/semgrep scanning — all flagged as easy follow-ups once requested.
 `scripts/validate-ci.sh` (pre-existing, previously pointing at nothing) now
 finds all the files it expects.
 
-**Not yet verified end-to-end** — the `test` stage (typecheck + `test:ts`)
-and `build:linux` job were iteratively debugged against real pipeline runs
-this session; a chain of real, empirically-discovered issues was fixed one
-at a time (missing `unzip`/`xdg-utils`/`fuse2`/`gdk-pixbuf2` packages, a
-`gdk-pixbuf` loaders-directory workaround for `linuxdeploy-plugin-gtk`, and
-pinning `CARGO_HOME`/`RUSTUP_HOME`/`BUN_INSTALL` instead of relying on an
+**`test` and `build:linux` confirmed passing end-to-end** — both were
+iteratively debugged against real pipeline runs this session; a chain of
+real, empirically-discovered issues was fixed one at a time (missing
+`unzip`/`xdg-utils`/`fuse2`/`gdk-pixbuf2` packages, a `gdk-pixbuf`
+loaders-directory workaround for `linuxdeploy-plugin-gtk`, and pinning
+`CARGO_HOME`/`RUSTUP_HOME`/`BUN_INSTALL` instead of relying on an
 inconsistent `$HOME` on this runner's Kubernetes executor) — see the gotcha
-callouts in `docs/CI_CD_PIPELINE.md` for full details. **`build:linux` has
-not yet been re-run/confirmed green after the final `gdk-pixbuf` mkdir fix**
-(commit `5615738`) — this is the single remaining open item from the CI
-thread. `build:windows` is still completely untested (no Windows runner
-registered yet). User should re-trigger the pipeline to confirm.
+callouts in `docs/CI_CD_PIPELINE.md` for full details. **User confirmed
+`build:linux` is green** (compiles, bundles the AppImage, uploads the
+artifact) after the final `gdk-pixbuf` mkdir fix (commit `5615738`).
+**`build:windows` remains untested** (no Windows runner registered yet —
+see `docs/GITLAB_SETUP.md` for the step-by-step setup once the Windows 11
+machine is ready).
 
 ## ✅ GUI Re-skin Phase 2 — Split-Pane UX Unification Landed, User-Confirmed (branch `feature/phase2-view-modes`)
 

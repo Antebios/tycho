@@ -1,9 +1,9 @@
 # Tycho Status
 
 - Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) sub-passes 1-8 implemented, including a full split-pane toolbar unification pass — pending final user sign-off.
+- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) complete and user-confirmed, including split-pane toolbar unification, column parity, last-tab close, and resizable split divider.
 - Overall status: In progress
-- Last reviewed: July 14, 2026
+- Last reviewed: July 15, 2026
 
 ## ✅ GitLab CI/CD Pipeline — Initial Build Pipeline Landed
 
@@ -23,12 +23,20 @@ SAST/semgrep scanning — all flagged as easy follow-ups once requested.
 `scripts/validate-ci.sh` (pre-existing, previously pointing at nothing) now
 finds all the files it expects.
 
-**Not yet verified end-to-end** — this was authored/validated for YAML
-syntax and structural expectations only; no access to the home-lab GitLab
-instance/runners from this environment to actually trigger a pipeline run.
-User should try a manual "Run pipeline" once pushed.
+**Not yet verified end-to-end** — the `test` stage (typecheck + `test:ts`)
+and `build:linux` job were iteratively debugged against real pipeline runs
+this session; a chain of real, empirically-discovered issues was fixed one
+at a time (missing `unzip`/`xdg-utils`/`fuse2`/`gdk-pixbuf2` packages, a
+`gdk-pixbuf` loaders-directory workaround for `linuxdeploy-plugin-gtk`, and
+pinning `CARGO_HOME`/`RUSTUP_HOME`/`BUN_INSTALL` instead of relying on an
+inconsistent `$HOME` on this runner's Kubernetes executor) — see the gotcha
+callouts in `docs/CI_CD_PIPELINE.md` for full details. **`build:linux` has
+not yet been re-run/confirmed green after the final `gdk-pixbuf` mkdir fix**
+(commit `5615738`) — this is the single remaining open item from the CI
+thread. `build:windows` is still completely untested (no Windows runner
+registered yet). User should re-trigger the pipeline to confirm.
 
-## 🚧 GUI Re-skin Phase 2 — Split-Pane UX Unification Landed, Pending User Review (branch `feature/phase2-view-modes`)
+## ✅ GUI Re-skin Phase 2 — Split-Pane UX Unification Landed, User-Confirmed (branch `feature/phase2-view-modes`)
 
 All 8 planned Phase 2 sub-passes have working, committed implementations. The split-pane UX (previously flagged as unsatisfying) was substantially reworked this session per explicit user spec:
 
@@ -41,10 +49,13 @@ Landed and considered solid:
 6. **Unified per-pane toolbar (this session)** — both split panes now render an identical chrome: tab strip → breadcrumb nav row (Back/Forward/Reload buttons, breadcrumb trail, List/Tree/Icon/Grid view-mode selector, optional Copy Path/Edit Path buttons). The density selector (Cp/Cf/Sp) and search box moved out of the per-pane toolbar into a new **global toolbar** rendered once above both panes (`.global-toolbar` in `FileListView.tsx`); the search box filters whichever pane/tab last had focus, tracked via `paneStore.state.focusedPane` (set on pane `mousedown`).
 7. Two new settings (`settingsStoreHelpers.ts` schema v2): `showPathActionButtons` (Copy/Edit Path buttons, default **on**) and `showSplitCloseButton` (secondary pane's "✕" close button, default **off**) — both togglable via a new functional Settings popover in `ActivityBar.tsx`.
 8. **Bug fix found during this session's verification**: `SplitPaneView.tsx`'s path-change effect called `actions.restoreTabViewState(path)` without `untrack()`, so it implicitly re-subscribed to `state.filterText`/`sortBy`/`sortAsc` (read internally by `restoreTabViewState` for its no-op comparison) — every keystroke in the (now-global) search box reran the effect and clobbered the just-typed filter text back to the last-persisted value. Fixed by wrapping in `untrack()`, matching the primary pane's `FileListView.tsx` (which already had this fix). Confirmed via Playwright: typing in the search box while the secondary pane is focused now persists correctly and filters only that pane.
+9. **Secondary-pane column feature parity** — extracted a shared `createColumnLayoutController()` factory (`src/mainview/utils/columnLayoutController.ts`) from `FileListView.tsx`'s previously-private column order/width/drag-reorder/resize logic, and gave `SplitPaneView.tsx` its own instance plus a matching 4-column (Name/Type/Modified/Size) table with sort buttons, resize handles, and drag-reorder — the secondary pane's List view had previously been a stripped-down 3-column table with no sort/resize/reorder and wrapped filenames instead of horizontal truncation.
+10. **Split-pane last-tab close button + close-on-empty** — the secondary pane's last remaining tab now always shows its "✕" close button (previously hidden once only one tab was left, matching the primary pane's "never let the last tab close" rule, which doesn't make sense for a split pane). Closing that last tab now calls `paneStore.closeSplit()` instead of being a no-op, since a secondary pane with zero tabs is meaningless.
+11. **Resizable split divider** — `paneStore.ts` gained a `splitRatio` field (0.15–0.85 clamped, default 0.5, reset on `closeSplit()`); the `.split-zone` grid's `grid-template-columns`/`grid-template-rows` now derive from it instead of a fixed 1fr/1fr, and the `.splitter` div has a mousedown/mousemove/mouseup drag handler (same pattern as column resize) so the user can drag the primary/secondary boundary in both vertical and horizontal split orientations.
 
-Verification convention maintained throughout sub-passes: `bun run typecheck` (only the pre-existing unrelated `FileListView.tsx` EventHandler type error remains), `bun run test:ts` (104/104 passing, zero regressions), `bun run build` (clean), plus Playwright DOM verification (mocked Tauri IPC, including `plugin:path|resolve_directory`) confirming: unified toolbar layout in both panes, back/forward/reload history, settings-gated Copy/Edit Path and split-close buttons, and focused-pane-scoped search filtering.
+Verification convention maintained throughout sub-passes: `bun run typecheck` (clean — the previously-tracked `FileListView.tsx` EventHandlerUnion error was also fixed during CI debugging this session), `bun run test:ts` (104/104 passing, zero regressions), `bun run build` (clean), plus Playwright DOM verification (mocked Tauri IPC, including `plugin:path|resolve_directory`) confirming: unified toolbar layout in both panes, back/forward/reload history, settings-gated Copy/Edit Path and split-close buttons, focused-pane-scoped search filtering, secondary-pane column sort/resize/nowrap parity, splitter drag actually resizing pane widths, and closing the last secondary tab removing the split.
 
-**Not yet done:** committing this session's work, and getting explicit user sign-off that the new unified split-pane UX resolves their dissatisfaction (screenshots were reviewed by the assistant but not yet by the user).
+**User has confirmed** ("This looks great" / "It is working great!") the unified split-pane UX, column parity, last-tab close, and resizable divider all resolve the original dissatisfaction. **Phase 2 is considered functionally complete** pending only the outstanding `build:linux`/`build:windows` CI verification (see below) — no further Phase 2 UX work is queued as of this writing.
 
 ## ✅ GUI Re-skin Phase 1 Landed (Dense Power User)
 

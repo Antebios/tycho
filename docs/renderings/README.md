@@ -6,7 +6,7 @@ Before investing further engineering effort into Tycho's GUI (which the user was
 
 **Read this file first if resuming UX/rendering work.** It supersedes re-deriving context from scratch.
 
-## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED. Phase 2 mostly landed — split-pane UX unification landed this session, pending user sign-off.
+## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED. Phase 2 LANDED and user-confirmed.
 
 **Final decision (user-confirmed):** the chosen visual direction is **Dense Power User** — `03-Dense-Power-User/` + `06-Dense-Power-User-v2/`. The user also loved `08-Retro-Terminal`, and wants to support it (plus its own future keyboard-command style) as a **future theme**, not as the default — it was explicitly deferred, not rejected.
 
@@ -22,7 +22,7 @@ The "personal taste" concern the user raised has been addressed architecturally:
 
 Panel-docking (drag/drop between left/right/bottom docks, hardened in the prior session) was verified to still work correctly against the new chrome throughout.
 
-**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) is implemented across 8 sub-passes on branch `feature/phase2-view-modes`. The split-pane UX (previously flagged as unsatisfying) was substantially reworked this session per an explicit user spec** — a fully unified per-pane toolbar (tab strip → breadcrumb/nav/view-mode/optional path actions), a new global toolbar for density + search, and back/forward/reload navigation history — but has **not yet been reviewed/confirmed by the user**.
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) is implemented across 8 sub-passes on branch `feature/phase2-view-modes`. The split-pane UX (previously flagged as unsatisfying) was substantially reworked per an explicit user spec** — a fully unified per-pane toolbar (tab strip → breadcrumb/nav/view-mode/optional path actions), a new global toolbar for density + search, and back/forward/reload navigation history. **The user has since confirmed this resolves the original dissatisfaction** ("This looks great" / "It is working great!").
 
 Sub-pass summary:
 1. Settings/feature-flag scaffold (`settingsStore.ts`) — density + per-path view-mode persistence.
@@ -35,9 +35,13 @@ Sub-pass summary:
 
 See `docs/DESIGN-density-addendum.md` / `DESIGN-sidepanel-addendum.md` under `06-Dense-Power-User-v2/` for the original target specs, and the session checkpoint history for `feature/phase2-view-modes` for the detailed fix-by-fix history.
 
-### Next steps when resuming split-pane work
-1. **Get user confirmation** that the new unified toolbar (tabs → breadcrumb/nav/view-mode/path-actions per pane, global density+search toolbar) resolves their dissatisfaction — show them a split-view screenshot and the new Settings popover toggles.
-2. If further layout complaints arise (e.g., the per-pane toolbar row feels cramped in narrow vertical splits — full-word List/Tree/Icon/Grid buttons + nav buttons + path-action buttons all compete for space), consider icon-only buttons or a wrap/overflow strategy as a follow-up, once confirmed as an actual issue rather than a hypothetical.
+### Phase 2 follow-up fixes (after user review, Phase 2 close-out)
+- **Secondary-pane column feature parity** — the secondary pane's List view was a stripped-down 3-column (Name/Size/Modified) table with no sort/resize/reorder and wrapped filenames. Extracted a shared `createColumnLayoutController()` factory (`src/mainview/utils/columnLayoutController.ts`) from the primary pane's previously-private column logic and gave the secondary pane its own instance plus a matching 4-column (Name/Type/Modified/Size) table — full sort/resize/reorder/nowrap parity with the primary pane.
+- **Split-pane last-tab close button** — the secondary pane's last remaining tab now always shows its "✕" (previously hidden once only one tab was left); closing it now calls `paneStore.closeSplit()` instead of being a no-op, since an empty secondary pane doesn't make sense.
+- **Resizable split divider** — `paneStore.ts` gained a `splitRatio` field (0.15–0.85 clamped, default 0.5); the `.split-zone` grid template now derives from it, and the `.splitter` div has a drag handler (mousedown/mousemove/mouseup, same pattern as column resize) so the user can resize the primary/secondary split in both orientations.
+
+All three follow-ups verified via `bun run typecheck`/`test:ts` (104/104)/`build` plus Playwright (drag-resize confirmed via measured pane-width change, last-tab-close confirmed to remove the split-zone orientation class). **User confirmed** ("This looks great" / "It is working great!") — Phase 2 is done, no outstanding split-pane UX items are queued.
+
 3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
 
 ## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)

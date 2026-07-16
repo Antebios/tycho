@@ -63,6 +63,19 @@ available once this passes.
 > every CI job) always produces a fresh `dist/` for the workspace package
 > before typecheck/build/test run.
 
+> **`$HOME` gotcha (fixed):** on this instance's Kubernetes-executor runner,
+> `$HOME` was not reliably the same value across every `before_script` line
+> — `rustup-init` reported installing under `$CI_PROJECT_DIR`, but a later
+> `source "$HOME/.cargo/env"` resolved `$HOME` to `/root` and failed with
+> `No such file or directory` (the pod also had a leftover
+> `/root/.rustup/settings.toml` from a previous run, suggesting the runner
+> reuses pod/volume state across manual pipeline runs rather than starting
+> fully clean each time). Fixed by pinning `CARGO_HOME`, `RUSTUP_HOME`, and
+> `BUN_INSTALL` to fixed paths under `$CI_PROJECT_DIR` via the job's
+> `variables:` block, and referencing those variables directly (e.g.
+> `source "$CARGO_HOME/env"`, `export PATH="$BUN_INSTALL/bin:$PATH"`)
+> instead of depending on `$HOME` resolving consistently.
+
 ### `build` stage — `build:linux`
 
 Runs on the `docker` runner using the official `archlinux:latest` image.

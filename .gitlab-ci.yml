@@ -68,6 +68,14 @@ build:linux:
     # Tauri's Linux bundler needs webkit2gtk/gtk3/appindicator/librsvg at
     # build time; patchelf + file are used by the AppImage bundler step.
     - pacman -Syu --noconfirm --needed base-devel curl unzip webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg gdk-pixbuf2 patchelf file openssl xdg-utils fuse2
+    # Modern gdk-pixbuf2 (2.42.9+) on Arch compiles its loaders directly
+    # into libgdk_pixbuf-2.0.so and no longer ships this directory at all.
+    # linuxdeploy-plugin-gtk still hardcodes a `cp` from this (now-missing)
+    # path and aborts with "cannot stat ... No such file or directory" if
+    # it isn't there. The app's actual libgdk_pixbuf-2.0.so is already
+    # bundled separately by linuxdeploy's normal shared-library scan, so
+    # this only needs to exist (even empty) for the plugin's cp to succeed.
+    - mkdir -p /usr/lib/gdk-pixbuf-2.0/2.10.0
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
     # With CARGO_HOME set above, rustup writes its env file to
     # "$CARGO_HOME/env" (not "$HOME/.cargo/env") — source that instead.

@@ -76,6 +76,20 @@ available once this passes.
 > `source "$CARGO_HOME/env"`, `export PATH="$BUN_INSTALL/bin:$PATH"`)
 > instead of depending on `$HOME` resolving consistently.
 
+> **`linuxdeploy-plugin-gtk` / `gdk-pixbuf` gotcha (fixed):** modern Arch's
+> `gdk-pixbuf2` (2.42.9+) compiles its loaders directly into
+> `libgdk_pixbuf-2.0.so` and no longer ships a
+> `/usr/lib/gdk-pixbuf-2.0/2.10.0/` loaders directory at all.
+> `linuxdeploy-plugin-gtk` (downloaded by the Tauri bundler) still hardcodes
+> a `cp` from that path and aborts the whole build with `cannot stat
+> '/usr/lib/gdk-pixbuf-2.0/2.10.0': No such file or directory` /
+> `ERROR: Failed to run plugin: gtk (exit code: 1)` when it's missing. The
+> app's actual `libgdk_pixbuf-2.0.so` is already bundled separately by
+> `linuxdeploy`'s normal shared-library scan, so the fix is just to
+> pre-create that (now-empty) directory with `mkdir -p
+> /usr/lib/gdk-pixbuf-2.0/2.10.0` in `before_script` so the plugin's `cp`
+> has something to find.
+
 ### `build` stage — `build:linux`
 
 Runs on the `docker` runner using the official `archlinux:latest` image.
@@ -89,10 +103,8 @@ Runs on the `docker` runner using the official `archlinux:latest` image.
    provides `libfuse.so.2`: `linuxdeploy` (an AppImage itself, downloaded by
    the bundler) needs that shared library present just to start, even when
    `APPIMAGE_EXTRACT_AND_RUN=1` (set below) tells it to skip actually
-   FUSE-mounting itself — and `gdk-pixbuf2`, which `linuxdeploy`'s GTK
-   plugin needs at `/usr/lib/gdk-pixbuf-2.0/2.10.0` to install GDK PixBuf
-   loaders into the AppDir (`base-devel`/`gtk3` don't pull it in
-   transitively on a minimal Arch image). None of this ships in the base
+   FUSE-mounting itself — and `gdk-pixbuf2` (see the gotcha note below for
+   why an extra `mkdir -p` is also needed). None of this ships in the base
    Arch image.
 2. Installs Rust via `rustup` and Bun via its official installer script
    (neither ships in the base Arch image).

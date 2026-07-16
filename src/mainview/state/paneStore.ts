@@ -11,6 +11,9 @@ import {
 export type PaneOrientation = "single" | "vertical" | "horizontal";
 export type FocusedPane = "primary" | "secondary";
 
+const MIN_SPLIT_RATIO = 0.15;
+const MAX_SPLIT_RATIO = 0.85;
+
 interface PaneState {
   orientation: PaneOrientation;
   secondaryPath: string | null;
@@ -20,12 +23,20 @@ interface PaneState {
    * they target whichever pane's tab the user is actually working in.
    */
   focusedPane: FocusedPane;
+  /**
+   * Fraction (0..1) of the split-zone's width (vertical split) or height
+   * (horizontal split) given to the primary pane; the secondary pane gets
+   * the remainder. Dragged live via the splitter handle — see
+   * FileListView.tsx's split-zone/`.splitter` element.
+   */
+  splitRatio: number;
 }
 
 const [state, setState] = createStore<PaneState>({
   orientation: "single",
   secondaryPath: null,
   focusedPane: "primary",
+  splitRatio: 0.5,
 });
 
 /**
@@ -104,12 +115,21 @@ export const paneStore = {
   },
 
   closeSplit() {
-    setState({ orientation: "single", focusedPane: "primary" });
+    setState({ orientation: "single", focusedPane: "primary", splitRatio: 0.5 });
   },
 
   /** Records which pane (primary or secondary) last had user focus/interaction. */
   setFocusedPane(pane: FocusedPane) {
     if (state.focusedPane !== pane) setState({ focusedPane: pane });
+  },
+
+  /** Updates the primary/secondary split ratio while dragging the splitter handle. */
+  setSplitRatio(ratio: number) {
+    const clamped = Math.min(
+      MAX_SPLIT_RATIO,
+      Math.max(MIN_SPLIT_RATIO, ratio),
+    );
+    setState("splitRatio", clamped);
   },
 
   /**

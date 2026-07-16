@@ -308,6 +308,12 @@ export function SplitPaneView() {
 
   const handleTabClose = (tabId: string, e: MouseEvent) => {
     e.stopPropagation();
+    if (tabs.state.tabs.length === 1) {
+      // Closing the last tab in the split pane closes the split entirely —
+      // a secondary pane with zero tabs doesn't make sense.
+      paneStore.closeSplit();
+      return;
+    }
     tabs.closeTab(tabId);
   };
 
@@ -353,7 +359,9 @@ export function SplitPaneView() {
           <For each={tabs.state.tabs}>
             {(tab) => {
               const isActive = () => tabs.state.activeTabId === tab.id;
-              const canClose = () => tabs.state.tabs.length > 1;
+              // Unlike the primary pane, the secondary pane's last tab still
+              // shows its close button — closing it closes the whole split.
+              const canClose = () => true;
               return (
                 <button
                   type="button"

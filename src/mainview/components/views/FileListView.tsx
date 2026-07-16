@@ -143,6 +143,7 @@ export function FileListView(): JSX.Element {
 
   let containerRef!: HTMLDivElement;
   let tbodyRef!: HTMLTableSectionElement;
+  let splitZoneRef: HTMLDivElement | undefined;
   let breadcrumbInputRef: HTMLInputElement | undefined;
   let operationDialogRef: HTMLDivElement | undefined;
   let operationDialogInputRef: HTMLInputElement | undefined;
@@ -1250,6 +1251,35 @@ export function FileListView(): JSX.Element {
     });
   });
 
+  const handleSplitterMouseDown = (event: MouseEvent) => {
+    if (!splitZoneRef) return;
+    event.preventDefault();
+
+    const orientation = paneStore.state.orientation;
+    const rect = splitZoneRef.getBoundingClientRect();
+    const isVertical = orientation === "vertical";
+
+    document.body.style.cursor = isVertical ? "col-resize" : "row-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (moveEvent: MouseEvent) => {
+      const ratio = isVertical
+        ? (moveEvent.clientX - rect.left) / rect.width
+        : (moveEvent.clientY - rect.top) / rect.height;
+      paneStore.setSplitRatio(ratio);
+    };
+
+    const handlePointerUp = () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", handlePointerMove);
+      window.removeEventListener("mouseup", handlePointerUp);
+    };
+
+    window.addEventListener("mousemove", handlePointerMove);
+    window.addEventListener("mouseup", handlePointerUp);
+  };
+
   return (
     <div
       ref={containerRef}
@@ -1478,11 +1508,23 @@ export function FileListView(): JSX.Element {
       </div>
 
       <div
+        ref={splitZoneRef}
         class="split-zone"
         classList={{
           vertical: paneStore.state.orientation === "vertical",
           horizontal: paneStore.state.orientation === "horizontal",
         }}
+        style={
+          paneStore.state.orientation === "vertical"
+            ? {
+                "grid-template-columns": `minmax(0, ${paneStore.state.splitRatio}fr) 6px minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
+              }
+            : paneStore.state.orientation === "horizontal"
+              ? {
+                  "grid-template-rows": `minmax(0, ${paneStore.state.splitRatio}fr) 6px minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
+                }
+              : undefined
+        }
       >
         <section
           class="pane"
@@ -2314,6 +2356,7 @@ export function FileListView(): JSX.Element {
               vertical: paneStore.state.orientation === "vertical",
               horizontal: paneStore.state.orientation === "horizontal",
             }}
+            onMouseDown={handleSplitterMouseDown}
           />
           <SplitPaneView />
         </Show>

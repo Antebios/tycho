@@ -35,7 +35,13 @@ import {
   buildErrorFeedbackMessage as buildErrorFeedbackMessagePure,
   buildPasteSuccessMessage,
   buildBreadcrumbSegments,
+  inferFileType,
 } from "../../utils/fileListViewHelpers";
+import {
+  createColumnLayoutController,
+  COLUMN_LABELS,
+  type ColumnKey,
+} from "../../utils/columnLayoutController";
 import type {
   DirectoryListing,
   FileEntry,
@@ -44,31 +50,6 @@ import type {
 } from "../../../types/tauri.types";
 import "./FileListView.css";
 
-function inferFileType(name: string): string {
-  const ext = name.split(".").pop()?.toLowerCase() || "";
-  if (!ext) return "File";
-  const typeMap: Record<string, string> = {
-    txt: "Text",
-    md: "Markdown",
-    json: "JSON",
-    js: "JS",
-    ts: "TypeScript",
-    tsx: "TSX",
-    jsx: "JSX",
-    css: "CSS",
-    html: "HTML",
-    png: "Image",
-    jpg: "Image",
-    jpeg: "Image",
-    gif: "Image",
-    svg: "Image",
-    pdf: "PDF",
-    zip: "Archive",
-    tar: "Archive",
-    gz: "Archive",
-  };
-  return typeMap[ext] || ext.toUpperCase();
-}
 
 type OperationFeedback = {
   kind: "success" | "error" | "info";
@@ -95,34 +76,19 @@ type FileOperationRunOptions = {
 };
 
 export function FileListView(): JSX.Element {
-  type ColumnKey = SortBy;
-  const DEFAULT_COLUMN_ORDER: ColumnKey[] = [
-    "name",
-    "type",
-    "modified",
-    "size",
-  ];
-  const COLUMN_LABELS: Record<ColumnKey, string> = {
-    name: "Name",
-    type: "Type",
-    modified: "Modified",
-    size: "Size",
-  };
-  const MIN_COLUMN_WIDTH: Record<ColumnKey, number> = {
-    name: 160,
-    type: 100,
-    modified: 140,
-    size: 90,
-  };
+  const columnLayout = createColumnLayoutController();
+  const {
+    columnOrder,
+    columnWidths,
+    draggingColumn,
+    columnDropPreview,
+    columnDragGhost,
+    setColumnHeaderRef,
+    beginResize,
+    handleColumnMouseDown,
+    consumeSortClickSuppression,
+  } = columnLayout;
 
-  const [columnWidths, setColumnWidths] = createSignal<
-    Record<ColumnKey, number>
-  >({
-    name: 420,
-    type: 170,
-    modified: 220,
-    size: 110,
-  });
   const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
   const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
@@ -140,22 +106,6 @@ export function FileListView(): JSX.Element {
     const activeTabId = directoryTabsStore.state.activeTabId;
     if (activeTabId) directoryTabsStore.setTabViewMode(activeTabId, mode);
   };
-  const [columnOrder, setColumnOrder] =
-    createSignal<ColumnKey[]>(DEFAULT_COLUMN_ORDER);
-  const [draggingColumn, setDraggingColumn] = createSignal<ColumnKey | null>(
-    null,
-  );
-  type ColumnDropPreview = { target: ColumnKey; position: "before" | "after" };
-  type ColumnDragGhost = {
-    label: string;
-    x: number;
-    y: number;
-    width: number;
-  };
-  const [columnDropPreview, setColumnDropPreview] =
-    createSignal<ColumnDropPreview | null>(null);
-  const [columnDragGhost, setColumnDragGhost] =
-    createSignal<ColumnDragGhost | null>(null);
   const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
   type TabDropPreview = { targetId: string; position: "before" | "after" };
   type TabDragGhost = {
@@ -177,47 +127,11 @@ export function FileListView(): JSX.Element {
   const [isOperationDialogSubmitting, setIsOperationDialogSubmitting] =
     createSignal(false);
 
-  let removeResizeListeners: (() => void) | null = null;
   let copyStateTimeout: number | undefined;
   let operationFeedbackTimeout: number | undefined;
 
-  const beginResize = (column: ColumnKey, event: MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const startX = event.clientX;
-    const startWidth = columnWidths()[column];
-
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-
-    const handlePointerMove = (moveEvent: MouseEvent) => {
-      const delta = moveEvent.clientX - startX;
-      const nextWidth = Math.max(MIN_COLUMN_WIDTH[column], startWidth + delta);
-      setColumnWidths((prev) => ({ ...prev, [column]: nextWidth }));
-    };
-
-    const handlePointerUp = () => {
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      window.removeEventListener("mousemove", handlePointerMove);
-      window.removeEventListener("mouseup", handlePointerUp);
-      removeResizeListeners = null;
-    };
-
-    window.addEventListener("mousemove", handlePointerMove);
-    window.addEventListener("mouseup", handlePointerUp);
-
-    removeResizeListeners = () => {
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      window.removeEventListener("mousemove", handlePointerMove);
-      window.removeEventListener("mouseup", handlePointerUp);
-    };
-  };
-
   onCleanup(() => {
-    removeResizeListeners?.();
+    columnLayout.dispose();
     if (copyStateTimeout !== undefined) {
       window.clearTimeout(copyStateTimeout);
     }
@@ -225,6 +139,7 @@ export function FileListView(): JSX.Element {
       window.clearTimeout(operationFeedbackTimeout);
     }
   });
+
 
   let containerRef!: HTMLDivElement;
   let tbodyRef!: HTMLTableSectionElement;
@@ -1002,8 +917,7 @@ export function FileListView(): JSX.Element {
   // There is intentionally no reactive createEffect here to avoid feedback loops.
 
   const handleSort = (column: SortBy) => {
-    if (suppressNextSortClick) {
-      suppressNextSortClick = false;
+    if (consumeSortClickSuppression()) {
       return;
     }
     if (fileListStore.sortBy === column) {
@@ -1020,124 +934,8 @@ export function FileListView(): JSX.Element {
       </span>
     ) : null;
 
-  let columnDragStartX = 0;
-  let isColumnDragThresholdMet = false;
-  let suppressNextSortClick = false;
-  const columnHeaderRefs: Partial<Record<ColumnKey, HTMLTableCellElement>> = {};
   let suppressNextTabClick = false;
   const tabRefs: Record<string, HTMLButtonElement> = {};
-
-  const getColumnDropPreview = (
-    sourceColumn: ColumnKey,
-    clientX: number,
-  ): ColumnDropPreview | null => {
-    const order = columnOrder();
-    if (order.length === 0) return null;
-
-    const refs = order
-      .map((column) => ({ column, el: columnHeaderRefs[column] }))
-      .filter((item): item is { column: ColumnKey; el: HTMLTableCellElement } =>
-        Boolean(item.el),
-      );
-
-    if (refs.length === 0) return null;
-
-    const first = refs[0];
-    const last = refs[refs.length - 1];
-    const firstRect = first.el.getBoundingClientRect();
-    const lastRect = last.el.getBoundingClientRect();
-
-    if (clientX <= firstRect.left) {
-      return { target: first.column, position: "before" };
-    }
-    if (clientX >= lastRect.right) {
-      return { target: last.column, position: "after" };
-    }
-
-    for (const { column, el } of refs) {
-      const rect = el.getBoundingClientRect();
-      if (clientX < rect.left || clientX > rect.right) continue;
-      if (column === sourceColumn) return null;
-      return {
-        target: column,
-        position: clientX < rect.left + rect.width / 2 ? "before" : "after",
-      };
-    }
-
-    return null;
-  };
-
-  const applyColumnReorder = (
-    sourceColumn: ColumnKey,
-    preview: ColumnDropPreview,
-  ) => {
-    setColumnOrder((prev) => {
-      const sourceIndex = prev.indexOf(sourceColumn);
-      const targetIndex = prev.indexOf(preview.target);
-      if (sourceIndex === -1 || targetIndex === -1) {
-        return prev;
-      }
-
-      const next = [...prev];
-      next.splice(sourceIndex, 1);
-      const insertionBase = next.indexOf(preview.target);
-      const insertionIndex =
-        preview.position === "after" ? insertionBase + 1 : insertionBase;
-      next.splice(insertionIndex, 0, sourceColumn);
-      return next;
-    });
-  };
-
-  const handleColumnMouseDown = (column: ColumnKey, event: MouseEvent) => {
-    if ((event.target as HTMLElement).closest(".file-list-resize-handle")) {
-      return;
-    }
-
-    columnDragStartX = event.clientX;
-    isColumnDragThresholdMet = false;
-    setDraggingColumn(column);
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const distance = Math.abs(moveEvent.clientX - columnDragStartX);
-      if (distance > 5 && !isColumnDragThresholdMet) {
-        isColumnDragThresholdMet = true;
-      }
-
-      if (!isColumnDragThresholdMet) {
-        return;
-      }
-
-      setColumnDropPreview(getColumnDropPreview(column, moveEvent.clientX));
-      setColumnDragGhost({
-        label: COLUMN_LABELS[column],
-        x: moveEvent.clientX + 14,
-        y: moveEvent.clientY + 10,
-        width: columnHeaderRefs[column]?.getBoundingClientRect().width ?? 140,
-      });
-    };
-
-    const handleMouseUp = () => {
-      if (isColumnDragThresholdMet) {
-        suppressNextSortClick = true;
-        const preview = columnDropPreview();
-        if (preview) {
-          applyColumnReorder(column, preview);
-        }
-        window.setTimeout(() => {
-          suppressNextSortClick = false;
-        }, 0);
-      }
-
-      setDraggingColumn(null);
-      setColumnDropPreview(null);
-      setColumnDragGhost(null);
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-  };
 
   const renderEntryCell = (column: ColumnKey, entry: FileEntry) => {
     switch (column) {
@@ -2444,9 +2242,7 @@ export function FileListView(): JSX.Element {
                             columnDropPreview()?.position === "after";
                           return (
                             <th
-                              ref={(el) => {
-                                columnHeaderRefs[column] = el;
-                              }}
+                              ref={(el) => setColumnHeaderRef(column, el)}
                               class={`file-list-column file-list-column-${column}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
                               onMouseDown={(event) =>
                                 handleColumnMouseDown(column, event)

@@ -158,3 +158,34 @@ export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
 
   return segments;
 }
+
+/**
+ * Infer a short, human-readable "file type" label from a filename's
+ * extension (e.g. "photo.png" -> "Image"). Shared between the primary
+ * pane's and split-pane secondary view's List-mode "Type" column.
+ */
+export function inferFileType(name: string): string {
+  const ext = name.split(".").pop()?.toLowerCase() || "";
+  if (!ext) return "File";
+  const typeMap: Record<string, string> = {
+    txt: "Text",
+    md: "Markdown",
+    json: "JSON",
+    js: "JS",
+    ts: "TypeScript",
+    tsx: "TSX",
+    jsx: "JSX",
+    css: "CSS",
+    html: "HTML",
+    png: "Image",
+    jpg: "Image",
+    jpeg: "Image",
+    gif: "Image",
+    svg: "Image",
+    pdf: "PDF",
+    zip: "Archive",
+    tar: "Archive",
+    gz: "Archive",
+  };
+  return typeMap[ext] || ext.toUpperCase();
+}

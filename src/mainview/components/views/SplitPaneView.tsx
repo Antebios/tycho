@@ -1,4 +1,4 @@
-import { Show, For, createEffect, createSignal, untrack } from "solid-js";
+import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
 import {
@@ -7,7 +7,16 @@ import {
   type SortBy,
 } from "../../state/fileListStore";
 import { settingsStore, type ViewMode } from "../../state/settingsStore";
-import { buildBreadcrumbSegments } from "../../utils/fileListViewHelpers";
+import {
+  buildBreadcrumbSegments,
+  inferFileType,
+} from "../../utils/fileListViewHelpers";
+import {
+  createColumnLayoutController,
+  COLUMN_LABELS,
+  DEFAULT_COLUMN_WIDTHS,
+  type ColumnKey,
+} from "../../utils/columnLayoutController";
 import { isTauriRuntime } from "../../utils/tauri";
 import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
 
@@ -22,7 +31,10 @@ import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
  * Deliberately mirrors FileListView's chrome (tab strip, then breadcrumb +
  * nav buttons + view-mode toggles [+ optional Copy/Edit Path]) so both
  * panes look and behave identically — the only secondary-only addition is
- * the (opt-in, off by default) "close split" button.
+ * the (opt-in, off by default) "close split" button. The List-mode table
+ * also mirrors the primary pane's sortable/resizable/reorderable columns
+ * (see ../../utils/columnLayoutController.ts), rather than a stripped-down
+ * fixed-width table.
  *
  * Scope note: mutation actions (create/rename/delete/paste, drag & drop)
  * are intentionally left to the primary pane for this pass — the secondary
@@ -34,6 +46,80 @@ export function SplitPaneView() {
   const controller = paneStore.getSecondaryController();
   const { state, actions, filteredAndSortedEntries } = controller;
   const tabs = paneStore.getSecondaryTabs();
+
+  const columnLayout = createColumnLayoutController({
+    // Slightly narrower defaults than the primary pane, since a split pane
+    // typically has less horizontal room to work with.
+    defaultWidths: {
+      ...DEFAULT_COLUMN_WIDTHS,
+      name: 240,
+      modified: 170,
+    },
+  });
+  const {
+    columnOrder,
+    columnWidths,
+    draggingColumn,
+    columnDropPreview,
+    columnDragGhost,
+    setColumnHeaderRef,
+    beginResize,
+    handleColumnMouseDown,
+    consumeSortClickSuppression,
+  } = columnLayout;
+  onCleanup(() => columnLayout.dispose());
+
+  const handleSort = (column: SortBy) => {
+    if (consumeSortClickSuppression()) {
+      return;
+    }
+    if (state.sortBy === column) {
+      actions.toggleSortDir();
+    } else {
+      actions.setSortBy(column);
+    }
+  };
+
+  const sortArrow = (column: SortBy) =>
+    state.sortBy === column ? (
+      <span class="file-list-sort-arrow">
+        {state.sortAsc ? "↑" : "↓"}
+      </span>
+    ) : null;
+
+  const renderEntryCell = (column: ColumnKey, entry: FileEntry) => {
+    switch (column) {
+      case "name":
+        return (
+          <td class="file-list-cell file-list-cell-name">
+            <span class="file-list-icon">
+              {entry.isDirectory ? "📁" : "📄"}
+            </span>
+            <span class="file-list-name">{entry.name}</span>
+          </td>
+        );
+      case "type":
+        return (
+          <td class="file-list-cell file-list-cell-type">
+            {entry.isDirectory ? "Folder" : inferFileType(entry.name)}
+          </td>
+        );
+      case "modified":
+        return (
+          <td class="file-list-cell file-list-cell-modified">
+            {formatModified(entry.modified)}
+          </td>
+        );
+      case "size":
+        return (
+          <td class="file-list-cell file-list-cell-size">
+            {entry.isDirectory ? "—" : formatSize(entry.size)}
+          </td>
+        );
+      default:
+        return null;
+    }
+  };
 
   const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
@@ -616,22 +702,52 @@ export function SplitPaneView() {
         <Show when={activeViewMode() === "list"}>
           <div class="file-list-table-wrap">
             <table class="file-list-table">
+              <colgroup>
+                <For each={columnOrder()}>
+                  {(column) => (
+                    <col style={{ width: `${columnWidths()[column]}px` }} />
+                  )}
+                </For>
+              </colgroup>
               <thead>
                 <tr class="file-list-header-row">
-                  <th
-                    class="file-list-column file-list-column-name"
-                    onClick={() =>
-                      state.sortBy === ("name" as SortBy)
-                        ? actions.toggleSortDir()
-                        : actions.setSortBy("name")
-                    }
-                  >
-                    Name
-                  </th>
-                  <th class="file-list-column file-list-column-size">Size</th>
-                  <th class="file-list-column file-list-column-modified">
-                    Modified
-                  </th>
+                  <For each={columnOrder()}>
+                    {(column) => {
+                      const isDragging = () => draggingColumn() === column;
+                      const isDropBefore = () =>
+                        columnDropPreview()?.target === column &&
+                        columnDropPreview()?.position === "before";
+                      const isDropAfter = () =>
+                        columnDropPreview()?.target === column &&
+                        columnDropPreview()?.position === "after";
+                      return (
+                        <th
+                          ref={(el) => setColumnHeaderRef(column, el)}
+                          class={`file-list-column file-list-column-${column}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
+                          onMouseDown={(event) =>
+                            handleColumnMouseDown(column, event)
+                          }
+                        >
+                          <button
+                            type="button"
+                            class={`file-list-column-btn${column === "size" ? " file-list-column-btn-size" : ""}`}
+                            onClick={() => handleSort(column)}
+                          >
+                            <span class="file-list-column-label">
+                              {COLUMN_LABELS[column]}
+                            </span>
+                            {sortArrow(column)}
+                          </button>
+                          <div
+                            class="file-list-resize-handle"
+                            role="separator"
+                            aria-orientation="vertical"
+                            onMouseDown={(event) => beginResize(column, event)}
+                          />
+                        </th>
+                      );
+                    }}
+                  </For>
                 </tr>
               </thead>
               <tbody>
@@ -645,25 +761,30 @@ export function SplitPaneView() {
                       onDblClick={() => handleRowDblClick(entry)}
                       onContextMenu={(e) => handleRowContextMenu(e, entry)}
                     >
-                      <td class="file-list-cell-name">
-                        <span
-                          class={`file-list-icon${
-                            entry.isDirectory ? " folder" : ""
-                          }`}
-                        >
-                          {entry.isDirectory ? "📁" : "📄"}
-                        </span>
-                        {entry.name}
-                      </td>
-                      <td>{entry.isDirectory ? "—" : formatSize(entry.size)}</td>
-                      <td>{formatModified(entry.modified)}</td>
+                      <For each={columnOrder()}>
+                        {(column) => renderEntryCell(column, entry)}
+                      </For>
                     </tr>
                   )}
                 </For>
               </tbody>
             </table>
           </div>
+
+          <Show when={columnDragGhost() !== null}>
+            <div
+              class="file-list-column-drag-ghost"
+              style={{
+                left: `${columnDragGhost()!.x}px`,
+                top: `${columnDragGhost()!.y}px`,
+                width: `${Math.max(120, columnDragGhost()!.width)}px`,
+              }}
+            >
+              {columnDragGhost()!.label}
+            </div>
+          </Show>
         </Show>
+
 
         <div class="file-list-footer">
           {filteredAndSortedEntries().length} item

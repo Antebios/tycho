@@ -67,7 +67,7 @@ build:linux:
   before_script:
     # Tauri's Linux bundler needs webkit2gtk/gtk3/appindicator/librsvg at
     # build time; patchelf + file are used by the AppImage bundler step.
-    - pacman -Syu --noconfirm --needed base-devel curl webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg patchelf file openssl
+    - pacman -Syu --noconfirm --needed base-devel curl unzip webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg patchelf file openssl
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
     # With CARGO_HOME set above, rustup writes its env file to
     # "$CARGO_HOME/env" (not "$HOME/.cargo/env") — source that instead.

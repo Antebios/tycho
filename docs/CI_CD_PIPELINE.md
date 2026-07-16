@@ -85,11 +85,15 @@ Runs on the `docker` runner using the official `archlinux:latest` image.
    plus `base-devel`/`patchelf`/`file` for the AppImage step itself,
    `unzip`, which the Bun installer script requires, `xdg-utils`, which
    provides `xdg-open` — required by the Tauri AppImage bundler even though
-   it's never actually invoked in this headless build — and `fuse2`, which
+   it's never actually invoked in this headless build — `fuse2`, which
    provides `libfuse.so.2`: `linuxdeploy` (an AppImage itself, downloaded by
    the bundler) needs that shared library present just to start, even when
    `APPIMAGE_EXTRACT_AND_RUN=1` (set below) tells it to skip actually
-   FUSE-mounting itself. None of this ships in the base Arch image.
+   FUSE-mounting itself — and `gdk-pixbuf2`, which `linuxdeploy`'s GTK
+   plugin needs at `/usr/lib/gdk-pixbuf-2.0/2.10.0` to install GDK PixBuf
+   loaders into the AppDir (`base-devel`/`gtk3` don't pull it in
+   transitively on a minimal Arch image). None of this ships in the base
+   Arch image.
 2. Installs Rust via `rustup` and Bun via its official installer script
    (neither ships in the base Arch image).
 3. Runs `NO_STRIP=true bun run tauri build --bundles appimage`.

@@ -1,6 +1,6 @@
 ﻿# MVP1 Stage 3: File Management UI
 
-Status: In Progress (May 2026)
+Status: Complete
 
 ## Objective
 Build user-facing file management components beyond the shell and tree primitives.
@@ -29,9 +29,7 @@ Build user-facing file management components beyond the shell and tree primitive
 - Stage 3.4 partial: Ctrl/Cmd+left-click on directory rows in file list opens in new tab.
 
 ## Remaining
-- File operation commands in context menus (copy/cut/paste/delete/rename) and shortcut support.
-- Integration with backend/file operations and state persistence.
-- Workspace/tab persistence integration for center directory tabs.
+No open items — Stage 3 is complete. File operation commands (copy/cut/paste/delete/rename, new file/folder) are implemented in `FileListView.tsx` via context menus, keyboard shortcuts, and an app-native operation dialog (no browser `prompt`/`confirm`). Workspace/tab persistence for center directory tabs is delivered as part of Stage 4.
 
 ## Completed in Latest Pass (April 15, 2026)
 - Stage 3.3 complete: breadcrumb deep-path truncation with ellipsis (max-width: 120px per segment, 200px for current)

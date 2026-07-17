@@ -3,6 +3,7 @@ import { createEffect } from "solid-js";
 import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
 import { workspaceStore } from "./workspaceStore";
+import { filterOptionsStore } from "./filterOptionsStore";
 import {
   sortEntries,
   filterAndSortEntries,
@@ -159,6 +160,7 @@ export function createFileListController(
         state.filterText,
         state.sortBy,
         state.sortAsc,
+        filterOptionsStore.state,
       ),
   };
 }
@@ -188,6 +190,7 @@ export const filteredAndSortedEntries =
 
 export { formatSize, formatModified } from "../utils/formatters";
 export { getNextSelectionIndex } from "../utils/fileListStoreHelpers";
+export { resolveTypeAheadMatch } from "../utils/fileListStoreHelpers";
 
 /**
  * Auto-load file list when explorer's selected path changes.

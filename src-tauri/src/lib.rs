@@ -1,4 +1,5 @@
 use base64::Engine;
+use regex::{escape, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -635,6 +636,526 @@ fn get_home_directory() -> Result<String, String> {
         .map(|path| path.display().to_string())
 }
 
+// -----------------------------------------------------------------------
+// Search: powers the Search side panel's advanced (recursive filename +
+// file-content) search, in addition to the client-side quick filter that
+// operates on an already-loaded directory listing.
+// -----------------------------------------------------------------------
+
+const SEARCH_CONTENT_MAX_BYTES: u64 = 2 * 1024 * 1024; // 2 MB
+const SEARCH_MAX_MATCHES_PER_FILE: usize = 5;
+const SEARCH_MAX_VISITED_ENTRIES: usize = 20_000;
+const SEARCH_DEFAULT_MAX_RESULTS: usize = 500;
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum SearchMode {
+    Name,
+    Content,
+    /// Filters by filename (`name_pattern`) first, then searches the
+    /// content of only the files that passed that filter — e.g. "search
+    /// for `TODO` only inside `*.rs` files".
+    Combined,
+}
+
+/// Which kinds of entries an advanced search should consider — an
+/// independent filter from `SearchMode` (which governs *how* a match is
+/// found: by name vs. by content), letting a "content" search still be
+/// scoped to files only (the common case) while a "name" search can be
+/// narrowed to just directories.
+#[derive(Deserialize, Clone, Copy, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+enum SearchEntryType {
+    #[default]
+    Any,
+    Files,
+    Directories,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchRequest {
+    root_path: String,
+    query: String,
+    mode: SearchMode,
+    use_regex: bool,
+    case_sensitive: bool,
+    whole_word: bool,
+    include_subdirectories: bool,
+    max_results: Option<usize>,
+    /// Filename pattern used only in `SearchMode::Combined` to narrow which
+    /// files get content-searched. Ignored in `Name`/`Content` modes.
+    name_pattern: Option<String>,
+    #[serde(default)]
+    entry_type: SearchEntryType,
+    min_size: Option<u64>,
+    max_size: Option<u64>,
+    /// Unix timestamps (seconds) — inclusive bounds on last-modified time.
+    modified_after: Option<u64>,
+    modified_before: Option<u64>,
+    /// Unix timestamps (seconds) — inclusive bounds on file creation
+    /// ("birth") time. Not all filesystems report this; entries whose
+    /// creation time can't be read are excluded whenever either bound is
+    /// set (see `SearchFilters::matches_metadata`).
+    created_after: Option<u64>,
+    created_before: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchNameMatch {
+    name: String,
+    path: String,
+    is_directory: bool,
+    size: u64,
+    modified: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchContentMatch {
+    path: String,
+    name: String,
+    line_number: usize,
+    line_text: String,
+    match_start: usize,
+    match_end: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchResponse {
+    name_matches: Vec<SearchNameMatch>,
+    content_matches: Vec<SearchContentMatch>,
+    truncated: bool,
+}
+
+/// Builds the compiled matcher for a search request. Plain-text queries are
+/// escaped before compiling so special regex characters are treated
+/// literally; `whole_word` wraps the resulting pattern in `\b...\b`
+/// boundaries regardless of whether the query is a raw regex or literal
+/// text, since "whole word" is a reasonable independent modifier layered on
+/// top of either.
+fn build_search_regex(
+    query: &str,
+    use_regex: bool,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> Result<Regex, String> {
+    let base_pattern = if use_regex {
+        query.to_string()
+    } else {
+        escape(query)
+    };
+
+    let pattern = if whole_word {
+        format!(r"\b(?:{})\b", base_pattern)
+    } else {
+        base_pattern
+    };
+
+    RegexBuilder::new(&pattern)
+        .case_insensitive(!case_sensitive)
+        .build()
+        .map_err(|e| format!("Invalid search pattern: {e}"))
+}
+
+/// Converts a filesystem timestamp (`Metadata::modified()`/`created()`,
+/// which return `io::Result<SystemTime>`) into Unix seconds, or `None` if
+/// unsupported/unavailable on this platform or filesystem.
+fn file_time_secs(time: std::io::Result<std::time::SystemTime>) -> Option<u64> {
+    time.ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+}
+
+/// File-metadata search constraints, independent of the name/content text
+/// match: entry type (files/directories/any), size range, and
+/// last-modified/created date ranges. Bundled separately from
+/// `SearchRequest` so `search_directory` doesn't need to know about every
+/// request field, and so `has_metadata_constraints()` can gate an extra
+/// `metadata()` syscall per visited entry only when it's actually needed.
+struct SearchFilters {
+    entry_type: SearchEntryType,
+    min_size: Option<u64>,
+    max_size: Option<u64>,
+    modified_after: Option<u64>,
+    modified_before: Option<u64>,
+    created_after: Option<u64>,
+    created_before: Option<u64>,
+}
+
+impl SearchFilters {
+    fn from_request(request: &SearchRequest) -> Self {
+        Self {
+            entry_type: request.entry_type,
+            min_size: request.min_size,
+            max_size: request.max_size,
+            modified_after: request.modified_after,
+            modified_before: request.modified_before,
+            created_after: request.created_after,
+            created_before: request.created_before,
+        }
+    }
+
+    fn has_metadata_constraints(&self) -> bool {
+        self.min_size.is_some()
+            || self.max_size.is_some()
+            || self.modified_after.is_some()
+            || self.modified_before.is_some()
+            || self.created_after.is_some()
+            || self.created_before.is_some()
+    }
+
+    fn has_any_constraints(&self) -> bool {
+        self.entry_type != SearchEntryType::Any || self.has_metadata_constraints()
+    }
+
+    fn matches_entry_type(&self, is_dir: bool) -> bool {
+        match self.entry_type {
+            SearchEntryType::Any => true,
+            SearchEntryType::Files => !is_dir,
+            SearchEntryType::Directories => is_dir,
+        }
+    }
+
+    /// Size filters only apply to files — directory "size" as reported by
+    /// the filesystem (e.g. a fixed 4KB inode block) isn't meaningful to a
+    /// user filtering by file size, so directories always pass this part
+    /// of the check regardless of the requested range.
+    fn matches_metadata(&self, metadata: &fs::Metadata, is_dir: bool) -> bool {
+        if !is_dir {
+            if let Some(min) = self.min_size {
+                if metadata.len() < min {
+                    return false;
+                }
+            }
+            if let Some(max) = self.max_size {
+                if metadata.len() > max {
+                    return false;
+                }
+            }
+        }
+
+        if self.modified_after.is_some() || self.modified_before.is_some() {
+            match file_time_secs(metadata.modified()) {
+                Some(secs) => {
+                    if let Some(after) = self.modified_after {
+                        if secs < after {
+                            return false;
+                        }
+                    }
+                    if let Some(before) = self.modified_before {
+                        if secs > before {
+                            return false;
+                        }
+                    }
+                }
+                // Filter requested but the filesystem/platform can't report
+                // it for this entry — exclude rather than guess.
+                None => return false,
+            }
+        }
+
+        if self.created_after.is_some() || self.created_before.is_some() {
+            match file_time_secs(metadata.created()) {
+                Some(secs) => {
+                    if let Some(after) = self.created_after {
+                        if secs < after {
+                            return false;
+                        }
+                    }
+                    if let Some(before) = self.created_before {
+                        if secs > before {
+                            return false;
+                        }
+                    }
+                }
+                None => return false,
+            }
+        }
+
+        true
+    }
+}
+
+struct SearchAccumulator {
+    name_matches: Vec<SearchNameMatch>,
+    content_matches: Vec<SearchContentMatch>,
+    visited: usize,
+    max_results: usize,
+    truncated: bool,
+}
+
+impl SearchAccumulator {
+    fn total(&self) -> usize {
+        self.name_matches.len() + self.content_matches.len()
+    }
+
+    fn is_full(&self) -> bool {
+        self.total() >= self.max_results
+    }
+}
+
+/// Scans a single file's lines for regex matches, appending up to
+/// `SEARCH_MAX_MATCHES_PER_FILE` content matches. Skips files that are too
+/// large or that look binary (reusing the same heuristic as file preview).
+fn search_file_contents(path: &Path, regex: &Regex, acc: &mut SearchAccumulator) {
+    let metadata = match fs::metadata(path) {
+        Ok(m) => m,
+        Err(_) => return,
+    };
+    if metadata.len() > SEARCH_CONTENT_MAX_BYTES {
+        return;
+    }
+
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(_) => return,
+    };
+    if !looks_like_text(&bytes[..bytes.len().min(4096)]) {
+        return;
+    }
+
+    let text = String::from_utf8_lossy(&bytes);
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    let mut matches_in_file = 0;
+    for (idx, line) in text.lines().enumerate() {
+        if matches_in_file >= SEARCH_MAX_MATCHES_PER_FILE || acc.is_full() {
+            break;
+        }
+        if let Some(m) = regex.find(line) {
+            acc.content_matches.push(SearchContentMatch {
+                path: path.display().to_string(),
+                name: name.clone(),
+                line_number: idx + 1,
+                line_text: line.trim().chars().take(300).collect(),
+                match_start: m.start(),
+                match_end: m.end(),
+            });
+            matches_in_file += 1;
+        }
+    }
+}
+
+/// Walks a directory (optionally recursing into subdirectories), testing
+/// filenames and/or file contents against `name_regex`/`content_regex`
+/// depending on `mode`, and narrowing candidates by `filters` (entry type /
+/// size / date ranges) first. Bounded by `acc.max_results` and
+/// `SEARCH_MAX_VISITED_ENTRIES` so a huge tree can't make a single search
+/// request run unbounded.
+fn search_directory(
+    dir: &Path,
+    mode: SearchMode,
+    name_regex: Option<&Regex>,
+    content_regex: Option<&Regex>,
+    recurse: bool,
+    filters: &SearchFilters,
+    acc: &mut SearchAccumulator,
+) {
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+
+    for entry in entries.filter_map(|e| e.ok()) {
+        if acc.is_full() || acc.visited >= SEARCH_MAX_VISITED_ENTRIES {
+            acc.truncated = true;
+            return;
+        }
+        acc.visited += 1;
+
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+
+        // Name-mode matches always need metadata for the size/modified
+        // display fields; other modes only pay for the extra stat() when a
+        // metadata filter actually requires it.
+        let metadata = if filters.has_metadata_constraints() || mode == SearchMode::Name {
+            entry.metadata().ok()
+        } else {
+            None
+        };
+
+        let qualifies = filters.matches_entry_type(is_dir)
+            && (!filters.has_metadata_constraints()
+                || metadata
+                    .as_ref()
+                    .map(|m| filters.matches_metadata(m, is_dir))
+                    .unwrap_or(false));
+
+        if qualifies {
+            match mode {
+                SearchMode::Name => {
+                    if name_regex.map(|re| re.is_match(&name)).unwrap_or(false) {
+                        acc.name_matches.push(SearchNameMatch {
+                            name: name.clone(),
+                            path: path.display().to_string(),
+                            is_directory: is_dir,
+                            size: metadata.as_ref().map(|m| m.len()).unwrap_or(0),
+                            modified: metadata
+                                .as_ref()
+                                .and_then(|m| file_time_secs(m.modified()))
+                                .unwrap_or(0),
+                        });
+                    }
+                }
+                SearchMode::Content => {
+                    if !is_dir && !acc.is_full() {
+                        if let Some(re) = content_regex {
+                            search_file_contents(&path, re, acc);
+                        }
+                    }
+                }
+                SearchMode::Combined => {
+                    // Filename narrows candidates first; only files that
+                    // pass it get their content searched.
+                    if !is_dir && !acc.is_full() {
+                        let name_ok =
+                            name_regex.map(|re| re.is_match(&name)).unwrap_or(true);
+                        if name_ok {
+                            if let Some(re) = content_regex {
+                                search_file_contents(&path, re, acc);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if is_dir && recurse && !acc.is_full() {
+            search_directory(&path, mode, name_regex, content_regex, recurse, filters, acc);
+        }
+    }
+}
+
+fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, String> {
+    let root = PathBuf::from(&request.root_path);
+    if !root.is_dir() {
+        return Err(format!("Path is not a directory: {}", request.root_path));
+    }
+
+    let filters = SearchFilters::from_request(&request);
+    let query_is_blank = request.query.trim().is_empty();
+    let name_pattern_is_blank = request
+        .name_pattern
+        .as_deref()
+        .map(|s| s.trim().is_empty())
+        .unwrap_or(true);
+
+    // A blank query (and, in Combined mode, a blank filename pattern too)
+    // with no metadata/entry-type filters means "nothing to search for" —
+    // keep the historical behavior of returning no results rather than
+    // dumping the whole tree. But filters set alongside a blank query is a
+    // deliberate "browse by metadata only" search (e.g. "show me everything
+    // modified today"), so fall back to match-everything patterns instead
+    // of short-circuiting.
+    let effectively_blank = match request.mode {
+        SearchMode::Combined => query_is_blank && name_pattern_is_blank,
+        SearchMode::Name | SearchMode::Content => query_is_blank,
+    };
+    if effectively_blank && !filters.has_any_constraints() {
+        return Ok(SearchResponse {
+            name_matches: Vec::new(),
+            content_matches: Vec::new(),
+            truncated: false,
+        });
+    }
+
+    let match_all = || Regex::new(".*").expect("static match-all pattern is always valid");
+
+    let (name_regex, content_regex): (Option<Regex>, Option<Regex>) = match request.mode {
+        SearchMode::Name => {
+            let re = if query_is_blank {
+                match_all()
+            } else {
+                build_search_regex(
+                    &request.query,
+                    request.use_regex,
+                    request.case_sensitive,
+                    request.whole_word,
+                )?
+            };
+            (Some(re), None)
+        }
+        SearchMode::Content => {
+            let re = if query_is_blank {
+                match_all()
+            } else {
+                build_search_regex(
+                    &request.query,
+                    request.use_regex,
+                    request.case_sensitive,
+                    request.whole_word,
+                )?
+            };
+            (None, Some(re))
+        }
+        SearchMode::Combined => {
+            let name_re = if name_pattern_is_blank {
+                match_all()
+            } else {
+                build_search_regex(
+                    request.name_pattern.as_deref().unwrap_or(""),
+                    request.use_regex,
+                    request.case_sensitive,
+                    request.whole_word,
+                )?
+            };
+            let content_re = if query_is_blank {
+                match_all()
+            } else {
+                build_search_regex(
+                    &request.query,
+                    request.use_regex,
+                    request.case_sensitive,
+                    request.whole_word,
+                )?
+            };
+            (Some(name_re), Some(content_re))
+        }
+    };
+
+    let mut acc = SearchAccumulator {
+        name_matches: Vec::new(),
+        content_matches: Vec::new(),
+        visited: 0,
+        max_results: request.max_results.unwrap_or(SEARCH_DEFAULT_MAX_RESULTS),
+        truncated: false,
+    };
+
+    search_directory(
+        &root,
+        request.mode,
+        name_regex.as_ref(),
+        content_regex.as_ref(),
+        request.include_subdirectories,
+        &filters,
+        &mut acc,
+    );
+
+    Ok(SearchResponse {
+        name_matches: acc.name_matches,
+        content_matches: acc.content_matches,
+        truncated: acc.truncated,
+    })
+}
+
+// Directory walks and file reads here are genuine blocking I/O — same
+// rationale as `read_dir_tree`/`list_directory` — so this is offloaded to
+// `spawn_blocking` to avoid stalling the IPC thread pool.
+#[tauri::command]
+async fn search_workspace(request: SearchRequest) -> Result<SearchResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || search_workspace_impl(request))
+        .await
+        .map_err(|e| format!("Search task failed: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -875,6 +1396,372 @@ mod tests {
         let target = temp.path().join("newdir");
         assert!(target.exists() && target.is_dir(), "directory should exist after newFolder");
     }
+
+    fn search_request(
+        root: &Path,
+        query: &str,
+        mode: SearchMode,
+        include_subdirectories: bool,
+    ) -> SearchRequest {
+        SearchRequest {
+            root_path: root.display().to_string(),
+            query: query.to_string(),
+            mode,
+            use_regex: false,
+            case_sensitive: false,
+            whole_word: false,
+            include_subdirectories,
+            max_results: None,
+            name_pattern: None,
+            entry_type: SearchEntryType::Any,
+            min_size: None,
+            max_size: None,
+            modified_after: None,
+            modified_before: None,
+            created_after: None,
+            created_before: None,
+        }
+    }
+
+    #[test]
+    fn search_workspace_finds_name_matches_in_current_directory_only() {
+        let temp = TempDirGuard::new("search-name-current");
+        fs::write(temp.path().join("alpha.txt"), "hello").unwrap();
+        fs::write(temp.path().join("beta.txt"), "world").unwrap();
+        fs::create_dir_all(temp.path().join("sub")).unwrap();
+        fs::write(temp.path().join("sub").join("alpha-nested.txt"), "hi").unwrap();
+
+        let response = search_workspace_impl(search_request(
+            temp.path(),
+            "alpha",
+            SearchMode::Name,
+            false,
+        ))
+        .expect("search should succeed");
+
+        assert_eq!(response.name_matches.len(), 1);
+        assert_eq!(response.name_matches[0].name, "alpha.txt");
+        assert!(response.content_matches.is_empty());
+    }
+
+    #[test]
+    fn search_workspace_name_matches_recurse_when_requested() {
+        let temp = TempDirGuard::new("search-name-recursive");
+        fs::create_dir_all(temp.path().join("sub")).unwrap();
+        fs::write(temp.path().join("sub").join("alpha-nested.txt"), "hi").unwrap();
+
+        let response = search_workspace_impl(search_request(
+            temp.path(),
+            "alpha",
+            SearchMode::Name,
+            true,
+        ))
+        .expect("search should succeed");
+
+        assert_eq!(response.name_matches.len(), 1);
+        assert_eq!(response.name_matches[0].name, "alpha-nested.txt");
+    }
+
+    #[test]
+    fn search_workspace_content_mode_finds_matching_lines() {
+        let temp = TempDirGuard::new("search-content");
+        fs::write(
+            temp.path().join("notes.txt"),
+            "first line\nsecond line has needle\nthird line",
+        )
+        .unwrap();
+
+        let response = search_workspace_impl(search_request(
+            temp.path(),
+            "needle",
+            SearchMode::Content,
+            false,
+        ))
+        .expect("search should succeed");
+
+        assert!(response.name_matches.is_empty());
+        assert_eq!(response.content_matches.len(), 1);
+        let hit = &response.content_matches[0];
+        assert_eq!(hit.line_number, 2);
+        assert!(hit.line_text.contains("needle"));
+    }
+
+    #[test]
+    fn search_workspace_case_sensitivity_is_respected() {
+        let temp = TempDirGuard::new("search-case");
+        fs::write(temp.path().join("Alpha.txt"), "x").unwrap();
+
+        let mut request = search_request(temp.path(), "alpha", SearchMode::Name, false);
+        request.case_sensitive = true;
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert!(response.name_matches.is_empty(), "case-sensitive search should not match");
+
+        let request = search_request(temp.path(), "alpha", SearchMode::Name, false);
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert_eq!(response.name_matches.len(), 1, "case-insensitive search should match");
+    }
+
+    #[test]
+    fn search_workspace_whole_word_only_matches_full_tokens() {
+        let temp = TempDirGuard::new("search-whole-word");
+        fs::write(
+            temp.path().join("notes.txt"),
+            "catalog contains cat and category",
+        )
+        .unwrap();
+
+        let mut request = search_request(temp.path(), "cat", SearchMode::Content, false);
+        request.whole_word = true;
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.content_matches.len(), 1);
+        let hit = &response.content_matches[0];
+        assert_eq!(&hit.line_text[hit.match_start..hit.match_end], "cat");
+    }
+
+    #[test]
+    fn search_workspace_truncates_when_max_results_exceeded() {
+        let temp = TempDirGuard::new("search-truncate");
+        for i in 0..5 {
+            fs::write(temp.path().join(format!("match-{i}.txt")), "x").unwrap();
+        }
+
+        let mut request = search_request(temp.path(), "match", SearchMode::Name, false);
+        request.max_results = Some(2);
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.name_matches.len(), 2);
+        assert!(response.truncated);
+    }
+
+    #[test]
+    fn search_workspace_rejects_non_directory_root() {
+        let temp = TempDirGuard::new("search-invalid-root");
+        let file_path = temp.path().join("not-a-dir.txt");
+        fs::write(&file_path, "x").unwrap();
+
+        let response = search_workspace_impl(search_request(
+            &file_path,
+            "anything",
+            SearchMode::Name,
+            false,
+        ));
+
+        assert!(response.is_err());
+    }
+
+    #[test]
+    fn search_workspace_returns_empty_for_blank_query_without_metadata_filters() {
+        let temp = TempDirGuard::new("search-blank-query");
+        fs::write(temp.path().join("file.txt"), "x").unwrap();
+
+        let response = search_workspace_impl(search_request(
+            temp.path(),
+            "",
+            SearchMode::Name,
+            false,
+        ))
+        .expect("search should succeed");
+
+        assert!(response.name_matches.is_empty());
+        assert!(response.content_matches.is_empty());
+    }
+
+    #[test]
+    fn search_workspace_filters_by_size_range() {
+        let temp = TempDirGuard::new("search-size-range");
+        fs::write(temp.path().join("small.txt"), "hi").unwrap();
+        fs::write(temp.path().join("big.txt"), "x".repeat(1000)).unwrap();
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.min_size = Some(500);
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert_eq!(response.name_matches.len(), 1);
+        assert_eq!(response.name_matches[0].name, "big.txt");
+        assert_eq!(response.name_matches[0].size, 1000);
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.max_size = Some(10);
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert_eq!(response.name_matches.len(), 1);
+        assert_eq!(response.name_matches[0].name, "small.txt");
+    }
+
+    #[test]
+    fn search_workspace_size_filter_ignores_directories() {
+        let temp = TempDirGuard::new("search-size-ignores-dirs");
+        fs::create_dir_all(temp.path().join("folder")).unwrap();
+        fs::write(temp.path().join("big.txt"), "x".repeat(1000)).unwrap();
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.min_size = Some(500);
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        let names: Vec<_> = response.name_matches.iter().map(|m| m.name.as_str()).collect();
+        assert!(names.contains(&"folder"), "directories should pass size filters unaffected");
+        assert!(names.contains(&"big.txt"));
+    }
+
+    #[test]
+    fn search_workspace_filters_by_entry_type() {
+        let temp = TempDirGuard::new("search-entry-type");
+        fs::write(temp.path().join("file.txt"), "x").unwrap();
+        fs::create_dir_all(temp.path().join("folder")).unwrap();
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.entry_type = SearchEntryType::Files;
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert_eq!(response.name_matches.len(), 1);
+        assert!(!response.name_matches[0].is_directory);
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.entry_type = SearchEntryType::Directories;
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert_eq!(response.name_matches.len(), 1);
+        assert!(response.name_matches[0].is_directory);
+    }
+
+    #[test]
+    fn search_workspace_filters_by_modified_date_range() {
+        let temp = TempDirGuard::new("search-modified-range");
+        let old_path = temp.path().join("old.txt");
+        let new_path = temp.path().join("new.txt");
+        fs::write(&old_path, "x").unwrap();
+        fs::write(&new_path, "x").unwrap();
+
+        let old_time = SystemTime::now() - std::time::Duration::from_secs(365 * 24 * 3600);
+        let file = fs::File::open(&old_path).expect("failed to open old file");
+        file.set_modified(old_time).expect("failed to set mtime");
+
+        let cutoff = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            .saturating_sub(3600);
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.modified_after = Some(cutoff);
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.name_matches.len(), 1);
+        assert_eq!(response.name_matches[0].name, "new.txt");
+    }
+
+    #[test]
+    fn search_workspace_filters_by_created_date_range() {
+        let temp = TempDirGuard::new("search-created-range");
+        let file_path = temp.path().join("recent.txt");
+        fs::write(&file_path, "x").unwrap();
+
+        let metadata = fs::metadata(&file_path).unwrap();
+        let created = match metadata.created().ok().and_then(|t| {
+            t.duration_since(UNIX_EPOCH).ok()
+        }) {
+            Some(d) => d.as_secs(),
+            None => {
+                eprintln!(
+                    "skipping search_workspace_filters_by_created_date_range: \
+                     this filesystem doesn't report file creation time"
+                );
+                return;
+            }
+        };
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.created_after = Some(created.saturating_sub(60));
+        request.created_before = Some(created + 60);
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert_eq!(response.name_matches.len(), 1);
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.created_after = Some(created + 3600);
+        let response = search_workspace_impl(request).expect("search should succeed");
+        assert!(response.name_matches.is_empty());
+    }
+
+    #[test]
+    fn search_workspace_allows_metadata_only_search_with_blank_query() {
+        let temp = TempDirGuard::new("search-metadata-only");
+        fs::write(temp.path().join("small.txt"), "hi").unwrap();
+        fs::write(temp.path().join("big.txt"), "x".repeat(1000)).unwrap();
+
+        let mut request = search_request(temp.path(), "", SearchMode::Name, false);
+        request.min_size = Some(500);
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.name_matches.len(), 1);
+        assert_eq!(response.name_matches[0].name, "big.txt");
+    }
+
+    #[test]
+    fn search_workspace_combined_mode_filters_content_by_filename_pattern() {
+        let temp = TempDirGuard::new("search-combined");
+        fs::write(temp.path().join("notes.rs"), "// TODO fix this\n").unwrap();
+        fs::write(temp.path().join("notes.txt"), "// TODO fix this too\n").unwrap();
+        fs::write(temp.path().join("lib.rs"), "fn main() {}\n").unwrap();
+
+        let mut request = search_request(temp.path(), "TODO", SearchMode::Combined, false);
+        request.name_pattern = Some(r"\.rs$".to_string());
+        request.use_regex = true;
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.content_matches.len(), 1);
+        assert_eq!(response.content_matches[0].path, notes_rs_path(&temp));
+    }
+
+    #[test]
+    fn search_workspace_combined_mode_with_blank_name_pattern_searches_all_files() {
+        let temp = TempDirGuard::new("search-combined-blank-name");
+        fs::write(temp.path().join("a.rs"), "needle\n").unwrap();
+        fs::write(temp.path().join("b.txt"), "needle\n").unwrap();
+        fs::write(temp.path().join("c.txt"), "no match\n").unwrap();
+
+        let request = search_request(temp.path(), "needle", SearchMode::Combined, false);
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.content_matches.len(), 2);
+    }
+
+    #[test]
+    fn search_workspace_combined_mode_with_blank_query_lists_matching_filenames_with_no_content_matches(
+    ) {
+        let temp = TempDirGuard::new("search-combined-blank-query");
+        fs::write(temp.path().join("a.rs"), "hello\n").unwrap();
+        fs::write(temp.path().join("b.txt"), "hello\n").unwrap();
+
+        // Blank content query defaults to match-all, so every filename that
+        // passes the name pattern still gets a content match (the same
+        // "browse" semantics as Name mode's blank-query behavior) — this
+        // just confirms it doesn't error out and still filters by name.
+        let mut request = search_request(temp.path(), "", SearchMode::Combined, false);
+        request.name_pattern = Some(r"\.rs$".to_string());
+        request.use_regex = true;
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.content_matches.len(), 1);
+        assert!(response.content_matches[0].path.ends_with("a.rs"));
+    }
+
+    #[test]
+    fn search_workspace_combined_mode_recurses_into_subdirectories() {
+        let temp = TempDirGuard::new("search-combined-recurse");
+        let nested = temp.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("deep.rs"), "needle\n").unwrap();
+        fs::write(temp.path().join("shallow.txt"), "needle\n").unwrap();
+
+        let mut request = search_request(temp.path(), "needle", SearchMode::Combined, true);
+        request.name_pattern = Some(r"\.rs$".to_string());
+        request.use_regex = true;
+        let response = search_workspace_impl(request).expect("search should succeed");
+
+        assert_eq!(response.content_matches.len(), 1);
+        assert!(response.content_matches[0].path.ends_with("deep.rs"));
+    }
+
+    fn notes_rs_path(temp: &TempDirGuard) -> String {
+        temp.path().join("notes.rs").display().to_string()
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -887,7 +1774,8 @@ pub fn run() {
             list_directory,
             get_home_directory,
             execute_file_operation,
-            read_file_preview
+            read_file_preview,
+            search_workspace
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

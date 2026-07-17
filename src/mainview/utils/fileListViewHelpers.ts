@@ -22,6 +22,25 @@ export function getPathLeaf(path: string): string {
   return idx >= 0 ? normalized.slice(idx + 1) : normalized;
 }
 
+/**
+ * Return the parent directory for either POSIX or Windows-style paths.
+ * Used by search-result navigation to jump to a matched file's containing
+ * folder. Falls back to the input path when there's no parent to resolve
+ * (e.g. already a root path).
+ */
+export function getParentPath(path: string): string {
+  if (!path) return "";
+  const usesBackslash = path.includes("\\") && !path.includes("/");
+  const separator = usesBackslash ? "\\" : "/";
+  const normalized = path.replace(/[/\\]+$/, "");
+  const idx = normalized.lastIndexOf(separator);
+  if (idx < 0) return path;
+  if (idx === 0) return separator; // POSIX root
+  // Windows drive root, e.g. "C:\" — keep the trailing separator.
+  if (idx === 2 && normalized[1] === ":") return normalized.slice(0, idx + 1);
+  return normalized.slice(0, idx);
+}
+
 export type LeafNameValidation =
   | { ok: true; name: string }
   | { ok: false; message: string };

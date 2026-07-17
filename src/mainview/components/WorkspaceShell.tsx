@@ -23,6 +23,7 @@ import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
 import { directoryTabsStore } from "../state/directoryTabsStore";
 import { explorerStore, fileListNavigation } from "../state/explorerStore";
+import { typeAheadState } from "../state/typeAheadState";
 import type {
   ModuleDock,
   ModuleId,
@@ -81,7 +82,47 @@ export function WorkspaceShell(): JSX.Element {
   // -------------------------------------------------------------------------
   onMount(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      // Hover type-ahead find (see typeAheadState.ts): buffers printable
+      // characters typed while the mouse hovers a file lister pane, and
+      // resets the buffer on Escape or any of the panes' existing
+      // navigation/action shortcuts firing (so a shortcut never partially
+      // "consumes" a character as part of the type-ahead search).
+      const target = e.target as HTMLElement | null;
+      const isTypingTarget =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
+      const isNavShortcutKey =
+        e.key === "Escape" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowUp" ||
+        e.key === "Home" ||
+        e.key === "End" ||
+        e.key === "Enter" ||
+        e.key === "Delete" ||
+        e.key === "F2" ||
+        e.key === "Tab";
+
+      if (!isTypingTarget && isNavShortcutKey) {
+        typeAheadState.reset();
+      } else if (
+        !isTypingTarget &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.length === 1 &&
+        typeAheadState.state.hoveredPane
+      ) {
+        typeAheadState.append(e.key);
+      }
+
       if (!e.ctrlKey && !e.metaKey) return;
+
+      // Any Ctrl/Cmd-combo shortcut (copy/cut/paste/close-tab/etc.) also
+      // cancels an in-progress type-ahead search.
+      typeAheadState.reset();
 
       const key = e.key.toLowerCase();
 

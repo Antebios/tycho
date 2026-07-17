@@ -14,6 +14,7 @@ import {
   fileListActions,
   filteredAndSortedEntries,
   getNextSelectionIndex,
+  resolveTypeAheadMatch,
   formatSize,
   formatModified,
   type SortBy,
@@ -22,6 +23,7 @@ import { explorerStore, fileListNavigation } from "../../state/explorerStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { paneStore } from "../../state/paneStore";
 import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
+import { typeAheadState } from "../../state/typeAheadState";
 import { SplitPaneView } from "./SplitPaneView";
 import {
   settingsStore,
@@ -923,6 +925,28 @@ export function FileListView(): JSX.Element {
     }
   };
 
+  // Hover type-ahead find: react to new characters buffered while this
+  // pane is the hovered one (see typeAheadState.ts), select the first
+  // matching visible entry, and scroll it into view. Tracks `version`
+  // (not just `buffer`) so retyping the same effective prefix after a
+  // reset still re-triggers even if the buffer's string value repeats.
+  createEffect(() => {
+    void typeAheadState.state.version;
+    if (typeAheadState.state.hoveredPane !== "primary") return;
+    const buffer = typeAheadState.state.buffer;
+    if (!buffer) return;
+    const entries = filteredAndSortedEntries();
+    const match = resolveTypeAheadMatch(
+      entries,
+      buffer,
+      fileListStore.selectedIndex,
+    );
+    if (match !== null) {
+      fileListActions.selectEntry(match);
+      scrollRowIntoView(match);
+    }
+  });
+
   // Reactive auto-load: re-runs whenever explorerStore.state.selectedPath changes.
   // Runs unconditionally so the effect is always tracked reactively. IPC is only
   // invoked when running inside Tauri; the web build shows an empty/hint state.
@@ -999,28 +1023,6 @@ export function FileListView(): JSX.Element {
   };
 
   const currentPath = () => explorerStore.state.selectedPath ?? "";
-
-  /**
-   * The global toolbar's search box applies to whichever pane's active tab
-   * last had focus (see paneStore.state.focusedPane) — falls back to the
-   * primary pane whenever there's no split (or focus hasn't moved yet).
-   */
-  const isSecondaryFocused = () =>
-    paneStore.state.orientation !== "single" &&
-    paneStore.state.focusedPane === "secondary";
-
-  const activeFilterText = () =>
-    isSecondaryFocused()
-      ? paneStore.getSecondaryController().state.filterText
-      : fileListStore.filterText;
-
-  const setActiveFilterText = (value: string) => {
-    if (isSecondaryFocused()) {
-      paneStore.getSecondaryController().actions.setFilterText(value);
-    } else {
-      fileListActions.setFilterText(value);
-    }
-  };
 
   const breadcrumbSegments = () => {
     const path = currentPath();
@@ -1495,25 +1497,6 @@ export function FileListView(): JSX.Element {
             )}
           </For>
         </div>
-        <input
-          type="text"
-          class="file-list-search-input global-toolbar-search"
-          placeholder="Filter by regex (e.g., '^.*\\.ts$' for TypeScript files)"
-          value={activeFilterText()}
-          onInput={(e) =>
-            setActiveFilterText((e.target as HTMLInputElement).value)
-          }
-        />
-        {activeFilterText() && (
-          <button
-            type="button"
-            class="file-list-search-clear"
-            title="Clear search"
-            onClick={() => setActiveFilterText("")}
-          >
-            ✕
-          </button>
-        )}
         <div class="split-selector" role="group" aria-label="Split view">
           <button
             type="button"
@@ -1575,9 +1558,16 @@ export function FileListView(): JSX.Element {
           class="pane"
           data-pane="primary"
           classList={{ active: paneStore.state.orientation === "single" }}
-          onMouseDown={() => paneStore.setFocusedPane("primary")}
+          onMouseDown={() => {
+            paneStore.setFocusedPane("primary");
+            typeAheadState.reset();
+          }}
+          onMouseEnter={() => typeAheadState.setHoveredPane("primary")}
+          onMouseLeave={() =>
+            typeAheadState.state.hoveredPane === "primary" &&
+            typeAheadState.setHoveredPane(null)
+          }
         >
-
 
           <Show when={operationFeedback() !== null}>
             <div

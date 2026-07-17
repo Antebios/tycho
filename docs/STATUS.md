@@ -5,6 +5,291 @@
 - Overall status: In progress
 - Last reviewed: July 17, 2026
 
+## ✅ Header: Hid the Non-Functional "Find in Project" Bar (July 17, 2026)
+
+The "Find in project…" search box next to the app menu (top of the
+window) was a leftover non-functional stub — no search logic was ever
+wired to it. Hidden behind a `SHOW_FIND_IN_PROJECT` flag in `Header.tsx`
+(currently `false`) rather than deleted, so it's easy to re-enable once
+there's a real user-settings toggle for it.
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 21/21 (chromium).
+
+## ✅ Search Panel: Quick Filter Expanded by Default (July 17, 2026)
+
+Follow-up to the collapsible Quick Filter entry below: after making it
+collapsible, the user preferred it stay expanded by default after all
+(the collapse toggle itself is still useful — it just shouldn't start
+collapsed). Flipped `SearchView.tsx`'s `quickFilterOpen` signal default
+from `false` back to `true`; the collapse/expand toggle behavior is
+unchanged, only the initial state. Updated the affected E2E test (no
+longer needs to click "Quick Filter" to reveal the input, since it's
+already visible).
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 21/21 (chromium).
+
+## ✅ Search Panel: Quick Filter Collapsed by Default (July 17, 2026)
+
+The quick-filter bar (live per-pane filename filter, moved into the
+Search side panel per an earlier request) was always visible at the top
+of the panel, which read as an unexpected "search bar" sitting at the top
+whenever the Search panel was open. Made it collapsible, matching the
+existing "Advanced Search" section's caret/toggle pattern (see the
+follow-up entry above for the default-state change), so it can be
+collapsed once opened and out of the way, but reverted to defaulting
+expanded per user follow-up feedback.
+
+**Frontend only:** `SearchView.tsx` gained a local `quickFilterOpen`
+signal (component-local, not persisted — resets collapsed each time the
+panel is opened) and a toggle button; wrapped the filter input/toggle-row
+in `<Show>`. Updated E2E test selectors, since `.search-advanced-toggle`
+is now shared by two buttons (disambiguated via `getByRole("button", {
+name: ... })` on "Quick Filter" / "Advanced Search" text).
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 21/21 (chromium).
+
+## ✅ Advanced Search: Date Picker Doesn't Auto-Close on Selection (July 17, 2026)
+
+Follow-up to the freeze fix above: after that change, selecting a date in
+the Modified/Created calendar popup left the popup open instead of
+dismissing itself. This is a known WebKitGTK limitation (Tauri's Linux
+webview) where the native `<input type="date">` picker doesn't reliably
+auto-close itself after a date is picked, unlike Chromium/Firefox. There
+is no standard API to close it directly, so the workaround is to force
+the input to lose focus once its value is a complete date, which closes
+the popup as a side effect.
+
+**Fix:** added a shared `handleDateInput` helper in `SearchView.tsx` used
+by all 4 date inputs (Modified after/before, Created after/before): it
+still calls the existing `searchStore.set*` setter, and once
+`input.value.length === 10` (a complete `YYYY-MM-DD`), blurs the input on
+the next tick (`setTimeout(..., 0)` — blurring synchronously inside the
+picker's own commit handler gets overridden by the picker re-focusing).
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 21/21 (chromium). Note: the actual popup-closing behavior
+is a native WebKitGTK widget quirk that can only be fully confirmed in a
+real desktop Tauri build on Linux — this sandbox has no way to launch and
+visually drive the packaged app, so please confirm it resolves your
+report after your next `tauri dev`/build.
+
+## ✅ Advanced Search: Explicit Search Button for Filters (Fixes Date-Picker Freeze) (July 17, 2026)
+
+Using the "Modified"/"Created" date-range calendar widgets in Advanced
+Search could freeze the app. Root cause: every filter control (regex/case/
+whole-word toggles, entry-type buttons, size fields, date inputs,
+"Include subdirectories") re-ran the (potentially expensive, recursive)
+search immediately on every change via `scheduleSearch()`. A date picker
+can fire several `input` events in quick succession while browsing
+months/days, queuing up multiple overlapping full-tree searches faster
+than they could complete.
+
+**Fix:** filter controls (everything except the two text fields) no
+longer auto-search. Added an explicit **Search** button
+(`.search-run-btn`) next to the query fields — filters are applied when
+you click it or press Enter in a text field. The "Filenames to include"
+and "Search file contents" text fields keep their existing live/debounced
+search-as-you-type behavior, since that's cheap and was working fine.
+
+**Frontend only:** removed `scheduleSearch()` calls from `setUseRegex`,
+`setCaseSensitive`, `setWholeWord`, `setIncludeSubdirectories`,
+`setEntryType`, `setMinSizeValue`, `setMaxSizeValue`, `setSizeUnit`,
+`setModifiedAfter/Before`, `setCreatedAfter/Before`, and
+`clearMetadataFilters` in `searchStore.ts`; added the Search button in
+`SearchView.tsx`.
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 21/21 (chromium) — updated the metadata-filters test to
+click the new Search button after setting filters instead of relying on
+auto-search.
+
+## ✅ Advanced Search: Unified Filename + Content Fields (No Mode Toggle) (July 17, 2026)
+
+UX follow-up to the "Both" mode below: having separate "Filenames" /
+"File contents" / "Both" mode buttons made combining the two harder than
+it needed to be — you had to notice and click "Both" before the
+filename-pattern field even appeared. Replaced the 3-button mode toggle
+with two always-visible fields ("Filenames to include" and "Search file
+contents"); the user just fills in either or both, and the effective
+search mode is derived automatically:
+
+- both fields filled → Combined mode (content search narrowed by filename pattern)
+- only the filename field filled → Name mode (browses/filters by filename)
+- only the content field filled → Content mode
+- both blank → Name mode with a blank query, i.e. plain browse-by-metadata
+  (entry type/size/date filters still apply, matching prior default behavior)
+
+**Frontend only** — no backend changes were needed; `SearchMode`/`SearchRequest`
+already supported all three modes, this just changes how the UI decides
+which one to send. `searchStore.ts`'s `performSearch` now derives
+`{ mode, query, namePattern }` from the two field values via a new
+`deriveSearchRequestFields` helper (removed the `setMode` action and the
+mode-toggle buttons in `SearchView.tsx`). Result rendering is unaffected
+since it still keys off the (now auto-derived) `state.mode`.
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 21/21 (chromium) — updated the combined-search test to fill
+both fields directly (no mode-button click) and updated selectors/mock
+`search_workspace` content-mode handling for the two always-visible fields.
+
+## ✅ Advanced Search: Combined Filename + Content Mode, and a Result-Selection Bugfix (July 17, 2026)
+
+Follow-up to the tree view above: Advanced Search previously forced an
+either/or choice between searching filenames or file contents. Added a
+third "Both" mode: a filename pattern (e.g. `*.rs`) narrows which files
+get content-searched, so you can search for text only within files
+matching a name pattern (like VS Code's "files to include" + search text).
+
+**Backend:** `SearchMode` gained a `Combined` variant and `SearchRequest`
+gained an optional `namePattern` field (only used in Combined mode).
+`search_directory` now takes separate optional name/content regexes;
+Combined mode checks the filename pattern first (defaulting to
+match-all if blank) and only content-searches files that pass it,
+independent of recursion (subdirectories are still walked regardless, so
+matches can be found at any depth). 4 new Rust unit tests (32/32 total);
+`cargo clippy` clean (same pre-existing unrelated warning only).
+
+**Frontend:** `searchStore.ts` gained `namePattern` state + `setNamePattern`;
+`SearchView.tsx` gained a "Both" mode button and a filename-pattern input
+(shown only in Combined mode) above the content-query input. The tree view
+and flat content view both render Combined-mode results the same way as
+Content mode (grouped by file, since Combined always returns content
+matches for the files that passed the name filter).
+
+**Bugfix (found via a new E2E test, unrelated to this feature's own code
+but tightly coupled to it):** clicking a search result to navigate/select
+a file was silently selecting the *wrong* row whenever the file list's
+load order differed from its displayed (filtered + sorted) order — a
+latent bug present since search-result navigation was first built, since
+`selectedIndex` indexes into the file list's `filteredAndSortedEntries()`
+but `searchStore.ts`'s `openResult`/`selectPathWhenLoaded` computed the
+index against the raw unsorted `entries` array instead. Fixed to use
+`filteredAndSortedEntries()` for both the primary and secondary pane.
+
+**Verification:** `cargo build/test/clippy` clean (32/32 Rust tests),
+`bun run typecheck` clean, `bun run test:ts` 142/142, full E2E suite 21/21
+(chromium) including a new spec for combined-mode search and confirming
+the selection-index fix.
+
+## ✅ Search Side Panel: Quick-Filter Relocation + Advanced Search + Hover Type-Ahead Find (July 17, 2026)
+
+Follow-up UX request after MVP1 completion: the regex quick filter moved
+out of the file lister's top toolbar into the **Search** side panel (was a
+placeholder), with more options; the panel also gained recursive
+filename/file-content ("grep-like") search; and file listers gained a
+hover-activated type-ahead find (type letters while hovering, no click/
+focus needed, no visible input) with feature parity added to the secondary
+(split) pane, which previously had no keyboard row-navigation at all.
+
+**Backend:** new async `search_workspace` Tauri command (`regex` crate
+dependency added) — request includes root path, query, mode
+(`"name" | "content"`), `useRegex`/`caseSensitive`/`wholeWord`/
+`includeSubdirectories` (opt-in, off by default) flags; bounded by a
+visited-node cap, max-results cap, and per-file size/line-match caps to
+stay safe on large trees. 7 new Rust unit tests (21/21 total passing);
+`cargo clippy` clean (one pre-existing, unrelated warning only).
+
+**Quick filter:** extracted into a shared `filterOptionsStore` (mode:
+plain/regex, case-sensitive, whole-word, invert — shared across panes as
+*behavior*, unlike each pane's own persisted filter *text*) and
+`activePaneFilter.ts` (targets whichever pane last had focus, defaulting to
+primary). Removed from `FileListView.tsx`'s toolbar; now lives at the top
+of the rebuilt `SearchView.tsx`.
+
+**Advanced search:** collapsible section in `SearchView.tsx` with a
+name/content mode toggle, "include subdirectories" checkbox, and a
+debounced `searchStore.ts` wired to `search_workspace`. Clicking a result
+navigates the active pane to the match (file results select the file after
+navigating to its parent folder — Tycho has no in-app code editor, so
+there's no line-jump; the read-only Preview panel already shows the
+selected file's content).
+
+**Hover type-ahead find:** new `typeAheadState.ts` tracks which pane
+(primary/secondary) the mouse is over; a single document-level keydown
+listener in `WorkspaceShell.tsx` buffers printable characters typed while a
+pane is hovered, resolves the first matching visible entry via a new pure
+`resolveTypeAheadMatch` helper, and resets the buffer after ~700ms idle, on
+Escape, on any existing pane keyboard shortcut, or on any mouse action in a
+pane. Since the secondary/split pane previously had zero keyboard
+row-navigation, Arrow/Home/End/Enter navigation was added there too
+(mutation shortcuts like rename/delete remain primary-pane-only, per the
+secondary pane's existing navigation-only scope).
+
+**Verification:** 6 new unit tests for the type-ahead resolver plus 4 for
+the new filter options (127/127 total, no regressions); 4 new E2E specs
+covering the relocated quick filter, advanced filename search + result
+navigation, hover type-ahead selection without a click, and buffer reset on
+mouse click — full E2E suite 18/18 passing (chromium; msedge still
+unavailable in this sandbox). `bun run typecheck` clean throughout.
+
+## ✅ Advanced Search: View Results As Tree (July 17, 2026)
+
+Follow-up to the metadata filters above: recursive ("Include
+subdirectories") Advanced Search results were a flat list, making it hard
+to see where matches sat in the folder hierarchy. Added a "View results as
+tree" checkbox that renders results nested by real folder structure
+instead.
+
+**Frontend only** (no backend change needed — results already carry full
+absolute paths, and the search root is now tracked in `searchStore.ts` as
+`resultsRoot`). New pure `searchResultTree.ts` builds a nested tree from
+the flat `nameMatches`/`contentMatches` plus the root path: intermediate
+folders that weren't themselves matches still appear (mirroring the real
+hierarchy), a matched folder is flagged `isMatch` and remains clickable to
+navigate to it, and content-mode matches are grouped by file (as in the
+flat view) at their file's tree position. 5 new unit tests (142/142 total
+frontend tests).
+
+New `SearchResultTreeView.tsx` recursively renders the tree with
+per-folder expand/collapse (defaults to expanded), reusing the existing
+result-row/snippet styling. `SearchView.tsx` gained the checkbox and
+swaps between the flat list and tree view without re-running the search
+(pure display toggle).
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 142/142,
+full E2E suite 20/20 (chromium) including a new spec covering a nested
+match, folder collapse/expand, and click-to-navigate from within the tree.
+
+## ✅ Advanced Search: File Metadata Filters (July 17, 2026)
+
+Follow-up to the Search side panel above: the Advanced Search section now
+supports filtering by file metadata, not just name/content text.
+
+**New filters:** entry type (Files & folders / Files only / Folders only),
+size range (min/max, with a B/KB/MB/GB unit selector), and modified/created
+date ranges (native date inputs, inclusive of the whole selected day at
+each end). A blank query with at least one metadata filter set now runs a
+"browse by metadata only" search (e.g. "everything modified today"); a
+truly blank query with no filters still returns nothing, unchanged from
+before.
+
+**Backend (`src-tauri/src/lib.rs`):** `SearchRequest` gained `entryType`
+(`SearchEntryType` enum, defaults to "any"), `minSize`/`maxSize` (bytes),
+and `modifiedAfter`/`modifiedBefore`/`createdAfter`/`createdBefore` (Unix
+seconds) fields; a new `SearchFilters` struct centralizes the
+entry-type/metadata matching logic. `SearchNameMatch` now always includes
+`size`/`modified` so result rows can show them. Size filtering only applies
+to files (a directory's reported size isn't meaningful to filter on);
+requesting a date filter the filesystem can't report for a given entry
+excludes it rather than assuming a pass. 8 new Rust unit tests (28/28
+total); `cargo build`/`clippy` clean.
+
+**Frontend:** new `searchFilterHelpers.ts` (pure `parseSizeToBytes`,
+`parseDateToEpochSeconds`, entry-type/size-unit option lists — unit
+tested, 10 new tests, 137/137 total) wired into `searchStore.ts`'s
+`AdvancedSearchState` and `SearchView.tsx`'s new "metadata filters" block
+inside the Advanced Search section, plus a "Clear filters" action. Search
+result rows now show file size and modified date for parity with the file
+list table.
+
+**Verification:** `cargo build/test/clippy` clean (28/28), `bun run
+typecheck` clean, `bun run test:ts` 137/137, full E2E suite 19/19
+(chromium) including a new spec exercising entry-type + size-range
+filtering end-to-end.
+
 ## ✅ Cross-Pane Tab Move Implemented (July 17, 2026)
 
 Added the ability to move a directory tab between the primary and secondary

@@ -2,9 +2,12 @@ import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
 import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
+import { typeAheadState } from "../../state/typeAheadState";
 import {
   formatSize,
   formatModified,
+  getNextSelectionIndex,
+  resolveTypeAheadMatch,
   type SortBy,
 } from "../../state/fileListStore";
 import { settingsStore, type ViewMode } from "../../state/settingsStore";
@@ -311,6 +314,101 @@ export function SplitPaneView() {
   };
 
   let breadcrumbInputRef: HTMLInputElement | undefined;
+  let tbodyRef!: HTMLTableSectionElement;
+
+  const scrollRowIntoView = (index: number) => {
+    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
+      `tr[data-row-index="${index}"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  };
+
+  /**
+   * Arrow/Home/End/Enter/Escape row navigation, mirroring FileListView.tsx's
+   * `handleContainerKeyDown` for parity between the primary and secondary
+   * panes. Mutation shortcuts (copy/cut/paste/rename/delete) are
+   * intentionally NOT duplicated here — see the module doc comment: the
+   * secondary pane is a navigation-only surface.
+   */
+  const handleContainerKeyDown = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).tagName === "INPUT") return;
+
+    const entries = filteredAndSortedEntries();
+    const current = state.selectedIndex;
+
+    if (entries.length === 0) return;
+
+    switch (e.key) {
+      case "ArrowDown": {
+        e.preventDefault();
+        const next = getNextSelectionIndex(current, entries.length, "ArrowDown");
+        if (next !== null) {
+          actions.selectEntry(next);
+          scrollRowIntoView(next);
+        }
+        break;
+      }
+      case "ArrowUp": {
+        e.preventDefault();
+        const prev = getNextSelectionIndex(current, entries.length, "ArrowUp");
+        if (prev !== null) {
+          actions.selectEntry(prev);
+          scrollRowIntoView(prev);
+        }
+        break;
+      }
+      case "Home": {
+        e.preventDefault();
+        const home = getNextSelectionIndex(current, entries.length, "Home");
+        if (home !== null) {
+          actions.selectEntry(home);
+          scrollRowIntoView(home);
+        }
+        break;
+      }
+      case "End": {
+        e.preventDefault();
+        const end = getNextSelectionIndex(current, entries.length, "End");
+        if (end !== null) {
+          actions.selectEntry(end);
+          scrollRowIntoView(end);
+        }
+        break;
+      }
+      case "Enter": {
+        if (current !== null) {
+          e.preventDefault();
+          const entry = entries[current];
+          if (entry?.isDirectory) {
+            actions.setFilterText("");
+            paneStore.navigateSecondary(entry.path);
+          }
+        }
+        break;
+      }
+      case "Escape": {
+        actions.selectEntry(null);
+        break;
+      }
+    }
+  };
+
+  // Hover type-ahead find: mirrors the primary pane's effect in
+  // FileListView.tsx — reacts to buffered characters while this pane is
+  // the hovered one, selects the first matching visible entry, and
+  // scrolls it into view.
+  createEffect(() => {
+    void typeAheadState.state.version;
+    if (typeAheadState.state.hoveredPane !== "secondary") return;
+    const buffer = typeAheadState.state.buffer;
+    if (!buffer) return;
+    const entries = filteredAndSortedEntries();
+    const match = resolveTypeAheadMatch(entries, buffer, state.selectedIndex);
+    if (match !== null) {
+      actions.selectEntry(match);
+      scrollRowIntoView(match);
+    }
+  });
 
   createEffect(() => {
     if (isPathEditMode() && breadcrumbInputRef) {
@@ -439,11 +537,21 @@ export function SplitPaneView() {
     <section
       class="pane split-pane"
       data-pane="secondary"
+      tabIndex={0}
+      onKeyDown={handleContainerKeyDown}
       onClick={() => {
         setTabContextMenu(null);
         setTabStripContextMenu(null);
       }}
-      onMouseDown={() => paneStore.setFocusedPane("secondary")}
+      onMouseDown={() => {
+        paneStore.setFocusedPane("secondary");
+        typeAheadState.reset();
+      }}
+      onMouseEnter={() => typeAheadState.setHoveredPane("secondary")}
+      onMouseLeave={() =>
+        typeAheadState.state.hoveredPane === "secondary" &&
+        typeAheadState.setHoveredPane(null)
+      }
     >
       <Show when={tabContextMenu() !== null}>
         <ul
@@ -801,6 +909,7 @@ export function SplitPaneView() {
                     class={`icon-item${
                       state.selectedIndex === index() ? " selected" : ""
                     }${entry.isDirectory ? " is-directory" : ""}`}
+                    data-row-index={index()}
                     onClick={() => handleRowClick(index(), entry)}
                     onDblClick={() => handleRowDblClick(entry)}
                     onContextMenu={(e) => handleRowContextMenu(e, entry)}
@@ -832,6 +941,7 @@ export function SplitPaneView() {
                     class={`grid-card${
                       state.selectedIndex === index() ? " selected" : ""
                     }${entry.isDirectory ? " is-directory" : ""}`}
+                    data-row-index={index()}
                     onClick={() => handleRowClick(index(), entry)}
                     onDblClick={() => handleRowDblClick(entry)}
                     onContextMenu={(e) => handleRowContextMenu(e, entry)}
@@ -864,6 +974,7 @@ export function SplitPaneView() {
                   class={`content-tree-row${
                     state.selectedIndex === index() ? " selected" : ""
                   }`}
+                  data-row-index={index()}
                   onClick={() => handleRowClick(index(), entry)}
                   onDblClick={() => handleRowDblClick(entry)}
                   onContextMenu={(e) => handleRowContextMenu(e, entry)}
@@ -936,13 +1047,14 @@ export function SplitPaneView() {
                   </For>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={tbodyRef}>
                 <For each={filteredAndSortedEntries()}>
                   {(entry, index) => (
                     <tr
                       class={`file-list-row${
                         state.selectedIndex === index() ? " selected" : ""
                       }${entry.isDirectory ? " is-directory" : ""}`}
+                      data-row-index={index()}
                       onClick={() => handleRowClick(index(), entry)}
                       onDblClick={() => handleRowDblClick(entry)}
                       onContextMenu={(e) => handleRowContextMenu(e, entry)}

@@ -77,24 +77,104 @@ export function sortEntries(
   return next;
 }
 
+export type FilterMode = "plain" | "regex";
+
+export interface FilterOptions {
+  mode: FilterMode;
+  caseSensitive: boolean;
+  wholeWord: boolean;
+  invert: boolean;
+}
+
+const DEFAULT_FILTER_OPTIONS: FilterOptions = {
+  mode: "regex",
+  caseSensitive: false,
+  wholeWord: false,
+  invert: false,
+};
+
+/** Escapes regex metacharacters so plain-text filter queries match literally. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Builds a name-matching predicate from filter text + options. Returns
+ * `null` when the resulting pattern is an invalid regex, so callers can
+ * fall back to showing the unfiltered list (matches the quick filter's
+ * long-standing "invalid regex keeps everything" behavior).
+ */
+export function buildFilterPredicate(
+  filterText: string,
+  options: FilterOptions,
+): ((name: string) => boolean) | null {
+  let pattern =
+    options.mode === "regex" ? filterText : escapeRegExp(filterText);
+
+  if (options.wholeWord) {
+    pattern = `\\b(?:${pattern})\\b`;
+  }
+
+  try {
+    const regex = new RegExp(pattern, options.caseSensitive ? "" : "i");
+    return (name: string) => regex.test(name) !== options.invert;
+  } catch {
+    return null;
+  }
+}
+
 export function filterAndSortEntries(
   entries: FileEntry[],
   filterText: string,
   sortBy: SortBy,
   sortAsc: boolean,
+  options: FilterOptions = DEFAULT_FILTER_OPTIONS,
 ): FileEntry[] {
   let next = [...entries];
 
   if (filterText.trim()) {
-    try {
-      const regex = new RegExp(filterText, "i");
-      next = next.filter((entry) => regex.test(entry.name));
-    } catch {
-      // Invalid regex: keep full list
+    const predicate = buildFilterPredicate(filterText, options);
+    if (predicate) {
+      next = next.filter((entry) => predicate(entry.name));
     }
+    // Invalid regex: keep full list (predicate === null)
   }
 
   return sortEntries(next, sortBy, sortAsc);
+}
+
+/**
+ * Resolves hover type-ahead find: given the currently visible/sorted
+ * entries and the accumulated typed buffer, returns the index of the first
+ * entry whose name starts with the buffer (case-insensitive). If the
+ * current selection already matches, search starts just *after* it and
+ * wraps around — this lets repeatedly retyping the same prefix (e.g. two
+ * files "log.txt"/"log2.txt", typing "log" then "log" again after a reset)
+ * still land predictably on the first match rather than getting stuck.
+ * Returns null when nothing matches or the buffer is empty.
+ */
+export function resolveTypeAheadMatch(
+  entries: FileEntry[],
+  buffer: string,
+  currentIndex: number | null,
+): number | null {
+  const needle = buffer.toLowerCase();
+  if (!needle || entries.length === 0) return null;
+
+  const matches = (index: number) =>
+    entries[index].name.toLowerCase().startsWith(needle);
+
+  const startAfter =
+    currentIndex !== null && currentIndex >= 0 && currentIndex < entries.length
+      ? currentIndex
+      : -1;
+
+  for (let offset = 1; offset <= entries.length; offset += 1) {
+    const index = (startAfter + offset) % entries.length;
+    if (matches(index)) return index;
+  }
+
+  return null;
 }
 
 export type SelectionNavKey = "ArrowDown" | "ArrowUp" | "Home" | "End";

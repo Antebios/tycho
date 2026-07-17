@@ -4,6 +4,7 @@ import {
   sortEntries,
   filterAndSortEntries,
   getNextSelectionIndex,
+  resolveTypeAheadMatch,
 } from "../../src/mainview/utils/fileListStoreHelpers";
 
 const ENTRIES_FIXTURE: FileEntry[] = [
@@ -78,6 +79,57 @@ describe("fileListStore filtering and predictable selection", () => {
   });
 });
 
+// UT-STORE-002B
+describe("fileListStore filter options (mode/case/whole-word/invert)", () => {
+  it("plain mode treats regex metacharacters literally", () => {
+    const entries: FileEntry[] = [
+      { name: "a.txt", path: "/a.txt", isDirectory: false, size: 1, modified: 1 },
+      { name: "abtxt", path: "/abtxt", isDirectory: false, size: 1, modified: 1 },
+    ];
+    const names = filterAndSortEntries(entries, "a.txt", "name", true, {
+      mode: "plain",
+      caseSensitive: false,
+      wholeWord: false,
+      invert: false,
+    }).map((entry) => entry.name);
+    expect(names).toEqual(["a.txt"]);
+  });
+
+  it("case-sensitive option restricts matches to exact case", () => {
+    const names = filterAndSortEntries(ENTRIES_FIXTURE, "alpha", "name", true, {
+      mode: "regex",
+      caseSensitive: true,
+      wholeWord: false,
+      invert: false,
+    }).map((entry) => entry.name);
+    expect(names).toEqual(["alpha.txt"]);
+  });
+
+  it("whole-word option only matches full tokens", () => {
+    const entries: FileEntry[] = [
+      { name: "cat.txt", path: "/cat.txt", isDirectory: false, size: 1, modified: 1 },
+      { name: "category.txt", path: "/category.txt", isDirectory: false, size: 1, modified: 1 },
+    ];
+    const names = filterAndSortEntries(entries, "cat", "name", true, {
+      mode: "regex",
+      caseSensitive: false,
+      wholeWord: true,
+      invert: false,
+    }).map((entry) => entry.name);
+    expect(names).toEqual(["cat.txt"]);
+  });
+
+  it("invert option keeps entries that do not match", () => {
+    const names = filterAndSortEntries(ENTRIES_FIXTURE, "^alpha", "name", true, {
+      mode: "regex",
+      caseSensitive: false,
+      wholeWord: false,
+      invert: true,
+    }).map((entry) => entry.name);
+    expect(names).toEqual(["beta.txt"]);
+  });
+});
+
 // UT-STORE-003
 describe("getNextSelectionIndex keyboard boundaries", () => {
   it("returns null for empty entry sets", () => {
@@ -103,5 +155,45 @@ describe("getNextSelectionIndex keyboard boundaries", () => {
   it("maps Home to index 0 and End to last index", () => {
     expect(getNextSelectionIndex(1, 3, "Home")).toBe(0);
     expect(getNextSelectionIndex(1, 3, "End")).toBe(2);
+  });
+});
+
+// UT-STORE-004
+describe("resolveTypeAheadMatch hover type-ahead find", () => {
+  const TYPE_AHEAD_ENTRIES: FileEntry[] = [
+    { name: "apple.txt", path: "/tmp/apple.txt", isDirectory: false, size: 1, modified: 1 },
+    { name: "Banana.txt", path: "/tmp/Banana.txt", isDirectory: false, size: 1, modified: 1 },
+    { name: "cherry", path: "/tmp/cherry", isDirectory: true, size: 0, modified: 1 },
+    { name: "log.txt", path: "/tmp/log.txt", isDirectory: false, size: 1, modified: 1 },
+    { name: "log2.txt", path: "/tmp/log2.txt", isDirectory: false, size: 1, modified: 1 },
+  ];
+
+  it("returns null for an empty buffer or empty entry list", () => {
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "", null)).toBeNull();
+    expect(resolveTypeAheadMatch([], "a", null)).toBeNull();
+  });
+
+  it("selects the first entry whose name starts with the buffer, case-insensitively", () => {
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "b", null)).toBe(1);
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "B", null)).toBe(1);
+  });
+
+  it("matches directories the same as files", () => {
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "cher", null)).toBe(2);
+  });
+
+  it("returns null when nothing matches the buffer", () => {
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "zzz", null)).toBeNull();
+  });
+
+  it("advances past the current selection and wraps around when refining a shared prefix", () => {
+    // Both "log.txt" (index 3) and "log2.txt" (index 4) start with "log".
+    // Starting from log.txt selected, typing "log" again should land on the
+    // next match (log2.txt), not stay stuck on the current selection.
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "log", 3)).toBe(4);
+  });
+
+  it("wraps back to the current selection when it is the only remaining match", () => {
+    expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "log2", 4)).toBe(4);
   });
 });

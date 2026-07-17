@@ -5,8 +5,12 @@ import {
 } from "./fileListStore";
 import {
   createDirectoryTabsController,
+  directoryTabsStore,
   type DirectoryTabsController,
 } from "./directoryTabsStore";
+import { explorerStore, fileListNavigation } from "./explorerStore";
+import { resolvePaneEmptiedAction } from "./directoryTabsStoreHelpers";
+import type { PaneId } from "./tabDragState";
 
 export type PaneOrientation = "single" | "vertical" | "horizontal";
 export type FocusedPane = "primary" | "secondary";
@@ -140,4 +144,115 @@ export const paneStore = {
   navigateSecondary(path: string, options?: { recordHistory?: boolean }) {
     getSecondaryTabs().updateActiveTab(path, options);
   },
+
+  /**
+   * Moves a tab from `sourcePane` to `targetPane`, inserting it at a
+   * position relative to `atTabId` (or appended to the end if `atTabId` is
+   * null — used by the context-menu "Move to other pane" action, which has
+   * no drop-position gesture). Shared by both the drag-and-drop drop
+   * handler and the context-menu action so both entry points behave
+   * identically.
+   *
+   * If the source pane becomes empty as a result:
+   * - Secondary emptied → the split closes; primary is unaffected.
+   * - Primary emptied (only possible when it had exactly one tab) →
+   *   secondary's tabs are promoted into the primary store (which stays the
+   *   one singleton that persistence/shortcuts/breadcrumb sync hardcode
+   *   against), secondary is reset to empty, and the split closes.
+   */
+  moveTabAcrossPanes(
+    tabId: string,
+    sourcePane: PaneId,
+    targetPane: PaneId,
+    atTabId: string | null,
+    position: "before" | "after",
+  ) {
+    if (sourcePane === targetPane) return;
+
+    const sourceController =
+      sourcePane === "primary" ? directoryTabsStore : getSecondaryTabs();
+    const targetController =
+      targetPane === "primary" ? directoryTabsStore : getSecondaryTabs();
+
+    const removed = sourceController.removeTabRaw(tabId);
+    if (!removed) return;
+
+    targetController.insertTabRaw(removed, atTabId, position);
+
+    if (sourcePane === "primary" || targetPane === "primary") {
+      syncPrimaryNavigation();
+    }
+
+    const remainingCount = sourceController.state.tabs.length;
+    const action = resolvePaneEmptiedAction(sourcePane, remainingCount);
+
+    if (action === "close-split") {
+      setState({
+        orientation: "single",
+        focusedPane: "primary",
+        splitRatio: 0.5,
+      });
+    } else if (action === "promote-secondary") {
+      const secondary = getSecondaryTabs();
+      directoryTabsStore.replaceAll(
+        secondary.state.tabs,
+        secondary.state.activeTabId,
+      );
+      secondary.replaceAll([], null);
+      setState({
+        secondaryPath: null,
+        orientation: "single",
+        focusedPane: "primary",
+        splitRatio: 0.5,
+      });
+      syncPrimaryNavigation();
+    }
+  },
+
+  /**
+   * Closes the primary pane's last remaining tab while a split is active.
+   * Unlike `moveTabAcrossPanes`, the closed tab is discarded (not inserted
+   * into secondary) — this mirrors the "promote-secondary" branch above,
+   * but for the explicit close (×) action rather than a drag/context-menu
+   * move. Secondary's tabs become the new (sole) primary tabs and the
+   * split closes.
+   */
+  closeLastPrimaryTab(tabId: string) {
+    if (state.orientation === "single") return;
+    if (directoryTabsStore.state.tabs.length !== 1) return;
+
+    const removed = directoryTabsStore.removeTabRaw(tabId);
+    if (!removed) return;
+
+    const secondary = getSecondaryTabs();
+    directoryTabsStore.replaceAll(
+      secondary.state.tabs,
+      secondary.state.activeTabId,
+    );
+    secondary.replaceAll([], null);
+    setState({
+      secondaryPath: null,
+      orientation: "single",
+      focusedPane: "primary",
+      splitRatio: 0.5,
+    });
+    syncPrimaryNavigation();
+  },
 };
+
+/**
+ * Keeps the primary pane's visible file list (driven by
+ * `explorerStore.state.selectedPath`) in sync with `directoryTabsStore`'s
+ * active tab after a cross-pane move — mirrors the same sync FileListView
+ * already performs on tab click/close, needed because (unlike the
+ * secondary pane) the primary pane doesn't auto-sync its content from its
+ * tabs controller.
+ */
+function syncPrimaryNavigation() {
+  const activeTab = directoryTabsStore.state.tabs.find(
+    (tab) => tab.id === directoryTabsStore.state.activeTabId,
+  );
+  if (activeTab && activeTab.path !== explorerStore.state.selectedPath) {
+    fileListNavigation.navigate(activeTab.path);
+  }
+}

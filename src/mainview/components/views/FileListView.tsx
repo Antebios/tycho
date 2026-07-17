@@ -21,6 +21,7 @@ import {
 import { explorerStore, fileListNavigation } from "../../state/explorerStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { paneStore } from "../../state/paneStore";
+import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
 import { SplitPaneView } from "./SplitPaneView";
 import {
   settingsStore,
@@ -107,15 +108,18 @@ export function FileListView(): JSX.Element {
     if (activeTabId) directoryTabsStore.setTabViewMode(activeTabId, mode);
   };
   const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
-  type TabDropPreview = { targetId: string; position: "before" | "after" };
   type TabDragGhost = {
     label: string;
     x: number;
     y: number;
     width: number;
   };
-  const [tabDropPreview, setTabDropPreview] =
-    createSignal<TabDropPreview | null>(null);
+  // The shared cross-pane drop preview (see tabDragState.ts) — `pane`
+  // indicates whether the resolved drop target is in this (primary) pane
+  // or the secondary split pane.
+  const [tabDropPreview, setTabDropPreview] = createSignal<
+    ReturnType<typeof resolveTabDropPreview>
+  >(null);
   const [tabDragGhost, setTabDragGhost] = createSignal<TabDragGhost | null>(
     null,
   );
@@ -380,10 +384,17 @@ export function FileListView(): JSX.Element {
     x: number;
     y: number;
   } | null;
+  type TabStripContextMenuState = {
+    tabId: string;
+    x: number;
+    y: number;
+  } | null;
   const [fileContextMenu, setFileContextMenu] =
     createSignal<FileContextMenuState>(null);
   const [backgroundContextMenu, setBackgroundContextMenu] =
     createSignal<BackgroundContextMenuState>(null);
+  const [tabStripContextMenu, setTabStripContextMenu] =
+    createSignal<TabStripContextMenuState>(null);
   type ClipboardOperation = {
     kind: "copy" | "cut";
     sourcePath: string;
@@ -411,9 +422,24 @@ export function FileListView(): JSX.Element {
     setBackgroundContextMenu({ directory, x: e.clientX, y: e.clientY });
   };
 
+  const handleTabStripContextMenu = (tabId: string, e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setFileContextMenu(null);
+    setBackgroundContextMenu(null);
+    setTabStripContextMenu({ tabId, x: e.clientX, y: e.clientY });
+  };
+
+  /** Moves a tab to the secondary pane via the tab-strip context menu (appends to the end — no drop-position gesture here). */
+  const moveTabToSecondaryPane = (tabId: string) => {
+    paneStore.moveTabAcrossPanes(tabId, "primary", "secondary", null, "after");
+    setTabStripContextMenu(null);
+  };
+
   const dismissContextMenus = () => {
     setFileContextMenu(null);
     setBackgroundContextMenu(null);
+    setTabStripContextMenu(null);
   };
 
   const closeOperationDialog = (force = false) => {
@@ -1044,6 +1070,18 @@ export function FileListView(): JSX.Element {
 
   const handleTabClose = (tabId: string, event: MouseEvent) => {
     event.stopPropagation();
+
+    // Closing the last remaining primary tab while a split is active
+    // discards the tab and promotes the secondary pane's tabs into
+    // primary, closing the split entirely.
+    if (
+      directoryTabsStore.state.tabs.length === 1 &&
+      paneStore.state.orientation !== "single"
+    ) {
+      paneStore.closeLastPrimaryTab(tabId);
+      return;
+    }
+
     const wasActive = directoryTabsStore.state.activeTabId === tabId;
     directoryTabsStore.closeTab(tabId);
 
@@ -1064,54 +1102,16 @@ export function FileListView(): JSX.Element {
   let dragStartX = 0;
   let isDragThresholdMet = false;
 
-  const getTabDropPreview = (
-    sourceTabId: string,
-    clientX: number,
-  ): TabDropPreview | null => {
-    const tabs = directoryTabsStore.state.tabs;
-    if (tabs.length === 0) return null;
-
-    const refs = tabs
-      .map((tab) => ({ id: tab.id, el: tabRefs[tab.id] }))
-      .filter((item): item is { id: string; el: HTMLButtonElement } =>
-        Boolean(item.el),
-      );
-
-    if (refs.length === 0) return null;
-
-    const first = refs[0];
-    const last = refs[refs.length - 1];
-    const firstRect = first.el.getBoundingClientRect();
-    const lastRect = last.el.getBoundingClientRect();
-
-    if (clientX <= firstRect.left) {
-      return { targetId: first.id, position: "before" };
-    }
-    if (clientX >= lastRect.right) {
-      return { targetId: last.id, position: "after" };
-    }
-
-    for (const { id, el } of refs) {
-      const rect = el.getBoundingClientRect();
-      if (clientX < rect.left || clientX > rect.right) continue;
-      if (id === sourceTabId) return null;
-
-      return {
-        targetId: id,
-        position: clientX < rect.left + rect.width / 2 ? "before" : "after",
-      };
-    }
-
-    return null;
-  };
-
   const handleTabMouseDown = (tabId: string, event: MouseEvent) => {
-    if (directoryTabsStore.state.tabs.length <= 1) return;
-    if ((event.target as HTMLElement).closest(".file-list-tab-close")) return;
+    if (directoryTabsStore.state.tabs.length === 0) return;
+    if ((event.target as HTMLElement).closest(".file-list-tab-close")) {
+      return;
+    }
 
     dragStartX = event.clientX;
     isDragThresholdMet = false;
     setDraggingTabId(tabId);
+    tabDragState.start({ tabId, sourcePane: "primary" });
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const distance = Math.abs(moveEvent.clientX - dragStartX);
@@ -1123,7 +1123,13 @@ export function FileListView(): JSX.Element {
         return;
       }
 
-      setTabDropPreview(getTabDropPreview(tabId, moveEvent.clientX));
+      const preview = resolveTabDropPreview(
+        moveEvent.clientX,
+        moveEvent.clientY,
+        tabId,
+      );
+      setTabDropPreview(preview);
+      tabDragState.setPreview(preview);
       setTabDragGhost({
         label:
           directoryTabsStore.state.tabs.find((tab) => tab.id === tabId)
@@ -1139,11 +1145,23 @@ export function FileListView(): JSX.Element {
         suppressNextTabClick = true;
         const preview = tabDropPreview();
         if (preview) {
-          directoryTabsStore.reorderTabsWithPosition(
-            tabId,
-            preview.targetId,
-            preview.position,
-          );
+          if (preview.pane === "primary") {
+            if (preview.targetTabId) {
+              directoryTabsStore.reorderTabsWithPosition(
+                tabId,
+                preview.targetTabId,
+                preview.position,
+              );
+            }
+          } else {
+            paneStore.moveTabAcrossPanes(
+              tabId,
+              "primary",
+              preview.pane,
+              preview.targetTabId,
+              preview.position,
+            );
+          }
         }
         window.setTimeout(() => {
           suppressNextTabClick = false;
@@ -1153,6 +1171,7 @@ export function FileListView(): JSX.Element {
       setDraggingTabId(null);
       setTabDropPreview(null);
       setTabDragGhost(null);
+      tabDragState.end();
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
     };
@@ -1396,6 +1415,32 @@ export function FileListView(): JSX.Element {
         </ul>
       </Show>
 
+      <Show
+        when={
+          tabStripContextMenu() !== null &&
+          paneStore.state.orientation !== "single"
+        }
+      >
+        <ul
+          class="tree-context-menu"
+          role="menu"
+          style={{
+            left: `${tabStripContextMenu()!.x}px`,
+            top: `${tabStripContextMenu()!.y}px`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => moveTabToSecondaryPane(tabStripContextMenu()!.tabId)}
+          >
+            Move to Secondary Pane
+          </li>
+        </ul>
+      </Show>
+
       <Show when={columnDragGhost() !== null}>
         <div
           class="file-list-column-drag-ghost"
@@ -1528,6 +1573,7 @@ export function FileListView(): JSX.Element {
       >
         <section
           class="pane"
+          data-pane="primary"
           classList={{ active: paneStore.state.orientation === "single" }}
           onMouseDown={() => paneStore.setFocusedPane("primary")}
         >
@@ -1681,6 +1727,11 @@ export function FileListView(): JSX.Element {
           <Show when={directoryTabsStore.state.tabs.length > 0}>
             <div
               class="file-list-tabs"
+              classList={{
+                "is-cross-pane-drop-target":
+                  tabDragState.current()?.sourcePane === "secondary" &&
+                  tabDropPreview()?.pane === "primary",
+              }}
               role="tablist"
               aria-label="Open directories"
             >
@@ -1689,13 +1740,16 @@ export function FileListView(): JSX.Element {
                   const isActive = () =>
                     directoryTabsStore.state.activeTabId === tab.id;
                   const canClose = () =>
-                    directoryTabsStore.state.tabs.length > 1;
+                    directoryTabsStore.state.tabs.length > 1 ||
+                    paneStore.state.orientation !== "single";
                   const isDragging = () => draggingTabId() === tab.id;
                   const isDropBefore = () =>
-                    tabDropPreview()?.targetId === tab.id &&
+                    tabDropPreview()?.pane === "primary" &&
+                    tabDropPreview()?.targetTabId === tab.id &&
                     tabDropPreview()?.position === "before";
                   const isDropAfter = () =>
-                    tabDropPreview()?.targetId === tab.id &&
+                    tabDropPreview()?.pane === "primary" &&
+                    tabDropPreview()?.targetTabId === tab.id &&
                     tabDropPreview()?.position === "after";
                   return (
                     <button
@@ -1705,9 +1759,13 @@ export function FileListView(): JSX.Element {
                       type="button"
                       role="tab"
                       aria-selected={isActive()}
+                      data-tab-id={tab.id}
                       class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
                       onClick={() => handleTabClick(tab.id)}
                       onMouseDown={(event) => handleTabMouseDown(tab.id, event)}
+                      onContextMenu={(event) =>
+                        handleTabStripContextMenu(tab.id, event)
+                      }
                       title={tab.path}
                     >
                       <span class="file-list-tab-label" draggable={false}>

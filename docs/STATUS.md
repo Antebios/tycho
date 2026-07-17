@@ -3,7 +3,88 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) complete and user-confirmed, including split-pane toolbar unification, column parity, last-tab close, and resizable split divider.
 - Overall status: In progress
-- Last reviewed: July 16, 2026
+- Last reviewed: July 17, 2026
+
+## ✅ Cross-Pane Tab Move Implemented (July 17, 2026)
+
+Added the ability to move a directory tab between the primary and secondary
+split panes, requested as a follow-up UX improvement after MVP1 completion.
+Tabs can be moved either by dragging a tab strip's tab across into the other
+pane's tab strip (landing at an exact drop position, matching the precision
+of the existing same-pane drag-reorder gesture) or via a new right-click
+"Move to Primary/Secondary Pane" tab-strip context-menu action (only shown
+while a split is active; always appends to the end of the destination
+pane's tab list, since it has no drop-position gesture).
+
+**Pane-emptying behavior:** if the source pane's last tab is moved out:
+- Secondary pane emptied → the split closes; the primary pane is unaffected.
+- Primary pane emptied (only possible when it had exactly one tab) → the
+  secondary pane's tabs are promoted into the primary pane's (persisted,
+  shortcut-wired) tab store, secondary resets to empty, and the split
+  closes — the surviving pane continues as the single primary pane.
+
+**Implementation:** new shared `tabDragState.ts` module (mirrors the
+existing `dragState.ts` precedent for panel-redocking, but built on the
+project's manual mousedown/mousemove/mouseup drag pattern rather than
+native HTML5 DnD, matching the existing same-pane tab-reorder gesture and
+avoiding the native-DnD brittleness previously found in the Tauri webview);
+cross-component hit-testing via `data-pane` (pane root only — not on tab
+buttons, to avoid `closest()` matching the wrong ancestor) and `data-tab-id`
+DOM attributes; new pure `directoryTabsStoreHelpers.ts`
+(`removeTabFromList`/`insertTabIntoList`/`resolvePaneEmptiedAction`) backing
+new `DirectoryTabsController` methods (`removeTabRaw`/`insertTabRaw`/
+`replaceAll`); and a `paneStore.moveTabAcrossPanes()` orchestration function
+shared by both the drag-and-drop and context-menu entry points.
+
+**Verification:** new unit tests (`directoryTabsStoreHelpers.test.ts`,
+13 tests) plus a new E2E spec (`split-pane-tab-move.spec.ts`, 4 tests)
+covering exact-position cross-pane drag, last-tab-out-of-secondary
+(closes split), last-tab-out-of-primary (promotes secondary), and the
+context-menu path — all passing, alongside the full existing E2E suite
+(13/13) and `bun run typecheck`/`bun run test:ts` (117/117, no
+regressions).
+
+## ✅ Cross-Pane Tab Move: Last-Tab Close Button + Drag Fixes (July 17, 2026)
+
+User follow-up after confirming the cross-pane move feature above worked in
+general: the **last remaining tab in the primary pane** (while a split was
+active) had no close (×) button, and dragging it to the secondary pane
+appeared not to work, so there was no way to close/discard the primary pane
+and promote the secondary pane to take over as sole primary.
+
+**Root causes and fixes:**
+- `canClose()` in `FileListView.tsx` unconditionally hid the close button
+  whenever only one tab remained, regardless of split state. Fixed to also
+  allow closing when `paneStore.state.orientation !== "single"`. Added
+  `paneStore.closeLastPrimaryTab(tabId)`, which discards the tab (unlike
+  `moveTabAcrossPanes`, which relocates it), promotes the secondary pane's
+  tabs into primary, and closes the split — mirroring the existing
+  promote-secondary branch. `handleTabClose` now routes to this new method
+  when closing the primary pane's only tab while split.
+- Reproduction with a real browser driving the dev server showed that once
+  the close button is rendered, grabbing a short-labeled tab near its
+  visual/geometric center (a natural click position) could land on the ×
+  button's hit area instead of the label, because the close button wasn't
+  reliably pinned to the tab's right edge — it just followed a short label
+  toward the middle of the tab's `min-width: 120px` box. This silently
+  aborted drag-start (the existing close-button guard is intentional, so
+  users can click × without starting a drag) with no visual feedback, which
+  matches the "dragging doesn't work" symptom reported. Fixed with CSS:
+  `.file-list-tab-label` now uses `flex: 1 1 auto; min-width: 0` and
+  `.file-list-tab-close` uses `flex: 0 0 auto`, so the close button is
+  always pinned to the tab's trailing edge regardless of label length,
+  keeping its hit area small and predictable and leaving the rest of the
+  tab freely draggable.
+
+**Verification:** added a new E2E test confirming the close button appears
+on the last primary tab while split and that clicking it promotes the
+secondary pane correctly; re-ran the full E2E suite (14/14, including the
+pre-existing "promotes secondary when last primary tab is dragged out"
+test, which newly exercised the close-button collision once the button
+became visible and confirmed the CSS fix resolves it) and
+`bun run typecheck`/`bun run test:ts` (117/117) — all green, no
+regressions. Temporary debug logging added during investigation was
+removed.
 
 ## ✅ Fixed Root Cause of App-Freeze Bug (July 16, 2026)
 

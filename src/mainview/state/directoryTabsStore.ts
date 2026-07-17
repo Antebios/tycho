@@ -2,6 +2,10 @@ import { createStore } from "solid-js/store";
 import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
 import { workspaceStore } from "./workspaceStore";
 import { settingsStore, type ViewMode } from "./settingsStore";
+import {
+  removeTabFromList,
+  insertTabIntoList,
+} from "./directoryTabsStoreHelpers";
 
 export type DirectoryTab = {
   id: string;
@@ -88,6 +92,31 @@ export interface DirectoryTabsController {
   canGoBack: () => boolean;
   /** Whether the active tab can navigate forward. */
   canGoForward: () => boolean;
+  /**
+   * Removes `tabId` and returns the removed tab (or null if not found),
+   * WITHOUT the "keep at least one tab" guard that `closeTab` enforces —
+   * used by cross-pane tab moves, where a pane transiently reaching zero
+   * tabs is expected and resolved by the caller (see paneStore's
+   * `moveTabAcrossPanes`).
+   */
+  removeTabRaw: (tabId: string) => DirectoryTab | null;
+  /**
+   * Inserts an existing `DirectoryTab` object (preserving its id/viewMode/
+   * history — unlike `openTab`, which always constructs a fresh tab) at a
+   * position relative to `atTabId`, and activates it. Appends to the end if
+   * `atTabId` is null or not found.
+   */
+  insertTabRaw: (
+    tab: DirectoryTab,
+    atTabId: string | null,
+    position: "before" | "after",
+  ) => void;
+  /**
+   * Bulk-replaces the controller's entire tab list and active tab id in one
+   * shot. Used only for primary/secondary pane promotion when the primary
+   * pane is emptied by a cross-pane tab move.
+   */
+  replaceAll: (tabs: DirectoryTab[], activeTabId: string | null) => void;
 }
 
 /**
@@ -337,6 +366,29 @@ export function createDirectoryTabsController(
     canGoForward(): boolean {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
       return !!activeTab && activeTab.historyIndex < activeTab.history.length - 1;
+    },
+
+    removeTabRaw(tabId: string): DirectoryTab | null {
+      const result = removeTabFromList(state.tabs, state.activeTabId, tabId);
+      if (!result.removed) return null;
+      setState({ tabs: result.tabs, activeTabId: result.activeTabId });
+      notify();
+      return result.removed;
+    },
+
+    insertTabRaw(
+      tab: DirectoryTab,
+      atTabId: string | null,
+      position: "before" | "after",
+    ) {
+      const nextTabs = insertTabIntoList(state.tabs, tab, atTabId, position);
+      setState({ tabs: nextTabs, activeTabId: tab.id });
+      notify();
+    },
+
+    replaceAll(tabs: DirectoryTab[], activeTabId: string | null) {
+      setState({ tabs, activeTabId });
+      notify();
     },
   };
 

@@ -1,6 +1,7 @@
 import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
+import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
 import {
   formatSize,
   formatModified,
@@ -131,6 +132,22 @@ export function SplitPaneView() {
     y: number;
     entry: FileEntry;
   } | null>(null);
+  const [tabStripContextMenu, setTabStripContextMenu] = createSignal<{
+    x: number;
+    y: number;
+    tabId: string;
+  } | null>(null);
+  const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
+  const [tabDropPreview, setTabDropPreview] = createSignal<
+    ReturnType<typeof resolveTabDropPreview>
+  >(null);
+  const [tabDragGhost, setTabDragGhost] = createSignal<{
+    label: string;
+    x: number;
+    y: number;
+    width: number;
+  } | null>(null);
+  const tabRefs: Record<string, HTMLButtonElement> = {};
 
   let copyStateTimeout: number | undefined;
 
@@ -303,6 +320,10 @@ export function SplitPaneView() {
   });
 
   const handleTabClick = (tabId: string) => {
+    if (suppressNextTabClick) {
+      suppressNextTabClick = false;
+      return;
+    }
     tabs.activateTab(tabId);
   };
 
@@ -317,6 +338,97 @@ export function SplitPaneView() {
     tabs.closeTab(tabId);
   };
 
+  const handleTabStripContextMenu = (tabId: string, e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setTabContextMenu(null);
+    setTabStripContextMenu({ tabId, x: e.clientX, y: e.clientY });
+  };
+
+  /** Moves a tab to the primary pane via the tab-strip context menu (appends to the end — no drop-position gesture here). */
+  const moveTabToPrimaryPane = (tabId: string) => {
+    paneStore.moveTabAcrossPanes(tabId, "secondary", "primary", null, "after");
+    setTabStripContextMenu(null);
+  };
+
+  let dragStartX = 0;
+  let isDragThresholdMet = false;
+  let suppressNextTabClick = false;
+
+  const handleTabMouseDown = (tabId: string, event: MouseEvent) => {
+    if (tabs.state.tabs.length === 0) return;
+    if ((event.target as HTMLElement).closest(".file-list-tab-close")) return;
+
+    dragStartX = event.clientX;
+    isDragThresholdMet = false;
+    setDraggingTabId(tabId);
+    tabDragState.start({ tabId, sourcePane: "secondary" });
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const distance = Math.abs(moveEvent.clientX - dragStartX);
+      if (distance > 5 && !isDragThresholdMet) {
+        isDragThresholdMet = true;
+      }
+
+      if (!isDragThresholdMet) {
+        return;
+      }
+
+      const preview = resolveTabDropPreview(
+        moveEvent.clientX,
+        moveEvent.clientY,
+        tabId,
+      );
+      setTabDropPreview(preview);
+      tabDragState.setPreview(preview);
+      setTabDragGhost({
+        label: tabs.state.tabs.find((tab) => tab.id === tabId)?.label ?? "Tab",
+        x: moveEvent.clientX + 14,
+        y: moveEvent.clientY + 10,
+        width: tabRefs[tabId]?.getBoundingClientRect().width ?? 160,
+      });
+    };
+
+    const handleMouseUp = () => {
+      if (isDragThresholdMet) {
+        suppressNextTabClick = true;
+        const preview = tabDropPreview();
+        if (preview) {
+          if (preview.pane === "secondary") {
+            if (preview.targetTabId) {
+              tabs.reorderTabsWithPosition(
+                tabId,
+                preview.targetTabId,
+                preview.position,
+              );
+            }
+          } else {
+            paneStore.moveTabAcrossPanes(
+              tabId,
+              "secondary",
+              preview.pane,
+              preview.targetTabId,
+              preview.position,
+            );
+          }
+        }
+        window.setTimeout(() => {
+          suppressNextTabClick = false;
+        }, 0);
+      }
+
+      setDraggingTabId(null);
+      setTabDropPreview(null);
+      setTabDragGhost(null);
+      tabDragState.end();
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+  };
+
   const openNewTabAtCurrentPath = () => {
     const path = currentPath();
     const newTab = tabs.openTab(path || "/");
@@ -326,7 +438,11 @@ export function SplitPaneView() {
   return (
     <section
       class="pane split-pane"
-      onClick={() => setTabContextMenu(null)}
+      data-pane="secondary"
+      onClick={() => {
+        setTabContextMenu(null);
+        setTabStripContextMenu(null);
+      }}
       onMouseDown={() => paneStore.setFocusedPane("secondary")}
     >
       <Show when={tabContextMenu() !== null}>
@@ -350,9 +466,37 @@ export function SplitPaneView() {
         </ul>
       </Show>
 
+      <Show when={tabStripContextMenu() !== null}>
+        <ul
+          class="tree-context-menu"
+          role="menu"
+          style={{
+            left: `${tabStripContextMenu()!.x}px`,
+            top: `${tabStripContextMenu()!.y}px`,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() =>
+              moveTabToPrimaryPane(tabStripContextMenu()!.tabId)
+            }
+          >
+            Move to Primary Pane
+          </li>
+        </ul>
+      </Show>
+
       <Show when={tabs.state.tabs.length > 0}>
         <div
           class="file-list-tabs split-pane-tabs"
+          classList={{
+            "is-cross-pane-drop-target":
+              tabDragState.current()?.sourcePane === "primary" &&
+              tabDropPreview()?.pane === "secondary",
+          }}
           role="tablist"
           aria-label="Split pane open directories"
         >
@@ -362,20 +506,40 @@ export function SplitPaneView() {
               // Unlike the primary pane, the secondary pane's last tab still
               // shows its close button — closing it closes the whole split.
               const canClose = () => true;
+              const isDragging = () => draggingTabId() === tab.id;
+              const isDropBefore = () =>
+                tabDropPreview()?.pane === "secondary" &&
+                tabDropPreview()?.targetTabId === tab.id &&
+                tabDropPreview()?.position === "before";
+              const isDropAfter = () =>
+                tabDropPreview()?.pane === "secondary" &&
+                tabDropPreview()?.targetTabId === tab.id &&
+                tabDropPreview()?.position === "after";
               return (
                 <button
+                  ref={(el) => {
+                    tabRefs[tab.id] = el;
+                  }}
                   type="button"
                   role="tab"
                   aria-selected={isActive()}
-                  class={`file-list-tab${isActive() ? " is-active" : ""}`}
+                  data-tab-id={tab.id}
+                  class={`file-list-tab${isActive() ? " is-active" : ""}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
                   onClick={() => handleTabClick(tab.id)}
+                  onMouseDown={(event) => handleTabMouseDown(tab.id, event)}
+                  onContextMenu={(event) =>
+                    handleTabStripContextMenu(tab.id, event)
+                  }
                   title={tab.path}
                 >
-                  <span class="file-list-tab-label">{tab.label}</span>
+                  <span class="file-list-tab-label" draggable={false}>
+                    {tab.label}
+                  </span>
                   <Show when={canClose()}>
                     <span
                       class="file-list-tab-close"
                       role="button"
+                      draggable={false}
                       aria-label={`Close ${tab.label} tab`}
                       onClick={(event) => handleTabClose(tab.id, event)}
                     >
@@ -394,6 +558,20 @@ export function SplitPaneView() {
           >
             +
           </button>
+        </div>
+      </Show>
+
+      <Show when={tabDragGhost() !== null}>
+        <div
+          class="file-list-tab-drag-ghost"
+          aria-hidden="true"
+          style={{
+            left: `${tabDragGhost()!.x}px`,
+            top: `${tabDragGhost()!.y}px`,
+            width: `${Math.max(130, tabDragGhost()!.width)}px`,
+          }}
+        >
+          {tabDragGhost()!.label}
         </div>
       </Show>
 

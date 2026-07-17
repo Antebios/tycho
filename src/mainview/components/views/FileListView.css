@@ -289,6 +289,17 @@
   overflow-x: auto;
 }
 
+/*
+ * Subtle highlight on the destination pane's tab strip while a tab is being
+ * dragged in FROM the other pane — helps make it clear a cross-pane drop is
+ * about to land here, distinct from the same-pane per-tab drop indicators
+ * below (is-drop-before/after).
+ */
+.file-list-tabs.is-cross-pane-drop-target {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
 .file-list-tab {
   position: relative;
   display: inline-flex;
@@ -354,6 +365,8 @@
 }
 
 .file-list-tab-label {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -361,6 +374,7 @@
 
 .file-list-tab-close {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 16px;

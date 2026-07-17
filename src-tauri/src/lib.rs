@@ -183,8 +183,12 @@ fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBu
     }
 }
 
-#[tauri::command]
-fn execute_file_operation(operation: FileOperationRequest) -> FileOperationResponse {
+// Heavy/blocking filesystem work (recursive copy, delete, etc.) must not run
+// directly on a Tauri command handler thread — see `read_dir_tree` for the
+// full rationale. The `#[tauri::command] async fn` wrapper below offloads
+// this to `spawn_blocking`; this impl stays a plain sync fn so unit tests
+// can call it directly without needing an async runtime.
+fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperationResponse {
     let (result, op_name, source_path, target_path) = match operation {
         FileOperationRequest::Rename { path, new_name } => {
             let source = PathBuf::from(&path);
@@ -351,6 +355,26 @@ fn execute_file_operation(operation: FileOperationRequest) -> FileOperationRespo
     }
 }
 
+// File operations (recursive copy/move/delete) can involve arbitrarily large
+// directory trees. Run the blocking work on Tauri's blocking thread pool
+// (`spawn_blocking`) instead of the command-dispatch thread so it can never
+// stall other in-flight IPC calls or freeze the UI.
+#[tauri::command]
+async fn execute_file_operation(operation: FileOperationRequest) -> FileOperationResponse {
+    match tauri::async_runtime::spawn_blocking(move || execute_file_operation_impl(operation))
+        .await
+    {
+        Ok(response) => response,
+        Err(join_error) => FileOperationResponse {
+            success: false,
+            operation: "unknown".to_string(),
+            source_path: None,
+            target_path: None,
+            error: Some(format!("File operation task failed: {join_error}")),
+        },
+    }
+}
+
 fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
     let metadata = fs::metadata(path)
         .map_err(|e| format!("Failed to read metadata for {}: {e}", path.display()))?;
@@ -406,8 +430,10 @@ fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
     Ok(node)
 }
 
-#[tauri::command]
-fn read_dir_tree(root_path: Option<String>, max_depth: Option<u8>) -> Result<DirTreeNode, String> {
+fn read_dir_tree_impl(
+    root_path: Option<String>,
+    max_depth: Option<u8>,
+) -> Result<DirTreeNode, String> {
     let depth = max_depth.unwrap_or(4);
     let root = if let Some(path) = root_path {
         PathBuf::from(path)
@@ -418,8 +444,27 @@ fn read_dir_tree(root_path: Option<String>, max_depth: Option<u8>) -> Result<Dir
     build_tree(&root, depth)
 }
 
+// `read_dir_tree` recursively walks the directory tree up to `max_depth`
+// levels deep, synchronously reading every entry in every subdirectory it
+// encounters (e.g. large `node_modules`/`.cache`/`.git` trees can mean tens
+// of thousands of filesystem calls). Tauri v2 does not run non-async command
+// handlers on a background thread automatically — a slow synchronous command
+// body blocks the same thread pool used to dispatch all other IPC calls,
+// which freezes the entire UI (reported symptom: reopening the Explorer
+// panel, or navigating via the breadcrumb — both of which re-trigger this
+// command — would hang the whole app). Offload the blocking walk to
+// `spawn_blocking` so it never stalls the UI or other pending IPC calls.
 #[tauri::command]
-fn list_directory(path: String) -> Result<DirectoryListing, String> {
+async fn read_dir_tree(
+    root_path: Option<String>,
+    max_depth: Option<u8>,
+) -> Result<DirTreeNode, String> {
+    tauri::async_runtime::spawn_blocking(move || read_dir_tree_impl(root_path, max_depth))
+        .await
+        .map_err(|e| format!("Directory tree read task failed: {e}"))?
+}
+
+fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
     let dir_path = PathBuf::from(&path);
 
     if !dir_path.is_dir() {
@@ -474,6 +519,17 @@ fn list_directory(path: String) -> Result<DirectoryListing, String> {
     })
 }
 
+// `list_directory` reads every entry (with metadata) in a single directory.
+// This is normally fast, but can still stall on slow/network filesystems or
+// very large directories — offload it the same way as `read_dir_tree` so a
+// slow read never blocks other pending IPC calls.
+#[tauri::command]
+async fn list_directory(path: String) -> Result<DirectoryListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_directory_impl(path))
+        .await
+        .map_err(|e| format!("Directory listing task failed: {e}"))?
+}
+
 const PREVIEW_TEXT_MAX_BYTES: usize = 65_536; // 64 KB
 const PREVIEW_IMAGE_MAX_BYTES: u64 = 8 * 1024 * 1024; // 8 MB
 
@@ -516,8 +572,7 @@ fn looks_like_text(bytes: &[u8]) -> bool {
     !bytes.contains(&0)
 }
 
-#[tauri::command]
-fn read_file_preview(path: String) -> Result<FilePreview, String> {
+fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
     let file_path = Path::new(&path);
     let metadata = fs::metadata(file_path).map_err(|e| e.to_string())?;
 
@@ -561,6 +616,16 @@ fn read_file_preview(path: String) -> Result<FilePreview, String> {
         content: String::from_utf8_lossy(sample).to_string(),
         truncated,
     })
+}
+
+// Preview reads can touch large files (bounded by PREVIEW_*_MAX_BYTES, but
+// still real disk I/O, plus base64 encoding for images) — offload to
+// `spawn_blocking` for the same reason as the other filesystem commands.
+#[tauri::command]
+async fn read_file_preview(path: String) -> Result<FilePreview, String> {
+    tauri::async_runtime::spawn_blocking(move || read_file_preview_impl(path))
+        .await
+        .map_err(|e| format!("File preview task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -674,7 +739,7 @@ mod tests {
         fs::write(&source_file, "fresh-copy").expect("failed to write source file");
         fs::write(target_dir.join("notes.txt"), "existing-copy").expect("failed to seed target");
 
-        let response = execute_file_operation(FileOperationRequest::Copy {
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
         });
@@ -701,7 +766,7 @@ mod tests {
         fs::write(&source_file, "move-me").expect("failed to write source file");
         fs::write(target_dir.join("notes.txt"), "existing").expect("failed to seed target");
 
-        let response = execute_file_operation(FileOperationRequest::Cut {
+        let response = execute_file_operation_impl(FileOperationRequest::Cut {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
         });
@@ -721,7 +786,7 @@ mod tests {
         let source = temp.path().join("old.txt");
         fs::write(&source, "content").expect("failed to create source");
 
-        let response = execute_file_operation(FileOperationRequest::Rename {
+        let response = execute_file_operation_impl(FileOperationRequest::Rename {
             path: source.display().to_string(),
             new_name: "new.txt".to_string(),
         });
@@ -738,7 +803,7 @@ mod tests {
         let source = temp.path().join("file.txt");
         fs::write(&source, "x").expect("failed to create source");
 
-        let response = execute_file_operation(FileOperationRequest::Rename {
+        let response = execute_file_operation_impl(FileOperationRequest::Rename {
             path: source.display().to_string(),
             new_name: "bad/name".to_string(),
         });
@@ -756,7 +821,7 @@ mod tests {
         let file = temp.path().join("bye.txt");
         fs::write(&file, "gone").expect("failed to create file");
 
-        let response = execute_file_operation(FileOperationRequest::Delete {
+        let response = execute_file_operation_impl(FileOperationRequest::Delete {
             path: file.display().to_string(),
         });
 
@@ -772,7 +837,7 @@ mod tests {
         fs::create_dir(&dir).expect("failed to create directory");
         fs::write(dir.join("child.txt"), "x").expect("failed to write child");
 
-        let response = execute_file_operation(FileOperationRequest::Delete {
+        let response = execute_file_operation_impl(FileOperationRequest::Delete {
             path: dir.display().to_string(),
         });
 
@@ -785,7 +850,7 @@ mod tests {
     fn execute_new_file_creates_empty_file() {
         let temp = TempDirGuard::new("execute-new-file");
 
-        let response = execute_file_operation(FileOperationRequest::NewFile {
+        let response = execute_file_operation_impl(FileOperationRequest::NewFile {
             directory: temp.path().display().to_string(),
             name: "created.txt".to_string(),
         });
@@ -801,7 +866,7 @@ mod tests {
     fn execute_new_folder_creates_directory() {
         let temp = TempDirGuard::new("execute-new-folder");
 
-        let response = execute_file_operation(FileOperationRequest::NewFolder {
+        let response = execute_file_operation_impl(FileOperationRequest::NewFolder {
             directory: temp.path().display().to_string(),
             name: "newdir".to_string(),
         });

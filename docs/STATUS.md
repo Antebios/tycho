@@ -5,6 +5,43 @@
 - Overall status: In progress
 - Last reviewed: July 16, 2026
 
+## ✅ Fixed Root Cause of App-Freeze Bug (July 16, 2026)
+
+Fixed a serious post-MVP1 bug reported by the user: the app would sometimes
+completely freeze/hang during normal navigation — e.g. toggling the Search
+panel open/closed via the activity-bar gutter then clicking Explorer, or
+navigating via the breadcrumb (intermittent, harder to reproduce).
+
+**Root cause (confirmed via web research + code inspection):** in Tauri v2,
+non-`async` `#[tauri::command]` handlers run directly on the same
+thread(s)/pool used to dispatch *all* IPC calls — a slow synchronous command
+body blocks that pool and can freeze the entire app, not just the panel that
+triggered it. `read_dir_tree` (in `src-tauri/src/lib.rs`) recursively walks
+the directory tree up to `max_depth` (default 4) levels deep, synchronously
+reading every entry in every subdirectory along the way — for real-world
+directories (e.g. large `node_modules`/`.cache`/`.git` trees within depth 4)
+this can be tens of thousands of blocking filesystem calls. Both symptoms
+match exactly: reopening the Explorer panel and breadcrumb navigation both
+re-trigger a fresh `read_dir_tree` call via `FileTreeView`'s mount/reload
+logic, and if that walk takes a while, the whole UI hangs until it finishes.
+`list_directory`, `execute_file_operation` (recursive copy/move/delete), and
+`read_file_preview` (disk reads + base64 encoding) had the same structural
+issue, just less likely to trigger a hang.
+
+**Fix:** converted all four filesystem-touching commands
+(`read_dir_tree`, `list_directory`, `execute_file_operation`,
+`read_file_preview`) to `async fn` wrappers that offload their (unchanged)
+synchronous implementation to `tauri::async_runtime::spawn_blocking`, per
+Tauri's documented best practice for blocking work in command handlers. Pure
+logic was kept as separate `_impl` functions so existing unit tests continue
+to call them synchronously without needing an async test runtime. No
+frontend/IPC contract changes were needed — the command names and
+call/response shapes are unchanged.
+
+**Verification:** `cargo build` and `cargo clippy` clean; `cargo test`
+(14/14 passing, unchanged); `bun run typecheck` and `bun run test:ts`
+(104/104 passing, unchanged) confirm no regressions on the frontend side.
+
 ## ✅ Breadcrumb Segment Cursor Bug Fixed (July 16, 2026)
 
 Fixed a post-MVP1 UX polish issue reported by the user: hovering a breadcrumb

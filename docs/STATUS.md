@@ -3,7 +3,24 @@
 - Active milestone: MVP1
 - Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) complete and user-confirmed, including split-pane toolbar unification, column parity, last-tab close, and resizable split divider.
 - Overall status: In progress
-- Last reviewed: July 15, 2026
+- Last reviewed: July 16, 2026
+
+## ✅ Breadcrumb Segment Cursor Bug Fixed (July 16, 2026)
+
+Fixed a post-MVP1 UX polish issue reported by the user: hovering a breadcrumb
+path segment in the file list panel showed a question-mark ("help") cursor
+instead of the expected pointer/default cursor. Root cause was a stray
+`.file-list-breadcrumb-segment[title] { cursor: help; }` rule in
+`src/mainview/components/views/FileListView.css` — every segment button
+always renders a `title` attribute (used for the full-path tooltip), so this
+rule unconditionally won the cascade over the correct `cursor: pointer`
+(non-current segments) and `cursor: default` (`.is-current` segment) rules.
+Removed the erroneous rule. Swept both app CSS files
+(`src/App.css`, `FileListView.css`) for similar `[title]`/`[disabled]`
+attribute-selector cursor overrides — none found elsewhere; this was an
+isolated issue. Verified via a headless-browser computed-style check
+(non-current segment → `pointer`, current segment → `default`) plus
+`bun run typecheck` and `bun run test:ts` (104/104 passing, no regressions).
 
 ## ✅ GitLab CI/CD Pipeline — Initial Build Pipeline Landed
 

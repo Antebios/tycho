@@ -475,10 +475,6 @@
   opacity: 1;
 }
 
-.file-list-breadcrumb-segment[title] {
-  cursor: help;
-}
-
 .file-list-breadcrumb-sep {
   color: var(--dpu-text-faint);
   font-size: 11px;

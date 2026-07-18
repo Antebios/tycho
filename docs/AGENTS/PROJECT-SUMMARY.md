@@ -24,7 +24,7 @@ Tycho is a cross-platform file manager for power users, built around extensibili
 
 - Work is still targeting MVP1
 - Keep changes incremental and reviewable
-- Do not treat MVP2 plugin/runtime work as active scope unless the task explicitly asks for it
+- Do not treat MVP3 plugin/runtime work as active scope unless the task explicitly asks for it
 
 ## Frontend Direction
 

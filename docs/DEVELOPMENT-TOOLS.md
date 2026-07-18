@@ -78,13 +78,13 @@ Preferred:
 - `@tauri-apps/api` for calling Rust commands and app APIs
 - `@tauri-apps/plugin-opener` only where needed
 
-### Extension Runtime Direction (MVP2)
+### Extension Runtime Direction (MVP3)
 
 Preferred:
 
 - `@codingame/monaco-vscode-api` for VS Code API compatibility
 
-Not preferred for MVP2 unless explicitly requested:
+Not preferred for MVP3 unless explicitly requested:
 
 - Designing a custom plugin host API from scratch
 
@@ -159,7 +159,7 @@ The matrix below defines default package decisions by category.
 | Terminal UI | `xterm.js` (planned) | thin wrappers/extensions around xterm | custom terminal emulators from scratch |
 | File watching | native OS watch via Rust / proven watcher integration | targeted watcher libs with throttling | polling-first approaches in core flows |
 
-### Extension Runtime (MVP2)
+### Extension Runtime (MVP3)
 
 | Category | Preferred | Allowed | Avoid |
 |---|---|---|---|
@@ -228,7 +228,7 @@ When reviewing a dependency addition, include:
 - `docs/ARCHITECTURE.md`
 - `docs/DECISIONS.md`
 - `docs/ROADMAP.md`
-- `docs/MVP2/README.md`
+- `docs/MVP3/README.md`
 - `docs/QUICK-START.md`
 
 ## Ownership

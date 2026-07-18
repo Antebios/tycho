@@ -5,6 +5,8 @@ import {
   filterAndSortEntries,
   getNextSelectionIndex,
   resolveTypeAheadMatch,
+  computeRangeSelection,
+  computeToggleSelection,
 } from "../../src/mainview/utils/fileListStoreHelpers";
 
 const ENTRIES_FIXTURE: FileEntry[] = [
@@ -195,5 +197,45 @@ describe("resolveTypeAheadMatch hover type-ahead find", () => {
 
   it("wraps back to the current selection when it is the only remaining match", () => {
     expect(resolveTypeAheadMatch(TYPE_AHEAD_ENTRIES, "log2", 4)).toBe(4);
+  });
+});
+
+// UT-STORE-006 (PR7: multi-select / range-select)
+describe("computeRangeSelection (Shift+click / Shift+Arrow range select)", () => {
+  it("computes an ascending inclusive range when anchor is before target", () => {
+    expect(computeRangeSelection(1, 4)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("computes an ascending inclusive range when anchor is after target (reverse drag)", () => {
+    expect(computeRangeSelection(4, 1)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("returns a single-element range when anchor equals target", () => {
+    expect(computeRangeSelection(2, 2)).toEqual([2]);
+  });
+});
+
+describe("computeToggleSelection (Ctrl/Cmd+click toggle select)", () => {
+  it("adds an unselected index and focuses it", () => {
+    const result = computeToggleSelection([1, 3], 2);
+    expect(result.indices).toEqual([1, 2, 3]);
+    expect(result.focus).toBe(2);
+  });
+
+  it("removes a selected index and focuses the last remaining selected row", () => {
+    const result = computeToggleSelection([1, 2, 3], 2);
+    expect(result.indices).toEqual([1, 3]);
+    expect(result.focus).toBe(3);
+  });
+
+  it("returns null focus when toggling off the only selected row", () => {
+    const result = computeToggleSelection([2], 2);
+    expect(result.indices).toEqual([]);
+    expect(result.focus).toBeNull();
+  });
+
+  it("keeps selection indices sorted ascending regardless of toggle order", () => {
+    const result = computeToggleSelection([5, 1], 3);
+    expect(result.indices).toEqual([1, 3, 5]);
   });
 });

@@ -11,7 +11,7 @@ A comprehensive, production-ready documentation baseline has been created under 
 ### Root-Level Documentation (Navigation & Planning)
 - **README.md** – Overview, status board, quick navigation
 - **ARCHITECTURE.md** – Detailed 4-layer design (Desktop Shell, UI Layer, State Layer, Core Libraries), data flows, extension points
-- **ROADMAP.md** – MVP1 through MVP4 timeline, goals, scope, acceptance criteria, risks, effort estimates
+- **ROADMAP.md** – MVP1 through MVP5 timeline, goals, scope, acceptance criteria, risks, effort estimates
 - **DECISIONS.md** – 11 architectural decision records (ADR-style): Tauri vs Electron, SolidJS vs React, headless tree design, state management, persistence strategy, plugin architecture, git integration, sidecars, package manager, keyboard navigation, testing
 - **QUICK-START.md** – 5-minute developer onboarding (prerequisites, clone, install, run, next steps)
 
@@ -24,18 +24,18 @@ A comprehensive, production-ready documentation baseline has been created under 
 - **MVP1/STAGE-3-FILE-UI.md** – File list views (DetailsList, CompactList, GridView, GalleryView), TabBar component, Breadcrumb navigation, ContextMenu, file operations integration (cut/copy/paste), workspaceStore contracts, acceptance criteria, testing
 - **MVP1/STAGE-4-PERSISTENCE.md** – Persistence architecture (real-time sync, workspace profiles, error recovery), panelStore + workspaceStore serialization, localStorage debouncing, workspace profile API, schema validation, boot sequence, migration strategy, and testing targets
 
-### Future Milestone Documentation (MVP2–MVP4 Planning)
+### Future Milestone Documentation (MVP3–MVP5 Planning)
 **Designed for easy transition from planning to implementation.**
 
-- **MVP2/README.md** – Plugin platform planning (8 weeks, Q2 2026), PluginHost API interface, manifest schema, lifecycle hooks, 4 built-in plugins (Git Lens, Search, Diff, Formatter), settings UI, lazy loading, acceptance criteria, testing strategy, known risks, deferral list
-- **MVP3/README.md** – Power user workflows (10 weeks, Q3/Q4 2026), multi-pane layout, file operation queue, advanced search, workspace mode presets, deeper git integration, dependencies, risks
-- **MVP4/README.md** – Devices and remote file systems (8 weeks, 2026+), FSProvider interface, device enumeration (Windows/Linux/macOS), SMB/CIFS, SFTP, acceptance criteria, known risks
+- **MVP3/README.md** – Plugin platform planning (8 weeks, Q2 2026), PluginHost API interface, manifest schema, lifecycle hooks, 6 built-in plugins (Git Lens, Search, Diff, Formatter, Preview Provider, Archive Browser), settings UI, lazy loading, acceptance criteria, testing strategy, known risks, deferral list
+- **MVP4/README.md** – Power user workflows (10 weeks, Q3/Q4 2026), multi-pane layout, file operation queue, advanced search, workspace mode presets, deeper git integration, dependencies, risks
+- **MVP5/README.md** – Devices and remote file systems (8 weeks, 2026+), FSProvider interface, device enumeration (Windows/Linux/macOS), SMB/CIFS, SFTP, acceptance criteria, known risks
 
 ### Handoff & Continuity Documentation (Implementation Gates)
 **Entry criteria for each phase; how to resume work.**
 
 - **HANDOFF/SESSION-RESUME.md** – Complete guide for resuming work after a break
-  - Quick orientation (5 min): current status (MVP1 Stage 1 in progress, MVP2 planned), code layout, key files
+  - Quick orientation (5 min): current status (MVP1 Stage 1 in progress, MVP3 planned), code layout, key files
   - Understanding MVP1: order to read stage docs, time investment
   - Building & running: dev server, tests, production build
   - Architecture essentials: 3-layer design, data flow, key abstractions
@@ -44,12 +44,12 @@ A comprehensive, production-ready documentation baseline has been created under 
   - Testing guidance: run all, single file, watch mode, add new test
   - Code style: TypeScript strict, linting, commits, PR process
   - Git workflow: branch naming, commit messages, PR process
-  - Next milestones: MVP2, MVP3, MVP4 checklists
+  - Next milestones: MVP3, MVP4, MVP5 checklists
   - Resources & references: architecture deep dives, decision log, framework docs
   - Quick reference: common commands, file structure cheat sheet
 
 - **HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md** – Phase entry gate and release checklist
-  - MVP2/MVP3/MVP4 entry criteria (prerequisite docs, code quality, product scope, team readiness)
+  - MVP3/MVP4/MVP5 entry criteria (prerequisite docs, code quality, product scope, team readiness)
   - Pre-sprint checklist (alignment, spike, backlog refinement, environment setup, kickoff)
   - Quality gates (code, performance, accessibility, cross-platform, docs, user testing)
   - Release checklist (build, smoke tests, docs, versioning, git, communication, monitoring)
@@ -61,7 +61,7 @@ A comprehensive, production-ready documentation baseline has been created under 
 docs/
 ├── README.md                          # Start here: overview + quick nav
 ├── ARCHITECTURE.md                    # Deep design: 4 layers, data flows
-├── ROADMAP.md                         # Timeline: MVP1 in progress → MVP4 (2026+)
+├── ROADMAP.md                         # Timeline: MVP1 in progress → MVP5 (2026+)
 ├── DECISIONS.md                       # ADR log: 11 major decisions + rationale
 ├── QUICK-START.md                     # 5-min dev setup
 │
@@ -72,13 +72,13 @@ docs/
 │   ├── STAGE-3-FILE-UI.md             # List views, tabs, breadcrumb, menus
 │   └── STAGE-4-PERSISTENCE.md         # localStorage, profiles, error recovery
 │
-├── MVP2/                              # Planned: Plugin platform (Q2 2026)
+├── MVP3/                              # Planned: Plugin platform (Q2 2026)
 │   └── README.md
 │
-├── MVP3/                              # Planned: Power workflows (Q3/Q4 2026)
+├── MVP4/                              # Planned: Power workflows (Q3/Q4 2026)
 │   └── README.md
 │
-├── MVP4/                              # Planned: Devices & remote (2026+)
+├── MVP5/                              # Planned: Devices & remote (2026+)
 │   └── README.md
 │
 └── HANDOFF/                           # Continuity & implementation gates
@@ -90,17 +90,17 @@ docs/
 
 ✅ **Content Verification:**
 - All MVP1 stage docs describe target state and current status with enough detail to guide implementation
-- All MVP2–MVP4 docs provide detailed architecture and acceptance criteria
+- All MVP3–MVP5 docs provide detailed architecture and acceptance criteria
 - Handoff docs are actionable and comprehensive
 - Internal doc links are correct (cross-references work)
 - No orphan documents (every doc is linked from a parent)
 
 ✅ **Completeness:**
 - MVP1: 4 stages documented (shell, tree, UI, persistence)
-- MVP2: Plugin host API, manifest schema, 4 plugins, settings, lifecycle, risks
-- MVP3: Dual-pane, file operations queue, search, modes, git
-- MVP4: FSProvider interface, devices, SMB, SFTP
-- MVP1–MVP4: Acceptance criteria, testing strategy, deployment/release criteria
+- MVP3: Plugin host API, manifest schema, 4 plugins, settings, lifecycle, risks
+- MVP4: Dual-pane, file operations queue, search, modes, git
+- MVP5: FSProvider interface, devices, SMB, SFTP
+- MVP1–MVP5: Acceptance criteria, testing strategy, deployment/release criteria
 
 ✅ **Continuity:**
 - Session resume guide covers: orientation, building, debugging, common tasks, asking for help
@@ -129,7 +129,7 @@ docs/
 
 ### For **Implementing a New Feature:**
 1. Check [ROADMAP.md](ROADMAP.md) to see if it's in scope
-2. Read corresponding milestone doc (MVP2, MVP3, or MVP4)
+2. Read corresponding milestone doc (MVP3, MVP4, or MVP5)
 3. Create feature branch and write tests first (TDD)
 4. Reference [HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md](HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md) for quality gates
 
@@ -139,7 +139,7 @@ docs/
 |----------|-------|---------|
 | README.md | ~200 | Overview, status, quick nav |
 | ARCHITECTURE.md | ~400 | 4-layer design, data flows, patterns |
-| ROADMAP.md | ~350 | MVP1–MVP4 timeline, scope, effort |
+| ROADMAP.md | ~350 | MVP1–MVP5 timeline, scope, effort |
 | DECISIONS.md | ~600 | 11 ADR entries with rationale |
 | QUICK-START.md | ~150 | 5-min dev setup |
 | MVP1/README.md | ~200 | MVP1 status and deliverables |
@@ -147,9 +147,9 @@ docs/
 | MVP1/STAGE-2-TREE-NAVIGATION.md | ~700 | Headless tree, virtualization, @tycho/solid-tree |
 | MVP1/STAGE-3-FILE-UI.md | ~600 | List views, tabs, breadcrumb, context menus |
 | MVP1/STAGE-4-PERSISTENCE.md | ~700 | localStorage, profiles, validation, recovery |
-| MVP2/README.md | ~400 | Plugin host, manifest, 4 plugins, settings |
-| MVP3/README.md | ~300 | Dual-pane, ops queue, search, modes, git |
-| MVP4/README.md | ~250 | FSProvider, devices, SMB, SFTP |
+| MVP3/README.md | ~400 | Plugin host, manifest, 4 plugins, settings |
+| MVP4/README.md | ~300 | Dual-pane, ops queue, search, modes, git |
+| MVP5/README.md | ~250 | FSProvider, devices, SMB, SFTP |
 | HANDOFF/SESSION-RESUME.md | ~600 | Resume guide, common tasks, debugging |
 | HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md | ~700 | Phase gates, pre-sprint, QA, release |
 | **TOTAL** | **~6,500** | Complete project knowledge baseline |
@@ -160,7 +160,7 @@ docs/
 1. ✅ Documentation complete and reviewed
 2. 📋 Use [IMPLEMENTATION-READY-CHECKLIST.md](HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md) only after MVP1 is actually complete
 3. 📋 Continue Stage 1 shell refinement and align docs with implementation
-4. 📋 Revisit MVP2 planning after MVP1 exit criteria are met
+4. 📋 Revisit MVP3 planning after MVP1 exit criteria are met
 
 ### For Ongoing Development:
 1. Keep docs current during implementation (update as you build)

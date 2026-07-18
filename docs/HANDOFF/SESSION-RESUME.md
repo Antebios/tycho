@@ -95,7 +95,7 @@ This file is the authoritative resume point for the latest implementation pass.
 ### Remaining MVP1 work
 
 1. Stage 3.4 final polish: continue refining dialog UX copy/interaction details and add any desired component-level coverage.
-2. User preference framework — deferred to MVP1/MVP2 boundary decision.
+2. User preference framework — deferred to MVP1/MVP3 boundary decision.
 
 ## Recommended Resume Checklist
 

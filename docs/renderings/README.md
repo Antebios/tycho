@@ -42,7 +42,7 @@ See `docs/DESIGN-density-addendum.md` / `DESIGN-sidepanel-addendum.md` under `06
 
 All three follow-ups verified via `bun run typecheck`/`test:ts` (104/104)/`build` plus Playwright (drag-resize confirmed via measured pane-width change, last-tab-close confirmed to remove the split-zone orientation class). **User confirmed** ("This looks great" / "It is working great!") — Phase 2 is done, no outstanding split-pane UX items are queued.
 
-3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
+3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP3+) exists.
 
 ## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)
 
@@ -103,8 +103,8 @@ Status: reviewed by the user. Final decision made — **`03`/`06-Dense-Power-Use
 
 See **`docs/DECISIONS.md` → ADR-013** for the full record. Summary:
 - All future UI implementation must use **CSS custom property tokens** for themeable values (colors, spacing/density, typography) instead of hardcoded values, so a future theming/settings system can swap them without a rewrite.
-- All optional UI surfaces (panels, toolbar controls) must be **capability/flag-gated** in rendering, not unconditionally present, so a future "Simple" complexity mode (MVP3 Workspace Mode Presets) can hide them.
-- This connects to already-planned work: `WorkspaceProfile.theme`/`settings` fields (`ARCHITECTURE.md`), MVP2 Settings UI, MVP3 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex).
+- All optional UI surfaces (panels, toolbar controls) must be **capability/flag-gated** in rendering, not unconditionally present, so a future "Simple" complexity mode (MVP4 Workspace Mode Presets) can hide them.
+- This connects to already-planned work: `WorkspaceProfile.theme`/`settings` fields (`ARCHITECTURE.md`), MVP3 Settings UI, MVP4 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex).
 
 ## How screenshots were generated
 

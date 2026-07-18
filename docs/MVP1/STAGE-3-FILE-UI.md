@@ -29,7 +29,7 @@ Build user-facing file management components beyond the shell and tree primitive
 - Stage 3.4 partial: Ctrl/Cmd+left-click on directory rows in file list opens in new tab.
 
 ## Remaining
-No open items — Stage 3 is complete. File operation commands (copy/cut/paste/delete/rename, new file/folder) are implemented in `FileListView.tsx` via context menus, keyboard shortcuts, and an app-native operation dialog (no browser `prompt`/`confirm`). Workspace/tab persistence for center directory tabs is delivered as part of Stage 4.
+No open items — Stage 3 is complete. File operation commands (copy/cut/paste/delete/rename, new file/folder) are implemented in `FileListView.tsx` via context menus, keyboard shortcuts, and an app-native operation dialog (no browser `prompt`/`confirm`). Workspace/tab persistence for center directory tabs is delivered as part of Stage 4. Multi-select/range-select (Ctrl/Cmd toggle, Shift range, bulk copy/cut/delete) was delivered July 2026 — see [STAGE-3-IMPLEMENTATION-CHECKLIST.md](STAGE-3-IMPLEMENTATION-CHECKLIST.md) PR 7 for details.
 
 ## Completed in Latest Pass (April 15, 2026)
 - Stage 3.3 complete: breadcrumb deep-path truncation with ellipsis (max-width: 120px per segment, 200px for current)
@@ -37,6 +37,9 @@ No open items — Stage 3 is complete. File operation commands (copy/cut/paste/d
 - Stage 3.3 complete: breadcrumb trail horizontal scroll support with smooth behavior
 - Stage 3.3 complete: rapid tab-switch consistency hardening (guards for non-existent tabs, redundant state checks)
 - Stage 3.3 complete: active-tab semantics strengthened (guards for tab existence, prevents unnecessary navigation during rapid clicks)
+
+## Completed in Latest Pass (July 2026)
+- Stage 3.4: multi-select and range-select in the file list (PR 7) — Ctrl/Cmd+click toggle, Shift+click/Shift+Arrow/Home/End range select, Ctrl/Cmd+A select-all, Escape clears selection. Copy/Cut/Delete act on the full selection via the existing single-item command handlers; Rename stays single-item only. All 4 view modes (list/tree/icon/grid) render multi-row selection highlighting.
 
 ## Exit Criteria
 - Users can navigate directories and manage files through list/tab/breadcrumb UX.
@@ -106,7 +109,7 @@ Delivered beyond baseline:
 
 ### Stage 3.3 - Tabs and Breadcrumb Navigation Integration
 
-Status: In Progress (substantially delivered)
+Status: **Complete**
 
 Goal: Support multi-location workflow and fast wayfinding across directories/files.
 
@@ -121,10 +124,10 @@ Acceptance Criteria:
 - [x] Switching tabs updates file list and navigation source.
 - [x] Closing active tab selects the next logical tab without state corruption.
 - [x] Breadcrumb segments are clickable and navigate correctly to ancestor levels.
-- [ ] Deep paths truncate safely while preserving full-path tooltip/accessible name.
+- [x] Deep paths truncate safely while preserving full-path tooltip/accessible name. (Delivered — see "Completed in Latest Pass" below: max-width truncation with ellipsis, `title`/`aria-label` on each segment.)
 - [x] Tab reordering is implemented.
 - [x] Active-tab semantics are stable for close and breadcrumb/list/tree navigation flows.
-- [ ] Navigation state remains consistent after rapid tab switching and reordering.
+- [x] Navigation state remains consistent after rapid tab switching and reordering. (Delivered — see "Completed in Latest Pass" below: guards for non-existent tabs and redundant state checks during rapid clicks.)
 
 ### Stage 3.4 - File Operations, Context Menus, and Keyboard Actions
 

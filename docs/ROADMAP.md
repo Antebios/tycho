@@ -1,18 +1,18 @@
-# Tycho Roadmap – MVP1 through MVP4
+# Tycho Roadmap – MVP1 through MVP5
 
-## Current Status (April 2026)
+## Current Status (July 2026)
 
-**MVP1 is still in progress.** Stage 1 and Stage 2 are complete, Stage 3 is active (3.1 complete, 3.2 complete, 3.3 substantially complete, 3.4 partial), and Stage 4 is partial.
+**MVP1 is complete.** Stage 1, Stage 2, Stage 3 (including multi-select/range-select), and Stage 4 are all complete — see `docs/STATUS.md` for the authoritative day-to-day status log. **MVP2 (Base File Manager Hardening) is now the active milestone** — see `docs/MVP2/README.md`. MVP3 (Plugin Platform), MVP4 (Advanced Workflows), and MVP5 (Remote & Device Support) remain planned.
 
-## MVP1: Shell Foundation + File Manager Baseline 🚧
+## MVP1: Shell Foundation + File Manager Baseline ✅
 
-**Status:** IN PROGRESS (April 2026)  
+**Status:** COMPLETE (July 2026)  
 **Duration:** ~12 weeks total  
-**Release Date:** Not ready
+**Release Date:** Delivered
 
 ### Planned Scope
 
-#### Stage 1: Shell Architecture (In Progress)
+#### Stage 1: Shell Architecture (Complete)
 - VS Code-style dockable layout with CSS Grid
 - Activity bar for view switching
 - Left/right/center/top/bottom/status regions
@@ -41,7 +41,7 @@
 - 📋 All WAI-ARIA tree behaviors work
 - 📋 Drag-drop moves/copies files correctly
 
-#### Stage 3: File Management UI (In Progress)
+#### Stage 3: File Management UI (Complete)
 - Stage 3.1 complete: sectioned explorer information architecture and location selection flow
 - Stage 3.2 complete: file list details surface in center workspace
 - Stage 3.3 substantially complete:
@@ -77,7 +77,7 @@
 - ✅ Details columns are visible and sortable
 - ✅ Loading, empty, and error states are distinct
 
-#### Stage 4: Persistence & Workspace State (Partial)
+#### Stage 4: Persistence & Workspace State (Complete)
 - Workspace state schema (panels, tabs, active location, view modes)
 - localStorage-based persistence
 - Safe restore on app boot with fallbacks for corrupted data
@@ -89,15 +89,16 @@
 - 📋 Can save a named workspace and restore it later
 - 📋 Workspace contains all shell settings (panels, tabs, theme)
 
-### Known Limitations (MVP1)
+### Known Limitations (MVP1) — addressed in MVP2
 
-- No plugin system yet (planned for MVP2)
-- No integrated terminal (planned for MVP2)
-- No advanced git integration (planned for MVP2)
-- No dual-pane layouts (planned for MVP3)
-- No file operation queue (planned for MVP3)
-- No network/remote file system support (planned for MVP4)
-- No advanced search or filtering (planned for MVP3)
+- No plugin system yet (planned for MVP3)
+- No integrated terminal (planned for MVP2 — see below)
+- No functional File/Edit/Selection/View/Go menu bar (planned for MVP2 — see below)
+- No advanced git integration (planned for MVP3)
+- No dual-pane layouts (planned for MVP4)
+- No file operation queue (planned for MVP4)
+- No network/remote file system support (planned for MVP5)
+- No advanced search or filtering beyond the current Advanced Search side panel (further work planned for MVP4)
 
 ### Testing Evidence
 
@@ -111,7 +112,67 @@
 
 ---
 
-## MVP2: Plugin Platform & Selective VSX Integration
+## MVP2: Base File Manager Hardening 🚧
+
+**Status:** IN PROGRESS (July 2026)  
+**Duration:** ~8 weeks (est.)  
+**Release Date:** Not ready
+
+### Goals
+- Turn the MVP1 shell into a genuinely usable, polished daily-driver file manager before investing in the MVP3 plugin platform.
+- Close functional gaps that MVP1 left as decorative/stub UI (menu bar, terminal panel).
+- Raise the baseline UX quality (confirmations, alerts, settings, metadata, side-panel navigation) to match expectations set by mature file managers (Explorer, Finder, Nautilus, Directory Opus).
+
+See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture deltas, and risks.
+
+### Scope (summary)
+- Functional File/Edit/Selection/View/Go menu bar with real commands
+- Real integrated terminal panel (pty-backed, not a placeholder)
+- Consistent, non-blocking UX for copy/move/delete/rename operations (progress, undo, conflict resolution)
+- Activity history/notification center with configurable retention and undo-from-history
+- Customizable activity bar (left gutter): hide/unhide, reorder, change icon
+- Main toolbar with common actions, user-configurable via Settings
+- Workspace profile management UX improvements, VS Code-style (create/rename/duplicate/delete/export/import profiles, clearer switcher)
+- Basic per-profile user settings framework (theme, density, shortcuts — foundation for MVP3 Settings UI)
+- File/folder metadata/properties panel
+- Explorer side panel sections (Home, Favorites/Bookmarks, directory tree, recent locations)
+- Richer, configurable status bar/footer (selection summary, disk space, sort/view indicators, background activity, minimal git branch info)
+- Fix file tree expand/collapse reliability bug
+- General UI/UX polish pass (accessibility, empty/error states, iconography, keyboard shortcuts)
+- Soft-delete (move to OS trash/recycle bin) instead of permanent delete by default
+- Command palette for discoverability of actions/shortcuts
+
+**Acceptance Criteria:**
+- 📋 File/Edit/Selection/View/Go menus open real dropdowns with working commands
+- 📋 Terminal panel opens a real shell session scoped to the current directory
+- 📋 Destructive actions (delete, overwrite) get non-blocking confirmations with clear undo where possible
+- 📋 Long-running file operations show progress and don't freeze the UI
+- 📋 Every file activity is recorded in a persistent, user-configurable-retention history list, with undo available directly from history entries
+- 📋 Activity bar entries can be hidden/unhidden, reordered, and given a different icon, persisted per profile
+- 📋 A main toolbar exists with common actions and is user-configurable
+- 📋 Users can create, rename, duplicate, delete, export, and import workspace profiles from the UI
+- 📋 A settings panel exists and persists preferences per profile
+- 📋 Selecting a file/folder can show a metadata/properties panel (size, dates, permissions, item counts)
+- 📋 Explorer side panel has distinct, working Home/Favorites/Tree/Recent sections
+- 📋 Status bar shows richer, configurable information (selection summary, disk space, sort/view, background activity, minimal git info)
+- 📋 File tree expand/collapse works reliably with regression test coverage
+- 📋 Deleted files go to OS trash by default; permanent delete requires explicit action
+- 📋 A command palette (keyboard-driven) can find and run available commands
+
+### Known Risks
+- Terminal/pty integration is new territory for the Rust/Tauri side — needs a pty crate and process lifecycle management (spawn, resize, kill on tab/panel close).
+- Settings framework must be designed to not require rework when the MVP3 Settings UI (plugin-aware) lands.
+- The file tree expand/collapse bug is not yet root-caused; scope is unknown until investigated.
+- Scope creep — this milestone touches almost every part of the shell UI; needs firm prioritization to stay near 8 weeks.
+
+### Deferral
+- Plugin-aware settings (JSON-schema per-plugin config) — deferred to MVP3
+- Advanced git integration in metadata/side panels — deferred to MVP4
+- Archive (zip/7z) browsing and editing — deferred to Post-MVP5 backlog
+
+---
+
+## MVP3: Plugin Platform & Selective VSX Integration
 
 **Status:** PLANNED  
 **Estimated Duration:** 8 weeks  
@@ -144,6 +205,8 @@
 2. **Search** – Content search, regex, file-type filters, ripgrep integration
 3. **Diff Provider** – Visual file comparison, side-by-side diffs
 4. **Formatter** – Prettier, Black, etc. via command system
+5. **Preview Provider** – Generalizes MVP2's hardcoded image/text/markdown preview pane into a plugin-registrable interface (adds PDF, code-diff-aware, and other custom viewers)
+6. **Archive Browser** – Browse `.zip`/`.7z`/`.tar(.gz)` archives as virtual folders; extract and add-to-archive commands
 
 **Acceptance Criteria:**
 - Each plugin registers views in sidebar
@@ -186,7 +249,7 @@
 
 ---
 
-## MVP3: Advanced Workflows & Power User Features
+## MVP4: Advanced Workflows & Power User Features
 
 **Status:** PLANNED  
 **Estimated Duration:** 10 weeks  
@@ -197,6 +260,9 @@
 - Implement background file operation queue with progress UI
 - Add deep search capabilities (content + metadata)
 - Provide workspace mode presets (simple, intermediate, advanced, complex)
+- Add power-user comparison/verification tools (folder compare/sync, duplicate finder, checksum verification, flat/branch view)
+
+See `docs/MVP4/README.md` for full detail on all scope items below.
 
 ### Scope
 
@@ -265,11 +331,23 @@
 - Diff opens in split view
 - History panel shows log with graph
 
+#### Folder Compare, Duplicate Finder, Checksums, and Flat View
+- Folder compare/synchronize between panes with per-difference sync actions
+- Content-hash-based duplicate file finder with bulk resolution actions
+- MD5/SHA checksum calculation and verification (single, batch, and sidecar-file compatible)
+- Flat/branch view: flatten a subtree into one sortable/filterable list, usable with Advanced Search results too
+
+**Acceptance Criteria:**
+- Folder compare correctly categorizes every file/subfolder and sync actions work bidirectionally
+- Duplicate finder uses full content-hash verification (not just name/size)
+- Checksums match standard tool output and batch verification works
+- Flat view lists an entire subtree accurately with working sort/filter/multi-select
+
 ### Dependencies
 - Multi-pane layout system (new Panel architecture)
 - Background task queue (IPC async task management)
 - ripgrep integration (search backend)
-- Git plugin from MVP2 matured
+- Git plugin from MVP3 matured
 
 ### Known Risks
 - Task queue complexity (cancellation, partial failures)
@@ -278,7 +356,7 @@
 
 ---
 
-## MVP4: Remote & Device Support
+## MVP5: Remote & Device Support
 
 **Status:** PLANNED  
 **Estimated Duration:** 8 weeks  
@@ -343,7 +421,7 @@ interface FSProvider {
 - Handles connection timeouts and reconnects
 
 ### Dependencies
-- FS provider registry (plugin system from MVP2)
+- FS provider registry (plugin system from MVP3)
 - Device enumeration APIs (OS-specific)
 - SMB/SFTP client libraries (in Rust)
 - Keychain integration for credential storage
@@ -360,11 +438,12 @@ interface FSProvider {
 | MVP | Duration | FTE | Deliverables | Status |
 |-----|----------|-----|--------------|--------|
 | MVP1 | 12 weeks | 1-2 | Shell + tree + persistence | ✅ Complete |
-| MVP2 | 8 weeks | 1-2 | Plugin host + built-in plugins | 📋 Planned Q2 |
-| MVP3 | 10 weeks | 1-2 | Dual-pane + ops queue + search | 📋 Planned Q3/Q4 |
-| MVP4 | 8 weeks | 1-2 | Devices + remote FS | 📋 Planned 2026+ |
+| MVP2 | 8 weeks | 1-2 | Menu bar, terminal, settings, metadata, side panel, polish | 🚧 In Progress |
+| MVP3 | 8 weeks | 1-2 | Plugin host + built-in plugins | 📋 Planned |
+| MVP4 | 10 weeks | 1-2 | Dual-pane + ops queue + search | 📋 Planned |
+| MVP5 | 8 weeks | 1-2 | Devices + remote FS | 📋 Planned |
 
-## Deferral Items (Post-MVP4)
+## Deferral Items (Post-MVP5)
 
 - Plugin marketplace (publish/discover extensions)
 - VS Code extension bridge (run arbitrary VSX extensions)
@@ -376,13 +455,19 @@ interface FSProvider {
 - Advanced media preview (video, audio thumbnails)
 - Database browser (SQLite, PostgreSQL queries)
 - Container image browser (Docker, Podman integration)
+- Split/join large files utility (Total Commander-style)
+- Print/export directory listing to CSV/text
+- File tagging/color-labeling system independent of git status
+- Scripting/custom toolbar buttons that run user scripts (Directory
+  Opus's deepest customization layer — requires a command/plugin API,
+  so realistically MVP3+ at the earliest)
 
 ---
 
 **Next Steps:**
-1. MVP2 architectural design complete → implementation backlog
-2. MVP3 workflow interviews with power users → requirements refinement
-3. Community feedback loop → prioritize MVP4 vs deferral items
+1. MVP3 architectural design complete → implementation backlog
+2. MVP4 workflow interviews with power users → requirements refinement
+3. Community feedback loop → prioritize MVP5 vs deferral items
 
 **Last Updated:** April 13, 2026  
 **Roadmap Maintainer:** Richard

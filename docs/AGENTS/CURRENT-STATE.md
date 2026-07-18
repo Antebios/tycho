@@ -2,7 +2,7 @@
 
 ## MVP1 Reality
 
-Treat MVP1 as in progress.
+MVP1 is complete. MVP2 (Base File Manager Hardening) is the active milestone — see `docs/MVP2/README.md` and `docs/STATUS.md`.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
@@ -98,5 +98,5 @@ Treat MVP1 as in progress.
 
 - Broad architecture rewrites
 - Replacing core stack choices
-- Starting MVP2 plugin-platform work during an MVP1 task
+- Starting MVP3 plugin-platform work during an MVP1 task
 - Introducing a large UI component framework without a concrete need

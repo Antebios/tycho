@@ -66,7 +66,7 @@ type OperationDialogState =
     }
   | {
       kind: "delete";
-      entry: FileEntry;
+      entries: FileEntry[];
     }
   | {
       kind: "newFile" | "newFolder";
@@ -170,8 +170,33 @@ export function FileListView(): JSX.Element {
       fileListNavigation.navigate(entry.path);
       return;
     }
-    fileListActions.selectEntry(index);
+    if (e.shiftKey) {
+      e.preventDefault();
+      fileListActions.selectRange(index);
+    } else if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      fileListActions.toggleEntrySelection(index);
+    } else {
+      fileListActions.selectEntry(index);
+    }
     containerRef?.focus({ preventScroll: true });
+  };
+
+  /** True when `index` is part of the current (possibly multi-row) selection. */
+  const isRowSelected = (index: number) =>
+    fileListStore.selectedIndices.includes(index);
+
+  const selectionCountLabel = () => {
+    const count = fileListStore.selectedIndices.length;
+    return count > 0 ? ` · ${count} selected` : "";
+  };
+
+  /** All currently selected entries, in visible list order. */
+  const getSelectedEntries = (): FileEntry[] => {
+    const entries = filteredAndSortedEntries();
+    return fileListStore.selectedIndices
+      .map((i) => entries[i])
+      .filter((e): e is FileEntry => Boolean(e));
   };
 
   const handleRowDblClick = (entry: FileEntry) => {
@@ -233,11 +258,12 @@ export function FileListView(): JSX.Element {
 
   const buildErrorFeedbackMessage = buildErrorFeedbackMessagePure;
 
-  const applyOptimisticDelete = (entry: FileEntry): (() => void) => {
+  const applyOptimisticDelete = (entries: FileEntry[]): (() => void) => {
     const previousEntries = [...fileListStore.entries];
     const previousSelectedIndex = fileListStore.selectedIndex;
+    const deletedPaths = new Set(entries.map((e) => e.path));
     const nextEntries = previousEntries.filter(
-      (item) => item.path !== entry.path,
+      (item) => !deletedPaths.has(item.path),
     );
 
     fileListActions.setEntries(nextEntries);
@@ -380,6 +406,47 @@ export function FileListView(): JSX.Element {
     return response;
   };
 
+  /**
+   * Runs delete across one or more entries sequentially, reusing the same
+   * single-item `fileOperationCommands.delete` handler used by the rename/
+   * copy/cut/new-file/new-folder flows above (per PR7's "apply bulk
+   * operations using existing command handlers" requirement). Applies a
+   * single optimistic removal + single refresh/feedback pass for the whole
+   * batch rather than per-item, so multi-delete feels like one operation.
+   */
+  const runBulkDelete = async (entries: FileEntry[]): Promise<void> => {
+    if (entries.length === 0) return;
+
+    const rollback = applyOptimisticDelete(entries);
+    const results = await Promise.all(
+      entries.map((entry) => fileOperationCommands.delete(entry.path)),
+    );
+    const failures = results.filter((r) => !r.success);
+
+    if (failures.length > 0) {
+      rollback();
+      await refreshActiveDirectory();
+      setTimedOperationFeedback({
+        kind: "error",
+        message:
+          failures.length === entries.length
+            ? `Failed to delete ${failures.length === 1 ? "item" : `${failures.length} items`}: ${failures[0].error ?? "unknown error"}`
+            : `Deleted ${entries.length - failures.length} of ${entries.length} items — ${failures.length} failed.`,
+      });
+      return;
+    }
+
+    await refreshActiveDirectory();
+    fileListActions.clearSelection();
+    setTimedOperationFeedback({
+      kind: "success",
+      message:
+        entries.length === 1
+          ? `Deleted ${entries[0].name}`
+          : `Deleted ${entries.length} items`,
+    });
+  };
+
   type FileContextMenuState = { entry: FileEntry; x: number; y: number } | null;
   type BackgroundContextMenuState = {
     directory: string;
@@ -399,15 +466,26 @@ export function FileListView(): JSX.Element {
     createSignal<TabStripContextMenuState>(null);
   type ClipboardOperation = {
     kind: "copy" | "cut";
-    sourcePath: string;
+    sourcePaths: string[];
   };
   const [clipboardOperation, setClipboardOperation] =
     createSignal<ClipboardOperation | null>(null);
 
-  const handleRowContextMenu = (e: MouseEvent, entry: FileEntry) => {
+  const handleRowContextMenu = (
+    e: MouseEvent,
+    entry: FileEntry,
+    index: number,
+  ) => {
     e.preventDefault();
     e.stopPropagation();
     setBackgroundContextMenu(null);
+    // Right-clicking a row outside the current multi-selection collapses the
+    // selection to just that row (standard file-manager behavior). Right-
+    // clicking a row that's already part of the selection preserves it so
+    // bulk actions (copy/cut/delete) apply to the whole selection.
+    if (!isRowSelected(index)) {
+      fileListActions.selectEntry(index);
+    }
     setFileContextMenu({ entry, x: e.clientX, y: e.clientY });
   };
 
@@ -459,9 +537,10 @@ export function FileListView(): JSX.Element {
     setOperationDialogName(entry.name);
   };
 
-  const openDeleteDialog = (entry: FileEntry) => {
-    setOperationDialog({ kind: "delete", entry });
-    setOperationDialogName(entry.name);
+  const openDeleteDialog = (entries: FileEntry[]) => {
+    if (entries.length === 0) return;
+    setOperationDialog({ kind: "delete", entries });
+    setOperationDialogName(entries[0].name);
   };
 
   const openCreateDialog = (
@@ -513,13 +592,7 @@ export function FileListView(): JSX.Element {
       }
 
       if (dialog.kind === "delete") {
-        await runFileOperation(
-          { kind: "delete", path: dialog.entry.path },
-          {
-            optimisticApply: () => applyOptimisticDelete(dialog.entry),
-            successMessage: `Deleted ${dialog.entry.name}`,
-          },
-        );
+        await runBulkDelete(dialog.entries);
         closeOperationDialog(true);
         return;
       }
@@ -588,7 +661,12 @@ export function FileListView(): JSX.Element {
       return "";
     }
 
-    return `Delete ${dialog.entry.isDirectory ? "folder" : "file"} "${dialog.entry.name}"?`;
+    if (dialog.entries.length === 1) {
+      const entry = dialog.entries[0];
+      return `Delete ${entry.isDirectory ? "folder" : "file"} "${entry.name}"?`;
+    }
+
+    return `Delete ${dialog.entries.length} selected items?`;
   };
 
   const operationDialogDescription = () => {
@@ -687,13 +765,15 @@ export function FileListView(): JSX.Element {
     openRenameDialog(entry);
   };
 
-  const deleteEntry = (entry: FileEntry) => {
-    openDeleteDialog(entry);
+  const deleteEntries = (entries: FileEntry[]) => {
+    openDeleteDialog(entries);
   };
 
   const renameEntryFromContext = () => {
     const current = fileContextMenu();
     if (!current) return;
+    // Rename is a single-item action — no-op when multiple rows are selected.
+    if (fileListStore.selectedIndices.length > 1) return;
     dismissContextMenus();
     renameEntry(current.entry);
   };
@@ -701,21 +781,28 @@ export function FileListView(): JSX.Element {
   const deleteEntryFromContext = () => {
     const current = fileContextMenu();
     if (!current) return;
+    const selected = getSelectedEntries();
     dismissContextMenus();
-    deleteEntry(current.entry);
+    deleteEntries(selected.length > 0 ? selected : [current.entry]);
   };
 
   const queueClipboardOperation = (kind: "copy" | "cut") => {
     const current = fileContextMenu();
     if (!current) return;
 
+    const selected = getSelectedEntries();
+    const entries = selected.length > 0 ? selected : [current.entry];
+
     setClipboardOperation({
       kind,
-      sourcePath: current.entry.path,
+      sourcePaths: entries.map((entry) => entry.path),
     });
     setTimedOperationFeedback({
       kind: "info",
-      message: `${kind === "copy" ? "Copied" : "Cut"} ${current.entry.name}`,
+      message:
+        entries.length === 1
+          ? `${kind === "copy" ? "Copied" : "Cut"} ${entries[0].name}`
+          : `${kind === "copy" ? "Copied" : "Cut"} ${entries.length} items`,
     });
     dismissContextMenus();
   };
@@ -726,12 +813,15 @@ export function FileListView(): JSX.Element {
 
     const normalize = (value: string) =>
       value.replace(/\\/g, "/").replace(/\/+$/, "");
-    const normalizedSource = normalize(op.sourcePath);
     const normalizedTarget = normalize(targetDirectory);
-    if (
-      normalizedTarget === normalizedSource ||
-      normalizedTarget.startsWith(`${normalizedSource}/`)
-    ) {
+    const conflictingSource = op.sourcePaths.find((sourcePath) => {
+      const normalizedSource = normalize(sourcePath);
+      return (
+        normalizedTarget === normalizedSource ||
+        normalizedTarget.startsWith(`${normalizedSource}/`)
+      );
+    });
+    if (conflictingSource) {
       setTimedOperationFeedback({
         kind: "error",
         message: "Cannot paste into the same path or its child path.",
@@ -740,19 +830,44 @@ export function FileListView(): JSX.Element {
     }
 
     dismissContextMenus();
-    const result = await runFileOperation(
-      {
-        kind: op.kind,
-        sourcePath: op.sourcePath,
-        targetDirectory,
-      },
-      {
-        successMessage: (response) =>
-          buildPasteSuccessMessage(op.kind, op.sourcePath, response.targetPath),
-      },
-    );
 
-    if (result.success && op.kind === "cut") {
+    // Bulk paste runs the same single-path copy/cut command handlers used
+    // by the single-item flow, once per selected source path.
+    const command =
+      op.kind === "copy" ? fileOperationCommands.copy : fileOperationCommands.cut;
+    const results = await Promise.all(
+      op.sourcePaths.map((sourcePath) => command(sourcePath, targetDirectory)),
+    );
+    const failures = results.filter((r) => !r.success);
+
+    await refreshActiveDirectory();
+
+    if (failures.length > 0) {
+      setTimedOperationFeedback({
+        kind: "error",
+        message:
+          failures.length === results.length
+            ? `Failed to ${op.kind === "copy" ? "copy" : "move"}: ${failures[0].error ?? "unknown error"}`
+            : `${op.kind === "copy" ? "Copied" : "Moved"} ${results.length - failures.length} of ${results.length} items — ${failures.length} failed.`,
+      });
+    } else if (results.length === 1) {
+      setTimedOperationFeedback({
+        kind: "success",
+        message: buildPasteSuccessMessage(
+          op.kind,
+          op.sourcePaths[0],
+          results[0].targetPath,
+        ),
+      });
+      selectEntryByPath(results[0].targetPath ?? results[0].sourcePath);
+    } else {
+      setTimedOperationFeedback({
+        kind: "success",
+        message: `${op.kind === "copy" ? "Copied" : "Moved"} ${results.length} items`,
+      });
+    }
+
+    if (op.kind === "cut" && failures.length < results.length) {
       setClipboardOperation(null);
     }
   };
@@ -806,15 +921,19 @@ export function FileListView(): JSX.Element {
     const current = fileListStore.selectedIndex;
 
     if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
-      if (current !== null && entries[current]) {
+      const selected = getSelectedEntries();
+      if (selected.length > 0) {
         e.preventDefault();
         setClipboardOperation({
           kind: "copy",
-          sourcePath: entries[current].path,
+          sourcePaths: selected.map((entry) => entry.path),
         });
         setTimedOperationFeedback({
           kind: "info",
-          message: `Copied ${entries[current].name}`,
+          message:
+            selected.length === 1
+              ? `Copied ${selected[0].name}`
+              : `Copied ${selected.length} items`,
         });
         dismissContextMenus();
       }
@@ -822,15 +941,19 @@ export function FileListView(): JSX.Element {
     }
 
     if ((e.ctrlKey || e.metaKey) && (e.key === "x" || e.key === "X")) {
-      if (current !== null && entries[current]) {
+      const selected = getSelectedEntries();
+      if (selected.length > 0) {
         e.preventDefault();
         setClipboardOperation({
           kind: "cut",
-          sourcePath: entries[current].path,
+          sourcePaths: selected.map((entry) => entry.path),
         });
         setTimedOperationFeedback({
           kind: "info",
-          message: `Cut ${entries[current].name}`,
+          message:
+            selected.length === 1
+              ? `Cut ${selected[0].name}`
+              : `Cut ${selected.length} items`,
         });
         dismissContextMenus();
       }
@@ -847,6 +970,8 @@ export function FileListView(): JSX.Element {
     }
 
     if (e.key === "F2") {
+      // Rename is a single-item action — no-op when multiple rows are selected.
+      if (fileListStore.selectedIndices.length > 1) return;
       const selected = getSelectedEntry();
       if (selected) {
         e.preventDefault();
@@ -856,15 +981,21 @@ export function FileListView(): JSX.Element {
     }
 
     if (e.key === "Delete") {
-      const selected = getSelectedEntry();
-      if (selected) {
+      const selected = getSelectedEntries();
+      if (selected.length > 0) {
         e.preventDefault();
-        deleteEntry(selected);
+        deleteEntries(selected);
       }
       return;
     }
 
     if (entries.length === 0) return;
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
+      e.preventDefault();
+      fileListActions.selectAll(entries.length);
+      return;
+    }
 
     switch (e.key) {
       case "ArrowDown": {
@@ -875,7 +1006,11 @@ export function FileListView(): JSX.Element {
           "ArrowDown",
         );
         if (next !== null) {
-          fileListActions.selectEntry(next);
+          if (e.shiftKey) {
+            fileListActions.selectRange(next);
+          } else {
+            fileListActions.selectEntry(next);
+          }
           scrollRowIntoView(next);
         }
         break;
@@ -884,7 +1019,11 @@ export function FileListView(): JSX.Element {
         e.preventDefault();
         const prev = getNextSelectionIndex(current, entries.length, "ArrowUp");
         if (prev !== null) {
-          fileListActions.selectEntry(prev);
+          if (e.shiftKey) {
+            fileListActions.selectRange(prev);
+          } else {
+            fileListActions.selectEntry(prev);
+          }
           scrollRowIntoView(prev);
         }
         break;
@@ -893,7 +1032,11 @@ export function FileListView(): JSX.Element {
         e.preventDefault();
         const home = getNextSelectionIndex(current, entries.length, "Home");
         if (home !== null) {
-          fileListActions.selectEntry(home);
+          if (e.shiftKey) {
+            fileListActions.selectRange(home);
+          } else {
+            fileListActions.selectEntry(home);
+          }
           scrollRowIntoView(home);
         }
         break;
@@ -902,7 +1045,11 @@ export function FileListView(): JSX.Element {
         e.preventDefault();
         const end = getNextSelectionIndex(current, entries.length, "End");
         if (end !== null) {
-          fileListActions.selectEntry(end);
+          if (e.shiftKey) {
+            fileListActions.selectRange(end);
+          } else {
+            fileListActions.selectEntry(end);
+          }
           scrollRowIntoView(end);
         }
         break;
@@ -919,7 +1066,7 @@ export function FileListView(): JSX.Element {
         break;
       }
       case "Escape": {
-        fileListActions.selectEntry(null);
+        fileListActions.clearSelection();
         break;
       }
     }
@@ -1319,7 +1466,12 @@ export function FileListView(): JSX.Element {
           onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <Show when={fileContextMenu()!.entry.isDirectory}>
+          <Show
+            when={
+              fileContextMenu()!.entry.isDirectory &&
+              fileListStore.selectedIndices.length <= 1
+            }
+          >
             <li
               role="menuitem"
               class="tree-context-menu-item"
@@ -1333,14 +1485,18 @@ export function FileListView(): JSX.Element {
             class="tree-context-menu-item"
             onClick={() => queueClipboardOperation("copy")}
           >
-            Copy
+            {fileListStore.selectedIndices.length > 1
+              ? `Copy ${fileListStore.selectedIndices.length} Items`
+              : "Copy"}
           </li>
           <li
             role="menuitem"
             class="tree-context-menu-item"
             onClick={() => queueClipboardOperation("cut")}
           >
-            Cut
+            {fileListStore.selectedIndices.length > 1
+              ? `Cut ${fileListStore.selectedIndices.length} Items`
+              : "Cut"}
           </li>
           <Show when={fileContextMenu()!.entry.isDirectory}>
             <li
@@ -1362,6 +1518,12 @@ export function FileListView(): JSX.Element {
           <li
             role="menuitem"
             class="tree-context-menu-item"
+            aria-disabled={fileListStore.selectedIndices.length > 1}
+            style={
+              fileListStore.selectedIndices.length > 1
+                ? { opacity: "0.5", "pointer-events": "none" }
+                : undefined
+            }
             onClick={() => void renameEntryFromContext()}
           >
             Rename
@@ -1371,7 +1533,9 @@ export function FileListView(): JSX.Element {
             class="tree-context-menu-item"
             onClick={() => void deleteEntryFromContext()}
           >
-            Delete
+            {fileListStore.selectedIndices.length > 1
+              ? `Delete ${fileListStore.selectedIndices.length} Items`
+              : "Delete"}
           </li>
         </ul>
       </Show>
@@ -2006,15 +2170,15 @@ export function FileListView(): JSX.Element {
                     {(entry, index) => (
                       <div
                         data-row-index={index()}
-                        aria-selected={fileListStore.selectedIndex === index()}
+                        aria-selected={isRowSelected(index())}
                         class={`icon-item${
-                          fileListStore.selectedIndex === index()
+                          isRowSelected(index())
                             ? " selected"
                             : ""
                         }${entry.isDirectory ? " is-directory" : ""}`}
                         onClick={(e) => handleRowClick(e, index(), entry)}
                         onDblClick={() => handleRowDblClick(entry)}
-                        onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                        onContextMenu={(e) => handleRowContextMenu(e, entry, index())}
                       >
                         <div
                           class={`file-glyph${entry.isDirectory ? " folder" : ""}`}
@@ -2035,7 +2199,7 @@ export function FileListView(): JSX.Element {
               <div class="file-list-footer">
                 {filteredAndSortedEntries().length} item
                 {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+                {selectionCountLabel()}
               </div>
             </Show>
           </Show>
@@ -2104,15 +2268,15 @@ export function FileListView(): JSX.Element {
                     {(entry, index) => (
                       <div
                         data-row-index={index()}
-                        aria-selected={fileListStore.selectedIndex === index()}
+                        aria-selected={isRowSelected(index())}
                         class={`grid-card${
-                          fileListStore.selectedIndex === index()
+                          isRowSelected(index())
                             ? " selected"
                             : ""
                         }${entry.isDirectory ? " is-directory" : ""}`}
                         onClick={(e) => handleRowClick(e, index(), entry)}
                         onDblClick={() => handleRowDblClick(entry)}
-                        onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                        onContextMenu={(e) => handleRowContextMenu(e, entry, index())}
                       >
                         <div
                           class={`grid-thumb${entry.isDirectory ? " folder" : ""}`}
@@ -2145,7 +2309,7 @@ export function FileListView(): JSX.Element {
               <div class="file-list-footer">
                 {filteredAndSortedEntries().length} item
                 {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+                {selectionCountLabel()}
               </div>
             </Show>
           </Show>
@@ -2213,15 +2377,15 @@ export function FileListView(): JSX.Element {
                   {(entry, index) => (
                     <div
                       data-row-index={index()}
-                      aria-selected={fileListStore.selectedIndex === index()}
+                      aria-selected={isRowSelected(index())}
                       class={`content-tree-row${
-                        fileListStore.selectedIndex === index()
+                        isRowSelected(index())
                           ? " selected"
                           : ""
                       }${entry.isDirectory ? " is-directory" : ""}`}
                       onClick={(e) => handleRowClick(e, index(), entry)}
                       onDblClick={() => handleRowDblClick(entry)}
-                      onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                      onContextMenu={(e) => handleRowContextMenu(e, entry, index())}
                     >
                       <span class="content-tree-twisty" aria-hidden="true">
                         {entry.isDirectory ? "▸" : ""}
@@ -2237,7 +2401,7 @@ export function FileListView(): JSX.Element {
               <div class="file-list-footer">
                 {filteredAndSortedEntries().length} item
                 {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+                {selectionCountLabel()}
               </div>
             </Show>
           </Show>
@@ -2368,16 +2532,16 @@ export function FileListView(): JSX.Element {
                         <tr
                           data-row-index={index()}
                           aria-selected={
-                            fileListStore.selectedIndex === index()
+                            isRowSelected(index())
                           }
                           class={`file-list-row${
-                            fileListStore.selectedIndex === index()
+                            isRowSelected(index())
                               ? " selected"
                               : ""
                           }${entry.isDirectory ? " is-directory" : ""}`}
                           onClick={(e) => handleRowClick(e, index(), entry)}
                           onDblClick={() => handleRowDblClick(entry)}
-                          onContextMenu={(e) => handleRowContextMenu(e, entry)}
+                          onContextMenu={(e) => handleRowContextMenu(e, entry, index())}
                         >
                           <For each={columnOrder()}>
                             {(column) => renderEntryCell(column, entry)}
@@ -2391,7 +2555,7 @@ export function FileListView(): JSX.Element {
               <div class="file-list-footer">
                 {filteredAndSortedEntries().length} item
                 {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {fileListStore.selectedIndex !== null ? " · 1 selected" : ""}
+                {selectionCountLabel()}
               </div>
             </Show>
           </Show>

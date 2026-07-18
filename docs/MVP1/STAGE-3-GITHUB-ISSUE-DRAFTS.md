@@ -65,7 +65,7 @@ Stage 3 needs a stable information architecture before deeper list/tab/breadcrum
 
 ## Notes
 
-- Keep implementation MVP1-focused and avoid provider-specific abstractions that imply MVP2 plugin work.
+- Keep implementation MVP1-focused and avoid provider-specific abstractions that imply MVP3 plugin work.
 ```
 
 ## Issue 2

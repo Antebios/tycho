@@ -199,3 +199,37 @@ export function getNextSelectionIndex(
       return current;
   }
 }
+
+/**
+ * Computes an inclusive range of row indices between an anchor row and a
+ * newly Shift-clicked/navigated row, in ascending order. Used for
+ * multi-select range selection (Shift+click, Shift+Arrow/Home/End).
+ */
+export function computeRangeSelection(
+  anchor: number,
+  target: number,
+): number[] {
+  const [start, end] = anchor <= target ? [anchor, target] : [target, anchor];
+  const range: number[] = [];
+  for (let i = start; i <= end; i += 1) range.push(i);
+  return range;
+}
+
+/**
+ * Toggles a single row's membership in a multi-selection (Ctrl/Cmd+click).
+ * Returns the updated (sorted, ascending) selection plus the row that
+ * should become the new keyboard focus: the toggled row when it was just
+ * added, or the last remaining selected row when it was just removed (or
+ * `null` if the selection becomes empty).
+ */
+export function computeToggleSelection(
+  current: number[],
+  index: number,
+): { indices: number[]; focus: number | null } {
+  const isSelected = current.includes(index);
+  const indices = isSelected
+    ? current.filter((i) => i !== index)
+    : [...current, index].sort((a, b) => a - b);
+  const focus = isSelected ? (indices[indices.length - 1] ?? null) : index;
+  return { indices, focus };
+}

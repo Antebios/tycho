@@ -1,6 +1,6 @@
 # Implementation Readiness Checklist – Gate for New Phases
 
-Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
+Use this checklist to verify readiness before starting MVP2, MVP3, MVP4, or MVP5.
 
 ## Phase Entry Criteria
 
@@ -32,8 +32,49 @@ Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
 ## MVP2 Entry Gate
 
 ### Product Readiness
+- [x] MVP1 is shipping (complete, July 2026)
+- [x] MVP2 scope is finalized: menu bar, terminal panel, file-op UX (toasts/undo/trash/conflicts),
+      activity history/notification center, customizable activity bar (hide/reorder/icon),
+      user-configurable main toolbar, VS Code-style workspace profile management UX (incl.
+      export/import), basic per-profile settings, metadata panel, explorer side-panel sections,
+      richer configurable status bar, file-tree expand/collapse bug fix, command palette,
+      general polish
+- [ ] Non-goals are explicitly listed (no plugin host, no VSX extensions, no dual-pane — those are
+      later milestones)
+- [ ] Success metrics are defined (e.g., "every menu bar item has a working command", "no orphaned
+      terminal processes after 100 open/close cycles")
+
+### Code Readiness
+- [x] MVP1 codebase compiles with 0 errors, full test suite green
+- [ ] Shared command/shortcut registry design sketched before menu bar + command palette work starts
+      (avoids repeating the MVP1 mistake of scattering shortcut logic per component)
+- [ ] Pty crate selection made (e.g. `portable-pty`) before terminal panel work starts
+
+### Architecture Readiness
+- [ ] `WorkspaceProfile` schema extension drafted (`settings`, `favorites`, `recentLocations`)
+- [ ] Trash/recycle-bin integration approach chosen (crate vs. per-OS API)
+
+### Documentation Readiness
+- [x] MVP2 milestone doc is detailed: `/docs/MVP2/README.md`
+
+**Owner:** Tech Writer / Engineer  
+**Deliverable:** `/docs/MVP2/README.md` with full scope, acceptance criteria, risks, deferral
+
+### Resource Readiness
+- [ ] 1–2 FTE allocated for MVP2 (8 weeks)
+- [ ] Sprint cadence is defined (2-week sprints? continuous?)
+- [ ] Code review process is tested (at least one PR merged)
+- [ ] Release process is documented
+
+**Rationale:** Code without people is useless.
+
+---
+
+## MVP3 Entry Gate
+
+### Product Readiness
 - [ ] MVP1 user feedback collected (real or hypothetical)
-- [ ] MVP2 scope is finalized (plugin host, 4 built-in plugins)
+- [ ] MVP3 scope is finalized (plugin host, 6 built-in plugins)
 - [ ] Non-goals are explicitly listed (no terminal, no advanced git merge yet)
 - [ ] Success metrics are defined (e.g., "git plugin loads in <500ms")
 
@@ -56,17 +97,17 @@ Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
 - [ ] Compatibility matrix drafted (which VSX plugins we'll support)
 
 **Owner:** Architecture  
-**Deliverable:** `/docs/MVP2/PLUGIN-HOST-API-SKETCH.md` (optional, can be in comments)
+**Deliverable:** `/docs/MVP3/PLUGIN-HOST-API-SKETCH.md` (optional, can be in comments)
 
 ### Documentation Readiness
-- [ ] MVP2 milestone doc is detailed: `/docs/MVP2/README.md`
+- [ ] MVP3 milestone doc is detailed: `/docs/MVP3/README.md`
 - [ ] Plugin development guide drafted
 
 **Owner:** Tech Writer / Engineer  
-**Deliverable:** `/docs/MVP2/README.md` with >500 words
+**Deliverable:** `/docs/MVP3/README.md` with >500 words
 
 ### Resource Readiness
-- [ ] 1–2 FTE allocated for MVP2 (8 weeks)
+- [ ] 1–2 FTE allocated for MVP3 (8 weeks)
 - [ ] Sprint cadence is defined (2-week sprints? continuous?)
 - [ ] Code review process is tested (at least one PR merged)
 - [ ] Release process is documented
@@ -76,18 +117,18 @@ Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
 
 ---
 
-## MVP3 Entry Gate
+## MVP4 Entry Gate
 
-(Same structure as MVP2, but for dual-pane + operations queue + search)
+(Same structure as MVP3, but for dual-pane + operations queue + search)
 
 ### Product Readiness
-- [ ] MVP2 is shipping (or very close)
+- [ ] MVP3 is shipping (or very close)
 - [ ] User research completed: power users interviewed about workflows
-- [ ] MVP3 scope is finalized (dual-pane, operations queue, search, git deepening)
+- [ ] MVP4 scope is finalized (dual-pane, operations queue, search, git deepening)
 - [ ] Success metrics defined (e.g., "operations queue supports 1000+ files")
 
 ### Code Readiness
-- [ ] MVP2 codebase compiles with 0 errors
+- [ ] MVP3 codebase compiles with 0 errors
 - [ ] All tests pass
 - [ ] Plugin system is stable (at least 2 plugins shipped)
 
@@ -98,23 +139,23 @@ Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
 - [ ] Git workflow diagrams are drawn
 
 ### Documentation Readiness
-- [ ] MVP3 milestone doc: `/docs/MVP3/README.md`
+- [ ] MVP4 milestone doc: `/docs/MVP4/README.md`
 - [ ] Architecture updates for new patterns
 
 ### Resource Readiness
-- [ ] 1–2 FTE allocated for MVP3 (10 weeks)
+- [ ] 1–2 FTE allocated for MVP4 (10 weeks)
 - [ ] Team backlog is populated with epics/stories
 
 ---
 
-## MVP4 Entry Gate
+## MVP5 Entry Gate
 
 (Same for devices + remote FS)
 
 ### Product Readiness
-- [ ] MVP3 is shipping
+- [ ] MVP4 is shipping
 - [ ] User feedback: "I need USB/SMB/SFTP support"
-- [ ] MVP4 scope finalized (devices, SMB, SFTP, future: S3)
+- [ ] MVP5 scope finalized (devices, SMB, SFTP, future: S3)
 
 ### Architecture Readiness
 - [ ] FSProvider interface is designed
@@ -122,7 +163,7 @@ Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
 - [ ] Security model for credential storage determined (OS keychain + encryption)
 
 ### Documentation Readiness
-- [ ] MVP4 milestone doc: `/docs/MVP4/README.md`
+- [ ] MVP5 milestone doc: `/docs/MVP5/README.md`
 
 ---
 
@@ -261,7 +302,7 @@ Use this checklist to verify readiness before starting MVP2, MVP3, or MVP4.
 When a phase is ready to start, copy and fill out:
 
 ```markdown
-## MVP2 Readiness Sign-Off
+## MVP3 Readiness Sign-Off
 
 Date: [TODAY]  
 Released By: [NAME]  
@@ -286,6 +327,6 @@ Resources Allocated: ✅
 ---
 
 **Last Updated:** April 13, 2026  
-**For:** Gate-checking before MVP2, MVP3, MVP4 start  
+**For:** Gate-checking before MVP3, MVP4, MVP5 start  
 **Maintained By:** Richard (Tycho core team)  
 **Review Cycle:** Per milestone

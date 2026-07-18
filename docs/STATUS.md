@@ -1,9 +1,72 @@
 # Tycho Status
 
-- Active milestone: MVP1
-- Current phase: Stage 1 complete; Stage 2 complete; Stage 3 complete; Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) complete and user-confirmed, including split-pane toolbar unification, column parity, last-tab close, and resizable split divider.
+- Active milestone: MVP2 (Base File Manager Hardening) — see `docs/MVP2/README.md`
+- MVP1: Complete. Stage 1 complete; Stage 2 complete; Stage 3 complete (including multi-select/range-select, added July 17, 2026); Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) complete and user-confirmed, including split-pane toolbar unification, column parity, last-tab close, and resizable split divider.
+- MVP2 scope: functional menu bar, real terminal panel, non-blocking file-op UX (toasts/undo/trash/conflict-resolution), activity history/notification center with configurable retention and undo-from-history, customizable activity bar (hide/reorder/icon), user-configurable main toolbar, VS Code-style workspace profile management (create/rename/duplicate/delete/export/import), basic per-profile settings framework, file/folder metadata panel, explorer side-panel sections (Home/Favorites/Tree/Recent), richer configurable status bar, file-tree expand/collapse bug fix, command palette, general UI/UX polish. Not yet started.
 - Overall status: In progress
-- Last reviewed: July 17, 2026
+- Last reviewed: July 18, 2026
+
+## ✅ File List: Multi-Select and Range-Select (July 17, 2026)
+
+Closed the one genuinely-missing item found during an MVP1 completeness
+audit (`docs/MVP1/STAGE-3-IMPLEMENTATION-CHECKLIST.md` PR 7, previously
+"Not started"). The file list only ever tracked a single `selectedIndex`;
+there was no way to select and operate on more than one row at a time.
+
+Added to `fileListStore.ts`: `selectedIndices: number[]` (full selection)
+and `selectionAnchor: number | null` (range anchor), alongside the
+existing `selectedIndex` (keyboard focus / rename target). New actions —
+`toggleEntrySelection`, `selectRange`, `selectAll`, `clearSelection` — are
+backed by pure, unit-tested helpers (`computeToggleSelection`,
+`computeRangeSelection` in `fileListStoreHelpers.ts`).
+
+Interaction model (`FileListView.tsx`):
+- Plain click selects a single row and sets it as the range anchor.
+- Shift+click and Shift+Arrow/Home/End extend a range from the anchor.
+- Ctrl/Cmd+click toggles a row in/out of the selection (directories keep
+  their existing Ctrl/Cmd+click "open in new tab" behavior, so toggle-select
+  on a directory row is reached via Shift range-select instead).
+- Ctrl/Cmd+A selects all visible rows; Escape clears the selection.
+- Changing sort/filter resets the selection, same as the prior single-select behavior.
+
+Bulk operations: Copy/Cut (Ctrl/Cmd+C/X or context menu) and Delete
+(Delete key, context menu, or the operation dialog) act on the entire
+selection, reusing the same single-path `fileOperationCommands` handlers
+per item (no backend changes needed). Rename stays single-item only — its
+context-menu entry and F2 shortcut are disabled while more than one row is
+selected. Right-clicking a row outside the current selection collapses the
+selection to just that row first (standard file-manager behavior);
+right-clicking a row already in the selection preserves the whole
+selection for bulk actions. All 4 view modes (list/tree/icon/grid)
+highlight every selected row, and the status-bar count reads "N selected".
+
+**Verification:** `bun run typecheck` clean, `bun run test:ts` 149/149 (7
+new range/toggle-selection unit tests), `cargo test` 32/32, full E2E suite
+22/22 (chromium) including a new multi-select E2E test covering Shift
+range-select, Ctrl toggle, plain-click collapse, Ctrl/Cmd+A, and bulk
+delete confirmation.
+
+## ✅ MVP1 Docs Refreshed To Match Actual Status (July 17, 2026)
+
+Audited every doc in `docs/MVP1/` against the codebase (triggered by a
+request to confirm what, if anything, remains for MVP1). Finding: MVP1 was
+already fully complete per `README.md`/this file — the only genuine gap
+was the multi-select item above, now closed. Along the way, fixed doc
+staleness that could mislead future readers:
+- `STAGE-3-IMPLEMENTATION-CHECKLIST.md` — added a banner noting it's a
+  pre-implementation planning template whose checkboxes were never updated
+  after each slice shipped (defer to `README.md`/`STATUS.md` for current
+  status), and updated its PR 7 (Multi-Select) section from "Not started"
+  to "Complete" with full implementation notes.
+- `STAGE-3-FILE-UI.md` — ticked the 2 remaining unchecked §3.3 acceptance
+  boxes (deep-path truncation, rapid-tab-switch consistency) that were
+  actually already delivered per that same doc's "Completed in Latest
+  Pass" section just below them, and added a July 2026 completed-pass
+  entry for multi-select.
+- `TEST-TRACKER.md` — refreshed the "Last updated" date and all suite
+  counts (was ~2 months stale: cited 226 total tests vs. the actual 351 —
+  32 Rust + 148 solid-tree + 149 root TS + 22 E2E), and added rows for the
+  new multi-select unit and E2E tests.
 
 ## ✅ Header: Hid the Non-Functional "Find in Project" Bar (July 17, 2026)
 
@@ -631,7 +694,7 @@ Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. 
 ## Still Planned In MVP1
 
 - Stage 3.4 remaining: replace prompt/confirm-based file-operation UX with app-native dialogs/feedback surfaces
-- User preference framework (future MVP1/MVP2 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented
+- User preference framework (future MVP1/MVP3 boundary decision): interaction/style customization is intentionally deferred until preferences are implemented
 
 ## Stage 4 Kickoff Focus
 

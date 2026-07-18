@@ -7,6 +7,8 @@ import { filterOptionsStore } from "./filterOptionsStore";
 import {
   sortEntries,
   filterAndSortEntries,
+  computeRangeSelection,
+  computeToggleSelection,
 } from "../utils/fileListStoreHelpers";
 
 export type SortBy = "name" | "modified" | "size" | "type";
@@ -15,7 +17,12 @@ export interface FileListState {
   entries: FileEntry[];
   sortBy: SortBy;
   sortAsc: boolean;
+  /** The focused/active row — target for keyboard nav, rename, and single-item actions. */
   selectedIndex: number | null;
+  /** Full multi-selection. Always includes `selectedIndex` when it is non-null. */
+  selectedIndices: number[];
+  /** Anchor row for Shift range-select; set on plain (non-shift) selection changes. */
+  selectionAnchor: number | null;
   isLoading: boolean;
   loadError: string | null;
   filterText: string;
@@ -27,6 +34,8 @@ function initialFileListState(): FileListState {
     sortBy: "name",
     sortAsc: true,
     selectedIndex: null,
+    selectedIndices: [],
+    selectionAnchor: null,
     isLoading: false,
     loadError: null,
     filterText: "",
@@ -40,6 +49,10 @@ export interface FileListController {
     setSortBy: (sortBy: SortBy) => void;
     toggleSortDir: () => void;
     selectEntry: (index: number | null) => void;
+    toggleEntrySelection: (index: number) => void;
+    selectRange: (toIndex: number) => void;
+    selectAll: (count: number) => void;
+    clearSelection: () => void;
     setLoading: (isLoading: boolean) => void;
     setError: (error: string) => void;
     setFilterText: (filterText: string) => void;
@@ -78,13 +91,21 @@ export function createFileListController(
       setState({
         entries,
         selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
         isLoading: false,
         loadError: null,
       });
     },
 
     setSortBy: (sortBy) => {
-      setState({ sortBy, sortAsc: true, selectedIndex: null });
+      setState({
+        sortBy,
+        sortAsc: true,
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+      });
       persistCurrentTabViewState();
     },
 
@@ -94,7 +115,50 @@ export function createFileListController(
     },
 
     selectEntry: (index) => {
-      setState({ selectedIndex: index });
+      setState({
+        selectedIndex: index,
+        selectedIndices: index === null ? [] : [index],
+        selectionAnchor: index,
+      });
+    },
+
+    toggleEntrySelection: (index) => {
+      setState((prev) => {
+        const { indices, focus } = computeToggleSelection(
+          prev.selectedIndices,
+          index,
+        );
+        return {
+          selectedIndices: indices,
+          selectedIndex: focus,
+          selectionAnchor: index,
+        };
+      });
+    },
+
+    selectRange: (toIndex) => {
+      setState((prev) => {
+        const anchor = prev.selectionAnchor ?? prev.selectedIndex ?? toIndex;
+        return {
+          selectedIndices: computeRangeSelection(anchor, toIndex),
+          selectedIndex: toIndex,
+          selectionAnchor: anchor,
+        };
+      });
+    },
+
+    selectAll: (count) => {
+      if (count <= 0) return;
+      const range = Array.from({ length: count }, (_, i) => i);
+      setState({
+        selectedIndices: range,
+        selectedIndex: range[range.length - 1],
+        selectionAnchor: 0,
+      });
+    },
+
+    clearSelection: () => {
+      setState({ selectedIndex: null, selectedIndices: [], selectionAnchor: null });
     },
 
     setLoading: (isLoading) => {
@@ -106,7 +170,12 @@ export function createFileListController(
     },
 
     setFilterText: (filterText) => {
-      setState({ filterText, selectedIndex: null });
+      setState({
+        filterText,
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+      });
       persistCurrentTabViewState();
     },
 
@@ -116,6 +185,8 @@ export function createFileListController(
         sortAsc: true,
         filterText: "",
         selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
       });
     },
 
@@ -145,6 +216,8 @@ export function createFileListController(
         sortAsc: targetSortAsc,
         filterText: targetFilterText,
         selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
       });
     },
   };

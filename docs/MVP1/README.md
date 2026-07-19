@@ -1,6 +1,6 @@
-﻿# MVP1 - Foundation In Progress
+﻿# MVP1 - Foundation Complete
 
-## Status: MVP1 In Progress (May 2026)
+## Status: MVP1 Complete (July 2026)
 
 Authoritative milestone status is tracked in [../STATUS.md](../STATUS.md).
 
@@ -10,6 +10,12 @@ MVP1 currently has:
 - Stage 2: complete (headless tree library + app integration)
 - Stage 3: complete (including tabs, breadcrumb UX, and file operation flows)
 - Stage 4: **complete** (panel persistence + workspace/tab persistence + per-tab view state + named workspace profiles + user-facing profile UI all complete)
+
+All four MVP1 stages are complete with no open items. GUI re-skin Phases 1
+(visual parity) and 2 (new functionality: density presets, view modes,
+split panes, side-panel tabs) have since also landed and been user-confirmed
+on top of this foundation — see [../STATUS.md](../STATUS.md) and
+[../renderings/README.md](../renderings/README.md).
 
 ## Timeline
 
@@ -65,14 +71,21 @@ MVP1 currently has:
 
 Test tracking for MVP1 is maintained in [TEST-TRACKER.md](TEST-TRACKER.md).
 
-### Stage 3 polish remaining
+**MVP1 is complete — no open items remain in any stage.** The previously
+tracked "replace prompt/confirm-based file-operation UX with app-native
+dialogs" item is done: `FileListView.tsx` implements a full app-native
+`operationDialog` (rename/delete/new-file/new-folder, with proper title,
+description, confirm-label, and aria-label handling) — no `window.confirm`
+or `window.prompt` calls remain anywhere in the view layer.
 
-- Replace prompt/confirm-based file-operation UX with app-native dialogs and feedback surfaces
+### Stage 3
 
-### Stage 4 remaining
+No open items.
 
-No open Stage 4 items.
+### Stage 4
+
+No open items.
 
 ## Stage 4 Follow-Through
 
-Stage 4 implementation is complete. Ongoing focus is to maintain snapshot/profile behavior and avoid regressions while Stage 3.4 polish work proceeds.
+Stage 4 implementation is complete. Ongoing focus is to maintain snapshot/profile behavior and avoid regressions as new feature work (GUI re-skin Phases 1-2 and beyond) proceeds.

@@ -146,7 +146,7 @@ If moving to plugins/extensions, stores become shared IPC contracts.
 
 ## ADR-005: Persistence Strategy – localStorage + JSON Files (Not Database-First)
 
-**Status:** DECIDED (MVP1), Revisit for MVP3  
+**Status:** DECIDED (MVP1), Revisit for MVP4  
 **Date:** 2025-Q4  
 **Affected Components:** Persistence layer, workspace profile storage
 
@@ -169,14 +169,14 @@ Needed to persist shell state, workspace profiles, and user preferences with rea
 - **Safety:** Easy to implement atomic write-to-backup pattern
 - **Recovery:** Corrupted JSON is easy to detect and fallback
 
-### Future Plan (MVP3+)
+### Future Plan (MVP4+)
 - Evaluate migrating to **SQLite** if:
   - Workspace state grows beyond 10MB
   - Query performance becomes bottleneck (large search history)
   - Need application-level transactions (cross-tab consistency)
 
 ### Tradeoffs
-- 5–10MB localStorage limit (adequate for MVP1, revisit for MVP3)
+- 5–10MB localStorage limit (adequate for MVP1, revisit for MVP4)
 - No complex queries (filtering, sorting at application layer)
 - Manual integrity checks needed (checksums on JSON files)
 
@@ -188,7 +188,7 @@ Needed to persist shell state, workspace profiles, and user preferences with rea
 
 ## ADR-006: Plugin Architecture – Manifest-Driven + Selective VSX
 
-**Status:** DECIDED (Detailed for MVP2)  
+**Status:** DECIDED (Detailed for MVP3)  
 **Date:** 2026-Q1  
 **Affected Components:** Plugin loader, PluginHost API (planned)
 
@@ -201,7 +201,7 @@ Needed extensibility model that supports VS Code-like plugins without building a
 3. **Curated allowlist** – Support subset of VSX extensions with manifest validation
 4. **Custom plugin API** – New API (more control, less compatibility)
 
-### Decision for MVP2
+### Decision for MVP3
 **Implement manifest-driven plugin system with selective VSX compatibility.**
 
 ### Rationale
@@ -211,13 +211,13 @@ Needed extensibility model that supports VS Code-like plugins without building a
 - **Security:** Capability-based permissions (plugins declare what they need)
 - **Gradual rollout:** Start with built-in plugins, then open to community
 
-### Architecture (MVP2)
+### Architecture (MVP3)
 - `plugin.json` manifest declares capabilities (views, commands, file hooks)
 - PluginHost API provides view registration, command bus, file system hooks
 - Plugin loader validates manifest before activation
 - Failed plugins don't crash shell (isolated execution)
 
-### Future Plan (MVP3+)
+### Future Plan (MVP4+)
 - Open plugin marketplace if demand is high
 - Consider Wasm-based plugins for stronger sandboxing
 
@@ -230,9 +230,9 @@ Needed extensibility model that supports VS Code-like plugins without building a
 
 ## ADR-007: Git Integration Strategy – Built-In Plugin (Not Core Feature)
 
-**Status:** DECIDED (MVP2)  
+**Status:** DECIDED (MVP3)  
 **Date:** 2026-Q1  
-**Affected Components:** Git plugin (planned), PluginHost (MVP2)
+**Affected Components:** Git plugin (planned), PluginHost (MVP3)
 
 ### Problem
 File manager users often need git status, branch info, and diff integration. How much git should be built-in vs extensible?
@@ -243,7 +243,7 @@ File manager users often need git status, branch info, and diff integration. How
 3. **Full git via plugin** – GitLens-like extensibility, composable
 4. **Hybrid:** Minimal git in core, enhanced git via plugin
 
-### Decision for MVP2
+### Decision for MVP3
 **Implement git as first-party plugin (not core), but baked into default install.**
 
 ### Rationale
@@ -253,20 +253,20 @@ File manager users often need git status, branch info, and diff integration. How
 - **User choice:** Users can disable git if not needed
 - **Community:** Private company could build enhanced git plugin later
 
-### Git Plugin Scope (MVP2)
+### Git Plugin Scope (MVP3)
 - Repo detection and branch/status display
 - File-level git status badges
 - Per-file blame/history
 - Diff provider integration
 - Stage/unstage commands
 
-### Future Plan (MVP3+)
+### Future Plan (MVP4+)
 - Merge conflict resolution UI
 - Interactive rebase helper
 - Stash manager
 
 ### Tradeoffs
-- Requires plugin system to be mature (MVP2 dependency)
+- Requires plugin system to be mature (MVP3 dependency)
 - Core team must maintain git plugin alongside ecosystem growth
 
 ---
@@ -294,7 +294,7 @@ File operations need good performance. Should we use background Bun processes (s
 - **First, make it work:** Optimize after performance issues appear
 - **Sidecar overhead:** Process spawning + IPC adds latency
 
-### Plan for MVP3+
+### Plan for MVP4+
 - If large-directory search is slow, implement ripgrep via Tauri command
 - If workspace indexing needed, implement SQLite indexing in Rust
 - Only spawn background Bun sidecar if Rust performance is insufficient
@@ -379,7 +379,7 @@ File tree needs accessible keyboard navigation. Should we use industry-standard 
 - **Shift+Click:** Range selection
 - **Ctrl/Cmd+Click:** Multi-select toggle
 
-### Power-User Extensions (MVP3+)
+### Power-User Extensions (MVP4+)
 - **Ctrl+H:** Toggle hidden files
 - **Ctrl+Shift+D:** Duplicate file
 - **Ctrl+M:** Move file
@@ -443,12 +443,12 @@ How much testing is needed for a file manager with cross-platform concerns?
 
 ## ADR-012: Extension API Strategy – Monaco VS Code API (Not Custom PluginHost)
 
-**Status:** DECIDED (MVP2)  
+**Status:** DECIDED (MVP3)  
 **Date:** 2026-Q1  
 **Affected Components:** Plugin system, extension loading, vscode.* API surface
 
 ### Problem
-For the plugin/extension system in MVP2, we need to decide how VS Code–compatible extensions will interact with Tycho. Two main paths exist:
+For the plugin/extension system in MVP3, we need to decide how VS Code–compatible extensions will interact with Tycho. Two main paths exist:
 
 1. Build a **custom PluginHost** interface (Tycho-specific API)
 2. Implement the **real VS Code Extension API** (`vscode.*`) using a compatibility library
@@ -478,7 +478,7 @@ For the plugin/extension system in MVP2, we need to decide how VS Code–compati
 - Wires `vscode.commands` into Tycho's command palette UI
 - Maps `vscode.window.registerTreeDataProvider` into Tycho's panel system
 
-### Supported API Surface (MVP2)
+### Supported API Surface (MVP3)
 | Namespace | Support Level |
 |-----------|---------------|
 | `vscode.commands` | Full |
@@ -489,8 +489,8 @@ For the plugin/extension system in MVP2, we need to decide how VS Code–compati
 | `vscode.env` | Full |
 | `vscode.workspace` (config, folders, watchers) | Partial |
 | `vscode.languages` (diagnostics, codelens) | Partial (Monaco) |
-| `vscode.debug` | Not supported (MVP2) |
-| `vscode.tests` | Not supported (MVP2) |
+| `vscode.debug` | Not supported (MVP3) |
+| `vscode.tests` | Not supported (MVP3) |
 
 ### Tradeoffs
 - Extensions using unsupported APIs will fail at runtime (not compile time); requires compatibility testing
@@ -510,7 +510,7 @@ If `@codingame/monaco-vscode-api` significantly lags the VS Code API version, or
 
 **Status:** DECIDED (MVP1)
 **Date:** 2026-07-10
-**Affected Components:** All UI components, `workspaceStore`/`WorkspaceProfile`, future Settings UI (MVP2), future Workspace Mode Presets (MVP3)
+**Affected Components:** All UI components, `workspaceStore`/`WorkspaceProfile`, future Settings UI (MVP3), future Workspace Mode Presets (MVP4)
 
 ### Problem
 During UX rendering exploration (see `docs/renderings/06-Dense-Power-User-v2/` and `docs/renderings/README.md`), the user raised a forward-looking concern: personal design taste (e.g., preferring a dense UI) may not suit all users, and preferences may change over time. Tycho needs to guarantee that a future settings/preferences framework can:
@@ -519,21 +519,21 @@ During UX rendering exploration (see `docs/renderings/06-Dense-Power-User-v2/` a
 - Support full user-defined/custom themes (not just a fixed dark/light toggle)
 - Offer complexity presets (e.g., a simpler view for users who find a dense UI overwhelming)
 
-This is largely already anticipated in existing docs (`WorkspaceProfile.theme`/`settings` fields in `ARCHITECTURE.md`, MVP2 Settings UI, MVP3 Workspace Mode Presets), but nothing enforced *how* components must be built during MVP1 to make that future work land without a rewrite.
+This is largely already anticipated in existing docs (`WorkspaceProfile.theme`/`settings` fields in `ARCHITECTURE.md`, MVP3 Settings UI, MVP4 Workspace Mode Presets), but nothing enforced *how* components must be built during MVP1 to make that future work land without a rewrite.
 
 ### Options Considered
-1. **Retrofit later** — build MVP1 UI with hardcoded Tailwind classes/pixel values now, refactor to tokens/flags when MVP2/MVP3 settings work begins.
+1. **Retrofit later** — build MVP1 UI with hardcoded Tailwind classes/pixel values now, refactor to tokens/flags when MVP3/MVP4 settings work begins.
 2. **Commit now** — require token-based styling and capability-driven rendering as a baseline convention starting with MVP1 UI implementation, even though the full Settings UI/theming engine ships later.
 
 ### Decision
 **Commit now (Option 2).** Two concrete conventions apply to all new UI work starting with the MVP1 Stage 1 shell/GUI redesign:
 
 1. **Token-based styling, not hardcoded values.** Visual values that a future theme or density setting must be able to change (colors, row height, spacing, font size, radii) must be expressed as CSS custom properties (a Tailwind theme layer bound to `:root`-level variables), not literal hex/px values inlined in components or Tailwind arbitrary values. A future theme/density change becomes swapping variable values, not editing every component.
-2. **Capability-driven rendering, not fixed JSX trees.** Panels, toolbar controls, and optional UI surfaces must check a settings/feature-flag signal to decide whether they render, rather than being unconditionally present. This is what allows a future "Simple" mode (per MVP3 Workspace Mode Presets) to hide density controls, side-panel tabs, etc., without duplicating components per mode.
+2. **Capability-driven rendering, not fixed JSX trees.** Panels, toolbar controls, and optional UI surfaces must check a settings/feature-flag signal to decide whether they render, rather than being unconditionally present. This is what allows a future "Simple" mode (per MVP4 Workspace Mode Presets) to hide density controls, side-panel tabs, etc., without duplicating components per mode.
 
 ### Rationale
-- Avoids a costly MVP2/MVP3 refactor of every UI component once the real Settings UI and theming engine are built.
-- Matches already-planned architecture: `WorkspaceProfile.theme`/`settings` (ARCHITECTURE.md), MVP2 Settings UI (theme/appearance settings, per-plugin JSON-schema settings), MVP3 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex, adjustable toolbar density).
+- Avoids a costly MVP3/MVP4 refactor of every UI component once the real Settings UI and theming engine are built.
+- Matches already-planned architecture: `WorkspaceProfile.theme`/`settings` (ARCHITECTURE.md), MVP3 Settings UI (theme/appearance settings, per-plugin JSON-schema settings), MVP4 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex, adjustable toolbar density).
 - Low cost now: defining CSS variables and flag-gated conditionals is not meaningfully slower than hardcoding, if done from the start of implementation.
 
 ### Tradeoffs
@@ -542,7 +542,7 @@ This is largely already anticipated in existing docs (`WorkspaceProfile.theme`/`
 
 ### Follow-Up Work (tracked, not yet scheduled)
 - Define the initial token set (colors, spacing/density scale, typography) once a rendering direction is selected from `docs/renderings/`.
-- Define a minimal settings/feature-flag schema shape (even a placeholder `Record<string, boolean>` in `WorkspaceProfile.settings`) so components have something concrete to read during MVP1, ahead of the full MVP2 Settings UI.
+- Define a minimal settings/feature-flag schema shape (even a placeholder `Record<string, boolean>` in `WorkspaceProfile.settings`) so components have something concrete to read during MVP1, ahead of the full MVP3 Settings UI.
 
 ---
 
@@ -559,7 +559,7 @@ This is largely already anticipated in existing docs (`WorkspaceProfile.theme`/`
 - **ADR-008 (Sidecars):** If search is slow → implement ripgrep + Bun sidecar
 - **ADR-009 (Bun):** If stability issues arise → fallback to pnpm
 - **ADR-012 (Monaco VS Code API):** If `@codingame/monaco-vscode-api` version falls too far behind VS Code → evaluate partial Theia hosting
-- **ADR-013 (Theming/Preference Extensibility):** Revisit token/flag naming conventions once the MVP2 Settings UI design starts, to make sure the placeholder schema matches the real implementation
+- **ADR-013 (Theming/Preference Extensibility):** Revisit token/flag naming conventions once the MVP3 Settings UI design starts, to make sure the placeholder schema matches the real implementation
 
 ---
 

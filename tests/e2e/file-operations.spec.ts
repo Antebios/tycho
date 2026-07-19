@@ -437,3 +437,55 @@ test("copy/cut/paste conflict rename flow", async ({ page }) => {
   await docsAgainRow.dblclick();
   await expect(getRowByName(page, "notes (2).txt")).toBeVisible();
 });
+
+test("multi-select: shift range-select, ctrl toggle, and bulk delete", async ({
+  page,
+}) => {
+  const footer = page.locator(".file-list-footer");
+  const docsRow = getRowByName(page, "docs");
+  const notesRow = getRowByName(page, "notes.txt");
+  const todoRow = getRowByName(page, "todo.txt");
+
+  // Plain click selects a single row.
+  await docsRow.click();
+  await expect(docsRow).toHaveClass(/selected/);
+  await expect(footer).toContainText("1 selected");
+
+  // Shift+click range-selects from the anchor (docs) through todo.txt,
+  // which spans all 3 rows (docs, notes.txt, todo.txt in sorted order).
+  await todoRow.click({ modifiers: ["Shift"] });
+  await expect(docsRow).toHaveClass(/selected/);
+  await expect(notesRow).toHaveClass(/selected/);
+  await expect(todoRow).toHaveClass(/selected/);
+  await expect(footer).toContainText("3 selected");
+
+  // Ctrl/Cmd+click toggles a single row out of the multi-selection without
+  // affecting the others.
+  await notesRow.click({ modifiers: ["Control"] });
+  await expect(notesRow).not.toHaveClass(/selected/);
+  await expect(docsRow).toHaveClass(/selected/);
+  await expect(todoRow).toHaveClass(/selected/);
+  await expect(footer).toContainText("2 selected");
+
+  // Plain click collapses back to a single-row selection.
+  await notesRow.click();
+  await expect(notesRow).toHaveClass(/selected/);
+  await expect(docsRow).not.toHaveClass(/selected/);
+  await expect(todoRow).not.toHaveClass(/selected/);
+  await expect(footer).toContainText("1 selected");
+
+  // Ctrl/Cmd+A selects every visible row, then Delete opens a bulk-confirm
+  // dialog reusing the same delete command handler per selected item.
+  await page.locator(".file-list-container").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(footer).toContainText("3 selected");
+
+  await page.keyboard.press("Delete");
+  const dialog = page.locator(".file-list-operation-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Delete 3 selected items?");
+  await dialog.locator(".file-list-op-dialog-confirm").click();
+
+  await expect(page.locator("tbody tr")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("Deleted 3 items");
+});

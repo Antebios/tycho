@@ -31,7 +31,7 @@ bun run tauri build
 
 ## Review Heuristics
 
-- Check milestone fit first: MVP1 work should not drift into MVP2
+- Check milestone fit first: MVP1 work should not drift into MVP3
 - Keep Rust/native responsibilities separate from frontend orchestration
 - Prefer app-owned APIs around any new dependency
 - Record repeated package decisions in [../DEVELOPMENT-TOOLS.md](../DEVELOPMENT-TOOLS.md)

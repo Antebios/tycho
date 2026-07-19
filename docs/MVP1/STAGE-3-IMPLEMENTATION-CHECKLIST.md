@@ -1,5 +1,18 @@
 # MVP1 Stage 3 Implementation Checklist
 
+> **Historical planning artifact.** This checklist was written as a
+> pre-implementation, copy-ready issue template for Stage 3 sprint planning
+> and was never updated after each slice actually shipped — most of its
+> checkboxes below remain unchecked even though the corresponding work is
+> complete. **For current status, defer to
+> [`docs/MVP1/README.md`](README.md) and
+> [`docs/STATUS.md`](../STATUS.md), both of which state MVP1 Stage 3 is
+> complete with no open items.** The one item that was genuinely
+> outstanding — **PR 7 (Multi-Select and Range Select)** — has since been
+> implemented (July 2026): Ctrl/Cmd+click toggle, Shift+click/Shift+Arrow
+> range select, Ctrl/Cmd+A select-all, and bulk copy/cut/delete reusing the
+> existing single-item command handlers. See its section below for details.
+
 Use each section below as a copy-ready issue template for sprint planning.
 
 For pre-filled GitHub issue bodies, see [STAGE-3-GITHUB-ISSUE-DRAFTS.md](STAGE-3-GITHUB-ISSUE-DRAFTS.md).
@@ -293,7 +306,7 @@ Acceptance criteria:
 
 ### PR 7 - Multi-Select and Range Select
 
-Status: Not started
+Status: **Complete (July 2026)**
 
 Goal:
 
@@ -301,15 +314,52 @@ Goal:
 
 Checklist:
 
-- [ ] Add Ctrl/Cmd toggle selection.
-- [ ] Add Shift range selection.
-- [ ] Apply bulk operations using existing command handlers.
+- [x] Add Ctrl/Cmd toggle selection.
+- [x] Add Shift range selection.
+- [x] Apply bulk operations using existing command handlers.
 
 Acceptance criteria:
 
-- [ ] Selection interactions match expected desktop semantics.
-- [ ] Bulk operations execute on selected items only.
-- [ ] Selection remains predictable under sorting/filtering.
+- [x] Selection interactions match expected desktop semantics. Plain click
+      selects a single row and sets the range anchor; Ctrl/Cmd+click toggles
+      a row in/out of the selection; Shift+click and Shift+Arrow/Home/End
+      extend a range from the anchor; Ctrl/Cmd+A selects all visible rows;
+      Escape clears the selection. Ctrl/Cmd+click on a directory still opens
+      it in a new tab (pre-existing behavior), so toggle-select on
+      directories is reached via Shift range-select instead.
+- [x] Bulk operations execute on selected items only. Copy/Cut (Ctrl/Cmd+C/X
+      or context menu) and Delete (Delete key, context menu, or the
+      rename/delete dialog) act on the full multi-selection, sequentially
+      reusing the same single-path `fileOperationCommands` handlers used by
+      the original single-item flows. Rename remains single-item only (its
+      menu entry and F2 shortcut are disabled while more than one row is
+      selected, since renaming several files at once is ambiguous).
+- [x] Selection remains predictable under sorting/filtering. Changing sort
+      column/direction or the quick filter always resets the selection
+      (matches the pre-existing single-select behavior) rather than leaving
+      stale indices pointing at different rows.
+
+Implementation notes:
+
+- `src/mainview/state/fileListStore.ts` — `selectedIndices: number[]` (full
+  selection) and `selectionAnchor: number | null` (range anchor) added
+  alongside the existing `selectedIndex` (keyboard focus / single-item
+  target). New actions: `toggleEntrySelection`, `selectRange`, `selectAll`,
+  `clearSelection`.
+- `src/mainview/utils/fileListStoreHelpers.ts` — pure, unit-tested
+  `computeRangeSelection` and `computeToggleSelection` helpers back the
+  store actions.
+- `src/mainview/components/views/FileListView.tsx` — row click/keyboard
+  handlers route Shift/Ctrl modifiers to the new actions; all 4 view-mode
+  row renderers (list/tree/icon/grid) highlight every selected row; the
+  context menu collapses selection to the right-clicked row unless it's
+  already part of the current selection (so right-click on a multi-selected
+  row keeps the whole selection for bulk actions); delete dialog and
+  clipboard operations were generalized from single-entry to entry-array
+  shapes.
+- Tests: `tests/unit/fileListStoreBehavior.test.ts` (range/toggle helper
+  unit tests) and `tests/e2e/file-operations.spec.ts` ("multi-select: shift
+  range-select, ctrl toggle, and bulk delete" E2E test).
 
 ### PR 8 - File Tab Semantics
 

@@ -22,6 +22,25 @@ export function getPathLeaf(path: string): string {
   return idx >= 0 ? normalized.slice(idx + 1) : normalized;
 }
 
+/**
+ * Return the parent directory for either POSIX or Windows-style paths.
+ * Used by search-result navigation to jump to a matched file's containing
+ * folder. Falls back to the input path when there's no parent to resolve
+ * (e.g. already a root path).
+ */
+export function getParentPath(path: string): string {
+  if (!path) return "";
+  const usesBackslash = path.includes("\\") && !path.includes("/");
+  const separator = usesBackslash ? "\\" : "/";
+  const normalized = path.replace(/[/\\]+$/, "");
+  const idx = normalized.lastIndexOf(separator);
+  if (idx < 0) return path;
+  if (idx === 0) return separator; // POSIX root
+  // Windows drive root, e.g. "C:\" — keep the trailing separator.
+  if (idx === 2 && normalized[1] === ":") return normalized.slice(0, idx + 1);
+  return normalized.slice(0, idx);
+}
+
 export type LeafNameValidation =
   | { ok: true; name: string }
   | { ok: false; message: string };
@@ -94,4 +113,98 @@ export function buildPasteSuccessMessage(
   }
 
   return `${verb} ${targetLeaf}`;
+}
+
+export type BreadcrumbSegment = {
+  label: string;
+  path: string;
+};
+
+/**
+ * Builds the clickable breadcrumb trail segments for a given path, handling
+ * POSIX absolute paths, Windows drive paths, and relative fallback paths.
+ * Shared between the primary pane (FileListView) and split-pane secondary
+ * views so both render an identical breadcrumb.
+ */
+export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
+  const usesBackslash = path.includes("\\");
+  const normalize = (value: string) => value.replace(/\\/g, "/");
+  const denormalize = (value: string) =>
+    usesBackslash ? value.replace(/\//g, "\\") : value;
+
+  const normalized = normalize(path).replace(/\/+$/, "");
+  if (!normalized) return [];
+
+  const segments: BreadcrumbSegment[] = [];
+
+  // Windows drive path, e.g. C:/Users/Richard
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    const drive = normalized.slice(0, 2);
+    let current = `${drive}/`;
+    segments.push({ label: drive, path: denormalize(current) });
+
+    const parts = normalized.slice(3).split("/").filter(Boolean);
+    for (const part of parts) {
+      current += `${part}/`;
+      segments.push({ label: part, path: denormalize(current) });
+    }
+
+    return segments;
+  }
+
+  // POSIX absolute path, e.g. /home/richard/dev
+  if (normalized.startsWith("/")) {
+    let current = "/";
+    segments.push({ label: "root", path: denormalize(current) });
+
+    const parts = normalized.slice(1).split("/").filter(Boolean);
+    for (const part of parts) {
+      current = current.endsWith("/")
+        ? `${current}${part}`
+        : `${current}/${part}`;
+      segments.push({ label: part, path: denormalize(current) });
+    }
+
+    return segments;
+  }
+
+  // Relative fallback path
+  let current = "";
+  for (const part of normalized.split("/").filter(Boolean)) {
+    current = current ? `${current}/${part}` : part;
+    segments.push({ label: part, path: denormalize(current) });
+  }
+
+  return segments;
+}
+
+/**
+ * Infer a short, human-readable "file type" label from a filename's
+ * extension (e.g. "photo.png" -> "Image"). Shared between the primary
+ * pane's and split-pane secondary view's List-mode "Type" column.
+ */
+export function inferFileType(name: string): string {
+  const ext = name.split(".").pop()?.toLowerCase() || "";
+  if (!ext) return "File";
+  const typeMap: Record<string, string> = {
+    txt: "Text",
+    md: "Markdown",
+    json: "JSON",
+    js: "JS",
+    ts: "TypeScript",
+    tsx: "TSX",
+    jsx: "JSX",
+    css: "CSS",
+    html: "HTML",
+    png: "Image",
+    jpg: "Image",
+    jpeg: "Image",
+    gif: "Image",
+    svg: "Image",
+    pdf: "PDF",
+    zip: "Archive",
+    tar: "Archive",
+    gz: "Archive",
+  };
+  return typeMap[ext] || ext.toUpperCase();
 }

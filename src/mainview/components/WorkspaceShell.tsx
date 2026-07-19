@@ -1,4 +1,12 @@
-import { For, JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
+import {
+  For,
+  JSX,
+  Show,
+  createEffect,
+  createSignal,
+  onMount,
+  onCleanup,
+} from "solid-js";
 import {
   AiOutlineArrowLeft,
   AiOutlineArrowRight,
@@ -10,10 +18,12 @@ import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { StatusBar } from "./StatusBar";
 import { panelStore } from "../state/panelStore";
+import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
 import { directoryTabsStore } from "../state/directoryTabsStore";
 import { explorerStore, fileListNavigation } from "../state/explorerStore";
+import { typeAheadState } from "../state/typeAheadState";
 import type {
   ModuleDock,
   ModuleId,
@@ -26,6 +36,7 @@ const moduleTitles: Record<ModuleId, string> = {
   search: "Search",
   git: "Git",
   details: "Details",
+  preview: "Preview",
   tasks: "Tasks",
 };
 
@@ -55,13 +66,63 @@ export function WorkspaceShell(): JSX.Element {
     y: number;
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
+  const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
+
+  // -------------------------------------------------------------------------
+  // Sync active density preset onto <html data-density> so CSS custom
+  // property overrides in App.css take effect app-wide (explorer tree,
+  // panels, file list all consume the same --dpu-row-height/font tokens).
+  // -------------------------------------------------------------------------
+  createEffect(() => {
+    document.documentElement.dataset.density = settingsStore.state.density;
+  });
 
   // -------------------------------------------------------------------------
   // Global tab keyboard shortcuts — active regardless of which element has focus
   // -------------------------------------------------------------------------
   onMount(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      // Hover type-ahead find (see typeAheadState.ts): buffers printable
+      // characters typed while the mouse hovers a file lister pane, and
+      // resets the buffer on Escape or any of the panes' existing
+      // navigation/action shortcuts firing (so a shortcut never partially
+      // "consumes" a character as part of the type-ahead search).
+      const target = e.target as HTMLElement | null;
+      const isTypingTarget =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
+      const isNavShortcutKey =
+        e.key === "Escape" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowUp" ||
+        e.key === "Home" ||
+        e.key === "End" ||
+        e.key === "Enter" ||
+        e.key === "Delete" ||
+        e.key === "F2" ||
+        e.key === "Tab";
+
+      if (!isTypingTarget && isNavShortcutKey) {
+        typeAheadState.reset();
+      } else if (
+        !isTypingTarget &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.length === 1 &&
+        typeAheadState.state.hoveredPane
+      ) {
+        typeAheadState.append(e.key);
+      }
+
       if (!e.ctrlKey && !e.metaKey) return;
+
+      // Any Ctrl/Cmd-combo shortcut (copy/cut/paste/close-tab/etc.) also
+      // cancels an in-progress type-ahead search.
+      typeAheadState.reset();
 
       const key = e.key.toLowerCase();
 
@@ -235,6 +296,29 @@ export function WorkspaceShell(): JSX.Element {
       (moduleId) => panelStore.state.moduleDock[moduleId] === "bottom",
     );
 
+  // Right dock doesn't need a persisted custom order (no drag-to-reorder
+  // requirement yet) — MODULE_IDS declaration order is stable enough for a
+  // predictable, discoverable side-panel tab strip (Explorer/Search/Git/
+  // Details/Preview), mirroring the bottom-tabs pattern above.
+  const rightModules = () => modulesInDock("right");
+
+  // The side panel is narrower than the bottom bar, so once modules assigned
+  // to "right" grow beyond a handful, the tab strip collapses the rest
+  // behind a compact "+N" overflow tab (per the dense-power-user mockup),
+  // rather than requiring horizontal scrolling to discover them. The active
+  // module always stays visible even if it would otherwise be collapsed.
+  const RIGHT_TABS_VISIBLE_MAX = 3;
+  const orderedRightModules = () => {
+    const active = activeRight();
+    const modules = rightModules();
+    if (!active) return modules;
+    return [active, ...modules.filter((id) => id !== active)];
+  };
+  const visibleRightTabs = () =>
+    orderedRightModules().slice(0, RIGHT_TABS_VISIBLE_MAX);
+  const overflowRightTabs = () =>
+    orderedRightModules().slice(RIGHT_TABS_VISIBLE_MAX);
+
   const activeLeft = () => activeModuleForDock("left");
   const activeRight = () => activeModuleForDock("right");
   const activeBottom = () => activeModuleForDock("bottom");
@@ -346,6 +430,86 @@ export function WorkspaceShell(): JSX.Element {
             onHeaderDragEnd={handlePanelHeaderDragEnd}
             onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
+            headerContent={
+              <div
+                class="bottom-tabs in-header side-tabs"
+                role="tablist"
+                aria-label="Side panel modules"
+              >
+                <div class="side-tabs-scroll">
+                  <For each={visibleRightTabs()}>
+                    {(moduleId) => (
+                      <button
+                        class={`bottom-tab ${activeRight() === moduleId ? "is-active" : ""}`}
+                        role="tab"
+                        aria-selected={activeRight() === moduleId}
+                        draggable
+                        title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
+                        onClick={() =>
+                          panelStore.setActiveDockModule("right", moduleId)
+                        }
+                        onContextMenu={(e) =>
+                          handleBottomTabContextMenu(e, moduleId)
+                        }
+                        onDragStart={(e) =>
+                          handlePanelHeaderDragStart(e, moduleId)
+                        }
+                        onDragEnd={handlePanelHeaderDragEnd}
+                      >
+                        {moduleTitles[moduleId]}
+                      </button>
+                    )}
+                  </For>
+                </div>
+                <Show when={overflowRightTabs().length > 0}>
+                  <div class="side-tabs-overflow">
+                    <button
+                      class="bottom-tab side-tabs-overflow-btn"
+                      title="More side panel modules"
+                      aria-label="More side panel modules"
+                      aria-haspopup="true"
+                      aria-expanded={rightOverflowOpen()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRightOverflowOpen((open) => !open);
+                      }}
+                    >
+                      +{overflowRightTabs().length}
+                    </button>
+                    <Show when={rightOverflowOpen()}>
+                      <div
+                        class="context-menu-overlay"
+                        onClick={() => setRightOverflowOpen(false)}
+                        onContextMenu={(e) => e.preventDefault()}
+                      />
+                      <div
+                        class="side-tabs-overflow-menu"
+                        role="menu"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <For each={overflowRightTabs()}>
+                          {(moduleId) => (
+                            <button
+                              class="side-tabs-overflow-item"
+                              role="menuitem"
+                              onClick={() => {
+                                panelStore.setActiveDockModule(
+                                  "right",
+                                  moduleId,
+                                );
+                                setRightOverflowOpen(false);
+                              }}
+                            >
+                              {moduleTitles[moduleId]}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            }
           >
             {activeRight()
               ? renderView(activeRight() as ModuleId)

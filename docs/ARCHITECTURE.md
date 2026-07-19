@@ -21,7 +21,7 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 - **File System Operations:** Direct file reads/writes, directory traversal, metadata queries
 - **Process Management:** Spawn and monitor child processes (git, ripgrep, formatters, terminal)
 - **Platform Abstractions:** Windows drive enumeration, Linux/macOS mount detection, USB device APIs
-- **Plugin Loading:** Runtime bootstrap for VSX-compatible plugin modules (MVP2+)
+- **Plugin Loading:** Runtime bootstrap for VSX-compatible plugin modules (MVP3+)
 
 ### Architecture
 ```
@@ -321,7 +321,7 @@ export function createTreeDnd(
 8. Directory listing reloads, UI updates
 ```
 
-## Extension Points (MVP2+)
+## Extension Points (MVP3+)
 
 ### Plugin Host Interface
 ```typescript
@@ -358,7 +358,7 @@ Plugins receive this interface at runtime and can:
 ### File System Operations (Rust Layer)
 - **Async I/O:** All file operations are async; no blocking calls in main thread
 - **Watch throttling:** chokidar is configured to aggregate file events (100ms debounce) to avoid UI thrashing
-- **Index strategy:** For MVP3+, lazy-load and cache directory listings
+- **Index strategy:** For MVP4+, lazy-load and cache directory listings
 
 ### State Updates (Store Layer)
 - **Batch updates:** Multiple store changes in one tick are coalesced
@@ -372,7 +372,7 @@ Plugins receive this interface at runtime and can:
 - No direct file system access from JS
 - All paths are validated and sandboxed in Rust
 
-### Plugin Sandbox (MVP2+)
+### Plugin Sandbox (MVP3+)
 - Plugins are loaded as separate modules with restricted API access
 - Plugin manifest declares required capabilities (files, commands, views)
 - Plugin lifecycle is managed; plugins cannot hold arbitrary references

@@ -15,6 +15,7 @@ export type ViewId =
   | "search"
   | "git"
   | "details"
+  | "preview"
   | "home"
   | "tasks"
   | "file-list";
@@ -45,6 +46,7 @@ export const MODULE_IDS: ModuleId[] = [
   "search",
   "git",
   "details",
+  "preview",
   "tasks",
 ];
 
@@ -109,6 +111,7 @@ export function createDefaultPanelState(): PanelState {
       search: "right",
       git: "right",
       details: "right",
+      preview: "right",
       tasks: "bottom",
     },
     activeByDock: {

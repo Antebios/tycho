@@ -5,6 +5,13 @@ interface HeaderProps {
   onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
 }
 
+/**
+ * "Find in project..." bar next to the app menu is a non-functional stub
+ * (no search actually wired up yet) — hidden until it can be gated behind
+ * a real user setting. Flip to `true` once that setting exists.
+ */
+const SHOW_FIND_IN_PROJECT = false;
+
 export function Header(props: HeaderProps): JSX.Element {
   const [searchQuery, setSearchQuery] = createSignal("");
   const [activeMenu, setActiveMenu] = createSignal<string | null>(null);
@@ -99,17 +106,19 @@ export function Header(props: HeaderProps): JSX.Element {
         ))}
       </nav>
 
-      {/* Search Bar */}
-      <div class="header-search">
-        <span class="material-symbols-outlined header-search-icon">search</span>
-        <input
-          type="text"
-          class="header-search-input"
-          placeholder="Find in project..."
-          value={searchQuery()}
-          onInput={(e) => setSearchQuery(e.currentTarget.value)}
-        />
-      </div>
+      {/* Search Bar — hidden until gated behind a real user setting; see SHOW_FIND_IN_PROJECT */}
+      {SHOW_FIND_IN_PROJECT && (
+        <div class="header-search">
+          <span class="material-symbols-outlined header-search-icon">search</span>
+          <input
+            type="text"
+            class="header-search-input"
+            placeholder="Find in project..."
+            value={searchQuery()}
+            onInput={(e) => setSearchQuery(e.currentTarget.value)}
+          />
+        </div>
+      )}
 
       <div class="header-profiles" aria-label="Workspace profiles">
         <input

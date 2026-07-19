@@ -18,6 +18,7 @@
     "dev:tauri:host": "TAURI_DEV_HOST=0.0.0.0 tauri dev",
     "dev:tauri:checked": "tsc --noEmit && tauri dev",
     "typecheck": "tsc --noEmit",
+    "postinstall": "bun run --cwd packages/solid-tree build",
     "test": "bun run test:rust && bun run test:solid-tree && bun run test:ts && bun run test:e2e",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:solid-tree": "bun run --cwd packages/solid-tree test",

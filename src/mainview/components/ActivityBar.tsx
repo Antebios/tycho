@@ -11,6 +11,7 @@ import {
   type ViewId,
 } from "../state/panelStore";
 import { dragState } from "../state/dragState";
+import { settingsStore } from "../state/settingsStore";
 
 interface ActivityAction {
   id: ViewId;
@@ -27,6 +28,7 @@ const actions: ActivityAction[] = [
 
 const bottomActions: ActivityAction[] = [
   { id: "details", label: "Details", icon: "info" },
+  { id: "preview", label: "Preview", icon: "visibility" },
   { id: "tasks", label: "Tasks", icon: "terminal" },
 ];
 
@@ -36,6 +38,7 @@ export function ActivityBar(): JSX.Element {
     x: number;
     y: number;
   } | null>(null);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
     event.stopPropagation();
@@ -125,7 +128,13 @@ export function ActivityBar(): JSX.Element {
 
         <div class="activity-bar-divider" />
 
-        <button class="activity-btn" title="Settings" aria-label="Settings">
+        <button
+          class={`activity-btn${settingsOpen() ? " is-active" : ""}`}
+          title="Settings"
+          aria-label="Settings"
+          aria-expanded={settingsOpen()}
+          onClick={() => setSettingsOpen((v) => !v)}
+        >
           <span class="material-symbols-outlined">settings</span>
         </button>
 
@@ -133,6 +142,41 @@ export function ActivityBar(): JSX.Element {
           <span class="material-symbols-outlined">account_circle</span>
         </button>
       </div>
+
+      <Show when={settingsOpen()}>
+        <div
+          class="context-menu-overlay"
+          onClick={() => setSettingsOpen(false)}
+          onContextMenu={(e) => e.preventDefault()}
+        />
+        <div class="context-menu settings-popover" style={{ left: "48px", bottom: "48px" }}>
+          <div class="settings-popover-title">Pane display settings</div>
+          <label class="settings-popover-item">
+            <input
+              type="checkbox"
+              checked={settingsStore.state.showPathActionButtons}
+              onChange={(e) =>
+                settingsStore.setShowPathActionButtons(
+                  (e.target as HTMLInputElement).checked,
+                )
+              }
+            />
+            Show "Copy Path" / "Edit Path" buttons
+          </label>
+          <label class="settings-popover-item">
+            <input
+              type="checkbox"
+              checked={settingsStore.state.showSplitCloseButton}
+              onChange={(e) =>
+                settingsStore.setShowSplitCloseButton(
+                  (e.target as HTMLInputElement).checked,
+                )
+              }
+            />
+            Show split-pane "✕ Close" button
+          </label>
+        </div>
+      </Show>
 
       <Show when={contextMenu()}>
         {(menu) => (

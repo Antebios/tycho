@@ -6,11 +6,11 @@ Before investing further engineering effort into Tycho's GUI (which the user was
 
 **Read this file first if resuming UX/rendering work.** It supersedes re-deriving context from scratch.
 
-## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED (Phase 2 pending).
+## Status: Direction FINALIZED. Phase 1 visual re-skin LANDED. Phase 2 LANDED and user-confirmed.
 
 **Final decision (user-confirmed):** the chosen visual direction is **Dense Power User** — `03-Dense-Power-User/` + `06-Dense-Power-User-v2/`. The user also loved `08-Retro-Terminal`, and wants to support it (plus its own future keyboard-command style) as a **future theme**, not as the default — it was explicitly deferred, not rejected.
 
-The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which the Phase 1 re-skin followed and any future Phase 2 work must also follow.
+The "personal taste" concern the user raised has been addressed architecturally: see `docs/DECISIONS.md` ADR-013 (token-based styling + capability-driven rendering), which the Phase 1 re-skin followed and Phase 2 work has also followed.
 
 **Phase 1 (visual re-skin, style-parity with existing behavior) is complete.** The real SolidJS app now matches the Dense Power User mockup's colors, spacing, and typography via CSS custom-property tokens in `src/App.css`, landed across 6 reviewable sub-passes:
 1. Design tokens (`--dpu-*` palette, spacing, typography — sourced directly from `03-Dense-Power-User/code.html`'s own `:root` block)
@@ -22,12 +22,27 @@ The "personal taste" concern the user raised has been addressed architecturally:
 
 Panel-docking (drag/drop between left/right/bottom docks, hardened in the prior session) was verified to still work correctly against the new chrome throughout.
 
-**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) has NOT started.** It requires real settings/feature-flag scaffolding per ADR-013 and was explicitly deferred to a future session; see `06-Dense-Power-User-v2/DESIGN-density-addendum.md` and `DESIGN-sidepanel-addendum.md` for the target specs when that work begins.
+**Phase 2 (new functionality — Icon/Grid views, density presets, split panes, extensible side-panel tabs) is implemented across 8 sub-passes on branch `feature/phase2-view-modes`. The split-pane UX (previously flagged as unsatisfying) was substantially reworked per an explicit user spec** — a fully unified per-pane toolbar (tab strip → breadcrumb/nav/view-mode/optional path actions), a new global toolbar for density + search, and back/forward/reload navigation history. **The user has since confirmed this resolves the original dissatisfaction** ("This looks great" / "It is working great!").
 
-### Next steps when resuming for Phase 2
-1. Design the settings/feature-flag schema (density presets, panel visibility toggles, etc.) per ADR-013 before adding any new view modes.
-2. Implement List/Tree/Icon/Grid view switcher, Compact/Comfortable/Spacious density presets, and split-pane (horizontal/vertical) layouts described in `06-Dense-Power-User-v2/`.
-3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP2+) exists.
+Sub-pass summary:
+1. Settings/feature-flag scaffold (`settingsStore.ts`) — density + per-path view-mode persistence.
+2. Density presets (Compact/Comfortable/Spacious), wired app-wide.
+3. List/Tree/Icon/Grid view-mode switcher with real Icon/Grid/Tree renderers.
+4-7. **Split panes** (`paneStore.ts`, `SplitPaneView.tsx`) — vertical/horizontal split, independent secondary-pane navigation/selection, tabs within each split pane, a vertical-split row-alignment fix, per-tab (not per-path) view-mode independence, and (this session) per-tab back/forward navigation history.
+8. Side-panel tab extensibility: right dock now shows a visible module tab strip (Explorer/Search/Git/Details/Preview) with `+N` overflow, plus a real Preview module (text/image, backed by a new Rust `read_file_preview` command). Explorer stays the default active tab.
+
+**This session's split-pane toolbar unification** (per user spec, addressing "still not quite there" from the prior session): both panes now render *identical* chrome — tab strip, then a breadcrumb nav row with Back/Forward/Reload buttons, the breadcrumb trail, the List/Tree/Icon/Grid view-mode selector, and optional Copy Path/Edit Path buttons. The density selector (Cp/Cf/Sp) and search box moved out of each pane's toolbar into one new global toolbar rendered above both panes; the search box now filters whichever pane/tab last had focus (`paneStore.state.focusedPane`). Two new settings gate the optional chrome: `showPathActionButtons` (Copy/Edit Path, default on) and `showSplitCloseButton` (secondary pane's "✕", default off) — both togglable via a new Settings popover in `ActivityBar.tsx`. Back/forward/reload required building per-tab navigation history from scratch (`directoryTabsStore.ts`: `goBack`/`goForward`/`canGoBack`/`canGoForward`), shared by both panes' tab controllers. A reactive feedback-loop bug was found and fixed during verification: `SplitPaneView.tsx`'s path-change effect called `restoreTabViewState()` without `untrack()`, causing every search keystroke to re-trigger the effect and reset the filter text — fixed by matching the primary pane's existing `untrack()` usage.
+
+See `docs/DESIGN-density-addendum.md` / `DESIGN-sidepanel-addendum.md` under `06-Dense-Power-User-v2/` for the original target specs, and the session checkpoint history for `feature/phase2-view-modes` for the detailed fix-by-fix history.
+
+### Phase 2 follow-up fixes (after user review, Phase 2 close-out)
+- **Secondary-pane column feature parity** — the secondary pane's List view was a stripped-down 3-column (Name/Size/Modified) table with no sort/resize/reorder and wrapped filenames. Extracted a shared `createColumnLayoutController()` factory (`src/mainview/utils/columnLayoutController.ts`) from the primary pane's previously-private column logic and gave the secondary pane its own instance plus a matching 4-column (Name/Type/Modified/Size) table — full sort/resize/reorder/nowrap parity with the primary pane.
+- **Split-pane last-tab close button** — the secondary pane's last remaining tab now always shows its "✕" (previously hidden once only one tab was left); closing it now calls `paneStore.closeSplit()` instead of being a no-op, since an empty secondary pane doesn't make sense.
+- **Resizable split divider** — `paneStore.ts` gained a `splitRatio` field (0.15–0.85 clamped, default 0.5); the `.split-zone` grid template now derives from it, and the `.splitter` div has a drag handler (mousedown/mousemove/mouseup, same pattern as column resize) so the user can resize the primary/secondary split in both orientations.
+
+All three follow-ups verified via `bun run typecheck`/`test:ts` (104/104)/`build` plus Playwright (drag-resize confirmed via measured pane-width change, last-tab-close confirmed to remove the split-zone orientation class). **User confirmed** ("This looks great" / "It is working great!") — Phase 2 is done, no outstanding split-pane UX items are queued.
+
+3. `08-Retro-Terminal` should remain available as reference material for a future selectable theme; no action needed on it until the theming system (MVP3+) exists.
 
 ## Panel-Docking Hardening (separate workstream, completed independently of the re-skin)
 
@@ -88,8 +103,8 @@ Status: reviewed by the user. Final decision made — **`03`/`06-Dense-Power-Use
 
 See **`docs/DECISIONS.md` → ADR-013** for the full record. Summary:
 - All future UI implementation must use **CSS custom property tokens** for themeable values (colors, spacing/density, typography) instead of hardcoded values, so a future theming/settings system can swap them without a rewrite.
-- All optional UI surfaces (panels, toolbar controls) must be **capability/flag-gated** in rendering, not unconditionally present, so a future "Simple" complexity mode (MVP3 Workspace Mode Presets) can hide them.
-- This connects to already-planned work: `WorkspaceProfile.theme`/`settings` fields (`ARCHITECTURE.md`), MVP2 Settings UI, MVP3 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex).
+- All optional UI surfaces (panels, toolbar controls) must be **capability/flag-gated** in rendering, not unconditionally present, so a future "Simple" complexity mode (MVP4 Workspace Mode Presets) can hide them.
+- This connects to already-planned work: `WorkspaceProfile.theme`/`settings` fields (`ARCHITECTURE.md`), MVP3 Settings UI, MVP4 Workspace Mode Presets (Simple/Intermediate/Advanced/Complex).
 
 ## How screenshots were generated
 

@@ -20,17 +20,17 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
     const explorerBtn = page.locator('.activity-btn[aria-label="Explorer"]');
-    const explorerPanel = page.locator(".grid-right");
+      const explorerPanel = page.locator(".grid-right");
 
-    await expect(explorerPanel).not.toHaveClass(/is-closed/);
+      await expect(explorerPanel).not.toHaveClass(/is-closed/);
     await expect(explorerBtn).toHaveClass(/is-active/);
 
     await explorerBtn.click();
-    await expect(explorerPanel).toHaveClass(/is-closed/);
+      await expect(explorerPanel).toHaveClass(/is-closed/);
     await expect(explorerBtn).not.toHaveClass(/is-active/);
 
     await explorerBtn.click();
-    await expect(explorerPanel).not.toHaveClass(/is-closed/);
+      await expect(explorerPanel).not.toHaveClass(/is-closed/);
     await expect(explorerBtn).toHaveClass(/is-active/);
   });
 

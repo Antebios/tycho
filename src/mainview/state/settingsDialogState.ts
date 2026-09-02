@@ -69,7 +69,8 @@ export type SettingsCategory =
   | "fileListColumns"
   | "fileLister"
   | "contextMenu"
-  | "extensions";
+  | "extensions"
+  | "diagnostics";
 
 const [activeCategory, setActiveCategory] =
   createSignal<SettingsCategory>("general");

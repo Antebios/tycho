@@ -598,6 +598,19 @@ Settings open with `Ctrl+,`. Everything here is stored per profile.
 
 ---
 
+### Diagnostics
+
+Open **Settings → Diagnostics** to review Tycho's local logging policy or open
+the platform log folder. Tycho retains warning and error event codes in no more
+than five files of 1 MiB each. These records exclude file paths, filenames,
+commands, credentials, exception messages, and stack traces.
+
+Logs remain on the computer and are never uploaded automatically. The Settings
+page opens the folder through the operating system; it does not display or
+transmit the files.
+
+---
+
 ## Appearance and Themes
 
 Built-in themes:

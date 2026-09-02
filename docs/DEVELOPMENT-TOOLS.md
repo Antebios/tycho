@@ -79,6 +79,9 @@ Preferred:
 - `@tauri-apps/plugin-dialog` for explicit user-initiated native file/folder
   selection; keep filesystem mutation in typed Rust commands
 - `@tauri-apps/plugin-opener` only where needed
+- `tauri-plugin-log` for bounded, OS-standard local diagnostic files. Keep an
+	app-owned target filter and stable event codes; do not forward arbitrary
+	frontend messages or dependency logs.
 
 ### Declarative Theme Extensions (MVP2)
 
@@ -162,6 +165,7 @@ The matrix below defines default package decisions by category.
 | Desktop runtime | Tauri 2 (`@tauri-apps/cli`, `@tauri-apps/api`) | Tauri plugins when justified | Electron/Theia runtime migration in MVP implementation |
 | Native backend | Rust + `cargo` toolchain | targeted Rust crates with security review | Node-only backend sidecars by default |
 | IPC | explicit typed command payloads | helper wrappers around invoke | opaque generic payload contracts |
+| Local diagnostics | `tauri-plugin-log` + Rust `log` facade | app-owned fixed event schema | unbounded files or automatic upload |
 
 ### Search, Git, Terminal, File Ops
 

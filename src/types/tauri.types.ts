@@ -32,6 +32,14 @@ export interface InstalledThemePack {
   definition: ThemeDefinition;
 }
 
+export interface DiagnosticsInfo {
+  directory: string;
+  level: string;
+  maxFileSizeBytes: number;
+  maxFiles: number;
+  automaticUpload: boolean;
+}
+
 /** A theme contributed by an installed extension. Mirrors the Rust serde shape. */
 export interface ContributedIconTheme {
   id: string;

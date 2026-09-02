@@ -9,6 +9,14 @@
 Tycho is a cross-platform, keyboard-first file manager built with Tauri 2 and
 Rust, SolidJS, TypeScript, Vite, Bun, and Tailwind CSS.
 
+**Local diagnostics (September 1):** a post-MVP2 hardening slice now writes
+only fixed warning/error event codes to the platform application log directory
+through `tauri-plugin-log`. Retention is bounded to five 1 MiB files. Paths,
+filenames, commands, credentials, exception text, stacks, dependency logs, and
+automatic upload are excluded. **Settings → Diagnostics** displays the policy
+and opens the native folder without reading its contents. Preserve this
+data-minimization boundary when adding diagnostic events; see ADR-020.
+
 **MVP1 is complete.** Its shell, tree, file-list, tabs, operations,
 persistence, and workspace profiles are delivered. **MVP2: Base File Manager
 Hardening is complete.** All eleven MVP2 phases are complete.

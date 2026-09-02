@@ -1,5 +1,18 @@
 # Tycho Status
 
+- Local production diagnostics (September 1, 2026): implemented as a
+  post-MVP2 hardening slice. The Rust-owned Tauri logger persists only
+  allowlisted warning/error event codes to the OS-standard application log
+  directory. Rotation is bounded to one active file plus four archives at
+  1 MiB each. Raw paths, filenames, commands, credentials, exception messages,
+  stacks, dependency logs, telemetry, and automatic upload are excluded.
+  Rust panics, delayed startup recovery, categorized frontend runtime failures,
+  and isolated Windows Shell command-boundary failures have stable events.
+  **Settings → Diagnostics** reports the policy and opens the folder without
+  reading its contents. Validation passes: 160 Rust tests, strict Clippy,
+  654 frontend tests, 148 `solid-tree` tests, TypeScript, production web build,
+  and Linux `.deb`, `.rpm`, and AppImage bundles.
+
 - Startup splash screen (August 17, 2026): implemented as a portable Tauri
   two-window lifecycle. A compact, offline static splash is visible while the
   explicitly labelled primary window initializes; after the Solid shell's

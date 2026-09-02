@@ -8,6 +8,7 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod diagnostics;
 mod external_drag;
 mod archive;
 mod platform_theme;
@@ -2342,9 +2343,16 @@ async fn get_windows_shell_provider_status(
     shell_host: tauri::State<'_, shell_host::ShellHostState>,
 ) -> Result<shell_host::ShellHostStatus, String> {
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || shell_host.probe())
+    let status = tauri::async_runtime::spawn_blocking(move || shell_host.probe())
         .await
-        .map_err(|error| format!("Windows Shell host check failed: {error}"))
+        .map_err(|error| format!("Windows Shell host check failed: {error}"))?;
+    #[cfg(windows)]
+    if !status.available {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellProbeFailure,
+        );
+    }
+    Ok(status)
 }
 
 fn physical_client_coordinate(client_coordinate: i32, scale_factor: f64) -> Result<i32, String> {
@@ -2394,7 +2402,7 @@ async fn show_windows_shell_menu(
         );
     }
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         shell_host.show_menu(
             paths,
             x,
@@ -2405,7 +2413,13 @@ async fn show_windows_shell_menu(
         )
     })
     .await
-    .map_err(|error| format!("Windows Shell menu task failed: {error}"))?
+    .map_err(|error| format!("Windows Shell menu task failed: {error}"))?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellMenuFailure,
+        );
+    }
+    result
 }
 
 #[tauri::command]
@@ -2417,11 +2431,17 @@ async fn describe_windows_shell_menu(
 ) -> Result<shell_host::ShellMenuDescription, String> {
     let trace_id = shell_host::validate_trace_id(trace_id)?;
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         shell_host.describe_menu(paths, extended, trace_id)
     })
     .await
-    .map_err(|error| format!("Windows Shell menu description task failed: {error}"))?
+    .map_err(|error| format!("Windows Shell menu description task failed: {error}"))?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellDescriptionFailure,
+        );
+    }
+    result
 }
 
 #[tauri::command]
@@ -2433,11 +2453,17 @@ async fn invoke_windows_shell_menu_action(
 ) -> Result<shell_host::ShellMenuResult, String> {
     let trace_id = shell_host::validate_trace_id(trace_id)?;
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         shell_host.invoke_described_menu_item(invocation_token, paths, trace_id)
     })
     .await
-    .map_err(|error| format!("Windows Shell action task failed: {error}"))?
+    .map_err(|error| format!("Windows Shell action task failed: {error}"))?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellActionFailure,
+        );
+    }
+    result
 }
 
 /// Reveals the application after the renderer has committed its first frame.
@@ -2469,6 +2495,11 @@ fn schedule_startup_splash_failsafe(app: tauri::AppHandle) {
         std::thread::sleep(std::time::Duration::from_secs(8));
         let callback_app = app.clone();
         let _ = app.run_on_main_thread(move || {
+            if callback_app.get_webview_window("splashscreen").is_some() {
+                diagnostics::report_native_warning(
+                    diagnostics::NativeDiagnosticEvent::StartupSplashFailsafe,
+                );
+            }
             let _ = finish_startup_splash(callback_app);
         });
     });
@@ -2477,6 +2508,7 @@ fn schedule_startup_splash_failsafe(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(diagnostics::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(TerminalState::default())
@@ -2484,6 +2516,7 @@ pub fn run() {
         .manage(shell_host::ShellHostState::default())
         .manage(linux_actions::LinuxActionState::default())
         .setup(|app| {
+            diagnostics::install_panic_hook();
             sidebar_locations::initialize_observer(app.handle());
             schedule_startup_splash_failsafe(app.handle().clone());
             Ok(())
@@ -2539,7 +2572,10 @@ pub fn run() {
             describe_windows_shell_menu,
             invoke_windows_shell_menu_action,
             start_external_file_drag,
-            finish_startup_splash
+            finish_startup_splash,
+            diagnostics::report_frontend_diagnostic,
+            diagnostics::get_diagnostics_info,
+            diagnostics::open_logs_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

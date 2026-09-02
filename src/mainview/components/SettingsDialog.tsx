@@ -58,7 +58,14 @@ import type {
   ProviderPresentationOverride,
 } from "../utils/actionProviderTypes";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
-import type { LinuxActionProviderStatus } from "../../types/tauri.types";
+import type {
+  DiagnosticsInfo,
+  LinuxActionProviderStatus,
+} from "../../types/tauri.types";
+import {
+  getDiagnosticsInfo,
+  openLogsFolder,
+} from "../state/diagnosticsCommands";
 
 /**
  * Settings dialog shell for MVP2. Currently hosts the "General" category
@@ -84,16 +91,62 @@ const categories: ReadonlyArray<{
     | "extensions";
 }> = [
   { id: "general", label: "General", group: "Workspace", icon: "gear" },
-  { id: "appearance", label: "Appearance", group: "Interface", icon: "color-mode" },
-  { id: "activityBar", label: "Activity Bar", group: "Interface", icon: "layout-sidebar-left" },
-  { id: "mainToolbar", label: "Main Toolbar", group: "Interface", icon: "layout" },
+  {
+    id: "appearance",
+    label: "Appearance",
+    group: "Interface",
+    icon: "color-mode",
+  },
+  {
+    id: "activityBar",
+    label: "Activity Bar",
+    group: "Interface",
+    icon: "layout-sidebar-left",
+  },
+  {
+    id: "mainToolbar",
+    label: "Main Toolbar",
+    group: "Interface",
+    icon: "layout",
+  },
   { id: "statusBar", label: "Status Bar", group: "Interface", icon: "output" },
-  { id: "fileListColumns", label: "File List Columns", group: "Interface", icon: "list-selection" },
-  { id: "fileLister", label: "File Lister", group: "Interface", icon: "list-tree" },
-  { id: "contextMenu", label: "Context Menu", group: "Interface", icon: "list-selection" },
+  {
+    id: "fileListColumns",
+    label: "File List Columns",
+    group: "Interface",
+    icon: "list-selection",
+  },
+  {
+    id: "fileLister",
+    label: "File Lister",
+    group: "Interface",
+    icon: "list-tree",
+  },
+  {
+    id: "contextMenu",
+    label: "Context Menu",
+    group: "Interface",
+    icon: "list-selection",
+  },
   { id: "terminal", label: "Terminal", group: "Workspace", icon: "terminal" },
-  { id: "fileOps", label: "File Operations", group: "Workspace", icon: "tools" },
-  { id: "extensions", label: "Extensions", group: "Advanced", icon: "extensions" },
+  {
+    id: "fileOps",
+    label: "File Operations",
+    group: "Workspace",
+    icon: "tools",
+  },
+  {
+    id: "extensions",
+    label: "Extensions",
+    group: "Advanced",
+    icon: "extensions",
+  },
+  {
+    id: "diagnostics",
+    label: "Diagnostics",
+    group: "Advanced",
+    icon: "output",
+  },
 ];
 
 const CATEGORY_GROUPS = ["Workspace", "Interface", "Advanced"] as const;
@@ -255,6 +308,8 @@ export function SettingsDialog(): JSX.Element | null {
     createSignal<LinuxActionProviderStatus | null>(null);
   const [kdeServiceStatus, setKdeServiceStatus] =
     createSignal<LinuxActionProviderStatus | null>(null);
+  const [diagnosticsInfo, setDiagnosticsInfo] =
+    createSignal<DiagnosticsInfo | null>(null);
   const visibleCategories = createMemo(() => {
     const query = categoryQuery().trim().toLocaleLowerCase();
     return query.length === 0
@@ -322,6 +377,30 @@ export function SettingsDialog(): JSX.Element | null {
       .then(setKdeServiceStatus)
       .catch(() => setKdeServiceStatus(null));
   });
+
+  createEffect(() => {
+    if (!settingsDialogState.isOpen() || activeCategory() !== "diagnostics") {
+      return;
+    }
+    if (!isTauriRuntime()) {
+      setDiagnosticsInfo(null);
+      return;
+    }
+    void getDiagnosticsInfo()
+      .then(setDiagnosticsInfo)
+      .catch(() => setDiagnosticsInfo(null));
+  });
+
+  const handleOpenLogsFolder = async () => {
+    try {
+      await openLogsFolder();
+    } catch {
+      toastStore.show({
+        message: "Could not open the diagnostics folder.",
+        variant: "error",
+      });
+    }
+  };
 
   const resolvedPaneFeedbackColor = () => {
     // Keep this accessor reactive when the active theme/source changes.
@@ -2257,6 +2336,54 @@ export function SettingsDialog(): JSX.Element | null {
                       }
                     />
                   </label>
+                </section>
+              </Show>
+
+              <Show when={activeCategory() === "diagnostics"}>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Local diagnostics
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    Tycho stores warning and error event codes locally. Logs are
+                    never uploaded automatically and exclude file paths, names,
+                    commands, credentials, exception messages, and stack traces.
+                  </p>
+                  <Show
+                    when={diagnosticsInfo()}
+                    fallback={
+                      <p class="settings-dialog-hint">
+                        Log details are available in the desktop app.
+                      </p>
+                    }
+                  >
+                    {(info) => (
+                      <div class="settings-dialog-row">
+                        <div>
+                          <strong>{info().level}</strong>
+                          <p class="settings-dialog-hint">
+                            Up to {info().maxFiles} files,{" "}
+                            {Math.round(info().maxFileSizeBytes / 1024 / 1024)}{" "}
+                            MiB each
+                          </p>
+                          <p
+                            class="settings-dialog-hint"
+                            title={info().directory}
+                          >
+                            {info().directory}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          class="settings-dialog-secondary-button"
+                          onClick={() => void handleOpenLogsFolder()}
+                        >
+                          <ProductIcon icon="folder-opened" size={16} />
+                          Open logs folder
+                        </button>
+                      </div>
+                    )}
+                  </Show>
                 </section>
               </Show>
             </div>

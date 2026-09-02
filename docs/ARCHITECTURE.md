@@ -84,6 +84,21 @@ async fn spawn_process(command: String, args: Vec<String>) -> Result<ProcessHand
 
 Each command returns `Result<T>` for proper error handling on the frontend.
 
+### Local Diagnostics Boundary
+
+`src-tauri/src/diagnostics.rs` owns production diagnostics. The official Tauri
+logging plugin writes warning/error records to the OS-standard application log
+directory with a 1 MiB per-file limit and four archives plus the active file.
+Only the dedicated `tycho::diagnostics` target is persisted.
+
+Records are stable event codes rather than arbitrary messages. Raw paths,
+filenames, terminal or clipboard content, native action payloads, credentials,
+exception messages, and stack traces are excluded. The frontend reports only
+an allowlisted event enum through `report_frontend_diagnostic`; it cannot write
+free-form log text. `get_diagnostics_info` returns display-safe retention
+metadata, and `open_logs_folder` delegates folder opening to the native opener.
+No log is uploaded automatically.
+
 ### Appearance And Theme Boundary
 
 The frontend `appearanceStore` resolves one source—Tycho, System, or an available native adapter—into a complete versioned semantic palette. It applies stable `--theme-*` CSS custom properties, `color-scheme`, UI/monospace fonts, and a constrained radius preset to `document.documentElement`. Components consume these semantic roles rather than theme-specific values. Dense Power User remains the safe fallback; Tycho Light and Matte Black are bundled alternatives.

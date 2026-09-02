@@ -2,6 +2,52 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-020: Production Diagnostics Are Local, Bounded, and Data-Minimized
+
+**Status:** DECIDED (post-MVP2 hardening)
+**Date:** 2026-09-01
+**Affected Components:** Tauri startup, native failure boundaries, frontend
+runtime error handling, Settings, support workflows
+
+### Context
+
+Release builds previously reduced most failures to transient user-facing
+toasts. Browser console output and stderr were not a durable diagnostic source,
+especially for packaged Windows builds without a console. A file manager also
+handles sensitive paths, filenames, commands, clipboard data, and future
+credentials, so indiscriminate message or stack logging would create a privacy
+risk.
+
+### Decision
+
+Use the official Tauri v2 logging plugin for local warning/error files in the
+platform-standard application log directory. Retain at most one active file
+and four archives, each limited to 1 MiB. The logger accepts only Tycho's
+dedicated diagnostics target, preventing dependency messages from entering the
+persistent files.
+
+Persistent records contain stable, allowlisted event codes. They must not
+contain raw filesystem paths, filenames, terminal commands or output,
+clipboard contents, shell descriptors, environment values, credentials,
+exception messages, or stack traces. The frontend can report only a closed set
+of event identifiers through a typed IPC command. Rust panic capture likewise
+records only a fixed event code before delegating to the existing panic hook.
+
+Logs are enabled locally by default and are never uploaded automatically.
+Settings exposes the retention policy and an **Open logs folder** action, but
+does not read, display, export, or transmit log contents.
+
+### Consequences
+
+- Packaged failures retain a small cross-platform support trail.
+- The maximum managed log footprint is approximately 5 MiB.
+- Expected user-level filesystem errors remain transient unless they indicate
+  an internal failure boundary worth a stable diagnostic event.
+- Rich crash reporting, telemetry, analytics, and support-bundle export remain
+  separate opt-in product decisions.
+
+---
+
 ## ADR-019: File Actions Use Providers With Native-Menu Escape Hatches
 
 **Status:** DECIDED (post-MVP2 action-provider workstream)

@@ -89,13 +89,16 @@ should now show the new runner (green/online dot) with the `windows` tag.
 Once visible, the `build:windows` manual job in a pipeline run will become
 available to trigger.
 
-## Triggering a manual pipeline run
+## Triggering a pipeline run
 
-Both native build jobs are `when: manual`. From the GitLab UI:
+Normal GitLab pipeline events run the frontend checks and Linux build
+automatically. To start a pipeline explicitly from the GitLab UI:
 
 1. **CI/CD → Pipelines → Run pipeline** (choose the branch to build).
 2. Wait for `test:frontend` to pass.
-3. Click the "▶" play icon next to `build:linux` and/or `build:windows` to
-   start that job.
+3. `build:linux` starts automatically. Click the "▶" play icon next to
+   `build:windows` when its runner is available and a Windows build is wanted.
 4. Once a build job finishes, download its artifacts from the job's page
-   (top-right "Download" button) or from the pipeline's artifacts list.
+   (top-right "Download" button) or from the pipeline's artifacts list. The
+   installer and artifact archive names include the generated GitVersion
+   SemVer.

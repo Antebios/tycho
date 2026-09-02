@@ -3,160 +3,196 @@ import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
   WORKSPACE_STATE_VERSION,
-  DEFAULT_TAB_VIEW_STATE,
 } from "../../src/mainview/utils/workspaceStoreHelpers";
+import { createDefaultListerPresentationState } from "../../src/mainview/utils/listerPresentationHelpers";
 
 describe("createDefaultWorkspaceSnapshot", () => {
-  it("returns the expected empty workspace snapshot", () => {
+  it("returns an empty workspace without a split", () => {
     expect(createDefaultWorkspaceSnapshot()).toEqual({
       version: WORKSPACE_STATE_VERSION,
-      openPaths: [],
-      activePath: null,
+      tabs: [],
+      activeTabId: null,
       selectedPath: null,
-      tabViewState: {},
+      favorites: [],
+      recentLocations: [],
+      libraries: [],
+      hiddenLibraryIds: [],
+      split: null,
     });
   });
 });
 
 describe("normalizeWorkspaceSnapshot", () => {
-  it("falls back to defaults for invalid input", () => {
+  it("falls back to defaults for invalid and future input", () => {
     expect(normalizeWorkspaceSnapshot(null)).toEqual(
       createDefaultWorkspaceSnapshot(),
     );
+    expect(
+      normalizeWorkspaceSnapshot({ version: WORKSPACE_STATE_VERSION + 1 }),
+    ).toEqual(createDefaultWorkspaceSnapshot());
   });
 
-  it("trims and de-duplicates open paths", () => {
+  it("migrates v4 path records and their view state into stable tabs", () => {
     const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: [" /docs ", "/docs", "", " /src "],
+      version: 4,
+      openPaths: [" /docs ", "/docs", "/src"],
       activePath: "/src",
       selectedPath: "/docs",
-    });
-
-    expect(snapshot.openPaths).toEqual(["/docs", "/src"]);
-    expect(snapshot.activePath).toBe("/src");
-    expect(snapshot.selectedPath).toBe("/docs");
-  });
-
-  it("falls back active path to the first open path when missing or invalid", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: ["/docs", "/src"],
-      activePath: "/missing",
-      selectedPath: null,
-    });
-
-    expect(snapshot.activePath).toBe("/docs");
-    expect(snapshot.selectedPath).toBe("/docs");
-  });
-
-  it("falls back selected path to the active path", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "   ",
-    });
-
-    expect(snapshot.selectedPath).toBe("/docs");
-  });
-
-  it("migrates unversioned legacy snapshots to the current version", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "/docs",
-    });
-
-    expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
-  });
-
-  it("migrates v1 snapshots to the current version", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      version: 1,
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "/docs",
       tabViewState: {
-        "/docs": { sortBy: "size", sortAsc: false, filterText: "readme" },
+        "/src": { sortBy: "size", sortAsc: false, filterText: "readme" },
       },
     });
 
-    expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
-    expect(snapshot.tabViewState["/docs"]).toEqual({
+    expect(snapshot.tabs.map(({ id, path }) => ({ id, path }))).toEqual([
+      { id: "tab-1", path: "/docs" },
+      { id: "tab-2", path: "/src" },
+    ]);
+    expect(snapshot.activeTabId).toBe("tab-2");
+    expect(snapshot.selectedPath).toBe("/docs");
+    expect(snapshot.tabs[1]?.presentation).toMatchObject({
       sortBy: "size",
       sortAsc: false,
       filterText: "readme",
     });
   });
 
-  it("falls back to defaults for unsupported future snapshot versions", () => {
+  it("uses profile-aware seeds while migrating legacy tabs", () => {
+    const snapshot = normalizeWorkspaceSnapshot(
+      { version: 4, openPaths: ["/docs"], activePath: "/docs" },
+      {
+        createTabPresentation: () =>
+          createDefaultListerPresentationState({
+            viewMode: "grid",
+            itemSeparation: "mixed",
+          }),
+      },
+    );
+
+    expect(snapshot.tabs[0]?.presentation).toMatchObject({
+      viewMode: "grid",
+      itemSeparation: "mixed",
+      showHidden: false,
+    });
+  });
+
+  it("preserves same-path tabs as distinct v5 records", () => {
+    const presentation = createDefaultListerPresentationState();
     const snapshot = normalizeWorkspaceSnapshot({
-      version: WORKSPACE_STATE_VERSION + 1,
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "/docs",
-      tabViewState: {
-        "/docs": { sortBy: "size", sortAsc: false, filterText: "readme" },
+      version: 5,
+      tabs: [
+        { id: "left", path: "/docs", presentation },
+        {
+          id: "right",
+          path: "/docs",
+          presentation: { ...presentation, filterText: "report" },
+        },
+      ],
+      activeTabId: "right",
+    });
+
+    expect(snapshot.tabs).toHaveLength(2);
+    expect(snapshot.tabs.map((tab) => tab.id)).toEqual(["left", "right"]);
+    expect(snapshot.tabs[1]?.presentation.filterText).toBe("report");
+    expect(snapshot.activeTabId).toBe("right");
+  });
+
+  it("migrates v5 workspaces without inventing a split", () => {
+    const presentation = createDefaultListerPresentationState();
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: 5,
+      tabs: [{ id: "primary", path: "/docs", presentation }],
+      activeTabId: "primary",
+    });
+
+    expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
+    expect(snapshot.split).toBeNull();
+  });
+
+  it("normalizes split workspaces and repairs IDs across both panes", () => {
+    const presentation = createDefaultListerPresentationState();
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: WORKSPACE_STATE_VERSION,
+      tabs: [{ id: "shared", path: "/primary", presentation }],
+      activeTabId: "shared",
+      split: {
+        orientation: "horizontal",
+        splitRatio: 9,
+        focusedPane: "secondary",
+        tabs: [
+          { id: "shared", path: "/secondary-a", presentation },
+          { id: "secondary", path: "/secondary-b", presentation },
+        ],
+        activeTabId: "missing",
       },
     });
 
-    expect(snapshot).toEqual(createDefaultWorkspaceSnapshot());
-  });
-
-  it("includes an empty tabViewState when none is stored", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "/docs",
+    expect(snapshot.split).toMatchObject({
+      orientation: "horizontal",
+      splitRatio: 0.85,
+      focusedPane: "secondary",
+      activeTabId: "tab-1",
     });
-
-    expect(snapshot.tabViewState).toEqual({});
+    expect(snapshot.split?.tabs.map((tab) => tab.id)).toEqual([
+      "tab-1",
+      "secondary",
+    ]);
   });
 
-  it("normalizes valid tab view state entries", () => {
+  it("drops malformed or empty split records", () => {
     const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "/docs",
-      tabViewState: {
-        "/docs": { sortBy: "size", sortAsc: false, filterText: "readme" },
-        "  /src  ": { sortBy: "modified", sortAsc: true, filterText: "" },
+      version: WORKSPACE_STATE_VERSION,
+      split: {
+        orientation: "diagonal",
+        tabs: [],
       },
     });
 
-    expect(snapshot.tabViewState["/docs"]).toEqual({
-      sortBy: "size",
-      sortAsc: false,
-      filterText: "readme",
+    expect(snapshot.split).toBeNull();
+  });
+
+  it("repairs duplicate and blank IDs without removing tabs", () => {
+    const presentation = createDefaultListerPresentationState();
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: 5,
+      tabs: [
+        { id: "tab-1", path: "/a", presentation },
+        { id: "tab-1", path: "/b", presentation },
+        { id: " ", path: "/c", presentation },
+      ],
+      activeTabId: "missing",
     });
-    expect(snapshot.tabViewState["/src"]).toEqual({
-      sortBy: "modified",
+
+    expect(snapshot.tabs.map((tab) => tab.id)).toEqual([
+      "tab-1",
+      "tab-2",
+      "tab-3",
+    ]);
+    expect(snapshot.activeTabId).toBe("tab-1");
+    expect(snapshot.selectedPath).toBe("/a");
+  });
+
+  it("ignores malformed tabs and normalizes presentation defensively", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: 5,
+      tabs: [
+        null,
+        { id: "bad", path: " " },
+        {
+          id: "valid",
+          path: " /docs ",
+          presentation: { sortAsc: "no", showHidden: true },
+        },
+      ],
+      activeTabId: "valid",
+      selectedPath: " ",
+    });
+
+    expect(snapshot.tabs).toHaveLength(1);
+    expect(snapshot.tabs[0]).toMatchObject({ id: "valid", path: "/docs" });
+    expect(snapshot.tabs[0]?.presentation).toMatchObject({
       sortAsc: true,
-      filterText: "",
+      showHidden: true,
     });
-  });
-
-  it("falls back tab view state fields to defaults when malformed", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: ["/docs"],
-      activePath: "/docs",
-      selectedPath: "/docs",
-      tabViewState: {
-        "/docs": { sortBy: 42, sortAsc: "yes", filterText: null },
-      },
-    });
-
-    expect(snapshot.tabViewState["/docs"]).toEqual(DEFAULT_TAB_VIEW_STATE);
-  });
-
-  it("ignores tabViewState entries with blank keys", () => {
-    const snapshot = normalizeWorkspaceSnapshot({
-      openPaths: [],
-      activePath: null,
-      selectedPath: null,
-      tabViewState: {
-        "   ": { sortBy: "name", sortAsc: true, filterText: "" },
-      },
-    });
-
-    expect(Object.keys(snapshot.tabViewState)).toHaveLength(0);
+    expect(snapshot.selectedPath).toBe("/docs");
   });
 });

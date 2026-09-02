@@ -21,6 +21,10 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 - **File System Operations:** Direct file reads/writes, directory traversal, metadata queries
 - **Process Management:** Spawn and monitor child processes (git, ripgrep, formatters, terminal)
 - **Platform Abstractions:** Windows drive enumeration, Linux/macOS mount detection, USB device APIs
+- **Platform Theme Adapters:** Read-only detection, normalization, and watching of platform palettes (Omarchy on Linux first)
+- **Declarative Extension Store:** Validates, stages, installs, and removes
+  supported VS Code-compatible color and icon theme contributions. The native
+  boundary owns all extension filesystem and registry network access.
 - **Plugin Loading:** Runtime bootstrap for VSX-compatible plugin modules (MVP3+)
 
 ### Architecture
@@ -46,6 +50,18 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 └───────────────────────────────────────────┘
 ```
 
+### Startup Window Lifecycle
+
+Tycho declares a compact static `splashscreen` webview and an initially hidden
+`main` window. The splash is an offline HTML/CSS/SVG surface so it can render
+without waiting for the Solid bundle, local fonts, theme packs, or extension
+assets. Once `WorkspaceShell` has committed its first frame, the renderer calls
+the guarded `finish_startup_splash` IPC command. Rust owns the transition: it
+shows and focuses `main` and closes the splash when it still exists. The
+renderer treats unavailable native IPC as a no-op outside Tauri or in partial
+web-mode test doubles. This keeps startup window sequencing portable across
+Windows, macOS, and Linux and out of application state initialization.
+
 ### Commands (IPC Endpoints)
 The frontend communicates with Rust via tagged IPC commands:
 
@@ -67,6 +83,58 @@ async fn spawn_process(command: String, args: Vec<String>) -> Result<ProcessHand
 ```
 
 Each command returns `Result<T>` for proper error handling on the frontend.
+
+### Appearance And Theme Boundary
+
+The frontend `appearanceStore` resolves one source—Tycho, System, or an available native adapter—into a complete versioned semantic palette. It applies stable `--theme-*` CSS custom properties, `color-scheme`, UI/monospace fonts, and a constrained radius preset to `document.documentElement`. Components consume these semantic roles rather than theme-specific values. Dense Power User remains the safe fallback; Tycho Light and Matte Black are bundled alternatives.
+
+Workspace profiles own complete normalized settings snapshots. The global settings key is only the active-session cache, while profile create/save/load/duplicate/import/export flows carry the snapshot. Native theme packs are declarative JSON and are validated and stored atomically; they cannot execute CSS, JavaScript, shell commands, or Tauri commands. See [the canonical theming architecture](THEMING.md).
+
+### Declarative Extension Boundary
+
+Tycho currently supports only the declarative subset of the VS Code extension
+manifest: color themes, file icon themes, and product icon themes. The Rust
+backend extracts `.vsix` archives into a private application-data store after
+validating archive limits, paths, symlinks, retained file types, and content.
+An extension's `main` entry is recorded for transparency but is never loaded or
+executed.
+
+The opt-in Open VSX client is also native-owned. It accepts HTTPS registry
+origins (or exact loopback HTTP for local development), bounds queries,
+responses, redirects, and archive size, verifies certificates using the OS
+trust store, and requires same-origin API/metadata requests. Only the canonical
+Open VSX registry may redirect an artifact download to
+`https://openvsx.eclipsecontent.org`; custom registry downloads do not inherit
+that exception. The frontend receives typed search/install results and only
+registers validated contributions into the appearance and icon-theme stores.
+
+This is not the MVP3 plugin runtime. No extension code receives a Tycho API,
+filesystem capability, command registration, or webview.
+
+### Action Provider Boundary
+
+The post-MVP2 action-provider workstream introduces one typed broker for file
+and folder context actions. The renderer consumes provider-independent action
+descriptors; existing pane commands remain the owner of Tycho file operations,
+while Rust owns native discovery, validation, and invocation. Opaque,
+short-lived invocation tokens bind native actions to a canonical current
+selection. Native command lines, CLSIDs, and arbitrary provider data never
+enter the webview.
+
+The presentation layer supports profile-selectable Tycho-rendered, Native, and
+Hybrid modes. Every mode keeps applicable common actions in the first popup.
+Providers load asynchronously without moving those targets, and one provider's
+failure cannot remove Tycho actions. Providers can expose an opaque native menu
+when dynamic or owner-drawn behavior cannot be translated safely.
+
+Windows Shell COM handlers execute in a separate versioned helper process so a
+third-party handler cannot directly crash or hang `tycho-tauri.exe`. KDE
+service menus, host-neutral GIO actions, and AppKit Services use separate
+target-gated adapters; Tycho does not load Dolphin binary plugins, Nautilus
+extensions, or Finder-only extensions. The future `PluginProvider` remains
+inactive until MVP3 establishes executable-extension permissions and
+isolation. See ADR-019 and
+[`PLANS/ACTION-PROVIDERS.md`](PLANS/ACTION-PROVIDERS.md).
 
 ## Layer 2: UI Layer (SolidJS Components)
 
@@ -99,17 +167,79 @@ App.tsx
 - Manages focus and keyboard event routing
 
 #### FileTree
-- Wrapper around `@tycho/solid-tree` core library
-- Props: `rootPath`, `onSelect`, `onExpand`, `onDragDrop`
-- Uses `createTreeState()` to manage tree structure and selections
-- Uses `createTreeIcons()` to resolve file extension icons
-- Integrates git status decorators (badges on nodes)
+- `FileTreeView` wraps the `@tycho/solid-tree` core library as one WAI-ARIA tree.
+- A hidden synthetic root owns the section branches declared by the active
+  platform; location folders and their lazily loaded directory descendants
+  expand inline.
+- Node IDs are namespaced by section/location identity so one path can appear
+  intentionally in Places, Favorites, and Recent without collisions.
+- The `get_sidebar_locations` IPC boundary returns
+  `SidebarLocationsSnapshot { platform, sections[], warning }`. Each section
+  carries `id`, `label`, `source` (`platform` | `workspace`) and
+  `hideWhenEmpty`, so section identity, wording, and ordering are decided in
+  Rust and rendered verbatim (ADR-016). Linux ships Places/Favorites/Devices/
+  Network/Recent/Trash; Windows ships Places/Quick Access/This PC/Network/
+  Cloud Storage/Libraries/Linux/Recent/Recycle Bin. Sections marked
+  `source: "workspace"` (Favorites, Recent, Trash) are filled from frontend
+  state; the backend supplies only their identity and label.
+- On Linux, XDG user directories supply Places and GIO `GVolumeMonitor`
+  supplies path-backed mounts. GIO and the XDG configuration monitor run on
+  GTK's main loop and emit `sidebar-locations-changed`; filesystem reads still
+  use Tycho's existing path-based commands.
+- On Windows, `sidebar_locations_windows.rs` reads logical drives with volume
+  labels and capacity, mapped network drives with their UNC target, OneDrive
+  roots from the environment, `*.library-ms` descriptors, and WSL distributions
+  from the `Lxss` registry key. A background thread polls the drive bitmask and
+  mapped-share fingerprint every 1.5 s and emits `sidebar-locations-changed`
+  when it changes.
+- Location rows render a Material Symbols glyph through `ExplorerLocationIcon`
+  (unknown tokens degrade to a folder), an inline capacity bar for drives that
+  reported `totalBytes`/`freeBytes`, and a pin toggle on user folders, cloud
+  roots, and libraries that writes to Favorites / Quick Access.
+- The Libraries section is the one platform section the user can edit
+  (ADR-014). The backend still publishes the machine's `*.library-ms`
+  descriptors; the frontend overlays workspace state on top of that list —
+  `hiddenLibraryIds` removes pre-defined entries from the rendering, and
+  `libraries` both appends user-defined collections and overrides pre-defined
+  ones the user has edited. The overlay runs before the `hideWhenEmpty` filter,
+  so a machine with every default hidden but one custom library still shows the
+  section.
+- A library is a flat, explicit set of paths. Its tree node is an expandable
+  branch addressed by the virtual path `tycho://library/<id>`; both the branch's
+  children and the file list call `list_paths`, which stats each member and
+  returns them as one `DirectoryListing` (missing members are skipped rather
+  than failing the call). Rebuilding the tree drops a library's cached children
+  whenever its membership changed, and `FileTreeView` re-fetches those rows
+  right away so an expanded library stays current. Members are never moved or
+  copied.
+- Editing a pre-defined library "adopts" it: an override entry keyed by the
+  platform id is created and seeded with the folder the platform resolved, so
+  the row keeps its contents while becoming editable. Deleting the override
+  restores the platform row, and hiding a pre-defined library never touches its
+  `.library-ms` file.
+- Trash is a leaf virtual location, not a `trash:///` or implementation-folder
+  path. `list_trash` and `restore_trash_item` use the native `trash` crate on
+  supported platforms, retaining the opaque item ID and original location.
 
 #### FileListView
-- Renders files and directories in selected mode (list, grid, details, thumbnail)
-- Shared with FileTree: same `selectedItems`, `sortConfig`, `filterState`
-- Each mode is a subcomponent (ListView, GridView, DetailView, ThumbnailView)
+- Renders files and directories in tab-owned List, Tree, Icon, or Grid mode in
+  both primary and secondary panes.
+- Uses one presentation selector for hidden visibility, filtering, sorting,
+  Directories/Files separation, counts, and source-index mapping; synthetic
+  section rows never become operation targets.
+- Profile settings select the Clean, Balanced, Section Focus, or Inspector
+  chrome arrangement without rewriting a tab's presentation state.
+- The arrangements share `ListerChrome` and pane-local callbacks but preserve
+  distinct spatial hierarchy: Clean capsules open the complete options dialog,
+  Balanced prioritizes inline controls, Section Focus owns sort direction in
+  its section headers, and Inspector is a collapsible sibling rail beside pane
+  content.
+- Workspace schema v6 restores stable tab records and an optional normalized
+  split workspace; Settings schema v13 supplies profile-owned lister defaults
+  and split-restoration preference.
 - Handles right-click context menus and keyboard commands
+- When Trash is selected, renders its virtual item listing and limits the row
+  context menu to Restore rather than filesystem mutations against synthetic paths.
 
 #### ActivityBar
 - Icon grid tied to available views
@@ -321,7 +451,7 @@ export function createTreeDnd(
 8. Directory listing reloads, UI updates
 ```
 
-## Extension Points (MVP3+)
+## Executable Extension Points (MVP3+)
 
 ### Plugin Host Interface
 ```typescript
@@ -418,6 +548,6 @@ Plugins receive this interface at runtime and can:
 
 ---
 
-**Status:** MVP1 Stage 1 in progress; shell architecture still being refined  
-**Next Changes:** Finalize workspace shell foundation, then continue MVP1 stages 2-4  
-**Last Updated:** April 13, 2026
+**Last reviewed:** July 29, 2026. MVP2 is the active milestone; use
+[STATUS.md](STATUS.md) for current delivery state and [MVP2/README.md](MVP2/README.md)
+for remaining scope.

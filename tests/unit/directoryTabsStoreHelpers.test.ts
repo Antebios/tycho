@@ -5,13 +5,14 @@ import {
   resolvePaneEmptiedAction,
 } from "../../src/mainview/state/directoryTabsStoreHelpers";
 import type { DirectoryTab } from "../../src/mainview/state/directoryTabsStore";
+import { createDefaultListerPresentationState } from "../../src/mainview/utils/listerPresentationHelpers";
 
 function makeTab(id: string, path = `/${id}`): DirectoryTab {
   return {
     id,
     path,
     label: id,
-    viewMode: "list",
+    presentation: createDefaultListerPresentationState(),
     history: [path],
     historyIndex: 0,
   };

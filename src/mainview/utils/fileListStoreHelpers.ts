@@ -1,6 +1,13 @@
 import type { FileEntry } from "../../types/tauri.types";
 
-export type SortBy = "name" | "modified" | "size" | "type";
+export type SortBy =
+  | "name"
+  | "modified"
+  | "size"
+  | "type"
+  | "created"
+  | "accessed"
+  | "attributes";
 
 function getFileType(name: string): string {
   if (name.endsWith("/")) return "Folder";
@@ -60,6 +67,18 @@ export function sortEntries(
       case "type":
         aVal = getFileType(a.name).toLowerCase();
         bVal = getFileType(b.name).toLowerCase();
+        break;
+      case "created":
+        aVal = a.created;
+        bVal = b.created;
+        break;
+      case "accessed":
+        aVal = a.accessed;
+        bVal = b.accessed;
+        break;
+      case "attributes":
+        aVal = a.readonly ? 1 : 0;
+        bVal = b.readonly ? 1 : 0;
         break;
       default:
         return 0;

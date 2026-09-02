@@ -1,0 +1,10 @@
+mode: ContinuousDelivery
+commit-message-incrementing: Enabled
+major-version-bump-message: '(?m)^(?:[a-z]+(?:\([^)]*\))?!:|BREAKING CHANGE:)'
+minor-version-bump-message: '^feat(?:\([^)]*\))?:'
+patch-version-bump-message: '^(?:fix|perf|refactor)(?:\([^)]*\))?:'
+no-bump-message: '^(?:build|chore|ci|docs|style|test)(?:\([^)]*\))?:'
+branches:
+  main:
+    regex: ^main$
+    increment: Patch

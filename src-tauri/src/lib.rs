@@ -3,14 +3,82 @@ use regex::{escape, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::ErrorKind,
+    io::{ErrorKind, Read},
     path::{Path, PathBuf},
+};
+use tauri::{Emitter, Manager};
+
+mod external_drag;
+mod archive;
+mod platform_theme;
+mod sidebar_locations;
+mod terminal;
+mod vsix;
+mod extensions;
+mod openvsx;
+mod open_with;
+mod shell_host;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
+mod kde_service;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
+mod linux_actions;
+use platform_theme::PlatformThemeWatcherState;
+use terminal::{
+    terminal_close, terminal_resize, terminal_snapshot, terminal_spawn, terminal_write,
+    TerminalState,
 };
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+/// Starts a native OS file drag from the current Tauri process. The command
+/// canonicalizes every path before handing it to the platform implementation.
+///
+/// Native drag initiation MUST run on the main thread. Windows' `DoDragDrop`
+/// is modal, GTK binds the Wayland data source to its owning widget, and AppKit
+/// requires the content view plus the live left-button event. The blocking
+/// result wait runs separately so the IPC runtime remains responsive.
+#[tauri::command]
+async fn start_external_file_drag(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    paths: Vec<String>,
+) -> Result<external_drag::ExternalFileDragResult, String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        // Windows starts the drag from the process-wide OLE context, so only
+        // the GTK and AppKit paths need the window handle. Keep the parameter
+        // unconditionally so the command signature stays identical across
+        // platforms, and discard it explicitly where it is not used.
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let _ = &window;
+
+        #[cfg(target_os = "linux")]
+        let result = window
+            .gtk_window()
+            .map_err(|error| format!("Could not access the Linux native window: {error}"))
+            .and_then(|gtk_window| external_drag::start_linux(&gtk_window, paths));
+
+        #[cfg(target_os = "macos")]
+        let result = window
+            .ns_view()
+            .map_err(|error| format!("Could not access the macOS native view: {error}"))
+            .and_then(|ns_view| external_drag::start_macos(ns_view, paths));
+
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let result = external_drag::start(paths);
+
+        let _ = sender.send(result);
+    })
+    .map_err(|error| format!("Could not schedule the native file drag: {error}"))?;
+
+    tauri::async_runtime::spawn_blocking(move || receiver.recv())
+        .await
+        .map_err(|error| format!("Native file drag task failed: {error}"))?
+        .map_err(|error| format!("Native file drag ended unexpectedly: {error}"))?
 }
 
 #[derive(Serialize)]
@@ -28,8 +96,34 @@ struct FileEntry {
     name: String,
     path: String,
     is_directory: bool,
+    /// True when this entry is hidden by the platform's lister policy. Unix
+    /// uses dot-prefixed names; Windows uses either dot-prefixed names or the
+    /// native Hidden attribute. Virtual entries use a conservative false
+    /// fallback because they do not have a native path.
+    hidden: bool,
     size: u64,
     modified: u64,
+    /// Unix timestamp (seconds); 0 when the filesystem/platform can't report it.
+    created: u64,
+    /// Unix timestamp (seconds); 0 when the filesystem/platform can't report it.
+    accessed: u64,
+    /// True when the OS reports the entry as read-only. Owner/group
+    /// resolution is intentionally deferred (see docs/MVP2/README.md §19) —
+    /// it needs platform-specific work (uid->username on Unix, SID lookup on
+    /// Windows) beyond what `std::fs::Metadata` exposes portably.
+    readonly: bool,
+    /// Native display attributes. Unix entries use the POSIX file-type and
+    /// permission string (for example, `-rw-r--r--`); other platforms retain
+    /// the portable read-only indication when available.
+    attributes: String,
+    /// The original absolute path for an item presented by the virtual Trash
+    /// listing. Normal filesystem entries leave this unset.
+    original_path: Option<String>,
+    /// Stable OS trash identifier used to restore exactly one item. This is
+    /// intentionally opaque to the frontend.
+    trash_id: Option<String>,
+    /// Distinguishes virtual Trash entries from regular filesystem entries.
+    is_trashed: bool,
 }
 
 #[derive(Serialize)]
@@ -37,6 +131,89 @@ struct FileEntry {
 struct DirectoryListing {
     path: String,
     entries: Vec<FileEntry>,
+}
+
+fn has_dot_prefixed_file_name(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+}
+
+#[cfg(unix)]
+fn is_hidden_path(path: &Path) -> bool {
+    has_dot_prefixed_file_name(path)
+}
+
+#[cfg(windows)]
+fn is_hidden_path(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        core::PCWSTR,
+        Win32::Storage::FileSystem::{
+            GetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, INVALID_FILE_ATTRIBUTES,
+        },
+    };
+
+    if has_dot_prefixed_file_name(path) {
+        return true;
+    }
+
+    let mut wide_path = path.as_os_str().encode_wide().collect::<Vec<_>>();
+    wide_path.push(0);
+    let attributes = unsafe { GetFileAttributesW(PCWSTR(wide_path.as_ptr())) };
+    attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_HIDDEN.0 != 0
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_hidden_path(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn display_attributes(metadata: &fs::Metadata) -> String {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = metadata.permissions().mode();
+    let mut attributes = String::with_capacity(10);
+    attributes.push(if metadata.is_dir() { 'd' } else { '-' });
+
+    for (bit, marker) in [
+        (0o400, 'r'),
+        (0o200, 'w'),
+        (0o100, 'x'),
+        (0o040, 'r'),
+        (0o020, 'w'),
+        (0o010, 'x'),
+        (0o004, 'r'),
+        (0o002, 'w'),
+        (0o001, 'x'),
+    ] {
+        attributes.push(if mode & bit != 0 { marker } else { '-' });
+    }
+
+    attributes
+}
+
+#[cfg(not(unix))]
+fn display_attributes(metadata: &fs::Metadata) -> String {
+    if metadata.permissions().readonly() {
+        "Read-only".to_string()
+    } else {
+        "—".to_string()
+    }
+}
+
+/// How to resolve a copy/cut target that already exists. Defaults to
+/// `AutoRename` (the original, silent "Keep Both" behavior) when omitted, so
+/// existing callers are unaffected. `Overwrite`/`Skip` back the MVP2 §3
+/// conflict-resolution dialog (frontend decides per-batch, this just
+/// executes the chosen policy for a single item).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+enum ConflictPolicy {
+    #[default]
+    AutoRename,
+    Overwrite,
+    Skip,
 }
 
 #[derive(Deserialize)]
@@ -47,7 +224,15 @@ enum FileOperationRequest {
         #[serde(rename = "newName")]
         new_name: String,
     },
+    /// Moves the path to the OS trash/recycle bin (reversible via
+    /// `restore_from_trash` where the platform supports it).
     Delete {
+        path: String,
+    },
+    /// Bypasses the trash entirely — irreversible. Used for explicit
+    /// "Delete Permanently" actions and to clean up undo/redo artifacts
+    /// (e.g. undoing a "New File").
+    PermanentDelete {
         path: String,
     },
     NewFile {
@@ -63,12 +248,16 @@ enum FileOperationRequest {
         source_path: String,
         #[serde(rename = "targetDirectory")]
         target_directory: String,
+        #[serde(rename = "conflictPolicy", default)]
+        conflict_policy: ConflictPolicy,
     },
     Cut {
         #[serde(rename = "sourcePath")]
         source_path: String,
         #[serde(rename = "targetDirectory")]
         target_directory: String,
+        #[serde(rename = "conflictPolicy", default)]
+        conflict_policy: ConflictPolicy,
     },
 }
 
@@ -76,6 +265,13 @@ enum FileOperationRequest {
 #[serde(rename_all = "camelCase")]
 struct FileOperationResponse {
     success: bool,
+    /// True when a `Skip` conflict policy caused the operation to be a
+    /// deliberate no-op rather than a failure — `success` is still `true`
+    /// in this case (nothing went wrong), but callers should not treat the
+    /// item as copied/moved (e.g. for undo bookkeeping or "N items copied"
+    /// messaging).
+    #[serde(default)]
+    skipped: bool,
     operation: String,
     source_path: Option<String>,
     target_path: Option<String>,
@@ -159,6 +355,25 @@ fn split_name_for_conflict(name: &str, is_dir: bool) -> (String, String) {
     (name.to_string(), String::new())
 }
 
+/// If a conflict-generated base already ends in ` (N)`, return the original
+/// base and continue at `N + 1` instead of producing `name (N) (1)`.
+/// Parentheses that do not contain a positive integer remain ordinary text.
+fn split_conflict_counter(base_name: &str) -> (String, u32) {
+    let Some(without_closing) = base_name.strip_suffix(')') else {
+        return (base_name.to_string(), 1);
+    };
+    let Some((base, digits)) = without_closing.rsplit_once(" (") else {
+        return (base_name.to_string(), 1);
+    };
+    let Ok(counter) = digits.parse::<u32>() else {
+        return (base_name.to_string(), 1);
+    };
+    if base.is_empty() || counter == 0 {
+        return (base_name.to_string(), 1);
+    }
+    (base.to_string(), counter.saturating_add(1))
+}
+
 fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBuf, String> {
     let file_name = source
         .file_name()
@@ -166,14 +381,14 @@ fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBu
 
     let original_name = file_name.to_string_lossy().to_string();
     let is_dir = source.is_dir();
-    let (base_name, extension) = split_name_for_conflict(&original_name, is_dir);
+    let (numbered_base_name, extension) = split_name_for_conflict(&original_name, is_dir);
+    let (base_name, mut counter) = split_conflict_counter(&numbered_base_name);
 
     let mut candidate = target_dir.join(&original_name);
     if !candidate.exists() {
         return Ok(candidate);
     }
 
-    let mut counter: u32 = 1;
     loop {
         let candidate_name = format!("{base_name} ({counter}){extension}");
         candidate = target_dir.join(candidate_name);
@@ -184,13 +399,80 @@ fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBu
     }
 }
 
+/// Resolves the copy/cut target path for a given conflict policy.
+/// Returns `(target_path, skipped)` — `skipped` is `true` only for
+/// `ConflictPolicy::Skip` when the exact-name target already exists (the
+/// caller should then treat the operation as a deliberate no-op, not an
+/// error). For `Overwrite`, the existing target (if any) is removed first
+/// so the copy/move lands at the exact requested name.
+fn resolve_conflict_target(
+    target_dir: &Path,
+    source: &Path,
+    policy: ConflictPolicy,
+) -> Result<(PathBuf, bool), String> {
+    let file_name = source
+        .file_name()
+        .ok_or_else(|| "Unable to determine source file name".to_string())?;
+    let exact_target = target_dir.join(file_name);
+
+    match policy {
+        ConflictPolicy::AutoRename => {
+            Ok((resolve_unique_target_path(target_dir, source)?, false))
+        }
+        ConflictPolicy::Skip => {
+            if exact_target.exists() {
+                Ok((exact_target, true))
+            } else {
+                Ok((exact_target, false))
+            }
+        }
+        ConflictPolicy::Overwrite => {
+            if exact_target == source {
+                return Err("Cannot overwrite an item with itself".to_string());
+            }
+            if exact_target.exists() {
+                remove_path(&exact_target)?;
+            }
+            Ok((exact_target, false))
+        }
+    }
+}
+
+fn validate_transfer_paths(
+    source_path: &str,
+    target_directory: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    let source = Path::new(source_path)
+        .canonicalize()
+        .map_err(|error| format!("Cannot access source '{}': {error}", source_path))?;
+    let target_dir = Path::new(target_directory)
+        .canonicalize()
+        .map_err(|error| format!("Cannot access destination '{}': {error}", target_directory))?;
+
+    if !target_dir.is_dir() {
+        return Err(format!(
+            "Destination is not a directory: {}",
+            target_dir.display()
+        ));
+    }
+    if source.is_dir() && target_dir.starts_with(&source) {
+        return Err("Cannot copy or move a folder into itself or one of its descendants".to_string());
+    }
+    Ok((source, target_dir))
+}
+
+fn file_transfer_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| std::sync::Mutex::new(()))
+}
+
 // Heavy/blocking filesystem work (recursive copy, delete, etc.) must not run
 // directly on a Tauri command handler thread — see `read_dir_tree` for the
 // full rationale. The `#[tauri::command] async fn` wrapper below offloads
 // this to `spawn_blocking`; this impl stays a plain sync fn so unit tests
 // can call it directly without needing an async runtime.
 fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperationResponse {
-    let (result, op_name, source_path, target_path) = match operation {
+    let (result, op_name, source_path, target_path, skipped) = match operation {
         FileOperationRequest::Rename { path, new_name } => {
             let source = PathBuf::from(&path);
             let next_name = match validate_leaf_name(&new_name) {
@@ -198,6 +480,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 Err(err) => {
                     return FileOperationResponse {
                         success: false,
+                        skipped: false,
                         operation: "rename".to_string(),
                         source_path: Some(path),
                         target_path: None,
@@ -211,6 +494,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 None => {
                     return FileOperationResponse {
                         success: false,
+                        skipped: false,
                         operation: "rename".to_string(),
                         source_path: Some(path),
                         target_path: None,
@@ -225,15 +509,28 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 "rename".to_string(),
                 Some(source.display().to_string()),
                 Some(target.display().to_string()),
+                false,
             )
         }
         FileOperationRequest::Delete { path } => {
             let source = PathBuf::from(&path);
             (
-                remove_path(&source),
+                trash::delete(&source)
+                    .map_err(|e| format!("Failed to move {} to trash: {e}", source.display())),
                 "delete".to_string(),
                 Some(source.display().to_string()),
                 None,
+                false,
+            )
+        }
+        FileOperationRequest::PermanentDelete { path } => {
+            let source = PathBuf::from(&path);
+            (
+                remove_path(&source),
+                "permanentDelete".to_string(),
+                Some(source.display().to_string()),
+                None,
+                false,
             )
         }
         FileOperationRequest::NewFile { directory, name } => {
@@ -243,6 +540,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 Err(err) => {
                     return FileOperationResponse {
                         success: false,
+                        skipped: false,
                         operation: "newFile".to_string(),
                         source_path: Some(directory),
                         target_path: None,
@@ -261,6 +559,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 "newFile".to_string(),
                 Some(dir.display().to_string()),
                 Some(target.display().to_string()),
+                false,
             )
         }
         FileOperationRequest::NewFolder { directory, name } => {
@@ -270,6 +569,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 Err(err) => {
                     return FileOperationResponse {
                         success: false,
+                        skipped: false,
                         operation: "newFolder".to_string(),
                         source_path: Some(directory),
                         target_path: None,
@@ -284,19 +584,29 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                 "newFolder".to_string(),
                 Some(dir.display().to_string()),
                 Some(target.display().to_string()),
+                false,
             )
         }
         FileOperationRequest::Copy {
             source_path,
             target_directory,
+            conflict_policy,
         } => {
-            let source = PathBuf::from(&source_path);
-            let target_dir = PathBuf::from(&target_directory);
-            let target = match resolve_unique_target_path(&target_dir, &source) {
-                Ok(path) => path,
+            // Target-name discovery and filesystem mutation must be one
+            // process-local critical section. Otherwise simultaneous IPC
+            // requests can both observe `name (1)` as available.
+            let _transfer_guard = file_transfer_lock()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let (source, target_dir) = match validate_transfer_paths(
+                &source_path,
+                &target_directory,
+            ) {
+                Ok(paths) => paths,
                 Err(err) => {
                     return FileOperationResponse {
                         success: false,
+                        skipped: false,
                         operation: "copy".to_string(),
                         source_path: Some(source_path),
                         target_path: Some(target_directory),
@@ -304,24 +614,58 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                     }
                 }
             };
-            (
-                copy_path_recursive(&source, &target),
-                "copy".to_string(),
-                Some(source.display().to_string()),
-                Some(target.display().to_string()),
-            )
+            let (target, was_skipped) = match resolve_conflict_target(
+                &target_dir,
+                &source,
+                conflict_policy,
+            ) {
+                Ok(resolved) => resolved,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        skipped: false,
+                        operation: "copy".to_string(),
+                        source_path: Some(source_path),
+                        target_path: Some(target_directory),
+                        error: Some(err),
+                    }
+                }
+            };
+            if was_skipped {
+                (
+                    Ok(()),
+                    "copy".to_string(),
+                    Some(source.display().to_string()),
+                    None,
+                    true,
+                )
+            } else {
+                (
+                    copy_path_recursive(&source, &target),
+                    "copy".to_string(),
+                    Some(source.display().to_string()),
+                    Some(target.display().to_string()),
+                    false,
+                )
+            }
         }
         FileOperationRequest::Cut {
             source_path,
             target_directory,
+            conflict_policy,
         } => {
-            let source = PathBuf::from(&source_path);
-            let target_dir = PathBuf::from(&target_directory);
-            let target = match resolve_unique_target_path(&target_dir, &source) {
-                Ok(path) => path,
+            let _transfer_guard = file_transfer_lock()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let (source, target_dir) = match validate_transfer_paths(
+                &source_path,
+                &target_directory,
+            ) {
+                Ok(paths) => paths,
                 Err(err) => {
                     return FileOperationResponse {
                         success: false,
+                        skipped: false,
                         operation: "cut".to_string(),
                         source_path: Some(source_path),
                         target_path: Some(target_directory),
@@ -329,18 +673,57 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
                     }
                 }
             };
-            (
-                move_path(&source, &target),
-                "cut".to_string(),
-                Some(source.display().to_string()),
-                Some(target.display().to_string()),
-            )
+            if source.parent() == Some(target_dir.as_path()) {
+                return FileOperationResponse {
+                    success: true,
+                    skipped: true,
+                    operation: "cut".to_string(),
+                    source_path: Some(source.display().to_string()),
+                    target_path: None,
+                    error: None,
+                };
+            }
+            let (target, was_skipped) = match resolve_conflict_target(
+                &target_dir,
+                &source,
+                conflict_policy,
+            ) {
+                Ok(resolved) => resolved,
+                Err(err) => {
+                    return FileOperationResponse {
+                        success: false,
+                        skipped: false,
+                        operation: "cut".to_string(),
+                        source_path: Some(source_path),
+                        target_path: Some(target_directory),
+                        error: Some(err),
+                    }
+                }
+            };
+            if was_skipped {
+                (
+                    Ok(()),
+                    "cut".to_string(),
+                    Some(source.display().to_string()),
+                    None,
+                    true,
+                )
+            } else {
+                (
+                    move_path(&source, &target),
+                    "cut".to_string(),
+                    Some(source.display().to_string()),
+                    Some(target.display().to_string()),
+                    false,
+                )
+            }
         }
     };
 
     match result {
         Ok(_) => FileOperationResponse {
             success: true,
+            skipped,
             operation: op_name,
             source_path,
             target_path,
@@ -348,6 +731,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
         },
         Err(error) => FileOperationResponse {
             success: false,
+            skipped: false,
             operation: op_name,
             source_path,
             target_path,
@@ -368,12 +752,208 @@ async fn execute_file_operation(operation: FileOperationRequest) -> FileOperatio
         Ok(response) => response,
         Err(join_error) => FileOperationResponse {
             success: false,
+            skipped: false,
             operation: "unknown".to_string(),
             source_path: None,
             target_path: None,
             error: Some(format!("File operation task failed: {join_error}")),
         },
     }
+}
+
+#[tauri::command]
+async fn execute_archive_operation(
+    app: tauri::AppHandle,
+    operation: archive::ArchiveOperationRequest,
+    request_id: String,
+) -> Result<archive::ArchiveOperationResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        archive::execute(operation, request_id, |progress| {
+            let _ = app.emit("archive-operation-progress", progress);
+        })
+    })
+        .await
+        .map_err(|error| format!("Archive operation task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn inspect_archive_conflicts(
+    archive_path: String,
+    destination_directory: Option<String>,
+) -> Result<archive::ArchiveConflictInspection, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        archive::inspect_conflicts(&archive_path, destination_directory.as_deref())
+    })
+        .await
+        .map_err(|error| format!("Archive inspection task failed: {error}"))?
+}
+
+#[tauri::command]
+fn cancel_archive_operation(request_id: String) -> Result<(), String> {
+    archive::cancel(&request_id)
+}
+
+// Restoring an item from the OS trash by its *original path* is only
+// supported by the `trash` crate's `os_limited` module (Windows and
+// Freedesktop-Trash-spec Linux) — macOS has no equivalent OS-level API.
+// Rather than fail at compile time on macOS, this function is compiled on
+// every platform and returns a clear "unsupported" error there, so the
+// frontend's undo stack can degrade gracefully (disable the Undo action for
+// a delete instead of crashing/erroring at build time).
+fn restore_from_trash_impl(original_path: String) -> Result<(), String> {
+    restore_from_trash_platform(original_path)
+}
+
+#[cfg(any(
+    target_os = "windows",
+    all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
+))]
+mod trash_path {
+    use std::path::{Path, PathBuf};
+
+    /// Normalizes a path so it can be compared against the original paths
+    /// recorded by the OS trash.
+    ///
+    /// The trash stores the *canonical* original path, but the path handed to
+    /// us is often a different-yet-equivalent spelling of the same file — most
+    /// commonly a Windows 8.3 short name (`C:\Users\RICHAR~1.NUN\...`, which is
+    /// what `std::env::temp_dir()` yields when the account name is long), or a
+    /// different letter case. Plain `PathBuf` equality misses those and the
+    /// restore fails with a spurious "No trashed item found".
+    ///
+    /// The deleted leaf no longer exists, so it can't be canonicalized
+    /// directly; canonicalize the parent directory (which does still exist) and
+    /// rejoin the file name. If the parent is gone too, fall back to the path
+    /// as given rather than failing outright.
+    pub fn normalize(path: &Path) -> PathBuf {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return path.to_path_buf();
+        };
+
+        match std::fs::canonicalize(parent) {
+            Ok(canonical_parent) => strip_verbatim_prefix(&canonical_parent).join(name),
+            Err(_) => path.to_path_buf(),
+        }
+    }
+
+    /// Compares two already-normalized paths using the host's filename
+    /// case-sensitivity rules.
+    pub fn matches(a: &Path, b: &Path) -> bool {
+        #[cfg(windows)]
+        {
+            a.as_os_str()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&b.as_os_str().to_string_lossy())
+        }
+        #[cfg(not(windows))]
+        {
+            a == b
+        }
+    }
+
+    /// `fs::canonicalize` hands back a `\\?\`-prefixed verbatim path on
+    /// Windows, while the Recycle Bin records the plain form — strip the prefix
+    /// so the two are comparable. UNC paths need the `UNC\` segment folded back
+    /// into a leading `\\` rather than simply dropped.
+    #[cfg(windows)]
+    fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+        path.to_path_buf()
+    }
+
+    #[cfg(not(windows))]
+    fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+        path.to_path_buf()
+    }
+}
+
+#[cfg(any(
+    target_os = "windows",
+    all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
+))]
+fn restore_from_trash_platform(original_path: String) -> Result<(), String> {
+    let target = trash_path::normalize(Path::new(&original_path));
+    let items = trash::os_limited::list()
+        .map_err(|e| format!("Failed to read trash contents: {e}"))?;
+
+    // Multiple deletes of the same path can exist in the trash; restore the
+    // most recently deleted match for `original_path`.
+    let mut candidates: Vec<_> = items
+        .into_iter()
+        .filter(|item| trash_path::matches(&trash_path::normalize(&item.original_path()), &target))
+        .collect();
+    candidates.sort_by_key(|item| item.time_deleted);
+
+    let item = candidates
+        .pop()
+        .ok_or_else(|| format!("No trashed item found for {}", target.display()))?;
+
+    trash::os_limited::restore_all(vec![item])
+        .map_err(|e| format!("Failed to restore {} from trash: {e}", target.display()))
+}
+
+#[cfg(any(
+    target_os = "windows",
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
+))]
+fn restore_trash_item_platform(trash_id: String) -> Result<(), String> {
+    let item = trash::os_limited::list()
+        .map_err(|error| format!("Failed to read trash contents: {error}"))?
+        .into_iter()
+        .find(|item| item.id.to_string_lossy() == trash_id)
+        .ok_or_else(|| "The selected trash item is no longer available".to_string())?;
+
+    trash::os_limited::restore_all(vec![item])
+        .map_err(|error| format!("Failed to restore selected trash item: {error}"))
+}
+
+#[cfg(not(any(
+    target_os = "windows",
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
+)))]
+fn restore_trash_item_platform(_trash_id: String) -> Result<(), String> {
+    Err("Restoring from trash is not supported on this platform".to_string())
+}
+
+#[cfg(not(any(
+    target_os = "windows",
+    all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
+)))]
+fn restore_from_trash_platform(_original_path: String) -> Result<(), String> {
+    Err("Restoring from trash is not supported on this platform".to_string())
+}
+
+#[tauri::command]
+async fn restore_from_trash(original_path: String) -> Result<(), String> {
+    match tauri::async_runtime::spawn_blocking(move || restore_from_trash_impl(original_path))
+        .await
+    {
+        Ok(result) => result,
+        Err(join_error) => Err(format!("Restore task failed: {join_error}")),
+    }
+}
+
+#[tauri::command]
+async fn restore_trash_item(trash_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || restore_trash_item_platform(trash_id))
+        .await
+        .map_err(|error| format!("Restore task failed: {error}"))?
 }
 
 fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
@@ -472,6 +1052,13 @@ fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
         return Err(format!("Path is not a directory: {}", path));
     }
 
+    let to_secs = |t: std::io::Result<std::time::SystemTime>| -> u64 {
+        t.ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    };
+
     let mut entries: Vec<FileEntry> = fs::read_dir(&dir_path)
         .map_err(|e| format!("Failed to read directory {}: {e}", path))?
         .filter_map(|entry| {
@@ -479,15 +1066,6 @@ fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
                 .ok()
                 .and_then(|e| {
                     let metadata = e.metadata().ok()?;
-                    let modified = metadata
-                        .modified()
-                        .ok()
-                        .and_then(|t| {
-                            t.duration_since(std::time::UNIX_EPOCH)
-                                .ok()
-                        })
-                        .map(|d| d.as_secs())
-                        .unwrap_or(0);
 
                     Some(FileEntry {
                         name: e
@@ -496,8 +1074,16 @@ fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
                             .to_string(),
                         path: e.path().display().to_string(),
                         is_directory: metadata.is_dir(),
+                        hidden: is_hidden_path(&e.path()),
                         size: metadata.len(),
-                        modified,
+                        modified: to_secs(metadata.modified()),
+                        created: to_secs(metadata.created()),
+                        accessed: to_secs(metadata.accessed()),
+                        readonly: metadata.permissions().readonly(),
+                        attributes: display_attributes(&metadata),
+                        original_path: None,
+                        trash_id: None,
+                        is_trashed: false,
                     })
                 })
         })
@@ -520,6 +1106,79 @@ fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
     })
 }
 
+#[cfg(any(
+    target_os = "windows",
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
+))]
+fn list_trash_impl() -> Result<DirectoryListing, String> {
+    use trash::TrashItemSize;
+
+    let mut entries = trash::os_limited::list()
+        .map_err(|error| format!("Failed to read trash contents: {error}"))?
+        .into_iter()
+        .filter_map(|item| {
+            let trash_id = item.id.to_string_lossy().into_owned();
+            if trash_id.is_empty() {
+                return None;
+            }
+            let (is_directory, size) = match trash::os_limited::metadata(&item)
+                .ok()
+                .map(|metadata| metadata.size)
+            {
+                Some(TrashItemSize::Bytes(size)) => (false, size),
+                Some(TrashItemSize::Entries(_)) => (true, 0),
+                None => (false, 0),
+            };
+            Some(FileEntry {
+                name: item.name.to_string_lossy().into_owned(),
+                path: format!("tycho://trash-item/{trash_id}"),
+                is_directory,
+                hidden: false,
+                size,
+                modified: item.time_deleted.max(0) as u64,
+                created: 0,
+                accessed: 0,
+                readonly: false,
+                attributes: "—".to_string(),
+                original_path: Some(item.original_path().to_string_lossy().into_owned()),
+                trash_id: Some(trash_id),
+                is_trashed: true,
+            })
+        })
+        .collect::<Vec<_>>();
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.modified));
+
+    Ok(DirectoryListing {
+        path: "tycho://trash".to_string(),
+        entries,
+    })
+}
+
+#[cfg(not(any(
+    target_os = "windows",
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
+)))]
+fn list_trash_impl() -> Result<DirectoryListing, String> {
+    Err("Browsing trash is not supported on this platform".to_string())
+}
+
+#[tauri::command]
+async fn list_trash() -> Result<DirectoryListing, String> {
+    tauri::async_runtime::spawn_blocking(list_trash_impl)
+        .await
+        .map_err(|error| format!("Trash listing task failed: {error}"))?
+}
+
 // `list_directory` reads every entry (with metadata) in a single directory.
 // This is normally fast, but can still stall on slow/network filesystems or
 // very large directories — offload it the same way as `read_dir_tree` so a
@@ -531,23 +1190,208 @@ async fn list_directory(path: String) -> Result<DirectoryListing, String> {
         .map_err(|e| format!("Directory listing task failed: {e}"))?
 }
 
+/// Builds a `FileEntry` for one explicit path, or `None` when it no longer
+/// exists / can't be stat'ed.
+fn file_entry_for_path(path: &Path) -> Option<FileEntry> {
+    let metadata = fs::metadata(path).ok()?;
+    let to_secs = |t: std::io::Result<std::time::SystemTime>| -> u64 {
+        t.ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    };
+
+    Some(FileEntry {
+        name: path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            // A drive root (`C:\`) or `/` has no file name; fall back to the
+            // path itself so the row is never blank.
+            .unwrap_or_else(|| path.display().to_string()),
+        path: path.display().to_string(),
+        is_directory: metadata.is_dir(),
+        hidden: is_hidden_path(path),
+        size: metadata.len(),
+        modified: to_secs(metadata.modified()),
+        created: to_secs(metadata.created()),
+        accessed: to_secs(metadata.accessed()),
+        readonly: metadata.permissions().readonly(),
+        attributes: display_attributes(&metadata),
+        original_path: None,
+        trash_id: None,
+        is_trashed: false,
+    })
+}
+
+fn list_paths_impl(paths: Vec<String>) -> DirectoryListing {
+    let mut entries: Vec<FileEntry> = paths
+        .iter()
+        .filter_map(|path| file_entry_for_path(Path::new(path)))
+        .collect();
+
+    entries.sort_by(|a, b| {
+        if a.is_directory != b.is_directory {
+            return b.is_directory.cmp(&a.is_directory);
+        }
+        a.name.to_lowercase().cmp(&b.name.to_lowercase())
+    });
+
+    DirectoryListing {
+        path: String::new(),
+        entries,
+    }
+}
+
+/// Lists an explicit, unordered set of paths as if they were the contents of
+/// one directory. Backs the editable Libraries section, whose members are
+/// arbitrary files and folders from anywhere on disk.
+///
+/// Members that no longer exist are skipped rather than failing the call — a
+/// library outliving one of its folders is expected, not an error.
+#[tauri::command]
+async fn list_paths(paths: Vec<String>) -> Result<DirectoryListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_paths_impl(paths))
+        .await
+        .map_err(|e| format!("Path listing task failed: {e}"))
+}
+
+// -----------------------------------------------------------------------
+// Metadata / Properties panel support (MVP2 §6): recursive folder size +
+// item-count computation, cancellable via a request id so the frontend can
+// abandon a slow walk on a huge tree without blocking anything else.
+// -----------------------------------------------------------------------
+
+fn cancellation_registry() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>
+{
+    static REGISTRY: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
+    > = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderSummary {
+    total_size: u64,
+    file_count: u64,
+    dir_count: u64,
+    cancelled: bool,
+}
+
+fn walk_folder_summary(
+    dir: &Path,
+    flag: &std::sync::atomic::AtomicBool,
+    summary: &mut FolderSummary,
+) {
+    let Ok(read_dir) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read_dir.flatten() {
+        if flag.load(std::sync::atomic::Ordering::Relaxed) {
+            summary.cancelled = true;
+            return;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if metadata.is_dir() {
+            summary.dir_count += 1;
+            walk_folder_summary(&entry.path(), flag, summary);
+            if summary.cancelled {
+                return;
+            }
+        } else {
+            summary.file_count += 1;
+            summary.total_size += metadata.len();
+        }
+    }
+}
+
+fn compute_path_metadata_impl(path: String, request_id: String) -> Result<FolderSummary, String> {
+    let target = PathBuf::from(&path);
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    cancellation_registry()
+        .lock()
+        .map_err(|e| format!("Cancellation registry poisoned: {e}"))?
+        .insert(request_id.clone(), flag.clone());
+
+    let mut summary = FolderSummary {
+        total_size: 0,
+        file_count: 0,
+        dir_count: 0,
+        cancelled: false,
+    };
+
+    if target.is_dir() {
+        walk_folder_summary(&target, &flag, &mut summary);
+    } else if let Ok(metadata) = fs::metadata(&target) {
+        summary.file_count = 1;
+        summary.total_size = metadata.len();
+    }
+
+    cancellation_registry()
+        .lock()
+        .map_err(|e| format!("Cancellation registry poisoned: {e}"))?
+        .remove(&request_id);
+
+    Ok(summary)
+}
+
+/// Recursively computes a folder's total size and file/subfolder counts for
+/// the Properties/Metadata panel (§6). Runs off the IPC thread pool (same
+/// `spawn_blocking` pattern as `read_dir_tree`/`list_directory`) since large
+/// trees can take a while; cancellable via `cancel_path_metadata` using the
+/// same `request_id`.
+#[tauri::command]
+async fn compute_path_metadata(path: String, request_id: String) -> Result<FolderSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || compute_path_metadata_impl(path, request_id))
+        .await
+        .map_err(|e| format!("Metadata computation task failed: {e}"))?
+}
+
+/// Signals an in-progress `compute_path_metadata` call (matched by
+/// `request_id`) to stop early. A no-op if the request already finished or
+/// was never started (e.g. a race between completion and cancellation).
+#[tauri::command]
+fn cancel_path_metadata(request_id: String) -> Result<(), String> {
+    if let Some(flag) = cancellation_registry()
+        .lock()
+        .map_err(|e| format!("Cancellation registry poisoned: {e}"))?
+        .get(&request_id)
+    {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    Ok(())
+}
+
 const PREVIEW_TEXT_MAX_BYTES: usize = 65_536; // 64 KB
 const PREVIEW_IMAGE_MAX_BYTES: u64 = 8 * 1024 * 1024; // 8 MB
+const PREVIEW_MEDIA_MAX_BYTES: u64 = 32 * 1024 * 1024; // 32 MB
 
 /// Result of a side-panel Preview-tab request: text content, an inline
 /// base64 image data URL, or an "unsupported" reason shown as a placeholder.
 /// Returning bytes directly (rather than relying on Tauri's asset protocol)
 /// keeps preview support self-contained without touching capability scopes.
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum FilePreview {
     Text {
         content: String,
         truncated: bool,
     },
+    Markdown {
+        content: String,
+        truncated: bool,
+    },
     Image {
         #[serde(rename = "dataUrl")]
         data_url: String,
+    },
+    Media {
+        #[serde(rename = "dataUrl")]
+        data_url: String,
+        #[serde(rename = "mediaKind")]
+        media_kind: &'static str,
     },
     Unsupported {
         reason: String,
@@ -565,6 +1409,24 @@ fn guess_image_mime(ext: &str) -> Option<&'static str> {
         "ico" => Some("image/x-icon"),
         _ => None,
     }
+}
+
+fn guess_media_mime(ext: &str) -> Option<(&'static str, &'static str)> {
+    match ext.to_lowercase().as_str() {
+        "mp3" => Some(("audio/mpeg", "audio")),
+        "wav" => Some(("audio/wav", "audio")),
+        "ogg" => Some(("audio/ogg", "audio")),
+        "flac" => Some(("audio/flac", "audio")),
+        "m4a" => Some(("audio/mp4", "audio")),
+        "mp4" => Some(("video/mp4", "video")),
+        "webm" => Some(("video/webm", "video")),
+        "mov" => Some(("video/quicktime", "video")),
+        _ => None,
+    }
+}
+
+fn is_markdown_ext(ext: &str) -> bool {
+    matches!(ext.to_lowercase().as_str(), "md" | "markdown")
 }
 
 /// Heuristic text/binary sniff: a NUL byte in the sampled prefix almost
@@ -602,21 +1464,49 @@ fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
         });
     }
 
-    let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
-    let truncated = bytes.len() > PREVIEW_TEXT_MAX_BYTES;
-    let sample_len = bytes.len().min(PREVIEW_TEXT_MAX_BYTES);
-    let sample = &bytes[..sample_len];
+    if let Some((mime, media_kind)) = guess_media_mime(&ext) {
+        if metadata.len() > PREVIEW_MEDIA_MAX_BYTES {
+            return Ok(FilePreview::Unsupported {
+                reason: "Media file is too large to preview.".to_string(),
+            });
+        }
+        let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        return Ok(FilePreview::Media {
+            data_url: format!("data:{};base64,{}", mime, encoded),
+            media_kind,
+        });
+    }
 
-    if !looks_like_text(sample) {
+    // Text/markdown fallback: only read up to PREVIEW_TEXT_MAX_BYTES rather
+    // than the whole file. Previously this called `fs::read(file_path)`
+    // unconditionally, loading the *entire* file into memory before
+    // truncating the sample — for a large file (multi-hundred-MB+ log,
+    // dump, etc.) that full synchronous read/allocation could take long
+    // enough to make the whole app appear to hang, especially when a rapid
+    // sequence of selections (e.g. hover type-ahead cycling through several
+    // entries in quick succession) queues up multiple such reads at once.
+    let mut file = fs::File::open(file_path).map_err(|e| e.to_string())?;
+    let sample_len = (metadata.len() as usize).min(PREVIEW_TEXT_MAX_BYTES);
+    let mut sample = Vec::with_capacity(sample_len);
+    file.by_ref()
+        .take(PREVIEW_TEXT_MAX_BYTES as u64)
+        .read_to_end(&mut sample)
+        .map_err(|e| e.to_string())?;
+    let truncated = metadata.len() > PREVIEW_TEXT_MAX_BYTES as u64;
+
+    if !looks_like_text(&sample) {
         return Ok(FilePreview::Unsupported {
             reason: "Binary file — no text preview available.".to_string(),
         });
     }
 
-    Ok(FilePreview::Text {
-        content: String::from_utf8_lossy(sample).to_string(),
-        truncated,
-    })
+    let content = String::from_utf8_lossy(&sample).to_string();
+    if is_markdown_ext(&ext) {
+        return Ok(FilePreview::Markdown { content, truncated });
+    }
+
+    Ok(FilePreview::Text { content, truncated })
 }
 
 // Preview reads can touch large files (bounded by PREVIEW_*_MAX_BYTES, but
@@ -1156,10 +2046,517 @@ async fn search_workspace(request: SearchRequest) -> Result<SearchResponse, Stri
         .map_err(|e| format!("Search task failed: {e}"))?
 }
 
+#[tauri::command]
+async fn get_platform_theme_sources(
+) -> Result<Vec<platform_theme::PlatformThemeSummary>, String> {
+    tauri::async_runtime::spawn_blocking(platform_theme::get_platform_theme_sources)
+        .await
+        .map_err(|error| format!("Platform theme detection task failed: {error}"))
+}
+
+#[tauri::command]
+async fn read_platform_theme(
+    source: String,
+) -> Result<platform_theme::PlatformThemeResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        platform_theme::read_platform_theme(&source)
+    })
+    .await
+    .map_err(|error| format!("Platform theme read task failed: {error}"))?
+}
+
+#[tauri::command]
+fn start_platform_theme_watcher(
+    source: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PlatformThemeWatcherState>,
+) -> Result<(), String> {
+    platform_theme::start_platform_theme_watcher(&state, app, &source)
+}
+
+#[tauri::command]
+fn stop_platform_theme_watcher(
+    state: tauri::State<'_, PlatformThemeWatcherState>,
+) -> Result<(), String> {
+    platform_theme::stop_platform_theme_watcher(&state)
+}
+
+#[tauri::command]
+async fn list_theme_packs(
+    app: tauri::AppHandle,
+) -> Result<Vec<platform_theme::InstalledThemePack>, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || platform_theme::list_theme_packs(&config_dir))
+        .await
+        .map_err(|error| format!("Theme listing task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn install_theme_pack(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        platform_theme::install_theme_pack(&config_dir, &json)
+    })
+    .await
+    .map_err(|error| format!("Theme installation task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn remove_theme_pack(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        platform_theme::remove_theme_pack(&config_dir, &id)
+    })
+    .await
+    .map_err(|error| format!("Theme removal task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn list_extensions(
+    app: tauri::AppHandle,
+) -> Result<Vec<extensions::InstalledExtension>, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || extensions::list_extensions(&config_dir))
+        .await
+        .map_err(|error| format!("Extension listing task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn install_extension_from_vsix(
+    app: tauri::AppHandle,
+    content_base64: String,
+) -> Result<extensions::InstalledExtension, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        // The webview file picker hands us bytes, not a trustworthy path, so
+        // stage them to a temp file the hardened extractor can open.
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(content_base64.as_bytes())
+            .map_err(|error| format!("The extension upload was not valid base64: {error}"))?;
+        let temp_path = std::env::temp_dir()
+            .join(format!("tycho-vsix-{}.vsix", uuid::Uuid::new_v4()));
+        std::fs::write(&temp_path, &bytes)
+            .map_err(|error| format!("Could not stage the extension upload: {error}"))?;
+        let result = extensions::install_extension_from_vsix(&config_dir, &temp_path);
+        let _ = std::fs::remove_file(&temp_path);
+        result
+    })
+    .await
+    .map_err(|error| format!("Extension install task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn install_extension_from_folder(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<extensions::InstalledExtension, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        extensions::install_extension_from_folder(&config_dir, Path::new(&path))
+    })
+    .await
+    .map_err(|error| format!("Extension install task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn read_extension_file(
+    app: tauri::AppHandle,
+    id: String,
+    path: String,
+) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        extensions::read_extension_file(&config_dir, &id, &path)
+    })
+    .await
+    .map_err(|error| format!("Extension read task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn remove_extension(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        extensions::remove_extension(&config_dir, &id)
+    })
+    .await
+    .map_err(|error| format!("Extension removal task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn search_open_vsx(
+    registry_url: String,
+    query: String,
+    category: String,
+) -> Result<openvsx::OpenVsxSearchPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        openvsx::OpenVsxClient::new(&registry_url)?.search(&query, &category)
+    })
+    .await
+    .map_err(|error| format!("Open VSX search task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn install_extension_from_open_vsx(
+    app: tauri::AppHandle,
+    registry_url: String,
+    namespace: String,
+    name: String,
+    version: String,
+) -> Result<extensions::InstalledExtension, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        openvsx::OpenVsxClient::new(&registry_url)?.install(
+            &config_dir,
+            &namespace,
+            &name,
+            &version,
+        )
+    })
+    .await
+    .map_err(|error| format!("Open VSX installation task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn get_sidebar_locations(
+    app: tauri::AppHandle,
+) -> Result<sidebar_locations::SidebarLocationsSnapshot, String> {
+    sidebar_locations::get_sidebar_locations(app).await
+}
+
+#[tauri::command]
+async fn get_open_with_options(path: String) -> Result<open_with::OpenWithOptions, String> {
+    tauri::async_runtime::spawn_blocking(move || open_with::available_applications(&path))
+        .await
+        .map_err(|error| format!("Open With discovery task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn open_with_application(path: String, application_id: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        open_with::open_with_application(&path, application_id.as_deref())
+    })
+    .await
+    .map_err(|error| format!("Open With launch task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn get_gnome_gio_provider_status() -> Result<linux_actions::LinuxActionProviderStatus, String> {
+    Ok(linux_actions::gnome_gio_status())
+}
+
+#[tauri::command]
+async fn describe_gnome_gio_actions(
+    linux_actions: tauri::State<'_, linux_actions::LinuxActionState>,
+    paths: Vec<String>,
+) -> Result<linux_actions::LinuxActionDescription, String> {
+    let linux_actions = (*linux_actions).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        linux_actions::describe_gnome_gio_actions(&linux_actions, &paths)
+    })
+    .await
+    .map_err(|error| format!("GIO action discovery task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn invoke_gnome_gio_action(
+    linux_actions: tauri::State<'_, linux_actions::LinuxActionState>,
+    invocation_token: String,
+    paths: Vec<String>,
+) -> Result<linux_actions::LinuxActionInvocationResult, String> {
+    let linux_actions = (*linux_actions).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        linux_actions::invoke_gnome_gio_action(&linux_actions, &invocation_token, &paths)
+    })
+    .await
+    .map_err(|error| format!("GIO action invocation task failed: {error}"))
+}
+
+#[tauri::command]
+async fn get_kde_service_provider_status() -> Result<linux_actions::LinuxActionProviderStatus, String> {
+    Ok(linux_actions::kde_service_status())
+}
+
+#[tauri::command]
+async fn get_kde_service_menu_inventory() -> Result<linux_actions::KdeServiceMenuInventory, String> {
+    tauri::async_runtime::spawn_blocking(linux_actions::kde_service_inventory)
+        .await
+        .map_err(|error| format!("KDE service inventory task failed: {error}"))
+}
+
+#[tauri::command]
+async fn describe_kde_service_actions(
+    linux_actions: tauri::State<'_, linux_actions::LinuxActionState>,
+    paths: Vec<String>,
+) -> Result<linux_actions::LinuxActionDescription, String> {
+    let linux_actions = (*linux_actions).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        linux_actions::describe_kde_service_actions(&linux_actions, &paths)
+    })
+    .await
+    .map_err(|error| format!("KDE service discovery task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn invoke_kde_service_action(
+    linux_actions: tauri::State<'_, linux_actions::LinuxActionState>,
+    invocation_token: String,
+    paths: Vec<String>,
+) -> Result<linux_actions::LinuxActionInvocationResult, String> {
+    let linux_actions = (*linux_actions).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        linux_actions::invoke_kde_service_action(&linux_actions, &invocation_token, &paths)
+    })
+    .await
+    .map_err(|error| format!("KDE service invocation task failed: {error}"))
+}
+
+#[tauri::command]
+async fn get_windows_shell_provider_status(
+    shell_host: tauri::State<'_, shell_host::ShellHostState>,
+) -> Result<shell_host::ShellHostStatus, String> {
+    let shell_host = (*shell_host).clone();
+    tauri::async_runtime::spawn_blocking(move || shell_host.probe())
+        .await
+        .map_err(|error| format!("Windows Shell host check failed: {error}"))
+}
+
+fn physical_client_coordinate(client_coordinate: i32, scale_factor: f64) -> Result<i32, String> {
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return Err("Window scale factor is invalid.".to_string());
+    }
+
+    let physical_coordinate = (f64::from(client_coordinate) * scale_factor).round();
+    if physical_coordinate < f64::from(i32::MIN) || physical_coordinate > f64::from(i32::MAX) {
+        return Err("Windows Shell menu position is outside the supported range.".to_string());
+    }
+
+    Ok(physical_coordinate as i32)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn show_windows_shell_menu(
+    shell_host: tauri::State<'_, shell_host::ShellHostState>,
+    window: tauri::WebviewWindow,
+    paths: Vec<String>,
+    x: i32,
+    y: i32,
+    tycho_commands: Option<Vec<String>>,
+    extended: bool,
+    trace_id: Option<String>,
+) -> Result<shell_host::ShellMenuResult, String> {
+    let trace_id = shell_host::validate_trace_id(trace_id)?;
+    let client_origin = window
+        .inner_position()
+        .map_err(|error| format!("Could not locate the app client area: {error}"))?;
+    let scale_factor = window
+        .scale_factor()
+        .map_err(|error| format!("Could not determine the app display scale: {error}"))?;
+    let x = client_origin
+        .x
+        .checked_add(physical_client_coordinate(x, scale_factor)?)
+        .ok_or_else(|| "Windows Shell menu position is outside the supported range.".to_string())?;
+    let y = client_origin
+        .y
+        .checked_add(physical_client_coordinate(y, scale_factor)?)
+        .ok_or_else(|| "Windows Shell menu position is outside the supported range.".to_string())?;
+    if let Some(trace_id) = &trace_id {
+        eprintln!(
+            "[WindowsShellTrace] tauri traceId={trace_id} extended={extended} selectionCount={}",
+            paths.len()
+        );
+    }
+    let shell_host = (*shell_host).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        shell_host.show_menu(
+            paths,
+            x,
+            y,
+            tycho_commands.unwrap_or_default(),
+            extended,
+            trace_id,
+        )
+    })
+    .await
+    .map_err(|error| format!("Windows Shell menu task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn describe_windows_shell_menu(
+    shell_host: tauri::State<'_, shell_host::ShellHostState>,
+    paths: Vec<String>,
+    extended: bool,
+    trace_id: Option<String>,
+) -> Result<shell_host::ShellMenuDescription, String> {
+    let trace_id = shell_host::validate_trace_id(trace_id)?;
+    let shell_host = (*shell_host).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        shell_host.describe_menu(paths, extended, trace_id)
+    })
+    .await
+    .map_err(|error| format!("Windows Shell menu description task failed: {error}"))?
+}
+
+#[tauri::command]
+async fn invoke_windows_shell_menu_action(
+    shell_host: tauri::State<'_, shell_host::ShellHostState>,
+    invocation_token: String,
+    paths: Vec<String>,
+    trace_id: Option<String>,
+) -> Result<shell_host::ShellMenuResult, String> {
+    let trace_id = shell_host::validate_trace_id(trace_id)?;
+    let shell_host = (*shell_host).clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        shell_host.invoke_described_menu_item(invocation_token, paths, trace_id)
+    })
+    .await
+    .map_err(|error| format!("Windows Shell action task failed: {error}"))?
+}
+
+/// Reveals the application after the renderer has committed its first frame.
+/// The splash window is optional here because a late duplicate notification is
+/// harmless after the first call has already closed it.
+#[tauri::command]
+fn finish_startup_splash(app: tauri::AppHandle) -> Result<(), String> {
+    let main_window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Could not find the main application window".to_string())?;
+
+    main_window
+        .show()
+        .map_err(|error| format!("Could not show the main application window: {error}"))?;
+
+    if let Some(splash_window) = app.get_webview_window("splashscreen") {
+        splash_window
+            .close()
+            .map_err(|error| format!("Could not close the startup splash screen: {error}"))?;
+    }
+
+    main_window
+        .set_focus()
+        .map_err(|error| format!("Could not focus the main application window: {error}"))
+}
+
+fn schedule_startup_splash_failsafe(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        let callback_app = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let _ = finish_startup_splash(callback_app);
+        });
+    });
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(TerminalState::default())
+        .manage(PlatformThemeWatcherState::default())
+        .manage(shell_host::ShellHostState::default())
+        .manage(linux_actions::LinuxActionState::default())
+        .setup(|app| {
+            sidebar_locations::initialize_observer(app.handle());
+            schedule_startup_splash_failsafe(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            read_dir_tree,
+            list_directory,
+            list_paths,
+            list_trash,
+            get_home_directory,
+            execute_file_operation,
+            execute_archive_operation,
+            inspect_archive_conflicts,
+            cancel_archive_operation,
+            restore_from_trash,
+            restore_trash_item,
+            read_file_preview,
+            search_workspace,
+            compute_path_metadata,
+            cancel_path_metadata,
+            terminal_spawn,
+            terminal_write,
+            terminal_resize,
+            terminal_close,
+            terminal_snapshot,
+            get_platform_theme_sources,
+            read_platform_theme,
+            start_platform_theme_watcher,
+            stop_platform_theme_watcher,
+            list_theme_packs,
+            install_theme_pack,
+            remove_theme_pack,
+            list_extensions,
+            install_extension_from_vsix,
+            install_extension_from_folder,
+            read_extension_file,
+            remove_extension,
+            search_open_vsx,
+            install_extension_from_open_vsx,
+            get_sidebar_locations,
+            get_open_with_options,
+            open_with_application,
+            get_gnome_gio_provider_status,
+            describe_gnome_gio_actions,
+            invoke_gnome_gio_action,
+            get_kde_service_provider_status,
+            get_kde_service_menu_inventory,
+            describe_kde_service_actions,
+            invoke_kde_service_action,
+            get_windows_shell_provider_status,
+            show_windows_shell_menu,
+            describe_windows_shell_menu,
+            invoke_windows_shell_menu_action,
+            start_external_file_drag,
+            finish_startup_splash
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn converts_css_client_coordinates_to_physical_coordinates() {
+        assert_eq!(physical_client_coordinate(120, 1.0).unwrap(), 120);
+        assert_eq!(physical_client_coordinate(120, 1.5).unwrap(), 180);
+        assert_eq!(physical_client_coordinate(101, 1.25).unwrap(), 126);
+        assert!(physical_client_coordinate(120, 0.0).is_err());
+    }
 
     struct TempDirGuard {
         path: PathBuf,
@@ -1217,6 +2614,22 @@ mod tests {
     }
 
     #[test]
+    fn split_conflict_counter_continues_existing_suffix() {
+        assert_eq!(
+            split_conflict_counter("notes (1)"),
+            ("notes".to_string(), 2)
+        );
+        assert_eq!(
+            split_conflict_counter("notes (27)"),
+            ("notes".to_string(), 28)
+        );
+        assert_eq!(
+            split_conflict_counter("notes (draft)"),
+            ("notes (draft)".to_string(), 1)
+        );
+    }
+
+    #[test]
     fn resolve_unique_target_path_returns_original_when_available() {
         let temp = TempDirGuard::new("resolve-target-original");
         let source_dir = temp.path().join("src");
@@ -1249,6 +2662,43 @@ mod tests {
     }
 
     #[test]
+    fn resolve_unique_target_path_increments_numbered_source_file() {
+        let temp = TempDirGuard::new("resolve-target-numbered-file");
+        let source_dir = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        fs::create_dir_all(&source_dir).expect("failed to create source dir");
+        fs::create_dir_all(&target_dir).expect("failed to create target dir");
+
+        let source = source_dir.join("report (1).txt");
+        fs::write(&source, "source").expect("failed to create source file");
+        fs::write(target_dir.join("report (1).txt"), "existing")
+            .expect("failed to seed conflict");
+
+        let target = resolve_unique_target_path(&target_dir, &source).expect("resolution failed");
+        assert_eq!(
+            target.file_name().and_then(|value| value.to_str()),
+            Some("report (2).txt")
+        );
+    }
+
+    #[test]
+    fn resolve_unique_target_path_increments_numbered_source_directory() {
+        let temp = TempDirGuard::new("resolve-target-numbered-directory");
+        let source_parent = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        let source = source_parent.join("Project (1)");
+        fs::create_dir_all(&source).expect("failed to create source directory");
+        fs::create_dir_all(target_dir.join("Project (1)"))
+            .expect("failed to seed directory conflict");
+
+        let target = resolve_unique_target_path(&target_dir, &source).expect("resolution failed");
+        assert_eq!(
+            target.file_name().and_then(|value| value.to_str()),
+            Some("Project (2)")
+        );
+    }
+
+    #[test]
     fn execute_copy_auto_renames_on_conflict() {
         let temp = TempDirGuard::new("execute-copy");
         let source_dir = temp.path().join("src");
@@ -1263,6 +2713,7 @@ mod tests {
         let response = execute_file_operation_impl(FileOperationRequest::Copy {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
+            conflict_policy: ConflictPolicy::AutoRename,
         });
 
         assert!(response.success, "copy should succeed: {:?}", response.error);
@@ -1290,6 +2741,7 @@ mod tests {
         let response = execute_file_operation_impl(FileOperationRequest::Cut {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
+            conflict_policy: ConflictPolicy::AutoRename,
         });
 
         assert!(response.success, "cut should succeed: {:?}", response.error);
@@ -1298,6 +2750,58 @@ mod tests {
             .expect("cut response should include target path");
         assert!(target_path.ends_with("notes (1).txt"));
         assert!(!source_file.exists(), "source should be moved away after cut");
+    }
+
+    #[test]
+    fn execute_cut_to_same_directory_is_safe_no_op() {
+        let temp = TempDirGuard::new("execute-cut-same-dir");
+        let source_file = temp.path().join("notes.txt");
+        fs::write(&source_file, "keep-me").expect("failed to write source file");
+
+        let response = execute_file_operation_impl(FileOperationRequest::Cut {
+            source_path: source_file.display().to_string(),
+            target_directory: temp.path().display().to_string(),
+            conflict_policy: ConflictPolicy::AutoRename,
+        });
+
+        assert!(response.success);
+        assert!(response.skipped);
+        assert_eq!(fs::read_to_string(&source_file).unwrap(), "keep-me");
+        assert!(!temp.path().join("notes (1).txt").exists());
+    }
+
+    #[test]
+    fn execute_copy_overwrite_to_same_directory_preserves_source() {
+        let temp = TempDirGuard::new("execute-copy-overwrite-self");
+        let source_file = temp.path().join("notes.txt");
+        fs::write(&source_file, "keep-me").expect("failed to write source file");
+
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
+            source_path: source_file.display().to_string(),
+            target_directory: temp.path().display().to_string(),
+            conflict_policy: ConflictPolicy::Overwrite,
+        });
+
+        assert!(!response.success);
+        assert_eq!(fs::read_to_string(&source_file).unwrap(), "keep-me");
+    }
+
+    #[test]
+    fn execute_directory_transfer_into_descendant_is_rejected() {
+        let temp = TempDirGuard::new("execute-copy-descendant");
+        let source_dir = temp.path().join("source");
+        let child_dir = source_dir.join("child");
+        fs::create_dir_all(&child_dir).expect("failed to create nested source");
+        fs::write(source_dir.join("keep.txt"), "keep-me").expect("failed to seed source");
+
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
+            source_path: source_dir.display().to_string(),
+            target_directory: child_dir.display().to_string(),
+            conflict_policy: ConflictPolicy::AutoRename,
+        });
+
+        assert!(!response.success);
+        assert!(source_dir.join("keep.txt").exists());
     }
 
     // UT-RUST-009
@@ -1364,6 +2868,97 @@ mod tests {
 
         assert!(response.success, "delete dir should succeed: {:?}", response.error);
         assert!(!dir.exists(), "directory should no longer exist after delete");
+    }
+
+    // MVP2 Phase 4: delete moves to trash and can be restored.
+    #[test]
+    fn execute_delete_can_be_restored_from_trash() {
+        let temp = TempDirGuard::new("execute-delete-restore");
+        let file = temp.path().join("restorable.txt");
+        fs::write(&file, "keep-me").expect("failed to create file");
+
+        let delete_response = execute_file_operation_impl(FileOperationRequest::Delete {
+            path: file.display().to_string(),
+        });
+        assert!(delete_response.success, "delete should succeed: {:?}", delete_response.error);
+        assert!(!file.exists(), "file should be gone from its original path after delete");
+
+        let restore_result = restore_from_trash_impl(file.display().to_string());
+        assert!(restore_result.is_ok(), "restore should succeed: {:?}", restore_result.err());
+        assert!(file.exists(), "file should be back at its original path after restore");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "keep-me");
+    }
+
+    // MVP2 Phase 4: permanent delete bypasses the trash entirely.
+    #[test]
+    fn execute_permanent_delete_removes_file_without_trash() {
+        let temp = TempDirGuard::new("execute-permanent-delete");
+        let file = temp.path().join("gone-forever.txt");
+        fs::write(&file, "x").expect("failed to create file");
+
+        let response = execute_file_operation_impl(FileOperationRequest::PermanentDelete {
+            path: file.display().to_string(),
+        });
+
+        assert!(response.success, "permanent delete should succeed: {:?}", response.error);
+        assert!(!file.exists());
+        // Not recoverable from trash — restoring the same original path must fail.
+        let restore_result = restore_from_trash_impl(file.display().to_string());
+        assert!(restore_result.is_err(), "permanently deleted file must not be restorable");
+    }
+
+    // MVP2 Phase 4: conflict resolution — overwrite policy.
+    #[test]
+    fn execute_copy_overwrite_policy_replaces_existing_target() {
+        let temp = TempDirGuard::new("execute-copy-overwrite");
+        let source_dir = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        fs::create_dir_all(&source_dir).expect("failed to create source dir");
+        fs::create_dir_all(&target_dir).expect("failed to create target dir");
+
+        let source_file = source_dir.join("notes.txt");
+        fs::write(&source_file, "fresh").expect("failed to write source file");
+        fs::write(target_dir.join("notes.txt"), "stale").expect("failed to seed target");
+
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
+            source_path: source_file.display().to_string(),
+            target_directory: target_dir.display().to_string(),
+            conflict_policy: ConflictPolicy::Overwrite,
+        });
+
+        assert!(response.success, "overwrite copy should succeed: {:?}", response.error);
+        assert!(!response.skipped);
+        let target_path = response.target_path.expect("should include target path");
+        assert!(target_path.ends_with("notes.txt") && !target_path.contains("(1)"));
+        assert_eq!(fs::read_to_string(PathBuf::from(target_path)).unwrap(), "fresh");
+    }
+
+    // MVP2 Phase 4: conflict resolution — skip policy.
+    #[test]
+    fn execute_copy_skip_policy_leaves_target_untouched() {
+        let temp = TempDirGuard::new("execute-copy-skip");
+        let source_dir = temp.path().join("src");
+        let target_dir = temp.path().join("dst");
+        fs::create_dir_all(&source_dir).expect("failed to create source dir");
+        fs::create_dir_all(&target_dir).expect("failed to create target dir");
+
+        let source_file = source_dir.join("notes.txt");
+        fs::write(&source_file, "fresh").expect("failed to write source file");
+        fs::write(target_dir.join("notes.txt"), "stale").expect("failed to seed target");
+
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
+            source_path: source_file.display().to_string(),
+            target_directory: target_dir.display().to_string(),
+            conflict_policy: ConflictPolicy::Skip,
+        });
+
+        assert!(response.success, "skip should report success (deliberate no-op)");
+        assert!(response.skipped, "skip should be flagged in the response");
+        assert_eq!(
+            fs::read_to_string(target_dir.join("notes.txt")).unwrap(),
+            "stale",
+            "existing target must be untouched when skipped"
+        );
     }
 
     // UT-RUST-013
@@ -1630,7 +3225,13 @@ mod tests {
         fs::write(&new_path, "x").unwrap();
 
         let old_time = SystemTime::now() - std::time::Duration::from_secs(365 * 24 * 3600);
-        let file = fs::File::open(&old_path).expect("failed to open old file");
+        // Windows' `SetFileTime` needs a handle with write access, so a plain
+        // `File::open` (read-only) fails with "Access is denied" there even
+        // though the equivalent call succeeds on Unix.
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .open(&old_path)
+            .expect("failed to open old file");
         file.set_modified(old_time).expect("failed to set mtime");
 
         let cutoff = SystemTime::now()
@@ -1762,21 +3363,367 @@ mod tests {
     fn notes_rs_path(temp: &TempDirGuard) -> String {
         temp.path().join("notes.rs").display().to_string()
     }
-}
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![
-            greet,
-            read_dir_tree,
-            list_directory,
-            get_home_directory,
-            execute_file_operation,
-            read_file_preview,
-            search_workspace
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    #[test]
+    fn compute_path_metadata_sums_nested_files_and_counts() {
+        let temp = TempDirGuard::new("metadata-nested");
+        let nested = temp.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(temp.path().join("a.txt"), "12345").unwrap(); // 5 bytes
+        fs::write(nested.join("b.txt"), "1234567890").unwrap(); // 10 bytes
+
+        let summary = compute_path_metadata_impl(
+            temp.path().display().to_string(),
+            "test-request-1".to_string(),
+        )
+        .expect("metadata computation should succeed");
+
+        assert_eq!(summary.total_size, 15);
+        assert_eq!(summary.file_count, 2);
+        assert_eq!(summary.dir_count, 1);
+        assert!(!summary.cancelled);
+    }
+
+    #[test]
+    fn compute_path_metadata_handles_a_single_file() {
+        let temp = TempDirGuard::new("metadata-single-file");
+        let file_path = temp.path().join("solo.txt");
+        fs::write(&file_path, "hello").unwrap();
+
+        let summary = compute_path_metadata_impl(
+            file_path.display().to_string(),
+            "test-request-2".to_string(),
+        )
+        .expect("metadata computation should succeed");
+
+        assert_eq!(summary.total_size, 5);
+        assert_eq!(summary.file_count, 1);
+        assert_eq!(summary.dir_count, 0);
+    }
+
+    #[test]
+    fn cancel_path_metadata_flags_an_in_progress_request() {
+        let request_id = "test-request-cancel".to_string();
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        cancellation_registry()
+            .lock()
+            .unwrap()
+            .insert(request_id.clone(), flag.clone());
+
+        cancel_path_metadata(request_id.clone()).expect("cancel should succeed");
+        assert!(flag.load(std::sync::atomic::Ordering::Relaxed));
+
+        cancellation_registry().lock().unwrap().remove(&request_id);
+    }
+
+    #[test]
+    fn cancel_path_metadata_is_a_no_op_for_unknown_request_id() {
+        // Should not error even if the request already finished or never
+        // existed (e.g. a race between completion and cancellation).
+        assert!(cancel_path_metadata("never-existed".to_string()).is_ok());
+    }
+
+    #[test]
+    fn list_directory_reports_readonly_flag() {
+        let temp = TempDirGuard::new("list-directory-readonly");
+        let file_path = temp.path().join("locked.txt");
+        fs::write(&file_path, "x").unwrap();
+        let mut perms = fs::metadata(&file_path).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&file_path, perms).unwrap();
+
+        let listing = list_directory_impl(temp.path().display().to_string())
+            .expect("listing should succeed");
+        let entry = listing
+            .entries
+            .iter()
+            .find(|e| e.name == "locked.txt")
+            .expect("entry should be present");
+        assert!(entry.readonly);
+
+        // Restore write permission so TempDirGuard's cleanup can remove it.
+        // `set_readonly(false)` on Unix makes the file world-writable, which
+        // clippy warns about; use PermissionsExt to set an explicit safe mode
+        // instead (this is test-only cleanup, not production code).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&file_path, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        #[cfg(not(unix))]
+        {
+            let mut perms = fs::metadata(&file_path).unwrap().permissions();
+            // Safe here: this arm is Windows-only, where clearing the readonly
+            // flag does not grant world-write access.
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            fs::set_permissions(&file_path, perms).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_directory_reports_posix_file_and_directory_attributes() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = TempDirGuard::new("list-directory-posix-attributes");
+        let file_path = temp.path().join("private.txt");
+        let directory_path = temp.path().join("restricted");
+        fs::write(&file_path, "x").unwrap();
+        fs::create_dir(&directory_path).unwrap();
+        fs::set_permissions(&file_path, fs::Permissions::from_mode(0o640)).unwrap();
+        fs::set_permissions(&directory_path, fs::Permissions::from_mode(0o750)).unwrap();
+
+        let listing = list_directory_impl(temp.path().display().to_string())
+            .expect("listing should succeed");
+        let file = listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == "private.txt")
+            .expect("file entry should be present");
+        let directory = listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == "restricted")
+            .expect("directory entry should be present");
+
+        assert_eq!(file.attributes, "-rw-r-----");
+        assert_eq!(directory.attributes, "drwxr-x---");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_directory_reports_dot_hidden_entries() {
+        let temp = TempDirGuard::new("list-directory-hidden");
+        fs::write(temp.path().join(".hidden.txt"), "hidden").unwrap();
+        fs::write(temp.path().join("visible.txt"), "visible").unwrap();
+
+        let listing = list_directory_impl(temp.path().display().to_string())
+            .expect("listing should succeed");
+        let hidden = listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == ".hidden.txt")
+            .expect("hidden entry should be present");
+        let visible = listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == "visible.txt")
+            .expect("visible entry should be present");
+
+        assert!(hidden.hidden);
+        assert!(!visible.hidden);
+    }
+
+    #[test]
+    fn dot_prefixed_file_names_are_hidden_by_lister_policy() {
+        assert!(has_dot_prefixed_file_name(Path::new(".gitignore")));
+        assert!(has_dot_prefixed_file_name(Path::new(".config")));
+        assert!(!has_dot_prefixed_file_name(Path::new("visible.txt")));
+    }
+
+    #[test]
+    fn read_file_preview_renders_plain_text() {
+        let temp = TempDirGuard::new("preview-text");
+        let file_path = temp.path().join("notes.txt");
+        fs::write(&file_path, "hello world").unwrap();
+
+        let preview =
+            read_file_preview_impl(file_path.display().to_string()).expect("preview should work");
+        match preview {
+            FilePreview::Text { content, truncated } => {
+                assert_eq!(content, "hello world");
+                assert!(!truncated);
+            }
+            other => panic!("expected Text preview, got {other:?}"),
+        }
+    }
+
+    /// Regression test: previously `fs::read`'d the *entire* file before
+    /// truncating to `PREVIEW_TEXT_MAX_BYTES`, so a large file (a big log,
+    /// dump, etc. — exactly the kind of thing hover type-ahead can
+    /// transiently select while cycling through matches) could take a long
+    /// time and a lot of memory to preview even though only the first 64 KB
+    /// is ever shown. Verifies the returned content is bounded to
+    /// PREVIEW_TEXT_MAX_BYTES regardless of the file's actual size.
+    #[test]
+    fn read_file_preview_only_reads_up_to_the_text_preview_cap_for_large_files() {
+        let temp = TempDirGuard::new("preview-large-text");
+        let file_path = temp.path().join("big.log");
+        // 3x the 64 KB cap.
+        let contents = "a".repeat(PREVIEW_TEXT_MAX_BYTES * 3);
+        fs::write(&file_path, &contents).unwrap();
+
+        let preview =
+            read_file_preview_impl(file_path.display().to_string()).expect("preview should work");
+        match preview {
+            FilePreview::Text { content, truncated } => {
+                assert_eq!(content.len(), PREVIEW_TEXT_MAX_BYTES);
+                assert!(truncated);
+            }
+            other => panic!("expected Text preview, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn read_file_preview_renders_markdown_kind_for_md_extension() {
+        let temp = TempDirGuard::new("preview-markdown");
+        let file_path = temp.path().join("readme.md");
+        fs::write(&file_path, "# Title\n\nSome **bold** text.").unwrap();
+
+        let preview =
+            read_file_preview_impl(file_path.display().to_string()).expect("preview should work");
+        match preview {
+            FilePreview::Markdown { content, truncated } => {
+                assert!(content.contains("# Title"));
+                assert!(!truncated);
+            }
+            other => panic!("expected Markdown preview, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn read_file_preview_renders_image_data_url() {
+        let temp = TempDirGuard::new("preview-image");
+        let file_path = temp.path().join("pixel.png");
+        // Not a real PNG, but guess_image_mime only inspects the extension.
+        fs::write(&file_path, [0u8, 1, 2, 3]).unwrap();
+
+        let preview =
+            read_file_preview_impl(file_path.display().to_string()).expect("preview should work");
+        match preview {
+            FilePreview::Image { data_url } => {
+                assert!(data_url.starts_with("data:image/png;base64,"));
+            }
+            other => panic!("expected Image preview, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn read_file_preview_renders_media_data_url_for_audio_and_video() {
+        let temp = TempDirGuard::new("preview-media");
+
+        let audio_path = temp.path().join("clip.mp3");
+        fs::write(&audio_path, [0u8, 1, 2, 3]).unwrap();
+        let audio_preview = read_file_preview_impl(audio_path.display().to_string())
+            .expect("preview should work");
+        match audio_preview {
+            FilePreview::Media {
+                data_url,
+                media_kind,
+            } => {
+                assert!(data_url.starts_with("data:audio/mpeg;base64,"));
+                assert_eq!(media_kind, "audio");
+            }
+            other => panic!("expected Media preview, got {other:?}"),
+        }
+
+        let video_path = temp.path().join("clip.mp4");
+        fs::write(&video_path, [0u8, 1, 2, 3]).unwrap();
+        let video_preview = read_file_preview_impl(video_path.display().to_string())
+            .expect("preview should work");
+        match video_preview {
+            FilePreview::Media {
+                data_url,
+                media_kind,
+            } => {
+                assert!(data_url.starts_with("data:video/mp4;base64,"));
+                assert_eq!(media_kind, "video");
+            }
+            other => panic!("expected Media preview, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn read_file_preview_reports_unsupported_for_binary_file() {
+        let temp = TempDirGuard::new("preview-binary");
+        let file_path = temp.path().join("data.bin");
+        fs::write(&file_path, [0u8, 1, 2, 0, 3]).unwrap();
+
+        let preview =
+            read_file_preview_impl(file_path.display().to_string()).expect("preview should work");
+        assert!(matches!(preview, FilePreview::Unsupported { .. }));
+    }
+
+    #[test]
+    fn read_file_preview_reports_unsupported_for_directory() {
+        let temp = TempDirGuard::new("preview-directory");
+
+        let preview = read_file_preview_impl(temp.path().display().to_string())
+            .expect("preview should work");
+        assert!(matches!(preview, FilePreview::Unsupported { .. }));
+    }
+
+    // Editable Libraries: a library is an explicit set of paths gathered from
+    // anywhere, so the listing is built from the members rather than a parent.
+    #[test]
+    fn list_paths_lists_members_with_directories_first() {
+        let temp = TempDirGuard::new("list-paths-order");
+        let dir = temp.path().join("zeta-dir");
+        fs::create_dir(&dir).unwrap();
+        let file_a = temp.path().join("alpha.txt");
+        fs::write(&file_a, "a").unwrap();
+        let file_b = temp.path().join("Beta.txt");
+        fs::write(&file_b, "bb").unwrap();
+
+        let listing = list_paths_impl(vec![
+            file_b.display().to_string(),
+            file_a.display().to_string(),
+            dir.display().to_string(),
+        ]);
+
+        let names: Vec<&str> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["zeta-dir", "alpha.txt", "Beta.txt"]);
+        assert!(listing.entries[0].is_directory);
+        assert_eq!(listing.entries[2].size, 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_paths_reports_dot_hidden_members() {
+        let temp = TempDirGuard::new("list-paths-hidden");
+        let hidden = temp.path().join(".hidden.txt");
+        let visible = temp.path().join("visible.txt");
+        fs::write(&hidden, "hidden").unwrap();
+        fs::write(&visible, "visible").unwrap();
+
+        let listing = list_paths_impl(vec![
+            hidden.display().to_string(),
+            visible.display().to_string(),
+        ]);
+
+        assert!(listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == ".hidden.txt")
+            .is_some_and(|entry| entry.hidden));
+        assert!(listing
+            .entries
+            .iter()
+            .find(|entry| entry.name == "visible.txt")
+            .is_some_and(|entry| !entry.hidden));
+    }
+
+    #[test]
+    fn list_paths_skips_members_that_no_longer_exist() {
+        let temp = TempDirGuard::new("list-paths-missing");
+        let kept = temp.path().join("kept.txt");
+        fs::write(&kept, "x").unwrap();
+        let gone = temp.path().join("gone.txt");
+
+        let listing = list_paths_impl(vec![
+            gone.display().to_string(),
+            kept.display().to_string(),
+        ]);
+
+        assert_eq!(listing.entries.len(), 1);
+        assert_eq!(listing.entries[0].name, "kept.txt");
+    }
+
+    #[test]
+    fn list_paths_returns_an_empty_listing_for_an_empty_library() {
+        let listing = list_paths_impl(Vec::new());
+        assert!(listing.entries.is_empty());
+        assert_eq!(listing.path, "");
+    }
 }

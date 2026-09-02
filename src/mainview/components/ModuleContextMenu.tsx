@@ -1,10 +1,6 @@
 import { JSX, Show, createSignal } from "solid-js";
-import {
-  AiOutlineArrowLeft,
-  AiOutlineArrowRight,
-  AiOutlineArrowDown,
-} from "solid-icons/ai";
 import type { ModuleId, ModuleDock } from "../state/panelStore";
+import { ProductIcon } from "./ProductIcon";
 
 interface ContextMenuProps {
   moduleId: ModuleId;
@@ -50,7 +46,7 @@ export function ModuleContextMenu(props: ContextMenuProps): JSX.Element {
               onClick={() => handleMenuClick("left")}
             >
               <span class="context-menu-icon">
-                <AiOutlineArrowLeft size={16} />
+                <ProductIcon icon="arrow-left" />
               </span>
               Move to Primary (Left)
             </button>
@@ -59,7 +55,7 @@ export function ModuleContextMenu(props: ContextMenuProps): JSX.Element {
               onClick={() => handleMenuClick("right")}
             >
               <span class="context-menu-icon">
-                <AiOutlineArrowRight size={16} />
+                <ProductIcon icon="arrow-right" />
               </span>
               Move to Secondary (Right)
             </button>
@@ -68,7 +64,7 @@ export function ModuleContextMenu(props: ContextMenuProps): JSX.Element {
               onClick={() => handleMenuClick("bottom")}
             >
               <span class="context-menu-icon">
-                <AiOutlineArrowDown size={16} />
+                <ProductIcon icon="arrow-down" />
               </span>
               Move to Bottom
             </button>

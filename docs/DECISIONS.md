@@ -2,6 +2,408 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-019: File Actions Use Providers With Native-Menu Escape Hatches
+
+**Status:** DECIDED (post-MVP2 action-provider workstream)
+**Date:** 2026-08-13
+**Affected Components:** file-list context menus, pane command routing,
+Settings and profile persistence, native platform adapters, future plugin
+commands
+
+### Context
+
+Tycho's app-owned context menus expose its own file operations, but host file
+managers can add type-aware commands such as archive extraction, source-control
+actions, and application services. These mechanisms are not portable. Windows
+offers reusable Shell COM menus; KDE uses service-menu desktop files; GIO
+exposes application handlers rather than arbitrary Nautilus commands; and
+macOS Services are hostable while Finder Sync and Finder-only Quick Actions
+are not generally importable.
+
+Flattening every platform mechanism into HTML would lose owner-drawn and
+dynamic behavior. Loading every extension into the Tauri process would also
+let a faulty third-party handler hang or crash Tycho. Keeping all native
+actions in submenus, however, would add pointer travel to common workflows.
+
+### Decision
+
+Introduce one typed action broker over app-owned and native providers. The UI
+consumes `ActionDescriptor` records and does not depend on provider identity.
+Providers may return commands, submenus, separators, or an opaque
+`nativeMenu` action when safe translation is impossible. Invocation uses
+short-lived opaque tokens that are revalidated against canonical current
+selections; command lines, CLSIDs, and arbitrary native payloads never cross
+into the webview.
+
+Users can select **Tycho-rendered**, **Native**, or **Hybrid** presentation per
+profile, with capability-aware per-provider overrides. Every mode keeps the
+applicable common actions in the first popup near the pointer. Hybrid adds a
+complete native-menu entry after common, pinned, learned, and safely
+translated actions. Provider loading is asynchronous and cannot move existing
+common-action targets.
+
+Windows Shell handlers run in a versioned helper process because they are
+third-party in-process COM components. Timeout, crash recovery, stale-session
+rejection, and a Tycho-rendered fallback are part of the feature contract.
+KDE support may parse authorized service-menu desktop files but must not load
+dynamic Dolphin binary plugins. GNOME support remains within host-neutral GIO
+capabilities and does not load Nautilus extensions. macOS support may host
+AppKit Services but must not claim Finder-only extension parity.
+
+`PluginProvider` remains contract-only until MVP3 supplies vetted executable
+extension lifecycle, permissions, and isolation. This decision does not relax
+ADR-017 or permit code execution from declarative theme extensions.
+
+### Consequences
+
+- Tycho can expose portable and desktop-specific commands through one menu
+  model without pretending that every platform has the same extension API.
+- Native fidelity remains available when a command cannot be represented by
+  the app-owned renderer.
+- Common actions stay fast and predictable while slower providers load or
+  fail independently.
+- Windows adds a helper binary and protocol that require explicit packaging,
+  watchdog, security, and real-host validation.
+- Pins and learned rankings require stable action IDs. Learning is opt-in,
+  stores no path or filename identity, and remains separate from explicit
+  pins and optional usage statistics.
+
+The phased implementation and acceptance gates are maintained in
+[`PLANS/ACTION-PROVIDERS.md`](PLANS/ACTION-PROVIDERS.md).
+
+---
+
+## ADR-018: File Lister Controls Use Composable, User-Selectable Layouts
+
+**Status:** DECIDED (MVP2)
+**Date:** 2026-07-30
+**Affected Components:** file-list tabs and presentation state, primary and
+split listers, Settings, workspace/profile persistence
+
+### Lister Context
+
+The file-lister UX exploration produced four useful but different control
+arrangements: a compact Command Capsule, content-oriented Section-Led headers,
+an Adaptive Command Bar, and a persistent Control Rail. Choosing only one
+would discard useful workflows; implementing four independent listers would
+duplicate behavior and inevitably let sorting, keyboard, accessibility, and
+split-pane semantics drift.
+
+### Selected Lister Architecture
+
+Implement one lister data, command, and presentation-state model with four
+profile-selectable **control layouts** in **Settings → File Lister**:
+
+| Layout | Purpose |
+| --- | --- |
+| **Clean** | Compact View/Sort capsules and overflow; product default |
+| **Balanced** | Adaptive command bar with common controls visible |
+| **Section Focus** | Prominent Directories/Files headers with counts and actions |
+| **Inspector** | Collapsible, fully labelled presentation rail |
+
+The layouts arrange the same shared controls and never fork file-list
+behavior. Every layout includes a variant of the Directories/Files section
+model, responsive priority collapse, and a persistent indicator whenever the
+active tab shows hidden items. Every layout reaches the same complete
+advanced-options body. Clean opens it from either capsule, Balanced keeps
+common controls inline, Section Focus gives its section headers a shared
+sort-direction action, and Inspector also exposes expanded controls directly
+in a sibling rail beside the pane content.
+
+`listerControlLayout` and `listerControlVisibility` are profile settings.
+Control visibility (`minimal`, `standard`, `expanded`) is independent from
+item density (`compact`, `comfortable`, `spacious`). Layout changes affect
+chrome only: they never rewrite an open tab's mode, sort, separation, hidden
+visibility, columns, filter, or section-collapse state.
+
+Complete presentation state belongs to each directory tab. New tabs are
+seeded from profile defaults with Directories/Files sections enabled and hidden
+items off. Moving a tab between panes preserves that state. The selected layout
+applies symmetrically to primary and split listers, with responsive collapse
+inside each pane; it does not silently change when a pane narrows.
+
+Split workspace restoration is also user-configurable. A profile setting named
+`restoreSplitWorkspace` defaults to `true`. When enabled, startup and workspace
+profile loading restore the saved split orientation, divider ratio, secondary
+tabs and their active tab, and the last focused pane. When disabled, Tycho
+starts or loads the profile in single-pane mode with only the primary tab strip
+instantiated. Closing a split records a single-pane workspace, so a deliberately
+closed split does not reappear on the next launch.
+
+Split restoration is workspace state rather than lister presentation: each
+secondary tab still owns its own complete presentation record. Malformed or
+legacy split data must fall back safely to a single primary pane. Divider ratios
+are clamped to the supported range, tab IDs are unique across both panes, and
+an empty or invalid secondary tab strip cannot produce a restored split.
+
+### Lister Architecture Consequences
+
+- Users can choose a clean, balanced, section-centric, or persistent-control
+  workflow without losing capabilities or learning different commands.
+- One shared component family and command path prevents behavior drift.
+- Four layouts multiplied by three control levels and three densities create a
+  larger visual test surface; use pairwise coverage plus critical defaults
+  rather than an exhaustive matrix.
+- Inspector must collapse to a rail handle in narrow panes, while all layouts
+  retain keyboard access and the hidden-items-visible indicator.
+- The existing path-keyed tab view persistence must migrate to stable
+  serialized tab records before complete same-path tab independence is true.
+- Workspace schema v6 persists an optional split layout and secondary-tab
+  records after schema v5 delivered primary-tab persistence. Settings schema
+  v13 adds `restoreSplitWorkspace` with a default of `true`; this is an MVP2
+  workspace behavior, not an MVP3 feature.
+
+### Lister Rendering Contract
+
+The selected design and Settings preview are maintained in
+`docs/renderings/09-File-Lister-Concepts/05-Selected-Multi-Mode/`. The four
+source concepts remain as rationale and regression references, not separate
+production implementations.
+
+---
+
+## ADR-017: Declarative Theme Extensions Use a Native, Opt-In Open VSX Boundary
+
+**Status:** DECIDED (MVP2)
+**Date:** 2026-07-29
+**Affected Components:** `extensions.rs`, `vsix.rs`, `openvsx.rs`, appearance
+and icon-theme stores, Settings
+
+### Context
+
+Tycho needs to accept useful VS Code-compatible color and icon themes before
+the future MVP3 executable plugin runtime exists. Treating a `.vsix` as a
+normal plugin would give untrusted downloaded code filesystem or command access
+far beyond what is required to render a theme. The online registry path also
+needs to work with organization-managed certificate roots without accepting
+arbitrary redirect destinations or insecure TLS fallbacks.
+
+### Decision
+
+Support only the declarative contribution subset needed for appearance:
+`contributes.themes`, `contributes.iconThemes`, and
+`contributes.productIconThemes`. The Rust backend owns extension installation,
+removal, file reads, and all registry traffic. It validates/stages archives
+before atomic install and never executes an extension `main`, JavaScript, native
+binary, command, or webview.
+
+Local `.vsix` installation is available without network access. Open VSX
+browsing is off by default and requires explicit Settings opt-in. The native
+client accepts HTTPS registries, with HTTP limited to exact loopback hosts for
+local registries. API and metadata URLs stay same-origin. For the canonical
+`https://open-vsx.org` registry only, VSIX downloads may redirect to the fixed
+official artifact origin `https://openvsx.eclipsecontent.org`; custom registries
+cannot use that exception. TLS uses Rustls platform verification so the OS trust
+store remains authoritative, including managed roots, with hostname and chain
+verification still enforced.
+
+### Consequences
+
+- Users can install and automatically apply supported color/file/product icon
+  themes from a local VSIX or Open VSX, then uninstall them cleanly.
+- Archive and response limits, sanitization, path/symlink checks, same-origin
+  rules, redirect bounds, and query bounds are part of the security contract.
+- No certificate-bypass switch, arbitrary download redirect, or extension-code
+  execution path exists in MVP2.
+- MVP3's Monaco VS Code API work remains an independent executable-plugin
+  decision under ADR-012; this ADR does not pre-approve its capabilities.
+
+### Follow-Up
+
+Phase 7 adds a local stub-registry E2E path, broader lifecycle coverage, and
+the remaining documentation/validation matrix. Selective unpkg acquisition,
+response caching, and pagination are deferred.
+
+---
+
+## ADR-016: Explorer Sidebar Sections Are Platform-Owned
+
+**Status:** DECIDED (MVP2)
+**Date:** 2026-Q3
+**Affected Components:** Explorer sidebar, `sidebar_locations` Tauri module, `FileTreeView`
+
+### Decision
+The backend, not the frontend, decides which sections the Explorer sidebar
+shows, what they are called, and in what order they appear.
+`get_sidebar_locations` returns a `SidebarLocationsSnapshot { platform,
+sections[], warning }` where every section carries `id`, `label`, `source`
+(`platform` or `workspace`) and `hideWhenEmpty`. The frontend renders the list
+verbatim.
+
+Each platform declares its own catalog:
+
+| Platform | Sections |
+| --- | --- |
+| Linux | Places · Favorites · Devices · Network · Recent · Trash |
+| Windows | Places · Quick Access · This PC · Network · Cloud Storage · Libraries · Linux · Recent · Recycle Bin |
+| Other (fallback) | Places · Favorites · Recent · Trash |
+
+`source: "workspace"` marks the sections whose contents come from Tycho state
+rather than the OS (Favorites/Quick Access, Recent, Trash/Recycle Bin); the
+backend supplies only their identity and label.
+
+Windows "Quick Access" is Tycho's existing Favorites section under the name
+Windows users expect, paired with a pin affordance on user folders, cloud roots
+and libraries. Tycho does not read the Windows shell Quick Access or jump list.
+
+### Rationale
+- Section vocabulary is genuinely platform-specific: "Devices" and "This PC"
+  are not the same concept, and a shared union would show empty or misleading
+  sections on every platform.
+- Keeping labels in Rust means adding macOS ("Locations", "iCloud Drive") is a
+  catalog change, not a frontend refactor.
+- `hideWhenEmpty` lets Windows declare Cloud Storage, Libraries and Linux
+  unconditionally while machines without OneDrive, libraries or WSL see a clean
+  sidebar.
+- Reusing Favorites for Quick Access keeps one pin model, one persistence
+  format, and one set of context-menu actions across platforms.
+
+### Consequences
+- `ExplorerSectionId` is an open `string`; the frontend can no longer switch
+  exhaustively on section ids and falls back to neutral copy for unknown ones.
+- Persisted `collapsedSections` records are merged over defaults rather than
+  discarded on shape mismatch, so a catalog change never resets a user's
+  sidebar.
+- Windows drive reactivity is polled (`GetLogicalDrives` plus mapped-share
+  fingerprint, 1.5 s) instead of `WM_DEVICECHANGE`, which would require
+  subclassing Tauri's window procedure.
+- Windows shell namespace items (Gallery, shell-extracted icons) and Empty
+  Recycle Bin remain out of scope. ADR-015's GIO-based Linux discovery is
+  unchanged; it now simply publishes its results through the section catalog.
+
+---
+
+## ADR-014: Libraries Are User-Editable Through a Frontend Overlay
+
+**Status:** DECIDED (MVP2)
+**Date:** 2026-Q3
+**Affected Components:** Explorer sidebar, `workspaceStore`, `FileTreeView`,
+`FileListView`, `list_paths` Tauri command
+
+### Problem
+ADR-016 makes the Explorer sidebar catalog platform-owned, which means the
+Libraries section is exactly whatever `*.library-ms` descriptors Windows
+publishes. Users want the opposite: to build their own collections of files
+and folders gathered from anywhere on the machine, and to get rid of
+pre-defined libraries they never use.
+
+### Options Considered
+1. **Write through to the OS.** Create and edit real `.library-ms` descriptors,
+   and delete the ones the user removes.
+2. **Move Libraries to a workspace-owned section.** Give up the platform
+   libraries entirely and make the section purely Tycho state.
+3. **Keep the platform section and overlay workspace state on top of it.**
+
+### Decision
+**Option 3.** Libraries stays a `source: "platform"` section — ADR-016 is
+unchanged and the backend keeps publishing the machine's libraries. The
+frontend composes the rendered section as:
+
+```
+rendered = (platform libraries − hiddenLibraryIds, user overrides applied)
+           ++ userLibraries
+```
+
+Both `libraries` and `hiddenLibraryIds` live in the workspace snapshot
+(`WORKSPACE_STATE_VERSION` 4, migrated from 3 by defaulting both to `[]`), so
+they travel with workspace profiles like Favorites and Recent do.
+
+Concrete semantics:
+
+- **A library is a flat, explicit collection.** It holds a list of absolute
+  paths to files and folders. Adding a member never moves or copies anything,
+  and removing a member never deletes anything.
+- **Library rows are expandable branches**, addressed by the virtual path
+  `tycho://library/<id>`. Expanding one lists its directory members (files are
+  browsed in the file list, as everywhere else in the tree); the children are
+  fetched with `list_paths` instead of `read_dir_tree`. When the membership
+  changes the cached children are dropped and re-fetched immediately, so an
+  already-expanded library shows a newly added folder without being collapsed
+  first.
+- **Ids are stable slugs** (`work`, `work-2`, …) derived once from the label, so
+  renaming a library does not invalidate a persisted virtual path.
+- **Pre-defined libraries become editable on first edit ("adoption").** A
+  pristine platform library renders exactly as the platform published it. The
+  first time the user adds something to it, an override entry keyed by the
+  *platform* id (`library:Documents`) is created and seeded with the folder the
+  platform resolved, then the new paths are appended. From then on the row
+  behaves like a user-created library, and deleting the override ("Reset
+  Library to Default") restores the platform row. Nothing is written to
+  `.library-ms` in either direction.
+- **Removing a pre-defined library hides it**, it does not delete it. The
+  `.library-ms` file is never touched, and "Restore Default Libraries" un-hides
+  everything. Hiding is applied before adoption, so a hidden library stays
+  hidden whether or not the user has edited it.
+- **`list_paths`** is a new Tauri command that stats an explicit set of paths
+  and returns them as one `DirectoryListing`, sorted directories-first. Members
+  that no longer exist are skipped rather than failing the whole listing.
+- **The overlay runs before the `hideWhenEmpty` filter**, so a machine with every
+  default hidden but one custom library still shows the section.
+
+### Rationale
+- Writing `.library-ms` files (Option 1) makes Tycho responsible for a
+  Windows-only, undocumented XML format and for destructive edits to shell
+  state that other applications depend on. The upside — libraries visible in
+  File Explorer — is not worth that blast radius.
+- Discarding the platform libraries (Option 2) throws away exactly the entries
+  most users already curated.
+- The overlay is portable: any platform that declares a `libraries` section
+  gets the same editing model for free, and a platform that declares none loses
+  nothing.
+
+### Consequences
+- Custom libraries are invisible to File Explorer and to other applications;
+  they are Tycho state.
+- `SidebarLocationKind` is a closed union generated from the Rust contract, so
+  custom rows reuse `kind: "library"` and are discriminated by the presence of a
+  frontend-only `libraryId` field.
+- Hidden library ids can accumulate for libraries that no longer exist on the
+  machine. They are inert (they simply match nothing) and are cleared by
+  "Restore Default Libraries".
+- Members are stored as raw paths, so moving or renaming a member outside Tycho
+  leaves a stale entry. `list_paths` skipping missing members keeps that a
+  cosmetic problem rather than an error state; a future watcher could prune
+  them.
+- An adopted library is frozen at the moment of adoption: if the platform later
+  re-points the underlying `.library-ms` somewhere else, the override keeps the
+  old folder. "Reset Library to Default" is the escape hatch.
+
+---
+
+## ADR-015: Linux Explorer Discovery Uses GIO Above the Desktop Storage Stack
+
+**Status:** DECIDED (MVP2)
+**Date:** 2026-Q3
+**Affected Components:** Explorer sidebar, Linux Tauri integration
+
+### Decision
+Expose a platform-neutral sidebar snapshot over Tauri IPC. On Linux, read
+Places from XDG user directories and observe mounted Devices/Network locations
+through GIO `GVolumeMonitor`. Render these with Favorites, Recent, and a
+virtual Trash location in one synthetic-root `@tycho/solid-tree` tree.
+
+### Rationale
+- GIO is the application-facing mount abstraction and includes GVfs when it is
+  installed.
+- On Omarchy, `udiskie` and UDisks2 continue to own automounting; Tycho should
+  observe their results rather than duplicate policy or notifications.
+- The existing filesystem command layer is path-based, so only mounts with a
+  local path are currently advertised as navigable.
+- One tree preserves coherent keyboard navigation, focus, expansion, and ARIA
+  semantics while allowing folders to expand directly inside every section.
+
+### Consequences
+- Tycho does not call UDisks D-Bus directly and does not issue mount/unmount
+  commands in this increment.
+- Arbitrary `smb://`, `sftp://`, MTP, and camera resources require a future URI
+  filesystem provider.
+- Trash is not exposed as a filesystem directory. On Windows and FreeDesktop
+  Linux, a dedicated provider lists `trash::os_limited` items and restores by
+  each opaque item ID, preserving duplicate original paths. Empty Trash and
+  permanent deletion remain outside this increment.
+
+---
+
 ## ADR-001: Desktop Framework Selection – Tauri (Not Electron)
 
 **Status:** DECIDED (MVP1)  
@@ -188,8 +590,8 @@ Needed to persist shell state, workspace profiles, and user preferences with rea
 
 ## ADR-006: Plugin Architecture – Manifest-Driven + Selective VSX
 
-**Status:** DECIDED (Detailed for MVP3)  
-**Date:** 2026-Q1  
+**Status:** DECIDED (Detailed for MVP3)
+**Date:** 2026-Q1
 **Affected Components:** Plugin loader, PluginHost API (planned)
 
 ### Problem
@@ -510,7 +912,11 @@ If `@codingame/monaco-vscode-api` significantly lags the VS Code API version, or
 
 **Status:** DECIDED (MVP1)
 **Date:** 2026-07-10
-**Affected Components:** All UI components, `workspaceStore`/`WorkspaceProfile`, future Settings UI (MVP3), future Workspace Mode Presets (MVP4)
+**Affected Components:** All UI components, `workspaceStore`/`WorkspaceProfile`, Settings UI, platform theme adapters, future Workspace Mode Presets (MVP4)
+
+**Implementation plan:** [Cross-Platform Theming Architecture](THEMING.md)
+
+**Implementation status:** The MVP2 theme runtime is implemented with stable semantic CSS tokens, per-profile settings snapshots, three built-in themes, declarative local theme packs, System light/dark, and a read-only live Omarchy adapter. Future platform adapters remain behind the same typed boundary.
 
 ### Problem
 During UX rendering exploration (see `docs/renderings/06-Dense-Power-User-v2/` and `docs/renderings/README.md`), the user raised a forward-looking concern: personal design taste (e.g., preferring a dense UI) may not suit all users, and preferences may change over time. Tycho needs to guarantee that a future settings/preferences framework can:

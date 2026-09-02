@@ -22,18 +22,23 @@ Always align implementation decisions with:
 - `docs/DECISIONS.md`
 - `docs/DEVELOPMENT-TOOLS.md`
 - `docs/ROADMAP.md`
-- `docs/MVP1/README.md` while MVP1 is active
+- `docs/MVP2/README.md` for the completed MVP2 contract
+- `docs/HANDOFF/SESSION-RESUME.md` for the current handoff
 
 If code and docs diverge, prefer small changes and resolve the mismatch before broad architecture updates.
 
 ## Key Reminders
 
-- Tycho is currently still in MVP1.
-- MVP1 Stage 1, the workspace shell foundation, is still in progress and should be treated as active work.
+- MVP1 and **MVP2: Base File Manager Hardening** are complete. No new
+  implementation milestone is selected; scope the next effort from the roadmap.
+- ADR-018 File Lister delivery is complete. Treat future File Lister
+  enhancements as a separate work effort with a new plan and acceptance scope.
 - Core stack: Tauri 2, Rust, SolidJS, TypeScript, Vite, Bun.
 - Default styling system: Tailwind CSS.
 - Prefer app-owned components; if accessible UI primitives are needed, prefer a small layer such as `kobalte` wrapped in Tycho-owned components.
-- Do not design a custom plugin API for MVP2 when `@codingame/monaco-vscode-api` is the intended direction.
+- MVP2 theme extensions are declarative-only. Do not add extension-code
+	execution or begin the MVP3 plugin runtime incidentally;
+	`@codingame/monaco-vscode-api` remains the intended MVP3 direction.
 
 ## Pull Request Expectations
 

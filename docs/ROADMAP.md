@@ -1,8 +1,13 @@
 # Tycho Roadmap – MVP1 through MVP5
 
-## Current Status (July 2026)
+## Current Status (August 2026)
 
-**MVP1 is complete.** Stage 1, Stage 2, Stage 3 (including multi-select/range-select), and Stage 4 are all complete — see `docs/STATUS.md` for the authoritative day-to-day status log. **MVP2 (Base File Manager Hardening) is now the active milestone** — see `docs/MVP2/README.md`. MVP3 (Plugin Platform), MVP4 (Advanced Workflows), and MVP5 (Remote & Device Support) remain planned.
+**MVP1 and MVP2 are complete.** See `docs/STATUS.md` for the authoritative
+day-to-day status. The selected standalone post-MVP2 workstream is
+**Cross-Platform Action Providers**: type-aware Tycho actions plus
+capability-bounded Windows Shell, KDE, GNOME/GIO, and macOS Services adapters.
+Its phased plan is `docs/PLANS/ACTION-PROVIDERS.md`. It does not start the
+planned executable MVP3 plugin platform.
 
 ## MVP1: Shell Foundation + File Manager Baseline ✅
 
@@ -39,7 +44,7 @@
 - 📋 0 TypeScript errors
 - 📋 Tree renders 50K+ files smoothly
 - 📋 All WAI-ARIA tree behaviors work
-- 📋 Drag-drop moves/copies files correctly
+- ✅ Drag-drop moves/copies files correctly within and across split panes
 
 #### Stage 3: File Management UI (Complete)
 - Stage 3.1 complete: sectioned explorer information architecture and location selection flow
@@ -169,13 +174,25 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 - Plugin-aware settings (JSON-schema per-plugin config) — deferred to MVP3
 - Advanced git integration in metadata/side panels — deferred to MVP4
 - Archive (zip/7z) browsing and editing — deferred to Post-MVP5 backlog
+- Settings module UX redesign — active follow-up after MVP2 Phase 11. The
+  first shell slice groups category navigation, adds category search, and
+  collapses the desktop sidebar into a horizontal rail at narrow window sizes
+  without changing profile-owned settings. Follow with information-density and
+  workflow improvements for Appearance and Extensions, then apply the model to
+  the remaining categories and complete targeted regression coverage.
+- Native startup splash screen — deferred follow-up after MVP2 Phase 11. Show
+  a small branded native window while the main webview and critical workspace
+  state initialize, then reveal the main window and close the splash through a
+  defined readiness handoff. It must remain accessible, never wait on
+  non-critical work such as extension discovery, and have a timeout/failure
+  path that still exposes the main window rather than trapping users at launch.
 
 ---
 
 ## MVP3: Plugin Platform & Selective VSX Integration
 
-**Status:** PLANNED  
-**Estimated Duration:** 8 weeks  
+**Status:** PLANNED
+**Estimated Duration:** 8 weeks
 **Target Release:** Q2 2026 (June)
 
 ### Goals
@@ -258,6 +275,8 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 ### Goals
 - Support dual-pane and dual-tab workflows (like Total Commander, Directory Opus)
 - Implement background file operation queue with progress UI
+- Refine explorer navigation and file-lister sorting/view controls through
+  focused UX discovery and implementation work
 - Add deep search capabilities (content + metadata)
 - Provide workspace mode presets (simple, intermediate, advanced, complex)
 - Add power-user comparison/verification tools (folder compare/sync, duplicate finder, checksum verification, flat/branch view)
@@ -281,6 +300,10 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 #### File Operation Queue
 - Background copy/move/delete/zip with progress display
 - Queue panel shows all pending and in-progress operations
+- Queue appears as a dedicated **File Operations** grouping in the bottom
+  panel, separate from terminal sessions and activity history
+- Conflicting operations wait in order when an earlier operation holds the
+  required source or destination path, rather than failing or racing
 - Pause, resume, cancel individual operations
 - Estimated time + throughput display
 - Error handling and retry logic
@@ -291,6 +314,55 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 - User can pause and resume without data loss
 - Cancel works without partial files left behind
 - Supports 1000+ file operations in queue
+
+#### File Lister and Explorer UX Refinements
+- The first standalone File Lister presentation refinement was implemented on
+  August 12, 2026. It restores the selected concepts' mode-specific hierarchy:
+  compact Clean capsules, Balanced's adaptive command bar, section-owned sort
+  actions in Section Focus, and a true collapsible Inspector side rail. It
+  preserves ADR-018's completed shared state/command architecture and does not
+  reopen the retired MVP2 implementation ledger. Linux Chromium behavior and
+  visual inspection are complete; refresh the four Edge/Windows layout
+  baselines on the configured Windows host before closing the workstream.
+- Additional File Lister enhancements remain separate future efforts. Define
+  their goals, interaction contract, acceptance evidence, and scope in a new
+  plan rather than extending ADR-018 or this presentation-only refinement.
+- Platform-appropriate permissions column, optional per profile, alongside
+  other user-configurable file metadata columns
+- Privileged filesystem operations for locations the desktop user cannot
+  modify. The application remains unprivileged; a clearly labelled,
+  user-confirmed operation must use a narrowly scoped platform authorization
+  helper. On Linux this should integrate with Polkit rather than run Tycho as
+  root or collect/cache a `sudo` password in the webview.
+- Elevated operations must validate the requested paths and operation kind,
+  show the exact affected paths before authorization, use a short-lived
+  authorization context, and return structured success/error results. The UI
+  must visibly distinguish normal from privileged operations and never treat
+  a successful terminal `sudo` command as elevation for file-manager actions.
+- A redesigned explorer-navigation experience, based on usability research and
+  concrete interaction prototypes rather than incremental styling alone
+- Improved sorting and view controls that make the active order, direction,
+  grouping, and display mode easy to discover and change from a file pane
+
+#### Tags in the Explorer Panel
+- A workspace-owned `Tags` section in the Explorer sidebar; each tag is a leaf
+  virtual location `tycho://tag/<id>`, mirroring the `tycho://library/<id>`
+  pattern that editable Libraries established in MVP2 (ADR-014)
+- Many-to-many: one file can carry several tags, and tagging never moves,
+  copies, or modifies the file
+- Tag assignment from the file-list context menu across a whole selection, an
+  optional `Tags` metadata column, and a `tag:` filter in Advanced Search
+- Storage strategy is an open decision: a portable Tycho-owned sidecar index
+  (recommended default) versus native metadata (NTFS alternate data streams,
+  Linux extended attributes, macOS Finder tags) versus a hybrid that indexes
+  locally and optionally writes through for interoperability
+- Full specification and open questions: [MVP4 → Tags in the Explorer Panel](MVP4/README.md)
+
+**Acceptance Criteria:**
+- Tag create/rename/recolor/delete updates the sidebar and open file lists live
+- Opening a tag lists every assigned path; missing paths are skipped, not errors
+- Assignments persist across restart and travel with workspace profiles
+- Deleting a tag or an assignment never touches the file on disk
 
 #### Advanced Search
 - Global regex content search

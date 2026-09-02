@@ -1,142 +1,69 @@
-# Tycho Quick Start – 5-Minute Setup
+# Tycho Quick Start
 
 ## Prerequisites
 
-- **Bun** 1.0+ (install from [bun.sh](https://bun.sh))
-- **Rust** 1.70+ (install from [rustup.rs](https://rustup.rs))
-- **OS:** Linux, macOS, or Windows
-- **Hardware:** 2GB RAM, 500MB free disk space
+- Bun
+- Rust and Cargo
+- Linux, macOS, or Windows with the platform prerequisites required by Tauri
 
-## Step 1: Clone the Repository
+## Install And Run
 
-```bash
-git clone https://github.com/yourusername/tycho-tauri.git
-cd tycho-tauri
-```
-
-## Step 2: Install Dependencies
+From the repository root:
 
 ```bash
 bun install
+bun run dev:tauri
 ```
 
-**Expected output:**
-```
-✔ Saved lockfile bun.lockb
-installed 47 packages
-```
+`dev:tauri` is the primary desktop-development workflow. It starts the Vite
+development server and launches the Tauri application with hot reload.
 
-## Step 3: Start Development Server
+For a web-only UI iteration, use:
 
 ```bash
-bun run tauri dev
+bun run dev:web
 ```
 
-**Expected output:**
-```
-> tauri dev
-INFO  [tauri] Starting development server on http://localhost:1420
-INFO  [tauri] Waiting for dev server to start...
-INFO  [tauri] Window created successfully
-```
+Web mode deliberately does not provide native filesystem, terminal, or
+platform-theme functionality.
 
-A desktop window should open showing Tycho's shell with an empty file tree (no workspace loaded yet).
+## Validate A Change
 
-## Step 4: Open a File Directory
-
-1. **In the file tree panel (left sidebar):** Click the root icon/folder
-2. **Enter a path:** Type `/home/yourusername/Projects` (or any directory)
-3. **Press Enter:** The tree loads and displays files/folders
-
-Alternatively, expand "Pinned" in the tree to find quick access directories.
-
-## Next Steps
-
-### Explore the UI
-
-- **Left Panel:** File tree (folders and files)
-- **Center Panel:** File list (details view)
-- **Top Tabs:** Multiple open directories
-- **Bottom:** Status bar (free space, selection info)
-- **Activity Bar (far left):** Toggle sidebar views (file tree, search, git)
-
-### Try Keyboard Navigation
-
-- **Arrow Up/Down:** Navigate tree
-- **Arrow Right:** Expand folder
-- **Arrow Left:** Collapse folder
-- **Enter:** Open file/folder (depends on app context)
-- **Space:** Select item
-- **Ctrl+A:** Select all
-
-### Run Tests
+Run the narrowest relevant validation first. The common checks are:
 
 ```bash
-bun test
+bun run typecheck
+bun run test:ts
+bun run test:solid-tree
+cargo test --manifest-path src-tauri/Cargo.toml
+bunx playwright test --project=edge --workers=4
+bun run build
 ```
 
-**Expected output:**
-```
-✓ packages/solid-tree/src/tree.test.ts (148 tests) 1234.5ms
-✓ src/stores.test.ts (42 tests) 567.8ms
-----  ✓ 190 tests completed in 1.8s
-```
-
-### Build for Production
+For desktop packaging, run:
 
 ```bash
-bun run tauri build
+bun run build:tauri
 ```
 
-**Output location:**
-- **Windows:** `src-tauri/target/release/tycho-tauri.exe`
-- **macOS:** `src-tauri/target/release/app/build/Tycho.app`
-- **Linux:** `src-tauri/target/release/tycho-tauri`
+See [SCRIPT-COMMANDS.md](SCRIPT-COMMANDS.md) for the complete script catalog
+and [AGENTS/CODING-GUARDRAILS.md](AGENTS/CODING-GUARDRAILS.md) for test-harness
+constraints.
+
+## Start Reading
+
+1. [STATUS.md](STATUS.md) for the active delivery state.
+2. [MVP2/README.md](MVP2/README.md) for the current milestone.
+3. [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md) before
+   changing cross-layer behavior.
+4. [AGENTS/WORKFLOW.md](AGENTS/WORKFLOW.md) for the expected change workflow.
 
 ## Troubleshooting
 
-### Issue: `error: Rust compiler not found`
-**Solution:**
-```bash
-rustup update
-```
-
-### Issue: Tauri dev server won't start
-**Solution:**
-1. Kill any existing process on port 1420: `lsof -ti:1420 | xargs kill -9`
-2. Clear Vite cache: `rm -rf node_modules/.vite`
-3. Run `bun run tauri dev` again
-
-### Issue: File tree is slow or empty
-**Solution:**
-1. Open the browser console (F12)
-2. Check for errors in the Network or Console tab
-3. Ensure the path you entered exists: `ls /your/path`
-4. Restart dev server: `bun run tauri dev`
-
-### Issue: `bun: command not found`
-**Solution:**
-```bash
-curl https://bun.sh/install | bash
-export PATH="$HOME/.bun/bin:$PATH"  # Add to ~/.bashrc or ~/.zshrc
-```
-
-## Next: Read the Documentation
-
-After you've got the dev server running:
-
-1. **[Architecture Overview](ARCHITECTURE.md)** – How Tycho is structured
-2. **[MVP1 Documentation](MVP1/)** – What's been built and how
-3. **[Roadmap](ROADMAP.md)** – What's planned next
-
-## Ask for Help
-
-- **TypeScript error?** Run `bun run build` to see all type errors
-- **Test failure?** Run `bun test -- --bail` to stop at first failure
-- **Git workflow?** See [CONTRIBUTING.md](CONTRIBUTING.md)
-
----
-
-**Setup Time:** ~5 minutes  
-**Disk Space Used:** ~200MB (node_modules + Rust build)  
-**Next Step:** Explore the file tree and read [MVP1/ docs](MVP1/)
+- **Tauri does not start:** confirm the platform-specific Tauri prerequisites,
+  then retry `bun run dev:tauri`.
+- **Type or build failure:** run `bun run typecheck` before a full build to
+  isolate TypeScript diagnostics.
+- **E2E failure:** run the `edge` project invocation shown above; do not assume
+  a Chromium project exists.
+- **Native behavior missing in web mode:** use `bun run dev:tauri` instead.

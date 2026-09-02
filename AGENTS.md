@@ -1,21 +1,107 @@
 # Tycho Agent Entry
 
-This repository keeps shared agent context in markdown under [docs/AGENTS/README.md](docs/AGENTS/README.md).
+> **Session briefing — last reviewed August 12, 2026.** The latest work is a
+> documentation consolidation that is still uncommitted. Inspect `git status`
+> and preserve the existing working tree before editing or restoring docs.
+> This file is a concise entry point, not a competing source of truth; confirm
+> current details in [docs/STATUS.md](docs/STATUS.md) and
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Start here for any non-trivial task:
+## Project Context
+
+Tycho is a cross-platform, keyboard-first file manager for power users. Its
+core stack is Tauri 2 and Rust for native services, with SolidJS, TypeScript,
+Vite, Bun, and Tailwind CSS for the desktop UI. Keep native capability behind
+small, typed Tauri IPC boundaries; keep frontend state in explicit Solid
+signals and stores.
+
+MVP1 and **MVP2: Base File Manager Hardening** are complete. No new
+implementation milestone is selected. The shell, filesystem tree, file lister,
+tabs, file operations, persistence, named workspace profiles, batch rename,
+Open With, and final accessibility/polish work are delivered. Do not start MVP3
+executable plugin-platform work unless the task explicitly requires it.
+
+## Work Completed Recently
+
+- **Latest session — documentation consolidation:** stale baseline reports,
+  the MVP1-only test ledger, accumulated historical session snapshots, the
+  completed icon-theming plan, and unselected rendering experiments were
+  retired to Git history. The completed ADR-018 File Lister implementation
+  plan and manual acceptance artifacts are also retired; their maintained
+  contracts remain in Status, Architecture, Decisions, MVP2, and the user
+  manual. These changes are intentionally uncommitted; do not restore retired
+  files unless they become maintained sources of truth again.
+- All 11 MVP2 phases are complete, including batch/multi-rename, customizable
+  Open With, settings-driven main-toolbar customization, accessibility, final
+  polish, and regression validation.
+- The declarative theme-extension workstream is complete. Tycho can install,
+  list, and remove supported VS Code-compatible **color, file-icon, and
+  product-icon themes** from a local `.vsix` or opt-in Open VSX browser.
+  Rust owns archive validation, storage, and network access; extension code is
+  never executed. This is not the future MVP3 plugin runtime.
+- Theme support includes built-in themes, System mode, local data-only theme
+  packs, and read-only Omarchy synchronization on Linux. Appearance and
+  complete settings snapshots persist per workspace profile.
+- Current documented validation baseline is clean: TypeScript, production
+  desktop build, diagnostics, and `git diff --check`; 548 frontend unit tests,
+  148 `solid-tree` tests, 111 Rust tests, and 93 deterministic Edge E2E tests.
+
+Use [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) for the
+current handoff and surviving constraints, [docs/HISTORY.md](docs/HISTORY.md)
+for the retirement policy, and Git history for removed implementation or
+debugging detail.
+
+## Deferred And Future Work
+
+1. Select and scope the next implementation effort from the roadmap. Future
+  File Lister enhancements are a separate workstream and do not reopen ADR-018.
+2. **Platform follow-up:** validate the experimental copy-only AppKit external
+  drag-out bridge on a real Mac (Finder, desktop, editor, edge/Alt handoff,
+  multi-file drag, and cancellation) before describing it as supported.
+  Windows OLE drag-out is established; Linux GTK/Wayland has passed manual
+  Omarchy/Hyprland validation.
+
+Do not pull deferred MVP3–MVP5 work into these items. Consult
+[docs/ROADMAP.md](docs/ROADMAP.md) and Git history when older context is needed.
+
+## Start-of-Session Checklist
+
+For every non-trivial task, read these in order:
 
 1. [docs/STATUS.md](docs/STATUS.md)
 2. [docs/AGENTS/PROJECT-SUMMARY.md](docs/AGENTS/PROJECT-SUMMARY.md)
 3. [docs/AGENTS/CURRENT-STATE.md](docs/AGENTS/CURRENT-STATE.md)
 4. [docs/AGENTS/CODING-GUARDRAILS.md](docs/AGENTS/CODING-GUARDRAILS.md)
 5. [docs/AGENTS/WORKFLOW.md](docs/AGENTS/WORKFLOW.md)
+6. [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md)
+7. The relevant milestone document — normally [docs/MVP2/README.md](docs/MVP2/README.md).
 
-Primary project references:
+Then consult the applicable source of truth:
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- [docs/DECISIONS.md](docs/DECISIONS.md)
-- [docs/DEVELOPMENT-TOOLS.md](docs/DEVELOPMENT-TOOLS.md)
-- [docs/ROADMAP.md](docs/ROADMAP.md)
-- [docs/MVP1/README.md](docs/MVP1/README.md)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for ownership and IPC design
+- [docs/DECISIONS.md](docs/DECISIONS.md) for established decisions and ADRs
+- [docs/DEVELOPMENT-TOOLS.md](docs/DEVELOPMENT-TOOLS.md) before dependencies or toolchain changes
+- [docs/THEMING.md](docs/THEMING.md) for appearance, theme packs, or declarative extensions
+- [docs/HISTORY.md](docs/HISTORY.md) before restoring retired documentation
+- [docs/ROADMAP.md](docs/ROADMAP.md) for milestone boundaries and deferrals
 
-Project-specific instruction files should remain adapters to these markdown docs, not separate sources of truth.
+## Non-Negotiable Guardrails
+
+- Keep changes small, scoped, and reviewable; update the relevant shared
+  documentation whenever behavior, scope, architecture, or workflow changes.
+- Use Tailwind and app-owned controls by default. Do not add a large UI
+  framework; consider `kobalte` only for a concrete accessible-primitive need.
+- Validate and sanitize every filesystem path at Rust command boundaries; do
+  not use panic-based command control flow. On Windows, remove `\\?\` verbatim
+  prefixes before a canonicalized path reaches shell, OS, clipboard, or drag
+  APIs.
+- Do not add module-level `@tauri-apps/api` imports other than `core` to
+  components that render in web-mode tests. Use a lazy, runtime-guarded import
+  with error handling instead.
+- Preserve the declarative extension security boundary: no extension
+  JavaScript, native code, webviews, arbitrary redirects, or TLS bypass.
+- Never discard, reset, or overwrite unrelated working-tree changes. The
+  current documentation consolidation is intentionally uncommitted.
+
+Project-specific instruction files must remain thin adapters to the shared
+markdown documentation above, rather than separate sources of truth.

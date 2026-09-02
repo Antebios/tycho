@@ -1,36 +1,20 @@
-import { For, JSX, Show, createSignal } from "solid-js";
-import {
-  AiOutlineArrowLeft,
-  AiOutlineArrowRight,
-  AiOutlineArrowDown,
-} from "solid-icons/ai";
+import { For, JSX, Show, createSignal, createMemo } from "solid-js";
 import {
   panelStore,
   type ModuleId,
   type ModuleDock,
-  type ViewId,
 } from "../state/panelStore";
 import { dragState } from "../state/dragState";
 import { settingsStore } from "../state/settingsStore";
-
-interface ActivityAction {
-  id: ViewId;
-  label: string;
-  icon: string;
-}
-
-const actions: ActivityAction[] = [
-  { id: "file-tree", label: "Explorer", icon: "folder_open" },
-  { id: "search", label: "Search", icon: "search" },
-  { id: "git", label: "Git", icon: "account_tree" },
-  { id: "home", label: "Home", icon: "home" },
-];
-
-const bottomActions: ActivityAction[] = [
-  { id: "details", label: "Details", icon: "info" },
-  { id: "preview", label: "Preview", icon: "visibility" },
-  { id: "tasks", label: "Tasks", icon: "terminal" },
-];
+import { settingsDialogState } from "../state/settingsDialogState";
+import { activityHistoryStore } from "../state/activityHistoryStore";
+import { ProfileSwitcher } from "./ProfileSwitcher";
+import { ProductIcon } from "./ProductIcon";
+import {
+  ACTIVITY_BAR_MODULE_META,
+  resolveActivityBarIcon,
+  visibleActivityBarModules,
+} from "../utils/activityBarConfigHelpers";
 
 export function ActivityBar(): JSX.Element {
   const [contextMenu, setContextMenu] = createSignal<{
@@ -39,6 +23,11 @@ export function ActivityBar(): JSX.Element {
     y: number;
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+
+  const visibleModules = createMemo(() =>
+    visibleActivityBarModules(settingsStore.state.activityBarConfig),
+  );
+
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
     event.stopPropagation();
@@ -67,48 +56,36 @@ export function ActivityBar(): JSX.Element {
     dragState.end();
   };
 
-  const renderLauncher = (action: ActivityAction) => {
-    const isModule = action.id !== "home";
+  const renderModule = (moduleId: ModuleId) => {
+    const meta = ACTIVITY_BAR_MODULE_META[moduleId];
+    const icon = () =>
+      resolveActivityBarIcon(settingsStore.state.activityBarConfig, moduleId);
 
     const isActive = () => {
-      if (action.id === "home") {
-        return panelStore.state.panels.center.activeView === "home";
-      }
-
-      const dock = panelStore.state.moduleDock[action.id as ModuleId];
-      return panelStore.state.activeByDock[dock] === action.id;
-    };
-
-    const onClick = () => {
-      if (action.id === "home") {
-        panelStore.setActiveView("center", "home");
-        return;
-      }
-
-      panelStore.toggleModule(action.id as ModuleId);
+      const dock = panelStore.state.moduleDock[moduleId];
+      return panelStore.state.activeByDock[dock] === moduleId;
     };
 
     return (
       <button
         class={`activity-btn ${isActive() ? "is-active" : ""}`}
         classList={{
-          "is-dragged": dragState.current() === action.id,
+          "is-dragged": dragState.current() === moduleId,
         }}
-        onClick={onClick}
-        onContextMenu={(e) =>
-          isModule ? handleContextMenu(e, action.id as ModuleId) : undefined
-        }
-        onDragStart={
-          isModule
-            ? (e: DragEvent) => handleDragStart(action.id as ModuleId, e)
-            : undefined
-        }
+        onClick={() => panelStore.toggleModule(moduleId)}
+        onContextMenu={(e) => handleContextMenu(e, moduleId)}
+        onDragStart={(e: DragEvent) => handleDragStart(moduleId, e)}
         onDragEnd={handleDragEnd}
-        draggable={isModule}
-        title={action.label}
-        aria-label={action.label}
+        draggable
+        title={meta.label}
+        aria-label={meta.label}
       >
-        <span class="material-symbols-outlined">{action.icon}</span>
+        <ProductIcon icon={icon()} />
+        <Show when={moduleId === "history" && activityHistoryStore.unreadCount() > 0}>
+          <span class="activity-btn-badge">
+            {Math.min(activityHistoryStore.unreadCount(), 99)}
+          </span>
+        </Show>
       </button>
     );
   };
@@ -116,18 +93,10 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <div class="activity-bar-section">
-        <For each={actions}>{(action) => renderLauncher(action)}</For>
+        <For each={visibleModules()}>{(moduleId) => renderModule(moduleId)}</For>
       </div>
 
-      <div class="activity-bar-divider" />
-
       <div class="activity-bottom">
-        <For each={bottomActions}>
-          {(action) => renderLauncher(action)}
-        </For>
-
-        <div class="activity-bar-divider" />
-
         <button
           class={`activity-btn${settingsOpen() ? " is-active" : ""}`}
           title="Settings"
@@ -135,12 +104,10 @@ export function ActivityBar(): JSX.Element {
           aria-expanded={settingsOpen()}
           onClick={() => setSettingsOpen((v) => !v)}
         >
-          <span class="material-symbols-outlined">settings</span>
+          <ProductIcon icon="settings-gear" />
         </button>
 
-        <button class="activity-btn" title="Account" aria-label="Account">
-          <span class="material-symbols-outlined">account_circle</span>
-        </button>
+        <ProfileSwitcher />
       </div>
 
       <Show when={settingsOpen()}>
@@ -175,6 +142,16 @@ export function ActivityBar(): JSX.Element {
             />
             Show split-pane "✕ Close" button
           </label>
+          <button
+            class="settings-popover-more"
+            type="button"
+            onClick={() => {
+              setSettingsOpen(false);
+              settingsDialogState.open();
+            }}
+          >
+            More settings…
+          </button>
         </div>
       </Show>
 
@@ -198,7 +175,7 @@ export function ActivityBar(): JSX.Element {
                 onClick={() => moveModuleTo("left")}
               >
                 <span class="context-menu-icon">
-                  <AiOutlineArrowLeft size={16} />
+                  <ProductIcon icon="arrow-left" />
                 </span>
                 Move to Primary (Left)
               </button>
@@ -207,7 +184,7 @@ export function ActivityBar(): JSX.Element {
                 onClick={() => moveModuleTo("right")}
               >
                 <span class="context-menu-icon">
-                  <AiOutlineArrowRight size={16} />
+                  <ProductIcon icon="arrow-right" />
                 </span>
                 Move to Secondary (Right)
               </button>
@@ -216,9 +193,43 @@ export function ActivityBar(): JSX.Element {
                 onClick={() => moveModuleTo("bottom")}
               >
                 <span class="context-menu-icon">
-                  <AiOutlineArrowDown size={16} />
+                  <ProductIcon icon="arrow-down" />
                 </span>
                 Move to Bottom
+              </button>
+              <div class="context-menu-divider" />
+              <button
+                class="context-menu-item"
+                onClick={() => {
+                  settingsStore.moveActivityBarModule(menu().moduleId, "up");
+                  closeContextMenu();
+                }}
+              >
+                <span class="context-menu-icon">
+                  <ProductIcon icon="arrow-up" />
+                </span>
+                Move Up in Activity Bar
+              </button>
+              <button
+                class="context-menu-item"
+                onClick={() => {
+                  settingsStore.moveActivityBarModule(menu().moduleId, "down");
+                  closeContextMenu();
+                }}
+              >
+                <span class="context-menu-icon">
+                  <ProductIcon icon="arrow-down" />
+                </span>
+                Move Down in Activity Bar
+              </button>
+              <button
+                class="context-menu-item"
+                onClick={() => {
+                  settingsStore.toggleActivityBarModuleHidden(menu().moduleId);
+                  closeContextMenu();
+                }}
+              >
+                Hide from Activity Bar
               </button>
             </div>
           </>
@@ -227,3 +238,4 @@ export function ActivityBar(): JSX.Element {
     </nav>
   );
 }
+

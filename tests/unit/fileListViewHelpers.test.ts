@@ -4,11 +4,66 @@ import {
   buildChildPath,
   buildErrorFeedbackMessage,
   buildPasteSuccessMessage,
+  suppressMiddleClickAutoscroll,
 } from "../../src/mainview/utils/fileListViewHelpers";
 import type {
   FileOperationRequest,
   FileOperationResponse,
 } from "../../src/types/tauri.types";
+
+// UT-FILELIST-010
+// Regression: Chromium starts middle-click autoscroll on mousedown inside a
+// scrollable pane and then swallows the matching mouseup, so `auxclick` never
+// fires and middle-click-to-open-in-a-new-tab silently did nothing.
+describe("suppressMiddleClickAutoscroll", () => {
+  function setup() {
+    document.body.innerHTML = `
+      <div id="pane">
+        <table><tbody>
+          <tr id="row" data-file-entry data-file-path="/docs" data-file-directory="true">
+            <td id="cell">docs</td>
+          </tr>
+        </tbody></table>
+        <div id="empty">blank space</div>
+      </div>
+    `;
+    return {
+      cell: document.getElementById("cell")!,
+      empty: document.getElementById("empty")!,
+    };
+  }
+
+  function press(target: Element, button: number) {
+    const event = new MouseEvent("mousedown", {
+      button,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    suppressMiddleClickAutoscroll(event);
+    return event;
+  }
+
+  it("cancels the default for a middle-click on a file entry", () => {
+    const { cell } = setup();
+    expect(press(cell, 1).defaultPrevented).toBe(true);
+  });
+
+  it("leaves left-clicks on a file entry alone", () => {
+    const { cell } = setup();
+    expect(press(cell, 0).defaultPrevented).toBe(false);
+  });
+
+  it("leaves right-clicks on a file entry alone", () => {
+    const { cell } = setup();
+    expect(press(cell, 2).defaultPrevented).toBe(false);
+  });
+
+  it("keeps autoscroll working when the middle-click misses a file entry", () => {
+    const { empty } = setup();
+    expect(press(empty, 1).defaultPrevented).toBe(false);
+  });
+});
 
 // UT-FILELIST-001
 describe("validateLeafName", () => {

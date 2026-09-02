@@ -1,17 +1,23 @@
 import { JSX, Show } from "solid-js";
 import type { PanelConfig, DockSide, ModuleId } from "../state/panelStore";
+import { ProductIcon } from "./ProductIcon";
+import type { ProductIconId } from "../utils/productIconIds";
 
 type DockTarget = Exclude<DockSide, "center">;
 
-const dockOptions: Array<{ side: DockTarget; icon: string; label: string }> = [
-  { side: "left", icon: "west", label: "Dock left" },
-  { side: "right", icon: "east", label: "Dock right" },
-  { side: "bottom", icon: "south", label: "Dock bottom" },
+const dockOptions: Array<{
+  side: DockTarget;
+  icon: ProductIconId;
+  label: string;
+}> = [
+  { side: "left", icon: "layout-sidebar-left", label: "Dock left" },
+  { side: "right", icon: "layout-sidebar-right", label: "Dock right" },
+  { side: "bottom", icon: "layout-panel", label: "Dock bottom" },
 ];
 
 interface PanelProps {
   panel: PanelConfig;
-  onToggleCollapse: () => void;
+  onToggleCollapse?: () => void;
   onToggleVisible?: () => void;
   onDockChange?: (dockSide: DockTarget) => void;
   moduleId?: ModuleId;
@@ -80,23 +86,25 @@ export function Panel(props: PanelProps): JSX.Element {
                   title={option.label}
                   aria-label={option.label}
                 >
-                  <span class="material-symbols-outlined">{option.icon}</span>
+                  <ProductIcon icon={option.icon} />
                 </button>
               ))}
             </div>
           </Show>
-          <button
-            class="panel-btn"
-            onClick={props.onToggleCollapse}
-            title={props.panel.collapsed ? "Expand" : "Collapse"}
-            aria-label={
-              props.panel.collapsed ? "Expand panel" : "Collapse panel"
-            }
-          >
-            <span class="material-symbols-outlined">
-              {props.panel.collapsed ? "unfold_more" : "unfold_less"}
-            </span>
-          </button>
+          <Show when={props.onToggleCollapse}>
+            <button
+              class="panel-btn"
+              onClick={props.onToggleCollapse}
+              title={props.panel.collapsed ? "Expand" : "Collapse"}
+              aria-label={
+                props.panel.collapsed ? "Expand panel" : "Collapse panel"
+              }
+            >
+              <ProductIcon
+                icon={props.panel.collapsed ? "chevron-down" : "chevron-up"}
+              />
+            </button>
+          </Show>
         </div>
       </header>
       <Show when={!props.panel.collapsed}>

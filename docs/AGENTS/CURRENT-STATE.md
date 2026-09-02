@@ -2,7 +2,25 @@
 
 ## MVP1 Reality
 
-MVP1 is complete. MVP2 (Base File Manager Hardening) is the active milestone — see `docs/MVP2/README.md` and `docs/STATUS.md`.
+MVP1 and MVP2 (Base File Manager Hardening) are complete. No new implementation
+milestone is selected; see `docs/ROADMAP.md` and `docs/STATUS.md` before
+starting another workstream.
+
+## Declarative Theme Extensions (July 29, 2026)
+
+Phases 5 and 6 of the icon-theming handoff are implemented. The desktop app can
+install and remove supported declarative color/file-icon/product-icon themes
+from a local `.vsix` and, after opt-in, Open VSX. A successful install refreshes
+Appearance options and applies the first contribution in every supported theme
+slot. Open VSX transport is native-owned and keeps the registry/network trust
+policy out of the frontend.
+
+This is expressly not MVP3 plugin execution: extension code, commands,
+webviews, and arbitrary extension APIs remain unavailable. Phase 7 validation
+is complete: the registry E2E flow is deterministic and offline, extraction
+limits and SVG handling have native regression coverage, and Appearance E2E
+checks icon picker persistence plus Settings-dialog resizing. See
+`docs/THEMING.md` and ADR-017.
 
 - Stage 1 shell foundation is substantially complete and in stabilization
 - Stage 2 tree/navigation is **complete**: `FileTreeView` is wired to `@tycho/solid-tree`, loads real filesystem data via Tauri IPC, and keyboard/expand/collapse interactions are verified
@@ -35,6 +53,9 @@ MVP1 is complete. MVP2 (Base File Manager Hardening) is the active milestone —
 - Rename/delete/new file/new folder are verified working end-to-end
 - Copy/cut operations are available through context menus and keyboard clipboard shortcuts
 - File list supports Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V for clipboard file operations
+- In split mode, file clipboard shortcuts are pane-aware: the secondary pane
+  can supply copy/cut selections, and paste targets whichever pane was most
+  recently clicked/focused rather than defaulting to the primary directory
 - Web mode intentionally does not perform native file listing; it shows non-Tauri fallback messaging
 
 ## Test Infrastructure Status (May 7, 2026)
@@ -45,6 +66,40 @@ MVP1 is complete. MVP2 (Base File Manager Hardening) is the active milestone —
 - Quality gate: `bun run test:ts` now verifies 65 TypeScript unit tests, including 12 workspace snapshot helper cases and 8 workspace profile helper cases
 - Persistence coverage: pure fallback validation, browser-level reload restore, and per-tab view state assertions verified
 - No regressions; full suite green
+
+## Current Test Baseline (August 5, 2026)
+
+The May 7 counts above are a historical MVP1 snapshot. Current totals:
+
+- `bunx tsc --noEmit` — clean
+- `bun run test:ts` — 373 unit tests across 24 files
+- `bun run test:solid-tree` — 148 tests across 6 files
+- `cargo test --manifest-path src-tauri/Cargo.toml` — 69 tests
+- `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` — clean
+- `bunx playwright test --project=edge --workers=4` — 138 E2E tests (Windows Edge run complete)
+
+The retired MVP1-only test tracker did not cover these later specs. For the
+current, authoritative validation baseline, see `docs/STATUS.md`.
+
+## External Drag-Out (July 25, 2026)
+
+- Linux drag-out no longer immediately returns `Unsupported`: the native Rust
+  path uses Tauri's existing GTK 3 backend to offer selected canonical paths
+  through `text/uri-list` and text targets from the embedded WebKit widget.
+- Manual Omarchy/Hyprland validation has passed for the exercised drag/drop
+  scenarios. GTK selects the active Linux display backend, so no X11-specific
+  source is required.
+- The implementation is target-gated to Linux and retains the separate Windows
+  OLE `CF_HDROP` path. An experimental macOS AppKit source now starts a
+  copy-only `NSDraggingSession` from Tauri's native view when a live left-button
+  event is available; it remains unverified without a macOS test environment.
+- `fileDragState` now refreshes its preview and spring-load target during edge
+  auto-scroll; native cancellation produces an informational toast.
+- Verified so far: `bun run typecheck`, `bun run test:ts` (373 tests), focused
+  Rust external-drag tests (3 tests), and `cargo clippy --lib -- -D warnings`.
+- Still required: native macOS validation against Finder, desktop, and editor
+  targets, including edge/Alt handoff, multi-file drag, and cancellation. Do
+  not describe macOS support as complete until that matrix passes.
 
 ## Stage 4 Current Baseline (May 7, 2026)
 

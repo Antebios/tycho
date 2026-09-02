@@ -6,8 +6,8 @@ import { GitView } from "./GitView";
 import { DetailsView } from "./DetailsView";
 import { PreviewView } from "./PreviewView";
 import { TasksView } from "./TasksView";
-import { HomeView } from "./HomeView";
 import { FileListView } from "./FileListView";
+import { HistoryView } from "./HistoryView";
 
 export type ViewComponent = () => JSX.Element;
 
@@ -18,6 +18,6 @@ export const viewRegistry: Record<ViewId, ViewComponent> = {
   details: DetailsView,
   preview: PreviewView,
   tasks: TasksView,
-  home: HomeView,
   "file-list": FileListView,
+  history: HistoryView,
 };

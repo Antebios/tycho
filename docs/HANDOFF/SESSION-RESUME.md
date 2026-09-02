@@ -1,327 +1,367 @@
-# Session Resume Guide - Tycho MVP1
-
-## Latest Session Snapshot (May 12, 2026 — Stage 3.4 App-Native File Operation Dialogs)
-
-This file is the authoritative resume point for the latest implementation pass.
-
-## Current MVP1 Stage Status
-
-- Stage 1: Complete (stabilizing)
-- Stage 2: Complete
-- Stage 3: Complete functionally; Stage 3.4 polish still remains
-- Stage 4: **Complete**
-  - Panel persistence: complete
-  - Workspace/tab persistence: complete
-  - Per-tab view state persistence: complete
-  - Snapshot migration contract: complete
-  - Named workspace profile persistence: complete (store/action layer)
-  - User-facing profile UI: complete (Header.tsx controls)
-  - Profile E2E coverage: complete (E2E-PERSIST-003)
-
-## What Was Completed Today (May 12)
-
-### 1. App-native file operation dialogs in FileListView.tsx
-
-- Replaced browser-native `window.prompt` / `window.confirm` in rename/delete/new file/new folder flows with app-native modal dialogs
-- Added `operationDialog` state model with explicit kinds (`rename`, `delete`, `newFile`, `newFolder`)
-- Added submit/cancel lifecycle with Enter/Escape handling, submit guards, and context-aware button labels
-- Added focus management: input focus/select for name dialogs; confirm-button focus for delete dialogs
-
-### 2. Modal UX polish in FileListView.css
-
-- Added modal overlay, panel, animation, and action button styling
-- Added delete danger-state treatment for both message and confirm action
-- Added input invalid-state styling and inline validation message styling
-
-### 3. Updated E2E coverage for app-native dialogs
-
-- Updated `tests/e2e/file-operations.spec.ts` to remove prompt/confirm stubs
-- Tests now interact directly with app-native modal controls for rename/delete/new file/new folder
-- Existing persistence coverage remains green, including profile save/load/delete flow
-
-### 4. Documentation updated
-
-- `docs/STATUS.md`
-- `docs/MVP1/STAGE-3-FILE-UI.md`
-- `docs/AGENTS/CURRENT-STATE.md`
-- `docs/HANDOFF/SESSION-RESUME.md` (this file)
-
-## Validation Completed Today
-
-- `bun run test:rust` ✓ — 14 Rust unit tests passing
-- `bun run test:solid-tree` ✓ — 148 solid-tree tests passing
-- `bun run test:ts` ✓ — 65 TypeScript unit tests passing
-- `bun run test:e2e -- tests/e2e/file-operations.spec.ts` ✓ — 4/4 passing
-- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` ✓ — 3/3 passing
-- `bun run build` ✓ — clean production build
-
-## What Is User-Visible Right Now
-
-- Rename/delete/new file/new folder flows are now app-native dialogs
-- Delete actions now present explicit danger messaging in the dialog
-- Name-based dialogs show inline validation for invalid names and unchanged rename targets
-
-## Files Changed Today
-
-### Code
-
-- `src/mainview/components/views/FileListView.tsx`
-- `src/mainview/components/views/FileListView.css`
-
-### Tests
-
-- `tests/e2e/file-operations.spec.ts`
-
-### Docs
-
-- `docs/STATUS.md`
-- `docs/MVP1/STAGE-3-FILE-UI.md`
-- `docs/AGENTS/CURRENT-STATE.md`
-- `docs/HANDOFF/SESSION-RESUME.md`
-
-## Architectural Notes To Preserve
-
-- Keep profile storage separate from the active workspace snapshot storage.
-  - Active workspace key: `tycho:workspace-state`
-  - Profile storage key: `tycho:workspace-profiles`
-- Keep profile loading orchestration outside `workspaceStore`.
-  - `workspaceStore` owns persisted state.
-  - `workspaceProfileActions` coordinates application across tabs/explorer/file-list.
-- Do not reintroduce reactive coupling between `FileListView` load effects and persisted `tabViewState`.
-  - Continue using `untrack(() => ...)` around restore reads.
-
-## What Remains Next
-
-### Remaining MVP1 work
-
-1. Stage 3.4 final polish: continue refining dialog UX copy/interaction details and add any desired component-level coverage.
-2. User preference framework — deferred to MVP1/MVP3 boundary decision.
-
-## Recommended Resume Checklist
-
-1. Read `docs/STATUS.md`
-2. Read `docs/AGENTS/CURRENT-STATE.md`
-3. Read `docs/MVP1/STAGE-3-FILE-UI.md` (Stage 3.4 scope)
-4. Run:
-
-```bash
-bun run test:ts
-bun run build
-```
-
-5. Decide whether any additional Stage 3.4 UX refinements are needed before MVP1 closeout.
-
-## Suggested First File To Open
-
-- `src/mainview/components/views/FileListView.tsx`
-
-Reason: File operation dialogs now live here and remain the primary Stage 3.4 refinement surface.
-
-## Current Expected Baseline
-
-- `bun run test:ts` passes (65 tests)
-- `bun run test:e2e -- tests/e2e/file-operations.spec.ts` passes (4 tests)
-- `bun run test:e2e -- tests/e2e/workspace-persistence.spec.ts` passes (3 tests)
-- `bun run build` passes
-- Workspace persistence and file operation UX behavior both work end-to-end
-
-## Latest Session Snapshot (April 28, 2026 — Stage 4 Snapshot Migration + Named Profile Persistence)
-
-This file is the authoritative resume point for the latest implementation pass.
-
-## Current MVP1 Stage Status
-
-- Stage 1: Complete (stabilizing)
-- Stage 2: Complete
-- Stage 3: Complete functionally; Stage 3.4 polish still remains
-- Stage 4: Partial
-  - Panel persistence: complete
-  - Workspace/tab persistence: complete
-  - Per-tab view state persistence: complete
-  - Snapshot migration contract: complete
-  - Named workspace profile persistence: implemented at the store/action layer
-  - Remaining Stage 4 gap: user-facing profile UI/command surface + integration/E2E profile coverage
-
-## What Was Completed Today (April 28)
-
-### 1. Snapshot migration contract
-
-- Bumped `WORKSPACE_STATE_VERSION` from `1` to `2`
-- Added explicit version migration flow in `src/mainview/utils/workspaceStoreHelpers.ts`
-- Supported restore behavior now is:
-  - unversioned legacy snapshot -> v1 -> v2
-  - v1 snapshot -> v2
-  - unsupported future version -> safe default snapshot
-- `normalizeWorkspaceSnapshot()` now always returns the current version after normalization
-
-### 2. Named workspace profile persistence
-
-- Added `src/mainview/utils/workspaceProfilesHelpers.ts`
-- Added profile model and helpers:
-  - `WorkspaceProfile`
-  - `WorkspaceProfilesState`
-  - `normalizeProfileName()`
-  - `normalizeWorkspaceProfilesState()`
-  - `upsertWorkspaceProfile()`
-  - `removeWorkspaceProfile()`
-  - `getWorkspaceProfileNames()`
-- Added separate profile storage key: `tycho:workspace-profiles`
-- Extended `src/mainview/state/workspaceStore.ts` with:
-  - `profilesState`
-  - `setSnapshot()`
-  - `listProfiles()`
-  - `saveProfile(name)`
-  - `loadProfile(name)`
-  - `deleteProfile(name)`
-
-### 3. Profile application orchestration
-
-- Added `src/mainview/state/workspaceProfileActions.ts`
-- This module applies a loaded profile across the existing state boundaries instead of coupling stores directly together
-- Load flow currently does:
-  - restore tab roster and active tab via `directoryTabsStore.restoreFromWorkspaceSnapshot()`
-  - restore selected path via `explorerStore.restoreFromWorkspaceSnapshot()`
-  - restore file-list sort/filter state via `fileListActions.restoreTabViewState(path)`
-  - reset file-list view state for empty profiles via `fileListActions.resetViewState()`
-
-### 4. State store restore hooks
-
-- Added `restoreFromWorkspaceSnapshot(snapshot)` to `src/mainview/state/directoryTabsStore.ts`
-- Added `restoreFromWorkspaceSnapshot(snapshot)` to `src/mainview/state/explorerStore.ts`
-- Added `resetViewState()` to `src/mainview/state/fileListStore.ts`
-
-### 5. Tests added/updated
-
-- Updated `tests/unit/workspaceStoreHelpers.test.ts`
-  - added migration coverage for unversioned snapshots
-  - added migration coverage for v1 snapshots
-  - added future-version fallback coverage
-- Added `tests/unit/workspaceProfilesHelpers.test.ts`
-  - profile-name normalization
-  - invalid profile-state fallback
-  - migrated stored snapshot normalization
-  - profile upsert/delete behavior
-  - alphabetical listing behavior
-
-### 6. Documentation updated
-
-- `docs/STATUS.md`
-- `docs/MVP1/README.md`
-- `docs/MVP1/STAGE-4-PERSISTENCE.md`
-- `docs/AGENTS/CURRENT-STATE.md`
-- `docs/MVP1/TEST-TRACKER.md`
-
-## Validation Completed Today
-
-Verified directly in this session:
-
-- `bun run test:ts` ✓
-  - 65 TypeScript unit tests passing
-- `bun run build` ✓
-
-Important note:
-
-- The full `bun run test` gate was not rerun after today’s profile-layer work.
-- The last documented full-gate baseline remains the previously verified all-suite run.
-
-## What Is User-Visible Right Now
-
-Currently user-visible in the UI:
-
-- existing workspace persistence behavior
-  - open directory tabs restore
-  - active directory restores
-  - per-tab sort/filter state restores
-
-Not yet user-visible in the UI:
-
-- named workspace profile save/load/delete
-
-The profile feature exists only at the store/action layer right now. There is no button, menu, dialog, or command surface wired to it yet.
-
-## Files Changed Today
-
-### Code
-
-- `src/mainview/utils/workspaceStoreHelpers.ts`
-- `src/mainview/utils/workspaceProfilesHelpers.ts`
-- `src/mainview/state/workspaceStore.ts`
-- `src/mainview/state/workspaceProfileActions.ts`
-- `src/mainview/state/directoryTabsStore.ts`
-- `src/mainview/state/explorerStore.ts`
-- `src/mainview/state/fileListStore.ts`
-
-### Tests
-
-- `tests/unit/workspaceStoreHelpers.test.ts`
-- `tests/unit/workspaceProfilesHelpers.test.ts`
-
-### Docs
-
-- `docs/STATUS.md`
-- `docs/MVP1/README.md`
-- `docs/MVP1/STAGE-4-PERSISTENCE.md`
-- `docs/AGENTS/CURRENT-STATE.md`
-- `docs/MVP1/TEST-TRACKER.md`
-
-## Architectural Notes To Preserve
-
-- Keep profile storage separate from the active workspace snapshot storage.
-  - Active workspace key: `tycho:workspace-state`
-  - Profile storage key: `tycho:workspace-profiles`
-- Keep profile loading orchestration outside `workspaceStore`.
-  - `workspaceStore` owns persisted state.
-  - `workspaceProfileActions` coordinates application across tabs/explorer/file-list.
-- Do not reintroduce reactive coupling between `FileListView` load effects and persisted `tabViewState`.
-  - Continue using `untrack(() => ...)` around restore reads.
-
-## What Remains Next
-
-### Immediate next Stage 4 work
-
-1. Add a user-facing workflow for saving, loading, and deleting workspace profiles.
-2. Add integration/E2E coverage for profile switching and restore behavior.
-3. Keep that UI minimal and MVP1-scoped.
-
-### Still pending outside this Stage 4 slice
-
-1. Stage 3.4 UX polish
-2. App-native dialogs/feedback replacing prompt/confirm flows
-3. Broader user preference framework
-
-## Recommended Resume Checklist For Tomorrow
-
-1. Read `docs/STATUS.md`
-2. Read `docs/AGENTS/CURRENT-STATE.md`
-3. Read `docs/MVP1/STAGE-4-PERSISTENCE.md`
-4. Read this file
-5. Run:
-
-```bash
-bun run test:ts
-bun run build
-```
-
-1. Decide the MVP1 profile surface before coding.
-
-- minimal menu in shell
-- temporary command-style UI
-- small dialog in an existing panel/header area
-
-1. After choosing the surface, wire `workspaceProfileActions` into that UI.
-1. Then add Playwright coverage for save/load/delete profile flow.
-
-## Suggested First File To Open Tomorrow
-
-- `src/mainview/components/WorkspaceShell.tsx`
-
-Reason:
-
-- It is the most likely minimal place to expose profile save/load/delete without introducing a large new UI system.
-
-## Current Expected Baseline
-
-- `bun run test:ts` passes
-- `bun run build` passes
-- Workspace persistence UI behavior still works
-- Profile persistence exists in code but is not manually testable in the app yet
+# Tycho Session Resume Guide
+
+> **Current as of August 31, 2026.** This document is the concise handoff for
+> the next implementation session. [../STATUS.md](../STATUS.md) remains the
+> authoritative dated delivery record.
+
+## Current Project State
+
+Tycho is a cross-platform, keyboard-first file manager built with Tauri 2 and
+Rust, SolidJS, TypeScript, Vite, Bun, and Tailwind CSS.
+
+**MVP1 is complete.** Its shell, tree, file-list, tabs, operations,
+persistence, and workspace profiles are delivered. **MVP2: Base File Manager
+Hardening is complete.** All eleven MVP2 phases are complete.
+
+The selected effort is the standalone **Cross-Platform Action Providers**
+workstream. Phases 0 and 1 are complete; Phase 2 has a user-facing, opaque
+**System actions...** entry backed by the isolated `tycho-shell-host`, plus a
+lazy supervisor, restart circuit, Job Object containment, and per-popup helper
+recycling. The Native profile now probes Windows Shell availability before
+opening the isolated Windows menu directly with applicable Tycho commands at
+the top; it falls back to Tycho's rendered menu if unavailable. This avoids the
+previous rendered-menu flash. Windows Native acceptance passed on August 16:
+direct presentation, first- and later-popup `Escape`/click-away dismissal,
+Shift extended verbs, and no rendered-menu flash. Phase 2 Shift activation is
+accepted for **System actions...**: a same-file `Archive.zip`
+manual run verified normal activation
+at `queryFlags=0x0` and Shift activation at `CMF_EXTENDEDVERBS`
+(`queryFlags=0x100`). The Shift request propagated `extended=true` through
+the frontend, Tauri, supervisor, and helper; the helper observed
+`physicalShift=true`, and the native menu added **Open in new process**.
+The app-owned menu is intentionally unchanged. The development-only,
+path-free trace remains opt-in via
+`localStorage["tycho.windowsShellTrace"] = "1"`; it logs only correlation
+IDs, booleans, selection counts, and native flags to stderr. Do not add more
+modifier fallbacks. If Native Shift behavior differs after the flash fix,
+capture this trace before changing code. This effort does not start MVP3 or
+execute extension code.
+
+**Windows rendered-menu follow-up (August 25):** Installed-build screenshots
+showed that translated Windows actions initially caused an open Tycho menu to
+move upward and widen when asynchronous discovery completed. `ActionMenu` now
+locks the initial popup position, width, and viewport-bounded maximum height;
+provider actions append within the same scrollable surface. Follow-up user
+screenshots confirmed that the menu remains anchored. Focused ActionMenu unit
+coverage, TypeScript, the six pane-scoped context-menu Edge tests, desktop
+packaging, diagnostics, and `git diff --check` pass.
+
+Tycho-rendered and Hybrid currently produce the same Windows composition:
+common Tycho actions, safe translated Shell actions, and **System actions...**.
+This matches current user-facing behavior. Do not remove translated actions
+from Tycho-rendered to manufacture a distinction. Hybrid-specific pins,
+learned ranking, and promotion remain unimplemented Phase 4 work; although
+`promotedActionLimit` is persisted and editable, menu construction does not
+consume it and current provider actions are not pin/rank eligible. Scope that
+product work separately rather than folding it into platform acceptance or
+MVP3.
+
+Native popup validation is visibly interactive. Always tell the user before
+launching it and state exactly what to click; prefer the headless helper unit
+and process tests for routine regression.
+
+**Phase 3 Linux closeout:** Linux code and real-host acceptance are complete.
+`src-tauri/src/kde_service.rs` discovers declarative
+KDE service menus using XDG precedence, excludes unsafe/dynamic forms, parses
+safe `Exec` argv without a shell, and is wired through expiring selection-bound
+tokens in `linux_actions.rs`. The frontend exposes **KDE Services** and
+GIO-backed **Open With** submenus in both listers. Settings reports runtime
+GIO/KDE availability and restricts both providers to rendered-menu modes.
+Platform-neutral KDE fixture tests cover XDG precedence, applicability,
+unsafe definitions, and token expiry/one-time use. On August 31, the Omarchy
+matrix verified provenance, precedence, applicability, direct marker
+invocation, rejected definitions, and changed-selection rejection. Chromium
+also covered the stale-action prompt and focus return in both panes. All
+temporary fixtures were removed after acceptance. macOS Services remains a
+separate, unimplemented platform follow-up.
+
+Read these before a non-trivial change:
+
+1. [../STATUS.md](../STATUS.md)
+2. [../AGENTS/PROJECT-SUMMARY.md](../AGENTS/PROJECT-SUMMARY.md)
+3. [../AGENTS/CURRENT-STATE.md](../AGENTS/CURRENT-STATE.md)
+4. [../AGENTS/CODING-GUARDRAILS.md](../AGENTS/CODING-GUARDRAILS.md)
+5. [../MVP2/README.md](../MVP2/README.md)
+6. [../ARCHITECTURE.md](../ARCHITECTURE.md) and [../DECISIONS.md](../DECISIONS.md)
+
+## Delivered In MVP2
+
+- Phases 0–9: command/menu/toolbar foundation, tree reliability, real terminal
+  tabs, non-blocking file-operation feedback and undo history, activity-bar
+  and status-bar customization, platform Explorer sections, metadata and
+  preview panes, plus workspace-profile management.
+- Phase 10 is complete. Both listers route batch rename through a shared,
+  focused-pane command boundary to the primary-owned planner dialog, which
+  has conflict checks, rollback attempt, and one undo/history entry. Both
+  listers also route a one-file **Open With** request to the Linux GIO-backed
+  chooser, with profile-scoped remembered extension associations, OS-default
+  fallback, and File Operations settings management. Native application IDs
+  are revalidated by Rust before launch; other platforms continue to use the
+  system default. Manual Linux acceptance passed July 31, including secondary
+  multi-selection, a custom sequential-number separator, and Open With.
+- Split-pane file workflows and internal file transfer are delivered. Linux
+  external drag-out has passed documented manual Omarchy/Wayland validation.
+- Per-profile settings and theming are delivered: built-in themes, System
+  mode, local declarative theme packs, and read-only Omarchy synchronization.
+- Declarative VS Code-compatible color, file-icon, and product-icon themes can
+  be installed from a local `.vsix` or the opt-in Open VSX browser. The Rust
+  boundary validates archives, stores assets, and owns network access.
+  Extension JavaScript, native code, commands, and webviews are never run.
+- The unphased main-toolbar customization is delivered. Settings → Main
+  Toolbar controls enabled state, icon-only versus icon-and-label display,
+  action visibility, ordering, and reset; configuration is normalized and
+  persisted per profile in Settings schema v14.
+- Phase 11 has a discoverable Help → Keyboard Shortcuts dialog generated from
+  the command registry, a theme-driven visible-focus fallback, consistent
+  dialog initial focus/Tab containment/Escape dismissal, and status/alert
+  semantics for file-list, split-pane, preview, and explorer state feedback.
+  Final local regression passed: TypeScript, 597 frontend unit tests, 148
+  `solid-tree` tests, 107 Rust tests, strict Clippy, production build, and
+  `git diff --check`.
+- The declarative extension validation workstream is complete. The documented
+  baseline is clean TypeScript, desktop build, diagnostics, and `git diff
+  --check`; 592 frontend unit tests, 148 `solid-tree` tests, 107 Rust tests,
+  and 93 deterministic Edge E2E tests pass.
+- The Windows browser-platform validation follow-up is complete. On August 5,
+  the configured Edge suite (`bunx playwright test --project=edge --workers=4`)
+  passed on Windows with 138/138 tests green after targeted trace-first
+  investigation and test-hardening updates. The selected layout Windows visual
+  baselines remain committed under
+  `tests/e2e/lister-sections.spec.ts-snapshots/*-edge-win32.png`.
+
+## Next Work
+
+**Cross-platform startup splash screen (August 17):** Implementation is ready
+for remaining macOS and Linux development/reduced-motion acceptance. Tauri now
+opens a compact, static `splashscreen` webview while the
+explicitly labelled `main` window stays hidden. After `WorkspaceShell` paints
+its first frame, a guarded native command shows and focuses `main`, then closes
+the splash. Hidden WebKitGTK renderers can suspend animation frames, so the
+notifier has a one-shot 250 ms fallback while retaining Rust's eight-second
+recovery deadline. The splash is offline, carries the display-only version placeholder
+`0.1.0-alpha-mvp2`, and respects reduced-motion preferences. Focused notifier
+tests, Rust tests, web build, and Windows desktop packaging pass. The strict
+formatter check is blocked by unrelated existing Rust formatting drift. Native
+development-launch acceptance passed August 18: the splash appeared first,
+focus transferred to the main window, and the splash closed cleanly. Packaged
+Windows acceptance passed August 25: splash presentation, focus transfer,
+taskbar behavior, and reduced motion were all confirmed. Packaged Linux
+acceptance passed August 31 on Omarchy/Hyprland 0.56.2 at 1.6 scale:
+compositor event order and monitor video captured the painted splash closing
+before the mapped main window received focus. macOS acceptance plus Linux
+development and reduced-motion checks remain. The final
+Windows build produced fresh MSI and NSIS artifacts.
+Resume from [Startup Splash Screen](../PLANS/STARTUP-SPLASH-SCREEN.md); do not
+change package/Cargo/Tauri release versions or add GitVersion within this work
+item.
+
+**Current validation baseline (August 25):** TypeScript, 648 frontend unit
+tests, 148 `solid-tree` tests, 155 Rust library tests, 13 helper tests, two
+shell-host protocol tests, strict all-target Clippy, production web/desktop
+builds, 36/36 focused lister Edge tests, the full 153/153 Edge suite, and
+`git diff --check` pass. Repository-wide `cargo fmt --check` still reports
+pre-existing drift only in untouched files; the changed Rust files are clean.
+The final bundles containing the rendered-menu stability fix are
+`src-tauri/target/release/bundle/msi/tycho-tauri_0.1.0_x64_en-US.msi` and
+`src-tauri/target/release/bundle/nsis/tycho-tauri_0.1.0_x64-setup.exe`.
+
+**Next-session priority:** select the next work from the roadmap. Linux KDE
+and packaged splash acceptance are complete; Linux development/reduced-motion
+and macOS splash checks remain platform follow-ups, and macOS Services is still
+unimplemented. Windows packaged splash and disposable real-filesystem ZIP
+acceptance are complete. Treat Hybrid ranking/promotion as
+a new, explicitly scoped product effort, not as unfinished Windows-provider
+plumbing.
+
+> **Current File Lister state:** The detailed historical entry below is
+> superseded. ADR-018's composable multi-mode File Lister is complete through
+> its automated Phase 9 matrix: Clean, Balanced, Section Focus, and Inspector
+> share one pane-aware controller and command model; Tree repeats synthetic
+> Directories/Files groups; and native hidden metadata powers tab-local
+> Ctrl/Cmd+H controls. The evidence is 33 focused Chromium lister tests, 18
+> focused file-operation tests, and four committed selected-layout visual
+> baselines. User-reported manual acceptance passed on Linux and Windows on
+> July 31, including Linux dotfiles plus Windows native Hidden-attribute and
+> dot-prefixed entries. The Windows hidden-items control handled both
+> categories without mutating filesystem attributes. The completed delivery
+> plan and manual acceptance artifacts were retired to Git history on August
+> 12. ADR-018, the architecture guide, and the user manual are the maintained
+> sources for current behavior. Future File Lister enhancements are a separate,
+> not-yet-scoped roadmap workstream rather than unfinished ADR-018 delivery.
+
+**Standalone File Lister presentation refinement (August 12):** the first
+post-ADR-018 enhancement is implemented locally without state, persistence,
+command, or IPC changes. Clean now uses compact View and Sort/Organization
+capsules backed by the complete shared options dialog; Balanced retains its
+adaptive inline command bar; Section Focus gives prominent section headers a
+pane-local sort-direction action; and Inspector renders as a collapsible
+vertical sibling rail in both listers. TypeScript and all 31 non-visual
+Chromium tests in `lister-sections.spec.ts` pass on Linux. The layouts were
+inspected at full and split widths in Chromium. Next validation is to refresh
+and approve the four `*-edge-win32.png` selected-layout baselines on Windows;
+do not replace them with Linux Chromium captures.
+
+The reusable manual acceptance path for this presentation work and the
+Settings dialog is maintained in
+[Manual Testing: File Lister And Settings](../MANUAL-TESTING.md).
+
+1. **Settings UX redesign:** complete. The dialog has grouped/searchable
+  desktop navigation, a horizontal category rail at narrow dialog widths,
+  responsive Appearance and File Lister field grids, compact grids for
+  independent Status Bar, General pane-display, and File List Column toggles,
+  and separate local-install, registry, and inventory blocks for Extensions.
+  Its desktop size and position persist as application UI state; it can be
+  dragged by its header, stays capped to the current viewport on
+  smaller/scaled displays, and can be restored to the centered default with
+  the header's **Reset settings window size and position** control. It remains
+  an in-app dialog, so moving it to another physical monitor requires moving
+  the Tycho window itself.
+  Existing setting IDs, commands, persistence, focus trap, Escape behavior,
+  and declarative-extension boundary remain unchanged. Focused Edge coverage
+  passed for appearance/extensions, activity/status, file lister, pane
+  feedback, and file-list columns.
+
+  The File Lister settings card presentation now also takes its visual cues
+  from the selected multi-mode rendering: layered dialog and navigation
+  surfaces, a clearer selected state, and decorative per-mode anatomy previews
+  for Clean, Balanced, Section Focus, and Inspector. The native radio inputs
+  remain the accessible source of truth; previews are explicitly hidden from
+  assistive technology. File Lister Defaults uses the same native-radio
+  approach, presented as labelled segmented toggle controls for visibility,
+  new-tab organization, and density. At wider dialog widths each control group
+  aligns beside its setting explanation; it stacks below the explanation when
+  the dialog becomes narrow. Focused Settings and File Lister Edge coverage
+  passed after this refinement.
+
+  Appearance → Style now presents Layout density and Corner radius as real
+  segmented toggle buttons instead of selects. Each group uses native buttons
+  with a mutually exclusive `aria-pressed` state, keeps every option in the
+  normal Tab order, and continues to write through the existing profile-owned
+  density and radius settings. The groups share File Lister's visual language
+  while File Lister retains its native-radio Arrow-key contract. The focused
+  Appearance suite passed 11/11 with local Playwright Chromium on August 12;
+  TypeScript diagnostics and `bun run typecheck` were also clean. Microsoft
+  Edge was unavailable on this Linux host, so the configured Edge project was
+  not rerun locally for this presentation-only refinement.
+
+    **Settings UX continuation phases (carry-over plan):** These are follow-up
+    polish phases, not missing MVP2 behavior. Targeted automated acceptance is
+    complete: `appearance.spec.ts` verifies the narrow category rail scrolls,
+    all ten categories remain reachable, the active category is announced with
+    `aria-current`, initial focus enters the dialog, focus wraps within it, and
+    Escape dismisses it. File Lister layout radio cards also respond to
+    Arrow-key selection while updating live chrome. The focused Edge suites
+    passed on August 6, 10, and 11, 2026. The full configured Windows Edge
+    suite also passed 142/142 on August 11, followed by `bun run typecheck`
+    and `git diff --check`.
+
+    1. **Desktop manual acceptance:** Open every Settings category at a wide
+      dialog width and again below the 620px container-query breakpoint.
+      Confirm labels, buttons, selects, and checkbox grids neither clip nor
+      overlap; the narrow category rail must scroll horizontally and the
+      content must remain vertically reachable. Test General, Appearance,
+      Extensions, File Operations, Terminal, Activity Bar, Main Toolbar,
+      Status Bar, File List Columns, and File Lister.
+    2. **Assistive-technology acceptance:** The keyboard focus-wrap and Escape
+      contracts are covered in Edge. Starting at the dialog's
+      initial focus, use Tab and Shift+Tab through category search, category
+      navigation, radio layout options, selects, checkboxes, color input,
+      reorder buttons, and destructive/clear association actions. Confirm
+      focus remains visibly distinguishable and each control's accessible name
+      remains useful with the selected assistive technology.
+      Preserve existing accessible names; do not replace real controls with
+      click-only containers.
+    3. **Additional responsive regression coverage:** If manual acceptance exposes a
+      responsive defect, add the smallest targeted Edge assertion or visual
+      capture before fixing it. Keep the test focused on the affected category
+      rather than creating a cross-product viewport matrix. The existing rail
+      and keyboard baseline is `appearance.spec.ts`; category-specific
+      starting points are `activitybar-statusbar.spec.ts`,
+      `metadata-panel-columns.spec.ts`, and `lister-sections.spec.ts`.
+    4. **Feedback-driven refinement:** Address only concrete issues from the
+      first two phases, one category at a time. Prefer the shared Settings
+      classes in `src/App.css`; retain the state handlers and profile
+      persistence in `src/mainview/components/SettingsDialog.tsx`. Do not
+      change settings schema, tab-owned lister presentation semantics, or the
+      declarative-extension security boundary for visual polish.
+
+    **Per-slice validation:** Run the relevant focused Edge spec with
+    `bunx playwright test <spec> --project=edge --workers=1`, then
+    `bun run typecheck` and `git diff --check`. Update this handoff with manual
+    acceptance findings or any new remaining issue before ending the session.
+2. **Deferred platform follow-up:** validate the experimental copy-only
+  macOS external drag-out bridge on a real Mac (Finder, desktop, an editor
+  target, edge/Alt handoff, multi-file drag, and cancellation). This remains
+  incomplete and skipped for now because no macOS validation host is
+  available. Do not advertise macOS drag-out as supported until that matrix
+  passes.
+
+## Constraints That Must Survive
+
+- Keep native responsibilities behind small, typed Tauri commands. Validate and
+  sanitize filesystem paths in Rust; never use panic-based command flow.
+- On Windows, strip `\\?\` verbatim prefixes before canonicalized paths reach
+  shell, OS, clipboard, or drag APIs.
+- Do not add module-level `@tauri-apps/api` imports other than `core` in
+  components that render in web-mode tests. Lazy-load inside a runtime guard
+  and handle failures.
+- Preserve the declarative extension boundary. Do not weaken archive/path/SVG
+  validation, registry origin and redirect constraints, payload limits, or TLS
+  verification to accommodate a theme.
+- Do not begin the MVP3 executable plugin runtime incidentally. MVP2 theme
+  extensions are intentionally data-only, not a plugin host.
+
+## Validation Guidance
+
+Use the current commands and project conventions in
+[../DEVELOPMENT-TOOLS.md](../DEVELOPMENT-TOOLS.md) and
+[../SCRIPT-COMMANDS.md](../SCRIPT-COMMANDS.md). For Playwright, the configured
+project is `edge`; use the project-specific invocation from
+[../AGENTS/CODING-GUARDRAILS.md](../AGENTS/CODING-GUARDRAILS.md).
+The direct file-list-controller unit test intentionally mocks Solid's minimal
+store API because Vitest's current resolved Solid store export lacks
+`DEV.registerGraph`; use `bun run test:ts -- tests/unit/fileListController.test.ts`
+for its focused regression rather than treating that environment limitation as
+an application failure.
+
+## Phase 11 Manual Acceptance Checklist
+
+Run this checklist in a desktop build after the automated suite. Record any
+failed item with the active theme, density, OS, and reproduction steps.
+
+1. **Keyboard focus:** Use `Tab` and `Shift+Tab` through the menu bar,
+  activity bar, main toolbar, panel controls, tabs, file-list controls, and
+  Settings. Every enabled control must show a visible, theme-appropriate
+  focus indicator; disabled controls must not receive focus.
+2. **Dialog focus management:** Open Settings, Manage Profiles, Keyboard
+  Shortcuts, Command Palette, Open With, conflict resolution, file-operation,
+  and library dialogs. Each must receive focus on open, wrap focus at both
+  ends with `Tab`/`Shift+Tab`, dismiss with `Escape`, and keep an inside click
+  from closing the dialog. Verify backdrop dismissal only where intended.
+3. **Shortcut discoverability:** Open **Help → Keyboard Shortcuts** and
+  confirm the list reflects active commands and bindings. Open the command
+  palette with `Ctrl/Cmd+Shift+P`, filter commands, execute one, and confirm
+  it closes and performs the selected action.
+4. **File-list state feedback:** In the primary lister and each split pane,
+  test List, Tree, Icon, and Grid presentations. Confirm loading feedback,
+  an empty directory, a no-filter-matches state, and a directory-load failure
+  are distinguishable and announced by a screen reader where available.
+5. **Preview and Explorer feedback:** Confirm Preview handles no selection, a
+  directory, supported text/image/media, loading, and an unavailable or
+  unsupported file. Confirm Explorer reports an unavailable location or load
+  failure. In particular, verify that preview loading and error feedback are
+  announced with the appropriate urgency.
+6. **Visual resilience:** Resize from a narrow to a wide desktop window;
+  switch built-in themes, density, and radius settings. Check for clipping or
+  overlap in menus, tabs, toolbar labels, side-panel controls, status bar,
+  Settings, and dialogs. Verify overflowing panel and terminal tabs support
+  wheel/trackpad scrolling, arrow controls, and active-tab reveal.
+
+## Retired Session Detail
+
+Older session snapshots and stale test ledgers were intentionally removed from
+the active documentation set on July 29, 2026. Use Git history when a past
+implementation decision, test identifier, or intermediate debugging record is
+needed. Current architectural commitments belong in
+[../DECISIONS.md](../DECISIONS.md), and current delivery state belongs in
+[../STATUS.md](../STATUS.md).

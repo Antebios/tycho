@@ -14,7 +14,10 @@ Use this skill for frontend components and client state updates.
 - Wiring frontend interactions to Tauri commands
 - Improving layout orchestration and panel behavior
 
-While MVP1 Stage 1 is in progress, prioritize getting the workspace shell layout, panel behavior, and overall UI foundation correct before moving on to later-stage UI work.
+MVP1 and MVP2 are complete. Follow `docs/STATUS.md`, `docs/ROADMAP.md`, and the
+current handoff for newly scoped frontend work. Future File Lister enhancements
+require a separate plan; do not begin deferred MVP3 extension-runtime work
+incidentally.
 
 ## State Management Rules
 

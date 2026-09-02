@@ -108,8 +108,11 @@ bun run build:tauri
   - Purpose: Build desktop binaries/installers.
 
 - `tauri:arch`
-  - Command: `NO_STRIP=true tauri build`
-  - Purpose: Desktop build without stripping symbols (useful for debugging/profiling).
+  - Command: `APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true tauri build --bundles appimage`
+  - Purpose: Build an AppImage on Arch without stripping symbols. The
+    extraction flag lets Tauri's cached `linuxdeploy` AppImage run without a
+    FUSE mount, and the AppImage-only target avoids unrelated Debian/RPM
+    packaging on Arch.
 
 ### Preview / Serve
 

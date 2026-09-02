@@ -2,21 +2,26 @@ import { createStore } from "solid-js/store";
 import { createEffect } from "solid-js";
 import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
-import { workspaceStore } from "./workspaceStore";
+import { directoryTabsStore } from "./directoryTabsStore";
 import { filterOptionsStore } from "./filterOptionsStore";
 import {
+  createDefaultListerPresentationState,
+  selectPresentedListerEntries,
+  type ListerItemSeparation,
+  type PresentedListerEntries,
+  type ListerPresentationState,
+} from "../utils/listerPresentationHelpers";
+import {
   sortEntries,
-  filterAndSortEntries,
   computeRangeSelection,
   computeToggleSelection,
+  type SortBy,
 } from "../utils/fileListStoreHelpers";
 
-export type SortBy = "name" | "modified" | "size" | "type";
+export type { SortBy };
 
 export interface FileListState {
   entries: FileEntry[];
-  sortBy: SortBy;
-  sortAsc: boolean;
   /** The focused/active row — target for keyboard nav, rename, and single-item actions. */
   selectedIndex: number | null;
   /** Full multi-selection. Always includes `selectedIndex` when it is non-null. */
@@ -25,20 +30,18 @@ export interface FileListState {
   selectionAnchor: number | null;
   isLoading: boolean;
   loadError: string | null;
-  filterText: string;
+  listerAnnouncement: string;
 }
 
 function initialFileListState(): FileListState {
   return {
     entries: [],
-    sortBy: "name",
-    sortAsc: true,
     selectedIndex: null,
     selectedIndices: [],
     selectionAnchor: null,
     isLoading: false,
     loadError: null,
-    filterText: "",
+    listerAnnouncement: "",
   };
 }
 
@@ -56,34 +59,47 @@ export interface FileListController {
     setLoading: (isLoading: boolean) => void;
     setError: (error: string) => void;
     setFilterText: (filterText: string) => void;
+    setItemSeparation: (itemSeparation: ListerItemSeparation) => void;
+    toggleShowHidden: () => void;
+    toggleSectionCollapsed: (section: "directories" | "files") => void;
     resetViewState: () => void;
-    restoreTabViewState: (path: string) => void;
+    restoreTabViewState: () => void;
   };
+  activePresentation: () => ListerPresentationState;
+  presentedEntries: () => PresentedListerEntries;
   sortedEntries: () => FileEntry[];
   filteredAndSortedEntries: () => FileEntry[];
+  treeEntries: () => FileEntry[];
+}
+
+export interface FileListPresentationCallbacks {
+  getActivePresentation: () => ListerPresentationState | null;
+  updateActivePresentation: (
+    update: Partial<ListerPresentationState>,
+  ) => void;
 }
 
 /**
- * Creates an independent file-list controller (state + actions) bound to a
- * given path resolver. Used for the primary pane (bound to the global
- * explorer selection) and for split-pane secondary panes (bound to their own
- * independent path).
+ * Creates an independent file-list controller (state + actions) bound to the
+ * active tab's presentation callbacks. Entries, loading, errors, and
+ * selection remain controller-local; only tab presentation is shared through
+ * the callbacks.
  */
 export function createFileListController(
-  getPersistPath: () => string | null,
+  presentation: FileListPresentationCallbacks,
 ): FileListController {
-  const [state, setState] = createStore<FileListState>(
-    initialFileListState(),
-  );
+  const [state, setState] = createStore<FileListState>(initialFileListState());
 
-  function persistCurrentTabViewState() {
-    const path = getPersistPath();
-    if (!path) return;
-    workspaceStore.setTabViewState(path, {
-      sortBy: state.sortBy,
-      sortAsc: state.sortAsc,
-      filterText: state.filterText,
-    });
+  function activePresentation(): ListerPresentationState {
+    return presentation.getActivePresentation() ?? createDefaultListerPresentationState();
+  }
+
+  function presentedEntries(): PresentedListerEntries {
+    return selectPresentedListerEntries(
+      state.entries,
+      activePresentation(),
+      { filterOptions: filterOptionsStore.state },
+    );
   }
 
   const actions: FileListController["actions"] = {
@@ -100,18 +116,20 @@ export function createFileListController(
 
     setSortBy: (sortBy) => {
       setState({
-        sortBy,
-        sortAsc: true,
         selectedIndex: null,
         selectedIndices: [],
         selectionAnchor: null,
       });
-      persistCurrentTabViewState();
+      presentation.updateActivePresentation({ sortBy, sortAsc: true });
     },
 
     toggleSortDir: () => {
-      setState((prev) => ({ sortAsc: !prev.sortAsc }));
-      persistCurrentTabViewState();
+      setState({
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+      });
+      presentation.updateActivePresentation({ sortAsc: !activePresentation().sortAsc });
     },
 
     selectEntry: (index) => {
@@ -158,7 +176,11 @@ export function createFileListController(
     },
 
     clearSelection: () => {
-      setState({ selectedIndex: null, selectedIndices: [], selectionAnchor: null });
+      setState({
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+      });
     },
 
     setLoading: (isLoading) => {
@@ -171,50 +193,65 @@ export function createFileListController(
 
     setFilterText: (filterText) => {
       setState({
-        filterText,
         selectedIndex: null,
         selectedIndices: [],
         selectionAnchor: null,
       });
-      persistCurrentTabViewState();
+      presentation.updateActivePresentation({ filterText });
+    },
+
+    setItemSeparation: (itemSeparation) => {
+      setState({
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+      });
+      presentation.updateActivePresentation({ itemSeparation });
+    },
+
+    toggleShowHidden: () => {
+      const willShowHidden = !activePresentation().showHidden;
+      setState({
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+        listerAnnouncement: willShowHidden
+          ? "Hidden items shown"
+          : "Hidden items hidden",
+      });
+      presentation.updateActivePresentation({ showHidden: willShowHidden });
+    },
+
+    toggleSectionCollapsed: (section) => {
+      setState({
+        selectedIndex: null,
+        selectedIndices: [],
+        selectionAnchor: null,
+      });
+      const collapsedSections = activePresentation().collapsedSections;
+      presentation.updateActivePresentation({
+        collapsedSections: {
+          ...collapsedSections,
+          [section]: !collapsedSections[section],
+        },
+      });
     },
 
     resetViewState: () => {
       setState({
-        sortBy: "name",
-        sortAsc: true,
-        filterText: "",
         selectedIndex: null,
         selectedIndices: [],
         selectionAnchor: null,
       });
+      presentation.updateActivePresentation({
+        sortBy: "name",
+        sortAsc: true,
+        filterText: "",
+      });
     },
 
-    restoreTabViewState: (path) => {
-      const saved = workspaceStore.state.tabViewState[path];
-      const validSortBy = (v: unknown): v is SortBy =>
-        v === "name" || v === "modified" || v === "size" || v === "type";
-
-      const targetSortBy =
-        saved && validSortBy(saved.sortBy) ? saved.sortBy : "name";
-      const targetSortAsc =
-        saved && typeof saved.sortAsc === "boolean" ? saved.sortAsc : true;
-      const targetFilterText =
-        saved && typeof saved.filterText === "string" ? saved.filterText : "";
-
-      // Skip the store write if nothing actually changes to avoid extra re-renders
-      if (
-        state.sortBy === targetSortBy &&
-        state.sortAsc === targetSortAsc &&
-        state.filterText === targetFilterText
-      ) {
-        return;
-      }
-
+    restoreTabViewState: () => {
       setState({
-        sortBy: targetSortBy,
-        sortAsc: targetSortAsc,
-        filterText: targetFilterText,
         selectedIndex: null,
         selectedIndices: [],
         selectionAnchor: null,
@@ -225,16 +262,22 @@ export function createFileListController(
   return {
     state,
     actions,
+    activePresentation,
+    presentedEntries,
     sortedEntries: () =>
-      sortEntries(state.entries, state.sortBy, state.sortAsc),
-    filteredAndSortedEntries: () =>
-      filterAndSortEntries(
+      sortEntries(
         state.entries,
-        state.filterText,
-        state.sortBy,
-        state.sortAsc,
-        filterOptionsStore.state,
+        activePresentation().sortBy,
+        activePresentation().sortAsc,
       ),
+    filteredAndSortedEntries: () =>
+      presentedEntries().flatEntries.map((item) => item.entry),
+    treeEntries: () =>
+      selectPresentedListerEntries(
+        state.entries,
+        { ...activePresentation(), itemSeparation: "mixed" },
+        { filterOptions: filterOptionsStore.state },
+      ).flatEntries.map((item) => item.entry),
   };
 }
 
@@ -245,11 +288,19 @@ export function createFileListController(
 // ---------------------------------------------------------------------------
 
 const primaryController = createFileListController(
-  () => explorerStore.state.selectedPath,
+  {
+    getActivePresentation: directoryTabsStore.getActivePresentation,
+    updateActivePresentation: (update) => {
+      const tabId = directoryTabsStore.state.activeTabId;
+      if (tabId) directoryTabsStore.updateTabPresentation(tabId, update);
+    },
+  },
 );
 
 export const fileListStore = primaryController.state;
 export const fileListActions = primaryController.actions;
+export const activeFileListPresentation = primaryController.activePresentation;
+export const presentedFileListEntries = primaryController.presentedEntries;
 
 /** Sorted entries based on current sort column and direction */
 export const sortedEntries = primaryController.sortedEntries;
@@ -260,6 +311,9 @@ export const sortedEntries = primaryController.sortedEntries;
  */
 export const filteredAndSortedEntries =
   primaryController.filteredAndSortedEntries;
+
+/** Tree mode deliberately remains ungrouped until synthetic tree groups arrive in Phase 8. */
+export const treeFileListEntries = primaryController.treeEntries;
 
 export { formatSize, formatModified } from "../utils/formatters";
 export { getNextSelectionIndex } from "../utils/fileListStoreHelpers";

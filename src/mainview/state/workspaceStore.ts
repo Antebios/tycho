@@ -2,21 +2,61 @@ import { createStore } from "solid-js/store";
 import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
-  type TabViewState,
+  type SerializedDirectoryTab,
+  type SerializedSplitWorkspace,
   type WorkspaceSnapshot,
 } from "../utils/workspaceStoreHelpers";
 import {
   createDefaultWorkspaceProfilesState,
+  duplicateWorkspaceProfile,
+  ensureDefaultWorkspaceProfile,
   getWorkspaceProfileNames,
   normalizeProfileName,
   normalizeWorkspaceProfilesState,
+  parseImportedProfile,
   removeWorkspaceProfile,
+  renameWorkspaceProfile,
+  serializeProfileForExport,
+  setActiveProfileName,
+  setProfileAppearance,
+  setProfileSettings,
   upsertWorkspaceProfile,
+  type WorkspaceProfile,
   type WorkspaceProfilesState,
 } from "../utils/workspaceProfilesHelpers";
+import {
+  toggleFavorite,
+  removeFavoriteById,
+  setFavoriteHotkey,
+  pushRecentLocation,
+} from "../utils/explorerFavoritesHelpers";
+import {
+  addLibraryMembers,
+  createLibrary,
+  removeLibrary,
+  removeLibraryMember,
+  renameLibrary,
+  toggleHiddenLibrary,
+  type LibraryEntry,
+  type LibrarySeed,
+} from "../utils/explorerLibrariesHelpers";
+import { createDefaultSettingsSnapshot } from "../utils/settingsStoreHelpers";
+import { createDefaultListerPresentationState } from "../utils/listerPresentationHelpers";
+import { settingsStore } from "./settingsStore";
 
 const STORAGE_KEY = "tycho:workspace-state";
 const PROFILES_STORAGE_KEY = "tycho:workspace-profiles";
+
+function normalizeWorkspaceWithCurrentSettings(value: unknown) {
+  return normalizeWorkspaceSnapshot(value, {
+    createTabPresentation: (path) =>
+      createDefaultListerPresentationState({
+        viewMode: settingsStore.getViewModeForPath(path),
+        itemSeparation: settingsStore.state.newTabItemSeparation,
+        columns: settingsStore.state.fileListColumns,
+      }),
+  });
+}
 
 function readStoredWorkspaceState(): WorkspaceSnapshot {
   if (typeof localStorage === "undefined") {
@@ -29,26 +69,39 @@ function readStoredWorkspaceState(): WorkspaceSnapshot {
   }
 
   try {
-    return normalizeWorkspaceSnapshot(JSON.parse(raw));
+    return normalizeWorkspaceWithCurrentSettings(JSON.parse(raw));
   } catch {
     return createDefaultWorkspaceSnapshot();
   }
 }
 
 function readStoredWorkspaceProfilesState(): WorkspaceProfilesState {
+  const ensureDefault = (profilesState: WorkspaceProfilesState) =>
+    ensureDefaultWorkspaceProfile(
+      profilesState,
+      normalizeWorkspaceWithCurrentSettings(state),
+      settingsStore.snapshot(),
+      currentTimestamp(),
+    );
+
   if (typeof localStorage === "undefined") {
-    return createDefaultWorkspaceProfilesState();
+    return ensureDefault(createDefaultWorkspaceProfilesState());
   }
 
   const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
   if (!raw) {
-    return createDefaultWorkspaceProfilesState();
+    return ensureDefault(createDefaultWorkspaceProfilesState());
   }
 
   try {
-    return normalizeWorkspaceProfilesState(JSON.parse(raw));
+    return ensureDefault(
+      normalizeWorkspaceProfilesState(
+        JSON.parse(raw),
+        settingsStore.snapshot(),
+      ),
+    );
   } catch {
-    return createDefaultWorkspaceProfilesState();
+    return ensureDefault(createDefaultWorkspaceProfilesState());
   }
 }
 
@@ -58,6 +111,19 @@ const [state, setState] = createStore<WorkspaceSnapshot>(
 const [profilesState, setProfilesState] = createStore<WorkspaceProfilesState>(
   readStoredWorkspaceProfilesState(),
 );
+
+const startupProfile = profilesState.activeProfileName
+  ? profilesState.profiles[profilesState.activeProfileName]
+  : undefined;
+if (startupProfile) {
+  settingsStore.replaceSnapshot(startupProfile.settingsSnapshot);
+}
+
+// Persist the normalized form immediately so legacy profiles adopt the
+// current settings snapshot exactly once rather than on every launch.
+if (typeof localStorage !== "undefined") {
+  localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profilesState));
+}
 
 function persist() {
   if (typeof localStorage === "undefined") {
@@ -84,46 +150,152 @@ export const workspaceStore = {
   profilesState,
 
   setSnapshot(snapshot: WorkspaceSnapshot) {
-    const normalized = normalizeWorkspaceSnapshot(snapshot);
+    const normalized = normalizeWorkspaceWithCurrentSettings(snapshot);
     setState(normalized);
     persist();
     return normalized;
   },
 
-  setTabs(openPaths: string[], activePath: string | null) {
-    const normalized = normalizeWorkspaceSnapshot({
+  setTabs(tabs: SerializedDirectoryTab[], activeTabId: string | null) {
+    const normalized = normalizeWorkspaceWithCurrentSettings({
       ...state,
-      openPaths,
-      activePath,
+      tabs,
+      activeTabId,
       selectedPath: state.selectedPath,
     });
+    setState(normalized);
+    persist();
+  },
 
-    // Preserve the existing tabViewState reference to avoid spurious reactive updates
-    setState({ ...normalized, tabViewState: state.tabViewState });
+  setSplit(split: SerializedSplitWorkspace | null) {
+    const normalized = normalizeWorkspaceWithCurrentSettings({
+      ...state,
+      split,
+    });
+    setState(normalized);
     persist();
   },
 
   setSelectedPath(selectedPath: string | null) {
-    const normalized = normalizeWorkspaceSnapshot({
+    const normalized = normalizeWorkspaceWithCurrentSettings({
       ...state,
       selectedPath,
     });
-
-    // Preserve the existing tabViewState reference to avoid spurious reactive updates
-    setState({ ...normalized, tabViewState: state.tabViewState });
+    setState(normalized);
     persist();
   },
 
-  setTabViewState(path: string, tabState: TabViewState) {
-    const tabViewState = { ...state.tabViewState, [path]: tabState };
-    setState("tabViewState", tabViewState);
+  toggleFavorite(path: string, label: string) {
+    setState("favorites", toggleFavorite(state.favorites, path, label));
+    persist();
+  },
+
+  removeFavorite(id: string) {
+    setState("favorites", removeFavoriteById(state.favorites, id));
+    persist();
+  },
+
+  /** Returns the id of a conflicting favorite if the hotkey is already assigned. */
+  setFavoriteHotkey(id: string, hotkey: string | null): string | null {
+    const result = setFavoriteHotkey(state.favorites, id, hotkey);
+    if (result.conflict) {
+      return result.conflict;
+    }
+    setState("favorites", result.favorites);
+    persist();
+    return null;
+  },
+
+  recordRecentLocation(path: string) {
+    setState(
+      "recentLocations",
+      pushRecentLocation(state.recentLocations, path),
+    );
+    persist();
+  },
+
+  /**
+   * Creates a library. Returns the new entry, or `null` when the label was
+   * blank or already taken (the caller surfaces the conflict).
+   */
+  createLibrary(label: string, members: string[] = []): LibraryEntry | null {
+    const result = createLibrary(state.libraries, label, members);
+    if (!result.entry) return null;
+    setState("libraries", result.libraries);
+    persist();
+    return result.entry;
+  },
+
+  /** Returns false when another library already uses that label. */
+  renameLibrary(id: string, label: string): boolean {
+    const result = renameLibrary(state.libraries, id, label);
+    if (result.conflict) return false;
+    setState("libraries", result.libraries);
+    persist();
+    return true;
+  },
+
+  removeLibrary(id: string) {
+    setState("libraries", removeLibrary(state.libraries, id));
+    persist();
+  },
+
+  /**
+   * Returns how many paths were actually added (duplicates are ignored).
+   *
+   * `seed` adopts a platform-discovered library that has never been edited:
+   * the entry is created on the spot, pre-populated with the folder the
+   * platform resolved, so the row keeps showing what it showed before.
+   */
+  addToLibrary(id: string, paths: string[], seed?: LibrarySeed): number {
+    const result = addLibraryMembers(state.libraries, id, paths, seed);
+    if (result.added === 0) return 0;
+    setState("libraries", result.libraries);
+    persist();
+    return result.added;
+  },
+
+  removeFromLibrary(id: string, path: string) {
+    setState("libraries", removeLibraryMember(state.libraries, id, path));
+    persist();
+  },
+
+  /** Hides or restores a platform-discovered library row. */
+  toggleHiddenLibrary(id: string) {
+    setState(
+      "hiddenLibraryIds",
+      toggleHiddenLibrary(state.hiddenLibraryIds, id),
+    );
+    persist();
+  },
+
+  restoreHiddenLibraries() {
+    setState("hiddenLibraryIds", []);
     persist();
   },
 
   listProfiles() {
     return getWorkspaceProfileNames({
       profiles: { ...profilesState.profiles },
+      activeProfileName: profilesState.activeProfileName,
     });
+  },
+
+  /** Full profile records (name/appearance/updatedAt), sorted by name, for UI listing. */
+  listProfileRecords(): WorkspaceProfile[] {
+    return workspaceStore
+      .listProfiles()
+      .map((name) => profilesState.profiles[name])
+      .filter((p): p is WorkspaceProfile => Boolean(p));
+  },
+
+  getActiveProfileName(): string | null {
+    return profilesState.activeProfileName;
+  },
+
+  setActiveProfile(name: string | null) {
+    setProfilesState(setActiveProfileName(profilesState, name));
+    persistProfiles();
   },
 
   saveProfile(name: string) {
@@ -133,12 +305,17 @@ export const workspaceStore = {
     }
 
     const nextProfiles = upsertWorkspaceProfile(
-      { profiles: { ...profilesState.profiles } },
+      {
+        profiles: { ...profilesState.profiles },
+        activeProfileName: profilesState.activeProfileName,
+      },
       normalizedName,
-      normalizeWorkspaceSnapshot(state),
+      normalizeWorkspaceWithCurrentSettings(state),
       currentTimestamp(),
+      undefined,
+      settingsStore.snapshot(),
     );
-    setProfilesState(nextProfiles);
+    setProfilesState(setActiveProfileName(nextProfiles, normalizedName));
     persistProfiles();
     return normalizedName;
   },
@@ -154,21 +331,141 @@ export const workspaceStore = {
       return null;
     }
 
+    setProfilesState(setActiveProfileName(profilesState, normalizedName));
+    persistProfiles();
+    settingsStore.replaceSnapshot(profile.settingsSnapshot);
     return workspaceStore.setSnapshot(profile.snapshot);
   },
 
-  deleteProfile(name: string) {
+  /** Creates a new profile from a blank workspace snapshot, without touching the live workspace. */
+  saveEmptyProfile(name: string) {
     const normalizedName = normalizeProfileName(name);
-    if (!normalizedName || !profilesState.profiles[normalizedName]) {
-      return false;
+    if (!normalizedName || profilesState.profiles[normalizedName]) {
+      return null;
     }
 
-    const nextProfiles = removeWorkspaceProfile(
-      { profiles: { ...profilesState.profiles } },
+    const nextProfiles = upsertWorkspaceProfile(
+      profilesState,
       normalizedName,
+      createDefaultWorkspaceSnapshot(),
+      currentTimestamp(),
+      undefined,
+      createDefaultSettingsSnapshot(),
     );
     setProfilesState(nextProfiles);
     persistProfiles();
-    return true;
+    return normalizedName;
+  },
+
+  /**
+   * Deletes a profile. If it was the active one, falls back to another
+   * remaining profile's name (caller is responsible for actually loading
+   * that profile's snapshot if desired) rather than leaving a dangling
+   * active-profile reference.
+   */
+  deleteProfile(name: string): {
+    deleted: boolean;
+    fallbackProfile: string | null;
+  } {
+    const normalizedName = normalizeProfileName(name);
+    if (!normalizedName || !profilesState.profiles[normalizedName]) {
+      return { deleted: false, fallbackProfile: null };
+    }
+
+    const wasActive = profilesState.activeProfileName === normalizedName;
+    const nextProfiles = removeWorkspaceProfile(profilesState, normalizedName);
+    setProfilesState(nextProfiles);
+    persistProfiles();
+
+    const remaining = getWorkspaceProfileNames(nextProfiles);
+    const fallbackProfile = wasActive ? (remaining[0] ?? null) : null;
+    if (fallbackProfile) {
+      workspaceStore.setActiveProfile(fallbackProfile);
+    }
+
+    return { deleted: true, fallbackProfile };
+  },
+
+  renameProfile(oldName: string, newName: string): string | null {
+    const before = profilesState.profiles;
+    const nextState = renameWorkspaceProfile(profilesState, oldName, newName);
+    if (nextState.profiles === before) {
+      return null;
+    }
+    setProfilesState(nextState);
+    persistProfiles();
+    return normalizeProfileName(newName);
+  },
+
+  duplicateProfile(sourceName: string, newName: string): string | null {
+    const before = profilesState.profiles;
+    const nextState = duplicateWorkspaceProfile(
+      profilesState,
+      sourceName,
+      newName,
+      currentTimestamp(),
+    );
+    if (nextState.profiles === before) {
+      return null;
+    }
+    setProfilesState(nextState);
+    persistProfiles();
+    return normalizeProfileName(newName);
+  },
+
+  setProfileAppearance(
+    name: string,
+    appearance: { accentColor?: string; icon?: string },
+  ) {
+    setProfilesState(setProfileAppearance(profilesState, name, appearance));
+    persistProfiles();
+  },
+
+  exportProfile(name: string): string | null {
+    const normalizedName = normalizeProfileName(name);
+    const profile = normalizedName
+      ? profilesState.profiles[normalizedName]
+      : undefined;
+    if (!profile) {
+      return null;
+    }
+    return serializeProfileForExport(profile);
+  },
+
+  /** Imports a previously-exported profile JSON string. Returns the profile name on success. */
+  importProfile(json: string): string | null {
+    const parsed = parseImportedProfile(json, settingsStore.snapshot());
+    if (!parsed) {
+      return null;
+    }
+
+    // Avoid clobbering an existing profile of the same name on import.
+    let name = parsed.name;
+    let suffix = 2;
+    while (profilesState.profiles[name]) {
+      name = `${parsed.name} (${suffix})`;
+      suffix += 1;
+    }
+
+    const nextProfiles = upsertWorkspaceProfile(
+      profilesState,
+      name,
+      parsed.snapshot,
+      currentTimestamp(),
+      { accentColor: parsed.accentColor, icon: parsed.icon },
+      parsed.settingsSnapshot,
+    );
+    setProfilesState(nextProfiles);
+    persistProfiles();
+    return name;
   },
 };
+
+settingsStore.subscribe((snapshot) => {
+  const activeProfileName = profilesState.activeProfileName;
+  if (!activeProfileName) return;
+  setProfilesState(
+    setProfileSettings(profilesState, activeProfileName, snapshot),
+  );
+  persistProfiles();
+});

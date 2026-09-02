@@ -1,7 +1,16 @@
 import { createStore } from "solid-js/store";
-import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
+import type {
+  SerializedDirectoryTab,
+  WorkspaceSnapshot,
+} from "../utils/workspaceStoreHelpers";
 import { workspaceStore } from "./workspaceStore";
 import { settingsStore, type ViewMode } from "./settingsStore";
+import {
+  createDefaultListerPresentationState,
+  normalizeListerPresentationState,
+  type ListerPresentationState,
+} from "../utils/listerPresentationHelpers";
+import type { ColumnKey } from "../utils/columnLayoutController";
 import {
   removeTabFromList,
   insertTabIntoList,
@@ -11,15 +20,8 @@ export type DirectoryTab = {
   id: string;
   path: string;
   label: string;
-  /**
-   * Independent per-tab view mode (List/Tree/Icon/Grid). Each tab — whether
-   * in the primary pane or a split-pane secondary tab strip — tracks its
-   * own view mode so two tabs/panes pointed at the same directory don't
-   * fight over a single global setting. Seeded from the last view mode used
-   * for this path (see settingsStore) when the tab is first created, purely
-   * as a convenience default; changing it afterwards only affects this tab.
-   */
-  viewMode: ViewMode;
+  /** Complete independent mode/sort/filter/grouping/column state. */
+  presentation: ListerPresentationState;
   /**
    * Per-tab back/forward navigation history (paths visited via normal
    * navigation, not via goBack/goForward themselves). `historyIndex` points
@@ -35,6 +37,11 @@ type DirectoryTabsState = {
 };
 
 let tabSequence = 0;
+
+function reserveTabId(id: string) {
+  const match = /^tab-(\d+)$/.exec(id);
+  if (match) tabSequence = Math.max(tabSequence, Number(match[1]));
+}
 
 function getPathLabel(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
@@ -57,15 +64,44 @@ function makeTab(path: string): DirectoryTab {
     id: `tab-${tabSequence}`,
     path,
     label: getPathLabel(path),
-    viewMode: settingsStore.getViewModeForPath(path),
+    presentation: createDefaultListerPresentationState({
+      viewMode: settingsStore.getViewModeForPath(path),
+      itemSeparation: settingsStore.state.newTabItemSeparation,
+      columns: settingsStore.state.fileListColumns,
+    }),
     history: [path],
     historyIndex: 0,
+  };
+}
+
+function restoreTab(tab: SerializedDirectoryTab): DirectoryTab {
+  reserveTabId(tab.id);
+  return {
+    id: tab.id,
+    path: tab.path,
+    label: getPathLabel(tab.path),
+    presentation: normalizeListerPresentationState(tab.presentation),
+    history: [tab.path],
+    historyIndex: 0,
+  };
+}
+
+function serializeTab(tab: DirectoryTab): SerializedDirectoryTab {
+  return {
+    id: tab.id,
+    path: tab.path,
+    presentation: normalizeListerPresentationState(tab.presentation),
   };
 }
 
 export interface DirectoryTabsController {
   state: DirectoryTabsState;
   restoreFromWorkspaceSnapshot: (snapshot: WorkspaceSnapshot) => void;
+  restoreSerializedTabs: (
+    tabs: SerializedDirectoryTab[],
+    activeTabId: string | null,
+  ) => void;
+  serializeTabs: () => SerializedDirectoryTab[];
   openTab: (path: string) => DirectoryTab;
   updateActiveTab: (
     path: string,
@@ -82,6 +118,15 @@ export interface DirectoryTabsController {
   ) => void;
   /** Sets the view mode for a specific tab, independent of any other tab. */
   setTabViewMode: (tabId: string, mode: ViewMode) => void;
+  updateTabPresentation: (
+    tabId: string,
+    update:
+      | Partial<ListerPresentationState>
+      | ((current: ListerPresentationState) => ListerPresentationState),
+  ) => void;
+  /** Applies the global Settings column visibility/order to all open tabs. */
+  setAllTabColumns: (columns: ColumnKey[]) => void;
+  getActivePresentation: () => ListerPresentationState | null;
   /** Convenience getter for the active tab's view mode (defaults to "list"). */
   getActiveViewMode: () => ViewMode;
   /** Navigates the active tab back one step in its history. Returns the resulting path, or null if there's nowhere to go. */
@@ -145,12 +190,20 @@ export function createDirectoryTabsController(
     state,
 
     restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
-      const tabs = snapshot.openPaths.map((path) => makeTab(path));
-      const activeTab = tabs.find((tab) => tab.path === snapshot.activePath);
+      controller.restoreSerializedTabs(snapshot.tabs, snapshot.activeTabId);
+    },
+
+    restoreSerializedTabs(serializedTabs, activeTabId) {
+      const tabs = serializedTabs.map(restoreTab);
+      const activeTab = tabs.find((tab) => tab.id === activeTabId);
       setState({
         tabs,
         activeTabId: activeTab?.id ?? tabs[0]?.id ?? null,
       });
+    },
+
+    serializeTabs() {
+      return state.tabs.map(serializeTab);
     },
 
     openTab(path: string) {
@@ -286,12 +339,8 @@ export function createDirectoryTabsController(
         return;
       }
 
-      const sourceIndex = state.tabs.findIndex(
-        (tab) => tab.id === sourceTabId,
-      );
-      const targetIndex = state.tabs.findIndex(
-        (tab) => tab.id === targetTabId,
-      );
+      const sourceIndex = state.tabs.findIndex((tab) => tab.id === sourceTabId);
+      const targetIndex = state.tabs.findIndex((tab) => tab.id === targetTabId);
 
       if (sourceIndex === -1 || targetIndex === -1) {
         return;
@@ -316,16 +365,62 @@ export function createDirectoryTabsController(
 
     setTabViewMode(tabId: string, mode: ViewMode) {
       const tab = state.tabs.find((t) => t.id === tabId);
-      if (!tab || tab.viewMode === mode) return;
-      setState("tabs", (t) => t.id === tabId, { viewMode: mode });
+      if (!tab || tab.presentation.viewMode === mode) return;
+      setState("tabs", (t) => t.id === tabId, "presentation", "viewMode", mode);
       // Remember as the "last used" default for this path, for future tabs.
       settingsStore.setViewModeForPath(tab.path, mode);
       notify();
     },
 
+    updateTabPresentation(tabId, update) {
+      const tab = state.tabs.find((candidate) => candidate.id === tabId);
+      if (!tab) return;
+      const next = normalizeListerPresentationState(
+        typeof update === "function"
+          ? update(tab.presentation)
+          : { ...tab.presentation, ...update },
+        tab.presentation,
+      );
+      setState(
+        "tabs",
+        (candidate) => candidate.id === tabId,
+        "presentation",
+        next,
+      );
+      notify();
+    },
+
+    setAllTabColumns(columns) {
+      const nextColumns = [...columns];
+      const hasChanges = state.tabs.some(
+        (tab) =>
+          tab.presentation.columns.length !== nextColumns.length ||
+          tab.presentation.columns.some(
+            (column, index) => column !== nextColumns[index],
+          ),
+      );
+      if (!hasChanges) return;
+
+      setState(
+        "tabs",
+        state.tabs.map((tab) => ({
+          ...tab,
+          presentation: { ...tab.presentation, columns: [...nextColumns] },
+        })),
+      );
+      notify();
+    },
+
+    getActivePresentation() {
+      return (
+        state.tabs.find((tab) => tab.id === state.activeTabId)?.presentation ??
+        null
+      );
+    },
+
     getActiveViewMode(): ViewMode {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-      return activeTab?.viewMode ?? "list";
+      return activeTab?.presentation.viewMode ?? "list";
     },
 
     goBack(): string | null {
@@ -344,7 +439,10 @@ export function createDirectoryTabsController(
 
     goForward(): string | null {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-      if (!activeTab || activeTab.historyIndex >= activeTab.history.length - 1) {
+      if (
+        !activeTab ||
+        activeTab.historyIndex >= activeTab.history.length - 1
+      ) {
         return null;
       }
       const nextIndex = activeTab.historyIndex + 1;
@@ -365,7 +463,9 @@ export function createDirectoryTabsController(
 
     canGoForward(): boolean {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-      return !!activeTab && activeTab.historyIndex < activeTab.history.length - 1;
+      return (
+        !!activeTab && activeTab.historyIndex < activeTab.history.length - 1
+      );
     },
 
     removeTabRaw(tabId: string): DirectoryTab | null {
@@ -405,9 +505,9 @@ function buildInitialPrimaryTabs(): {
   tabs: DirectoryTab[];
   activeTabId: string | null;
 } {
-  const tabs = workspaceStore.state.openPaths.map((path) => makeTab(path));
+  const tabs = workspaceStore.state.tabs.map(restoreTab);
   const activeTab = tabs.find(
-    (tab) => tab.path === workspaceStore.state.activePath,
+    (tab) => tab.id === workspaceStore.state.activeTabId,
   );
   return {
     tabs,
@@ -418,12 +518,7 @@ function buildInitialPrimaryTabs(): {
 const initialPrimary = buildInitialPrimaryTabs();
 
 function persistPrimaryWorkspaceTabs(state: DirectoryTabsState) {
-  const activeTab =
-    state.tabs.find((tab) => tab.id === state.activeTabId) ?? null;
-  workspaceStore.setTabs(
-    state.tabs.map((tab) => tab.path),
-    activeTab?.path ?? null,
-  );
+  workspaceStore.setTabs(state.tabs.map(serializeTab), state.activeTabId);
 }
 
 export const directoryTabsStore = createDirectoryTabsController(

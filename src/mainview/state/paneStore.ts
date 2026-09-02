@@ -11,6 +11,12 @@ import {
 import { explorerStore, fileListNavigation } from "./explorerStore";
 import { resolvePaneEmptiedAction } from "./directoryTabsStoreHelpers";
 import type { PaneId } from "./tabDragState";
+import type {
+  SerializedSplitWorkspace,
+  WorkspaceSnapshot,
+} from "../utils/workspaceStoreHelpers";
+import { settingsStore } from "./settingsStore";
+import { workspaceStore } from "./workspaceStore";
 
 export type PaneOrientation = "single" | "vertical" | "horizontal";
 export type FocusedPane = "primary" | "secondary";
@@ -52,17 +58,43 @@ let secondaryController: FileListController | null = null;
 
 function getSecondaryController(): FileListController {
   if (!secondaryController) {
-    secondaryController = createFileListController(() => state.secondaryPath);
+    secondaryController = createFileListController(
+      {
+        getActivePresentation: () =>
+          getSecondaryTabs().getActivePresentation(),
+        updateActivePresentation: (update) => {
+          const tabs = getSecondaryTabs();
+          const tabId = tabs.state.activeTabId;
+          if (tabId) tabs.updateTabPresentation(tabId, update);
+        },
+      },
+    );
   }
   return secondaryController;
 }
 
 /**
- * Independent tab strip for the secondary pane. Session-only — unlike the
- * primary pane's tabs, these are NOT persisted to the workspace snapshot in
- * this pass, so they reset when the split is closed or the app restarts.
+ * Independent tab strip for the secondary pane. Its serialized state is
+ * persisted with the workspace whenever the split is active.
  */
 let secondaryTabs: DirectoryTabsController | null = null;
+
+function serializeSplitWorkspace(): SerializedSplitWorkspace | null {
+  if (state.orientation === "single" || !secondaryTabs) return null;
+  const tabs = secondaryTabs.serializeTabs();
+  if (tabs.length === 0) return null;
+  return {
+    orientation: state.orientation,
+    splitRatio: state.splitRatio,
+    focusedPane: state.focusedPane,
+    tabs,
+    activeTabId: secondaryTabs.state.activeTabId,
+  };
+}
+
+function persistSplitWorkspace() {
+  workspaceStore.setSplit(serializeSplitWorkspace());
+}
 
 function getSecondaryTabs(): DirectoryTabsController {
   if (!secondaryTabs) {
@@ -71,6 +103,7 @@ function getSecondaryTabs(): DirectoryTabsController {
         (tab) => tab.id === tabsState.activeTabId,
       );
       setState("secondaryPath", activeTab?.path ?? null);
+      persistSplitWorkspace();
     });
   }
   return secondaryTabs;
@@ -92,6 +125,12 @@ export const paneStore = {
   /** Returns the secondary pane's independent directory-tabs controller. */
   getSecondaryTabs,
 
+  /** Applies global Settings column visibility/order without creating a split pane. */
+  setOpenTabColumns(columns: Parameters<DirectoryTabsController["setAllTabColumns"]>[0]) {
+    directoryTabsStore.setAllTabColumns(columns);
+    secondaryTabs?.setAllTabColumns(columns);
+  },
+
   splitVertical(initialPath: string | null) {
     ensureSecondaryTabsSeeded(initialPath);
     const activePath =
@@ -103,6 +142,7 @@ export const paneStore = {
     } else {
       setState("orientation", "vertical");
     }
+    persistSplitWorkspace();
   },
 
   splitHorizontal(initialPath: string | null) {
@@ -116,15 +156,26 @@ export const paneStore = {
     } else {
       setState("orientation", "horizontal");
     }
+    persistSplitWorkspace();
   },
 
   closeSplit() {
-    setState({ orientation: "single", focusedPane: "primary", splitRatio: 0.5 });
+    setState({
+      orientation: "single",
+      secondaryPath: null,
+      focusedPane: "primary",
+      splitRatio: 0.5,
+    });
+    secondaryTabs?.replaceAll([], null);
+    persistSplitWorkspace();
   },
 
   /** Records which pane (primary or secondary) last had user focus/interaction. */
   setFocusedPane(pane: FocusedPane) {
-    if (state.focusedPane !== pane) setState({ focusedPane: pane });
+    if (state.focusedPane !== pane) {
+      setState({ focusedPane: pane });
+      persistSplitWorkspace();
+    }
   },
 
   /** Updates the primary/secondary split ratio while dragging the splitter handle. */
@@ -134,6 +185,28 @@ export const paneStore = {
       Math.max(MIN_SPLIT_RATIO, ratio),
     );
     setState("splitRatio", clamped);
+    persistSplitWorkspace();
+  },
+
+  restoreWorkspace(snapshot: WorkspaceSnapshot, restoreSplit: boolean) {
+    const split = restoreSplit ? snapshot.split : null;
+    if (!split) {
+      paneStore.closeSplit();
+      return;
+    }
+
+    setState({
+      orientation: split.orientation,
+      secondaryPath: null,
+      focusedPane: split.focusedPane,
+      splitRatio: split.splitRatio,
+    });
+    getSecondaryTabs().restoreSerializedTabs(split.tabs, split.activeTabId);
+    const activeTab = getSecondaryTabs().state.tabs.find(
+      (tab) => tab.id === getSecondaryTabs().state.activeTabId,
+    );
+    setState("secondaryPath", activeTab?.path ?? null);
+    persistSplitWorkspace();
   },
 
   /**
@@ -192,6 +265,7 @@ export const paneStore = {
         focusedPane: "primary",
         splitRatio: 0.5,
       });
+      persistSplitWorkspace();
     } else if (action === "promote-secondary") {
       const secondary = getSecondaryTabs();
       directoryTabsStore.replaceAll(
@@ -206,6 +280,7 @@ export const paneStore = {
         splitRatio: 0.5,
       });
       syncPrimaryNavigation();
+      persistSplitWorkspace();
     }
   },
 
@@ -237,8 +312,14 @@ export const paneStore = {
       splitRatio: 0.5,
     });
     syncPrimaryNavigation();
+    persistSplitWorkspace();
   },
 };
+
+paneStore.restoreWorkspace(
+  workspaceStore.state,
+  settingsStore.state.restoreSplitWorkspace,
+);
 
 /**
  * Keeps the primary pane's visible file list (driven by

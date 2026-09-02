@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 type FsEntry = {
   name: string;
@@ -7,9 +7,25 @@ type FsEntry = {
   modified: number;
 };
 
+type MockDirTree = {
+  name: string;
+  path: string;
+  isDirectory: true;
+  children: MockDirTree[];
+};
+
 async function installMockTauri(page: Page) {
   await page.addInitScript(() => {
     const fs = new Map<string, Array<FsEntry>>();
+    const eventHandlers = new Map<string, { eventId: number; handlerId: number }>();
+    const pendingArchives = new Map<string, (cancelled: boolean) => void>();
+    const archiveInvocations: any[] = [];
+    let callbackId = 1;
+    let eventId = 1;
+    const trashed = new Map<
+      string,
+      { parent: string; entry: FsEntry; children: Array<[string, FsEntry[]]> }
+    >();
 
     const normalize = (path: string) =>
       path.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
@@ -119,10 +135,10 @@ async function installMockTauri(page: Page) {
       modified: entry.modified,
     });
 
-    const buildDirTree = (path: string) => {
+    const buildDirTree = (path: string): MockDirTree => {
       const p = normalize(path);
       const isRoot = p === "/";
-      const children = (fs.get(p) ?? [])
+      const children: MockDirTree[] = (fs.get(p) ?? [])
         .filter((e) => e.isDirectory)
         .map((e) => buildDirTree(join(p, e.name)));
       return {
@@ -134,6 +150,100 @@ async function installMockTauri(page: Page) {
     };
 
     const invoke = async (cmd: string, args?: any) => {
+      if (cmd === "plugin:event|listen") {
+        const id = eventId++;
+        eventHandlers.set(args.event, { eventId: id, handlerId: args.handler });
+        return id;
+      }
+
+      if (cmd === "plugin:event|unlisten") {
+        const registration = eventHandlers.get(args.event);
+        if (registration?.eventId === args.eventId) {
+          eventHandlers.delete(args.event);
+        }
+        return null;
+      }
+
+      if (cmd === "plugin:dialog|open") {
+        return "/chosen";
+      }
+
+      if (cmd === "inspect_archive_conflicts") {
+        return {
+          conflictNames:
+            args?.archivePath === "/collision.zip" ? ["notes.txt"] : [],
+        };
+      }
+
+      if (cmd === "execute_archive_operation") {
+        const operation = args?.operation;
+        archiveInvocations.push(operation);
+        const requestId = args?.requestId;
+        const registration = eventHandlers.get("archive-operation-progress");
+        const emitProgress = (completedEntries: number) => {
+          if (!registration) return;
+          const callback = (window as any)[`_${registration.handlerId}`];
+          callback?.({
+            event: "archive-operation-progress",
+            id: registration.eventId,
+            payload: {
+              requestId,
+              operation: operation.kind,
+              completedEntries,
+              totalEntries: 1,
+              processedBytes: completedEntries === 0 ? 0 : 240,
+            },
+          });
+        };
+        emitProgress(0);
+
+        if (operation.archivePath === "/slow.zip") {
+          return new Promise((resolve) => {
+            pendingArchives.set(requestId, (cancelled) => {
+              pendingArchives.delete(requestId);
+              resolve({
+                operation: operation.kind,
+                targetPath: "",
+                entryCount: 0,
+                cancelled,
+              });
+            });
+          });
+        }
+
+        if (operation.kind === "extractToFolder") {
+          const entries = fs.get("/") ?? [];
+          entries.push({ name: "sample", isDirectory: true, size: 0, modified: 6 });
+          fs.set("/", entries);
+          fs.set("/sample", []);
+        } else if (
+          operation.kind === "extractHere" &&
+          operation.archivePath === "/collision.zip" &&
+          operation.conflictPolicy === "keepBoth"
+        ) {
+          const entries = fs.get("/") ?? [];
+          entries.push({
+            name: "notes (1).txt",
+            isDirectory: false,
+            size: 240,
+            modified: 7,
+          });
+          fs.set("/", entries);
+        }
+        emitProgress(1);
+        return {
+          operation: operation.kind,
+          targetPath: operation.kind === "extractToFolder" ? "/sample" : "/",
+          entryCount: 1,
+          cancelled: false,
+        };
+      }
+
+      if (cmd === "cancel_archive_operation") {
+        pendingArchives.get(args?.requestId)?.(true);
+        return null;
+      }
+
       if (cmd === "read_dir_tree") {
         const rootPath = args?.rootPath ?? "/";
         return buildDirTree(rootPath);
@@ -180,6 +290,25 @@ async function installMockTauri(page: Page) {
 
           if (kind === "delete") {
             const sourcePath = normalize(operation.path);
+            const parent = getParent(sourcePath);
+            const name = getLeaf(sourcePath);
+            const entries = fs.get(parent ?? "/") ?? [];
+            const target = entries.find((e) => e.name === name);
+            if (target) {
+              const children: Array<[string, FsEntry[]]> = [];
+              if (target.isDirectory) {
+                for (const [key, value] of fs.entries()) {
+                  if (key === sourcePath || key.startsWith(`${sourcePath}/`)) {
+                    children.push([key, value.map(deepClone)]);
+                  }
+                }
+              }
+              trashed.set(sourcePath, {
+                parent: parent ?? "/",
+                entry: deepClone(target),
+                children,
+              });
+            }
             removePath(sourcePath);
             return {
               success: true,
@@ -187,6 +316,20 @@ async function installMockTauri(page: Page) {
               sourcePath,
               targetPath: null,
               error: null,
+              skipped: false,
+            };
+          }
+
+          if (kind === "permanentDelete") {
+            const sourcePath = normalize(operation.path);
+            removePath(sourcePath);
+            return {
+              success: true,
+              operation: "permanentDelete",
+              sourcePath,
+              targetPath: null,
+              error: null,
+              skipped: false,
             };
           }
 
@@ -285,16 +428,59 @@ async function installMockTauri(page: Page) {
         }
       }
 
+      if (cmd === "restore_from_trash") {
+        const originalPath = normalize(args?.originalPath ?? "");
+        const record = trashed.get(originalPath);
+        if (!record) throw new Error("not found in trash");
+        const parentEntries = fs.get(record.parent) ?? [];
+        parentEntries.push({ ...record.entry });
+        fs.set(record.parent, parentEntries);
+        for (const [key, value] of record.children) {
+          fs.set(key, value.map((v) => ({ ...v })));
+        }
+        trashed.delete(originalPath);
+        return null;
+      }
+
       throw new Error(`Unsupported invoke command: ${cmd}`);
     };
 
-    (window as any).__TAURI_INTERNALS__ = { invoke };
+    (window as any).__TAURI_INTERNALS__ = {
+      invoke,
+      transformCallback(callback: (...args: any[]) => void) {
+        const id = callbackId++;
+        (window as any)[`_${id}`] = callback;
+        return id;
+      },
+    };
+    (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener(event: string) {
+        eventHandlers.delete(event);
+      },
+    };
+    (window as any).__seedArchiveEntries = () => {
+      const entries = fs.get("/") ?? [];
+      entries.push(
+        { name: "sample.zip", isDirectory: false, size: 240, modified: 4 },
+        { name: "slow.zip", isDirectory: false, size: 1024, modified: 5 },
+        { name: "collision.zip", isDirectory: false, size: 240, modified: 6 },
+      );
+      fs.set("/", entries);
+      fs.set("/chosen", []);
+    };
+    (window as any).__archiveInvocations = archiveInvocations;
   });
+}
+
+async function seedArchiveEntries(page: Page) {
+  await page.evaluate(() => (window as any).__seedArchiveEntries());
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(getRowByName(page, "sample.zip")).toBeVisible();
 }
 
 function getRowByName(page: Page, name: string) {
   return page
-    .locator("tbody tr")
+    .locator("tbody [data-file-entry]")
     .filter({ has: page.locator("td", { hasText: name }) })
     .first();
 }
@@ -312,6 +498,49 @@ async function openRowContextMenu(row: ReturnType<typeof getRowByName>) {
     clientX: 280,
     clientY: 220,
   });
+}
+
+function operationStatus(page: Page) {
+  return page.locator("[data-operation-feedback]");
+}
+
+async function switchListerMode(page: Page, mode: string) {
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.locator(".command-palette");
+  await palette.locator(".command-palette-input").fill(`file lister ${mode}`);
+  await palette
+    .getByRole("option", { name: `File Lister: ${mode} View` })
+    .click();
+}
+
+async function dragEntryTo(
+  page: Page,
+  source: ReturnType<typeof getRowByName>,
+  target: Locator,
+  modifiers: { ctrl?: boolean; beforeDrop?: () => Promise<void> } = {},
+) {
+  const sourceBox = await source.boundingBox();
+  const targetBox = await target.boundingBox();
+  if (!sourceBox || !targetBox)
+    throw new Error("Drag source or target is not visible");
+
+  if (modifiers.ctrl) await page.keyboard.down("Control");
+  await page.mouse.move(
+    sourceBox.x + Math.min(24, sourceBox.width / 2),
+    sourceBox.y + sourceBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(sourceBox.x + 40, sourceBox.y + sourceBox.height / 2, {
+    steps: 3,
+  });
+  await page.mouse.move(
+    targetBox.x + targetBox.width / 2,
+    targetBox.y + targetBox.height / 2,
+    { steps: 6 },
+  );
+  await modifiers.beforeDrop?.();
+  await page.mouse.up();
+  if (modifiers.ctrl) await page.keyboard.up("Control");
 }
 
 async function clickMenuAndAcceptDialog(
@@ -333,10 +562,249 @@ async function clickMenuAndAcceptDialog(
   await dialog.locator(".file-list-op-dialog-confirm").click();
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.title.startsWith("rename preserves expanded tab presentation")) {
+    await page.setViewportSize({ width: 1800, height: 1000 });
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "tycho:settings",
+        JSON.stringify({
+          version: 13,
+          listerControlVisibility: "expanded",
+        }),
+      );
+      localStorage.setItem(
+        "tycho:workspace-state",
+        JSON.stringify({
+          version: 6,
+          tabs: [
+            {
+              id: "primary-root",
+              path: "/",
+              presentation: {
+                itemSeparation: "sections",
+                filterText: "todo",
+                columns: ["name", "type", "modified", "size", "created"],
+              },
+            },
+          ],
+          activeTabId: "primary-root",
+          selectedPath: "/",
+          split: null,
+        }),
+      );
+    });
+  }
   await installMockTauri(page);
   await page.goto("/");
-  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(
+    testInfo.title.startsWith("rename preserves expanded tab presentation")
+      ? 1
+      : 3,
+  );
+});
+
+test("drags a file into a folder within the primary pane", async ({ page }) => {
+  await dragEntryTo(
+    page,
+    getRowByName(page, "todo.txt"),
+    getRowByName(page, "docs"),
+    {
+      beforeDrop: async () => {
+        await expect(page.locator(".file-pane-drop-feedback")).toHaveCount(0);
+        await expect(page.locator(".is-file-pane-drop-target")).toHaveCount(0);
+      },
+    },
+  );
+
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+  await expect(getRowByName(page, "todo.txt")).toHaveCount(0);
+  await getRowByName(page, "docs").dblclick();
+  await expect(getRowByName(page, "todo.txt")).toBeVisible();
+});
+
+test("middle-click opens directories in a new tab in either pane", async ({
+  page,
+}) => {
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+
+  await secondary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "docs" })
+    .click({ button: "middle" });
+  await expect(secondary.locator(".file-list-tab")).toHaveCount(2);
+  await expect(secondary).toHaveAttribute("data-file-pane-root", "/docs");
+
+  await primary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "docs" })
+    .click({ button: "middle" });
+  await expect(primary.locator(".file-list-tab")).toHaveCount(2);
+  await expect(primary).toHaveAttribute("data-file-pane-root", "/docs");
+});
+
+test("drags a file from primary into the split pane directory", async ({ page }) => {
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  await expect(secondary).toBeVisible();
+  await expect(primary).toHaveAttribute("data-pane-active", "true");
+  await secondary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "docs" })
+    .dblclick();
+  await expect(secondary).toHaveAttribute("data-file-pane-root", "/docs");
+  await expect(secondary).toHaveAttribute("data-pane-active", "true");
+
+  const primaryTodo = primary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "todo.txt" });
+  await dragEntryTo(page, primaryTodo, secondary.locator(".file-list-footer"), {
+    beforeDrop: async () => {
+      await expect(secondary).toHaveAttribute("data-drop-active", "true");
+      await expect(secondary.locator(".file-pane-drop-feedback")).toContainText(
+        "Move here",
+      );
+      await expect(primary).toHaveAttribute("data-pane-active", "true");
+    },
+  });
+
+  await expect(primaryTodo).toHaveCount(0);
+  await expect(secondary).toHaveAttribute("data-pane-active", "true");
+  const secondaryTodo = secondary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "todo.txt" });
+  await expect(secondaryTodo).toBeVisible();
+
+  await dragEntryTo(
+    page,
+    secondaryTodo,
+    page.locator('[data-pane="primary"] .file-list-footer'),
+  );
+  await expect(secondaryTodo).toHaveCount(0);
+  await expect(
+    page
+      .locator('[data-pane="primary"] tbody [data-file-entry]')
+      .filter({ hasText: "todo.txt" }),
+  ).toBeVisible();
+});
+
+test("can disable split-pane feedback without disabling file drops", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const settingsKey = "tycho:settings";
+    const settings = JSON.parse(localStorage.getItem(settingsKey) ?? "{}");
+    const feedbackSettings = {
+      ...settings,
+      paneFeedbackEnabled: false,
+      paneFeedbackColor: "#ff00aa",
+    };
+    localStorage.setItem(settingsKey, JSON.stringify(feedbackSettings));
+
+    const profilesKey = "tycho:workspace-profiles";
+    const profilesState = JSON.parse(
+      localStorage.getItem(profilesKey) ?? '{"profiles":{}}',
+    );
+    for (const profile of Object.values(profilesState.profiles ?? {}) as Array<{
+      settingsSnapshot?: object;
+    }>) {
+      profile.settingsSnapshot = feedbackSettings;
+    }
+    localStorage.setItem(profilesKey, JSON.stringify(profilesState));
+  });
+  await page.reload();
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(3);
+
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  await secondary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "docs" })
+    .dblclick();
+
+  expect(
+    await page
+      .locator(".file-list-container")
+      .evaluate((element) =>
+        getComputedStyle(element)
+          .getPropertyValue("--file-pane-feedback-color")
+          .trim(),
+      ),
+  ).toBe("#ff00aa");
+  await expect(primary).not.toHaveClass(/is-focused-pane/);
+  await expect(secondary).not.toHaveClass(/is-focused-pane/);
+
+  const primaryTodo = primary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "todo.txt" });
+  await dragEntryTo(page, primaryTodo, secondary.locator(".file-list-footer"), {
+    beforeDrop: async () => {
+      await expect(secondary).toHaveAttribute("data-drop-active", "true");
+      await expect(secondary).not.toHaveClass(/is-file-pane-drop-target/);
+      await expect(secondary.locator(".file-pane-drop-feedback")).toHaveCount(
+        0,
+      );
+    },
+  });
+
+  await expect(primaryTodo).toHaveCount(0);
+  await expect(
+    secondary.locator("tbody [data-file-entry]").filter({ hasText: "todo.txt" }),
+  ).toBeVisible();
+});
+
+test("routes clipboard shortcuts through the focused split pane", async ({
+  page,
+}) => {
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+
+  await secondary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "docs" })
+    .dblclick();
+  await expect(secondary).toHaveAttribute("data-file-pane-root", "/docs");
+
+  // Cut from primary and paste after clicking the secondary pane. The item
+  // must move into /docs rather than being pasted back into the source pane.
+  const primaryTodo = primary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "todo.txt" });
+  await primaryTodo.click();
+  await page.keyboard.press("Control+x");
+  await secondary.locator(".file-list-footer").click();
+  await page.keyboard.press("Control+v");
+
+  await expect(primaryTodo).toHaveCount(0);
+  await expect(
+    secondary.locator("tbody [data-file-entry]").filter({ hasText: "todo.txt" }),
+  ).toBeVisible();
+
+  // Copy in the opposite direction to prove the secondary selection is the
+  // clipboard source. Keep Both resolves the intentional notes.txt conflict.
+  const secondaryNotes = secondary
+    .locator("tbody [data-file-entry]")
+    .filter({ hasText: "notes.txt" });
+  await secondaryNotes.click();
+  await page.keyboard.press("Control+c");
+  await primary.locator(".file-list-footer").click();
+  await page.keyboard.press("Control+v");
+
+  const conflictDialog = page.locator(".file-list-operation-dialog", {
+    hasText: "Name conflict",
+  });
+  await expect(conflictDialog).toBeVisible();
+  await conflictDialog.locator("button", { hasText: "Keep Both" }).click();
+
+  await expect(secondaryNotes).toBeVisible();
+  await expect(
+    primary.locator(".file-list-name", { hasText: "notes (1).txt" }),
+  ).toBeVisible();
 });
 
 test("rename flow via context + keyboard", async ({ page }) => {
@@ -345,9 +813,8 @@ test("rename flow via context + keyboard", async ({ page }) => {
 
   await clickMenuAndAcceptDialog(page, "Rename", "renamed.txt");
 
-  await expect(page.getByRole("status")).toContainText(
-    "Renamed to renamed.txt",
-  );
+  await expect(operationStatus(page)).toContainText("Renamed to renamed.txt");
+  await expect(operationStatus(page)).toBeHidden();
   await expect(getRowByName(page, "renamed.txt")).toBeVisible();
 
   const todoRow = getRowByName(page, "todo.txt");
@@ -356,9 +823,36 @@ test("rename flow via context + keyboard", async ({ page }) => {
   await page.locator(".file-list-operation-dialog-input").fill("todo-2.txt");
   await page.locator(".file-list-op-dialog-confirm").click();
 
-  await expect(page.getByRole("status")).toContainText("Renamed to todo-2.txt");
+  await expect(operationStatus(page)).toContainText("Renamed to todo-2.txt");
   await expect(getRowByName(page, "todo-2.txt")).toBeVisible();
 });
+
+for (const mode of ["List", "Tree", "Icon", "Grid"]) {
+  test(`rename preserves expanded tab presentation in ${mode} view`, async ({
+    page,
+  }) => {
+    await switchListerMode(page, mode);
+    const todoEntry = page.locator('[data-file-path="/todo.txt"]');
+    await todoEntry.click();
+    await page.keyboard.press("F2");
+    await page
+      .locator(".file-list-operation-dialog-input")
+      .fill("todo-renamed.txt");
+    await page.locator(".file-list-op-dialog-confirm").click();
+
+    await expect(
+      page.locator('[data-file-path="/todo-renamed.txt"]'),
+    ).toBeVisible();
+    await expect(page.locator('[data-file-path="/notes.txt"]')).toHaveCount(0);
+
+    await switchListerMode(page, "List");
+    await expect(
+      page.locator(".file-list-table thead").getByText("Created", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+}
 
 test("delete flow with confirm and feedback", async ({ page }) => {
   const row = getRowByName(page, "todo.txt");
@@ -366,7 +860,7 @@ test("delete flow with confirm and feedback", async ({ page }) => {
 
   await clickMenuAndAcceptDialog(page, "Delete");
 
-  await expect(page.getByRole("status")).toContainText("Deleted todo.txt");
+  await expect(operationStatus(page)).toContainText("Deleted todo.txt");
   await expect(getRowByName(page, "todo.txt")).toHaveCount(0);
 
   const notesRow = getRowByName(page, "notes.txt");
@@ -374,7 +868,7 @@ test("delete flow with confirm and feedback", async ({ page }) => {
   await page.keyboard.press("Delete");
   await page.locator(".file-list-op-dialog-confirm").click();
 
-  await expect(page.getByRole("status")).toContainText("Deleted notes.txt");
+  await expect(operationStatus(page)).toContainText("Deleted notes.txt");
   await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
 });
 
@@ -388,7 +882,7 @@ test("create file and folder flow", async ({ page }) => {
   });
   await clickMenuAndAcceptDialog(page, "New File", "new-file.txt");
 
-  await expect(page.getByRole("status")).toContainText(
+  await expect(operationStatus(page)).toContainText(
     "Created file new-file.txt",
   );
   await expect(getRowByName(page, "new-file.txt")).toBeVisible();
@@ -400,17 +894,97 @@ test("create file and folder flow", async ({ page }) => {
   });
   await clickMenuAndAcceptDialog(page, "New Folder", "New Folder A");
 
-  await expect(page.getByRole("status")).toContainText(
+  await expect(operationStatus(page)).toContainText(
     "Created folder New Folder A",
   );
   await expect(getRowByName(page, "New Folder A")).toBeVisible();
+});
+
+test("ZIP context actions report progress and refresh extracted output", async ({
+  page,
+}) => {
+  await seedArchiveEntries(page);
+  const archiveRow = getRowByName(page, "sample.zip");
+  await openRowContextMenu(archiveRow);
+
+  await expect(visibleMenuItem(page, "Extract Here")).toBeVisible();
+  await expect(visibleMenuItem(page, "Extract to...")).toBeVisible();
+  await expect(visibleMenuItem(page, "Extract to sample/")).toBeVisible();
+  await expect(visibleMenuItem(page, "Compress to ZIP")).toBeVisible();
+  await visibleMenuItem(page, "Extract to sample/").click();
+
+  await expect(page.locator(".toast-success")).toContainText(
+    "Extracted sample.zip",
+  );
+  await expect(getRowByName(page, "sample")).toBeVisible();
+  await expect(page.locator(".tree-context-menu")).toHaveCount(0);
+});
+
+test("Extract to picker dispatches the selected destination", async ({ page }) => {
+  await seedArchiveEntries(page);
+  await openRowContextMenu(getRowByName(page, "sample.zip"));
+  await visibleMenuItem(page, "Extract to...").click();
+
+  await expect(page.locator(".toast-success")).toContainText(
+    "Extracted sample.zip",
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as any).__archiveInvocations.at(-1)),
+    )
+    .toMatchObject({
+      kind: "extractToDirectory",
+      archivePath: "/sample.zip",
+      destinationDirectory: "/chosen",
+      conflictPolicy: "keepBoth",
+    });
+});
+
+test("ZIP progress toast cancels the active archive request", async ({ page }) => {
+  await seedArchiveEntries(page);
+  const archiveRow = getRowByName(page, "slow.zip");
+  await openRowContextMenu(archiveRow);
+  await visibleMenuItem(page, "Extract Here").click();
+
+  const progressToast = page.locator(".toast-info", {
+    hasText: "Extracting slow.zip",
+  });
+  await expect(progressToast).toBeVisible();
+  await progressToast.getByRole("button", { name: "Cancel" }).click();
+
+  await expect(page.locator(".toast-info")).toContainText(
+    "Extracting slow.zip cancelled.",
+  );
+});
+
+test("Extract Here resolves collisions before writing archive output", async ({
+  page,
+}) => {
+  await seedArchiveEntries(page);
+  await openRowContextMenu(getRowByName(page, "collision.zip"));
+  await visibleMenuItem(page, "Extract Here").click();
+
+  const dialog = page.getByRole("dialog", { name: "Resolve name conflicts" });
+  await expect(dialog).toContainText('"notes.txt" already exists');
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Skip" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Keep Both" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Replace" })).toBeVisible();
+  await expect(page.locator(".toast-info", { hasText: "Extracting" })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: "Keep Both" }).click();
+  await expect(page.locator(".toast-success")).toContainText(
+    "Extracted collision.zip",
+  );
+  await expect(getRowByName(page, "notes.txt")).toBeVisible();
+  await expect(getRowByName(page, "notes (1).txt")).toBeVisible();
 });
 
 test("copy/cut/paste conflict rename flow", async ({ page }) => {
   const notesRootRow = getRowByName(page, "notes.txt");
   await openRowContextMenu(notesRootRow);
   await visibleMenuItem(page, "Copy").click({ force: true });
-  await expect(page.getByRole("status")).toContainText("Copied notes.txt");
+  await expect(operationStatus(page)).toContainText("Copied notes.txt");
 
   const docsRow = getRowByName(page, "docs");
   await openRowContextMenu(docsRow);
@@ -428,7 +1002,7 @@ test("copy/cut/paste conflict rename flow", async ({ page }) => {
   const notesAgainRow = getRowByName(page, "notes.txt");
   await openRowContextMenu(notesAgainRow);
   await visibleMenuItem(page, "Cut").click({ force: true });
-  await expect(page.getByRole("status")).toContainText("Cut notes.txt");
+  await expect(operationStatus(page)).toContainText("Cut notes.txt");
 
   const docsAgainRow = getRowByName(page, "docs");
   await openRowContextMenu(docsAgainRow);
@@ -486,6 +1060,96 @@ test("multi-select: shift range-select, ctrl toggle, and bulk delete", async ({
   await expect(dialog).toContainText("Delete 3 selected items?");
   await dialog.locator(".file-list-op-dialog-confirm").click();
 
-  await expect(page.locator("tbody tr")).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("Deleted 3 items");
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(0);
+  await expect(operationStatus(page)).toContainText("Deleted 3 items");
 });
+
+test("MVP2 Phase 4: delete moves to trash, toast Undo restores it, Ctrl+Z redo behavior via activity history", async ({
+  page,
+}) => {
+  const notesRow = getRowByName(page, "notes.txt");
+  await openRowContextMenu(notesRow);
+  await visibleMenuItem(page, "Delete").click({ force: true });
+
+  const dialog = page.locator(".file-list-operation-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Delete file "notes.txt"?');
+  await dialog.locator(".file-list-op-dialog-confirm").click();
+
+  await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
+
+  // The toast (separate ARIA live region from the status-bar feedback)
+  // carries an "Undo" action wired to the same activity-history entry.
+  const toast = page.locator(".toast.toast-success", { hasText: "Deleted notes.txt" });
+  await expect(toast).toBeVisible();
+  await toast.locator(".toast-action", { hasText: "Undo" }).click();
+
+  await expect(getRowByName(page, "notes.txt")).toBeVisible();
+});
+
+test("MVP2 Phase 4: Ctrl+Z undoes the most recent reversible operation globally", async ({
+  page,
+}) => {
+  const notesRow = getRowByName(page, "notes.txt");
+  await openRowContextMenu(notesRow);
+  await visibleMenuItem(page, "Delete").click({ force: true });
+  await page.locator(".file-list-op-dialog-confirm").click();
+  await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(getRowByName(page, "notes.txt")).toBeVisible();
+});
+
+test("MVP2 Phase 4: Delete Permanently bypasses trash and cannot be restored via history", async ({
+  page,
+}) => {
+  const notesRow = getRowByName(page, "notes.txt");
+  await openRowContextMenu(notesRow);
+  await visibleMenuItem(page, "Delete Permanently").click({ force: true });
+
+  const dialog = page.locator(".file-list-operation-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Permanently delete file "notes.txt"?');
+  await dialog.locator(".file-list-op-dialog-confirm").click();
+
+  await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
+
+  // Ctrl+Z should have nothing to undo for a permanent delete (no undo
+  // closure was recorded), so the file stays gone.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
+});
+
+test("MVP2 Phase 4: conflict dialog offers Overwrite/Skip/Keep Both when pasting a name collision into the displayed directory", async ({
+  page,
+}) => {
+  const notesRow = getRowByName(page, "notes.txt");
+  await openRowContextMenu(notesRow);
+  await visibleMenuItem(page, "Copy").click({ force: true });
+
+  // Paste back into the same (currently displayed) directory — "notes.txt"
+  // already exists there, so the conflict dialog should appear instead of
+  // silently auto-renaming.
+  const tableWrap = page.locator(".file-list-table-wrap");
+  await tableWrap.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 260,
+    clientY: 260,
+  });
+  const bgMenu = page
+    .locator(".tree-context-menu:visible [role='menuitem']")
+    .filter({ hasText: "Paste" })
+    .first();
+  await bgMenu.click({ force: true });
+
+  const conflictDialog = page.locator(".file-list-operation-dialog", {
+    hasText: "Name conflict",
+  });
+  await expect(conflictDialog).toBeVisible();
+  await expect(conflictDialog).toContainText('"notes.txt" already exists');
+
+  await conflictDialog.locator("button", { hasText: "Keep Both" }).click();
+
+  await expect(getRowByName(page, "notes (1).txt")).toBeVisible();
+});
+

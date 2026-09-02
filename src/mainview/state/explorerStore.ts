@@ -1,16 +1,24 @@
 import { createStore } from "solid-js/store";
 import { createSignal } from "solid-js";
 import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
+import type { PlatformLibraryItem } from "../utils/explorerLibrariesHelpers";
 import { directoryTabsStore } from "./directoryTabsStore";
 import { workspaceStore } from "./workspaceStore";
+import { panelStore } from "./panelStore";
+import { VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
+/**
+ * Section ids are decided by the platform catalog in Rust, not by the
+ * frontend — Linux ships `devices`, Windows ships `this-pc`/`cloud`/`wsl`, and
+ * new platforms may add more. Kept as a plain string so the UI never has to be
+ * rebuilt to teach it about a new section.
+ */
+export type ExplorerSectionId = string;
 
-export type ExplorerSectionId =
-  | "quick-access"
-  | "home"
-  | "user-folders"
-  | "this-pc"
-  | "pinned"
-  | "recent";
+/**
+ * Sections whose items the frontend supplies. The platform catalog still owns
+ * their label and position; only the contents come from workspace state.
+ */
+export const WORKSPACE_SECTION_IDS = ["favorites", "recent", "trash"] as const;
 
 export type ExplorerLocation = {
   id: string;
@@ -25,26 +33,29 @@ export type ExplorerSection = {
   items: ExplorerLocation[];
 };
 
-export const SECTION_ORDER: ExplorerSectionId[] = [
-  "quick-access",
-  "home",
-  "user-folders",
-  "this-pc",
-  "pinned",
-  "recent",
-];
+export { VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
 
-export const SECTION_LABELS: Record<ExplorerSectionId, string> = {
-  "quick-access": "Quick Access",
-  home: "Home Directory",
-  "user-folders": "User Folders",
-  "this-pc": "This PC / Root",
-  pinned: "Pinned Shortcuts",
-  recent: "Recent Locations",
-};
+/**
+ * Sections that start collapsed the first time a user sees them. Anything not
+ * listed here defaults to expanded, including sections added by a future
+ * platform catalog.
+ */
+const DEFAULT_COLLAPSED_SECTION_IDS = [
+  "network",
+  "recent",
+  "trash",
+  "libraries",
+  "wsl",
+];
 
 type ExplorerState = {
   sections: ExplorerSection[];
+  /**
+   * Library rows the platform discovered, published by the explorer tree once
+   * the catalog arrives. The file list reads them so its "Add to Library" menu
+   * can offer platform libraries alongside user-created ones.
+   */
+  platformLibraries: PlatformLibraryItem[];
   selectedPath: string | null;
   collapsedSections: Record<ExplorerSectionId, boolean>;
 };
@@ -52,16 +63,19 @@ type ExplorerState = {
 const SECTIONS_STORAGE_KEY = "tycho:explorer-sections:collapsed";
 
 function defaultCollapsedSections(): Record<ExplorerSectionId, boolean> {
-  return {
-    "quick-access": false,
-    home: false,
-    "user-folders": false,
-    "this-pc": false,
-    pinned: false,
-    recent: false,
-  };
+  return Object.fromEntries(
+    DEFAULT_COLLAPSED_SECTION_IDS.map((id) => [id, true]),
+  );
 }
 
+/**
+ * Reads persisted collapse state, keeping every boolean entry it finds.
+ *
+ * The platform catalog can change between releases (or between machines
+ * syncing the same profile), so unknown ids are preserved rather than dropped
+ * and missing ids fall back to the first-run default. Discarding the whole
+ * record on a shape mismatch would silently reset a user's sidebar.
+ */
 function readCollapsedSections(): Record<ExplorerSectionId, boolean> {
   if (typeof localStorage === "undefined") {
     return defaultCollapsedSections();
@@ -73,17 +87,18 @@ function readCollapsedSections(): Record<ExplorerSectionId, boolean> {
   }
 
   try {
-    const parsed = JSON.parse(raw) as Partial<
-      Record<ExplorerSectionId, boolean>
-    >;
-    return {
-      "quick-access": parsed["quick-access"] === true,
-      home: parsed.home === true,
-      "user-folders": parsed["user-folders"] === true,
-      "this-pc": parsed["this-pc"] === true,
-      pinned: parsed.pinned === true,
-      recent: parsed.recent === true,
-    };
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return defaultCollapsedSections();
+    }
+
+    const collapsed = defaultCollapsedSections();
+    for (const [id, value] of Object.entries(parsed)) {
+      if (typeof value === "boolean") {
+        collapsed[id] = value;
+      }
+    }
+    return collapsed;
   } catch {
     return defaultCollapsedSections();
   }
@@ -101,6 +116,7 @@ function persistCollapsedSections(
 
 const [state, setState] = createStore<ExplorerState>({
   sections: [],
+  platformLibraries: [],
   selectedPath: workspaceStore.state.selectedPath,
   collapsedSections: readCollapsedSections(),
 });
@@ -110,17 +126,35 @@ export const explorerStore = {
   setSections(sections: ExplorerSection[]) {
     setState("sections", sections);
   },
+  setPlatformLibraries(items: PlatformLibraryItem[]) {
+    setState("platformLibraries", items);
+  },
   restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
     setState("selectedPath", snapshot.selectedPath);
   },
   selectPath(path: string, options?: { recordHistory?: boolean }) {
-    console.log("[explorerStore.selectPath]", path);
     setState("selectedPath", path);
+    if (path === VIRTUAL_TRASH_PATH) {
+      panelStore.setActiveView("center", "file-list");
+      return;
+    }
     directoryTabsStore.updateActiveTab(path, options);
     workspaceStore.setSelectedPath(path);
+    workspaceStore.recordRecentLocation(path);
+    // Always bring the file lister back into view when navigation happens
+    // (tree click, breadcrumb, Home/Favorites/Recent section item, etc.) —
+    // otherwise a user who wandered to a different center-panel view (e.g.
+    // the "Home" gutter action) could navigate the tree with no visible
+    // effect, since nothing else switches the center panel back.
+    panelStore.setActiveView("center", "file-list");
   },
   toggleSection(sectionId: ExplorerSectionId) {
     setState("collapsedSections", sectionId, (value) => !value);
+    persistCollapsedSections(state.collapsedSections);
+  },
+  setSectionCollapsed(sectionId: ExplorerSectionId, collapsed: boolean) {
+    if (state.collapsedSections[sectionId] === collapsed) return;
+    setState("collapsedSections", sectionId, collapsed);
     persistCollapsedSections(state.collapsedSections);
   },
 };

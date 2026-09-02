@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tycho Lister Concept A — Command Capsule</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <style>
+      .capsule-wrap {
+        position: relative;
+      }
+      .view-popover {
+        display: none;
+        right: 7px;
+        top: 68px;
+      }
+      .view-popover.open {
+        display: block;
+      }
+      .section-heading {
+        height: 23px;
+        background: #15171a;
+        color: #8e959e;
+      }
+      .command-summary {
+        display: flex;
+        gap: 5px;
+      }
+      .state-narrow .command-summary .capsule span.label {
+        display: none;
+      }
+      .state-narrow .command-summary .capsule {
+        width: 28px;
+        padding: 0;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="demo">
+      <header class="demo-controls">
+        <strong class="demo-title">A · Command Capsule</strong
+        ><button class="state-btn" data-state="default">Default</button
+        ><button class="state-btn" data-state="hidden">Hidden on</button
+        ><button class="state-btn" data-state="split">Split tabs</button
+        ><button class="state-btn" data-state="tree">Tree groups</button
+        ><button class="state-btn" data-state="narrow">Narrow</button
+        ><span class="demo-note"
+          >Minimal persistent chrome · advanced choices in one popover</span
+        >
+      </header>
+      <section class="app-shell">
+        <div class="titlebar">
+          <span class="brand">Tycho</span>
+          <div class="menus">
+            <span>File</span><span>Edit</span><span>Selection</span
+            ><span>View</span><span>Go</span>
+          </div>
+          <div class="window-actions">▭ ▢ ×</div>
+        </div>
+        <div class="main-toolbar">
+          <div class="toolbar-actions">
+            <button class="tool-icon">＋</button
+            ><button class="tool-icon">↻</button
+            ><button class="tool-icon">✎</button
+            ><button class="tool-icon">⌫</button
+            ><button class="tool-icon">▣</button>
+          </div>
+          <span style="margin-left: auto; font-size: 10px">Workspace</span>
+        </div>
+        <div class="workspace">
+          <nav class="activity">
+            <button class="active">▱</button><button>⌕</button><button>⑂</button
+            ><button>ⓘ</button><button>▣</button>
+          </nav>
+          <aside class="sidebar">
+            <div class="sidebar-title">
+              <span>Explorer</span><span>•••</span>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Places</div>
+              <div class="side-row">⌂ Home</div>
+              <div class="side-row">▰ Desktop</div>
+              <div class="side-row">▰ Documents</div>
+              <div class="side-row active">▰ dev</div>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Favorites</div>
+              <div class="side-row">★ tycho-tauri</div>
+              <div class="side-row">★ Downloads</div>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Recent</div>
+              <div class="side-row">◷ docs</div>
+              <div class="side-row">◷ src</div>
+            </div>
+          </aside>
+          <div class="lister-stage">
+            <div class="lister-grid">
+              <article class="lister focused">
+                <div class="tabbar">
+                  <button class="tab">
+                    <span>Downloads</span><span class="close">×</span></button
+                  ><button class="tab active">
+                    <span>tycho-tauri</span><span class="close">×</span></button
+                  ><button class="tab-add">＋</button>
+                </div>
+                <div class="navrow">
+                  <button class="nav">‹</button><button class="nav">›</button
+                  ><button class="nav">↑</button>
+                  <div class="breadcrumb">
+                    <span>root</span><span class="slash">/</span
+                    ><span>home</span><span class="slash">/</span
+                    ><span>richard</span><span class="slash">/</span
+                    ><strong>tycho-tauri</strong>
+                  </div>
+                  <div class="command-summary">
+                    <button class="capsule" id="view-trigger" type="button">
+                      <span>▤</span><span class="label">List</span
+                      ><span>⌄</span>
+                    </button>
+                    <div class="capsule">
+                      <span>↕</span><span class="label">Name · Sections</span
+                      ><span>⌄</span>
+                    </div>
+                    <div class="capsule active hidden-inline">
+                      <span>◉</span><span class="label">Hidden</span
+                      ><span>×</span>
+                    </div>
+                    <div class="capsule"><span>•••</span></div>
+                  </div>
+                </div>
+                <div class="content">
+                  <div class="list-content" data-list-fixture></div>
+                  <div class="tree-content" data-tree-fixture></div>
+                </div>
+                <footer class="lister-footer">
+                  <span><span class="state-label"></span> · 14 visible</span
+                  ><span class="hidden-inline footer-accent"
+                    >4 hidden items shown · Ctrl+H</span
+                  ><span class="hide-narrow">2 selected · 11.8 KB</span>
+                </footer>
+              </article>
+              <div class="splitter"></div>
+              <article class="lister secondary-lister">
+                <div class="tabbar">
+                  <button class="tab active">
+                    <span>Downloads · Grid</span
+                    ><span class="close">×</span></button
+                  ><button class="tab-add">＋</button>
+                </div>
+                <div class="navrow">
+                  <button class="nav">‹</button><button class="nav">›</button>
+                  <div class="breadcrumb">
+                    <span>home</span><span class="slash">/</span
+                    ><strong>Downloads</strong>
+                  </div>
+                  <div class="capsule">
+                    <span>▦</span><span>Grid</span><span>⌄</span>
+                  </div>
+                  <div class="capsule">
+                    <span>↕</span><span>Modified ↓</span>
+                  </div>
+                </div>
+                <div class="content">
+                  <div class="column-head">
+                    <div>Name</div>
+                    <div>Type</div>
+                    <div>Modified ↓</div>
+                    <div>Size</div>
+                  </div>
+                  <div data-list-fixture></div>
+                </div>
+                <footer class="lister-footer">
+                  <span>20 items · per-tab view</span
+                  ><span>Modified descending</span>
+                </footer>
+              </article>
+            </div>
+            <div class="popover view-popover">
+              <div class="popover-title">Lister presentation</div>
+              <div class="pop-row">
+                <span class="check">●</span> List
+                <span class="shortcut">Ctrl+2</span>
+              </div>
+              <div class="pop-row">
+                <span>○</span> Tree <span class="shortcut">Ctrl+3</span>
+              </div>
+              <div class="pop-row"><span>○</span> Icons</div>
+              <div class="pop-row"><span>○</span> Grid</div>
+              <div
+                style="height: 1px; background: var(--border); margin: 5px"
+              ></div>
+              <div class="pop-row">
+                <span class="check">✓</span> Directory & file sections
+              </div>
+              <div class="pop-row">
+                <span>□</span> Show hidden <span class="shortcut">Ctrl+H</span>
+              </div>
+              <div class="pop-row">Columns…</div>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar">
+          <div class="status-left">
+            <span>▰ 14 items</span><span>↕ Name</span><span>▤ List</span>
+          </div>
+          <div class="status-right"><span>Idle</span><span>main</span></div>
+        </div>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () =>
+        document
+          .querySelector("#view-trigger")
+          .addEventListener("click", () =>
+            document.querySelector(".view-popover").classList.toggle("open"),
+          ),
+      );
+    </script>
+  </body>
+</html>

@@ -4,6 +4,7 @@ import type { SearchMode } from "../../../types/tauri.types";
 import type { SearchTreeNode } from "../../utils/searchResultTree";
 import { formatResultSize } from "../../utils/searchFilterHelpers";
 import { formatModified } from "../../utils/formatters";
+import { FileIcon } from "../FileIcon";
 
 interface SearchResultTreeViewProps {
   nodes: SearchTreeNode[];
@@ -59,7 +60,12 @@ export function SearchResultTreeView(props: SearchResultTreeViewProps): JSX.Elem
                 node.isMatch ? props.onOpenResult(node.path, true) : toggle(node.path)
               }
             >
-              <span class="search-result-icon">📁</span>
+              <FileIcon
+                name={node.name}
+                isDirectory
+                isExpanded={!isCollapsed()}
+                class="search-result-icon"
+              />
               <span class="search-result-name">{node.name}</span>
             </button>
           </div>
@@ -82,7 +88,7 @@ export function SearchResultTreeView(props: SearchResultTreeViewProps): JSX.Elem
       return (
         <li class="search-tree-file" style={indent}>
           <div class="search-result-group-header" title={node.path}>
-            <span class="search-result-icon">📄</span>
+            <FileIcon name={node.name} class="search-result-icon" />
             <span class="search-result-name">{node.name}</span>
           </div>
           <ul class="search-result-snippets">
@@ -124,7 +130,7 @@ export function SearchResultTreeView(props: SearchResultTreeViewProps): JSX.Elem
           title={node.path}
           onClick={() => props.onOpenResult(node.path, false)}
         >
-          <span class="search-result-icon">📄</span>
+          <FileIcon name={node.name} class="search-result-icon" />
           <span class="search-result-name">{node.name}</span>
           <Show when={node.size !== undefined}>
             <span class="search-result-meta">

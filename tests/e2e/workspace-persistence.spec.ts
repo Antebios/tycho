@@ -78,6 +78,38 @@ async function installMockTauri(page: Page) {
   });
 }
 
+async function installMockTauriWithSplit(
+  page: Page,
+  restoreSplitWorkspace = true,
+) {
+  await installMockTauri(page);
+  await page.addInitScript((restoreSplit) => {
+    localStorage.setItem(
+      "tycho:workspace-state",
+      JSON.stringify({
+        version: 6,
+        tabs: [{ id: "primary", path: "/", presentation: {} }],
+        activeTabId: "primary",
+        selectedPath: "/",
+        split: {
+          orientation: "horizontal",
+          splitRatio: 0.3,
+          focusedPane: "secondary",
+          tabs: [
+            { id: "secondary-root", path: "/", presentation: {} },
+            { id: "secondary-docs", path: "/docs", presentation: {} },
+          ],
+          activeTabId: "secondary-docs",
+        },
+      }),
+    );
+    localStorage.setItem(
+      "tycho:settings",
+      JSON.stringify({ version: 13, restoreSplitWorkspace: restoreSplit }),
+    );
+  }, restoreSplitWorkspace);
+}
+
 async function installMockTauriWithTabViewState(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -168,15 +200,15 @@ test("restores open directory tabs and active directory across reload", async ({
 
   await expect(page.locator(".file-list-tab")).toHaveCount(2);
   await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(1);
+  await expect(page.locator("tbody [data-file-entry]")).toContainText("notes.txt");
 
   await page.reload();
 
   await expect(page.locator(".file-list-tab")).toHaveCount(2);
   await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(1);
+  await expect(page.locator("tbody [data-file-entry]")).toContainText("notes.txt");
 });
 
 test("restores per-tab sort state across reload", async ({ page }) => {
@@ -185,7 +217,7 @@ test("restores per-tab sort state across reload", async ({ page }) => {
 
   // Active tab should be /docs sorted by size descending
   await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
-  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(2);
 
   // Sort arrow should be on the Size column pointing down (descending)
   const sizeHeader = page.locator("th").filter({ hasText: /^Size/ });
@@ -194,59 +226,140 @@ test("restores per-tab sort state across reload", async ({ page }) => {
   // Reload and re-assert sort state is preserved
   await page.reload();
   await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
-  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(2);
   const sizeHeaderAfter = page.locator("th").filter({ hasText: /^Size/ });
   await expect(sizeHeaderAfter.locator(".file-list-sort-arrow")).toContainText(
     "↓",
   );
 });
 
-test("saves, loads, and deletes workspace profiles from header controls", async ({
+test("restores split geometry, secondary tabs, focus, and close state", async ({
+  page,
+}) => {
+  await installMockTauriWithSplit(page);
+  await page.goto("/");
+
+  const splitZone = page.locator(".split-zone");
+  const secondary = page.locator('[data-pane="secondary"]');
+  await expect(splitZone).toHaveClass(/horizontal/);
+  await expect(splitZone).toHaveCSS(
+    "grid-template-rows",
+    /(?:0\.3fr|30%|[0-9.]+px) 6px/,
+  );
+  await expect(secondary).toHaveAttribute("data-pane-active", "true");
+  await expect(secondary.locator(".file-list-tab")).toHaveCount(2);
+  await expect(secondary.locator(".file-list-tab.is-active")).toContainText(
+    "docs",
+  );
+
+  await page.reload();
+  await expect(splitZone).toHaveClass(/horizontal/);
+  await expect(secondary).toHaveAttribute("data-pane-active", "true");
+  await expect(secondary.locator(".file-list-tab")).toHaveCount(2);
+  await expect(secondary.locator(".file-list-tab.is-active")).toContainText(
+    "docs",
+  );
+
+  await page.getByTitle("Split horizontally").click();
+  await expect(secondary).toHaveCount(0);
+  expect(
+    await page.evaluate(() => {
+      const raw = localStorage.getItem("tycho:workspace-state");
+      return raw ? JSON.parse(raw).split : undefined;
+    }),
+  ).toBeNull();
+});
+
+test("restores only the primary pane when split restoration is disabled", async ({
+  page,
+}) => {
+  await installMockTauriWithSplit(page, false);
+  await page.goto("/");
+
+  await expect(page.locator('[data-pane="primary"]')).toBeVisible();
+  await expect(page.locator('[data-pane="secondary"]')).toHaveCount(0);
+  await expect(page.locator(".split-zone")).not.toHaveClass(/horizontal|vertical/);
+});
+
+test("saves, loads, and deletes workspace profiles via Manage Profiles", async ({
   page,
 }) => {
   await installMockTauri(page);
   await page.goto("/");
 
   await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
-  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+  await expect(page.locator("tbody [data-file-entry]")).toContainText("notes.txt");
 
-  await page.getByLabel("Profile name").fill("docs profile");
-  await page.getByLabel("Save workspace profile").click();
-  await expect(page.locator(".header-profile-status")).toContainText(
-    "Saved profile: docs profile",
+  // Open Manage Profiles and create a profile from the current state (/docs).
+  await page.locator(".activity-bar").getByRole("button", { name: "Workspace profile switcher" }).click();
+  await page.locator(".header-profile-switcher-menu-item", {
+    hasText: "Manage Profiles...",
+  }).click();
+
+  const dialog = page.locator(".manage-profiles-dialog");
+  await expect(dialog).toBeVisible();
+
+  await dialog.locator(".manage-profiles-new-input").fill("docs profile");
+  await dialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+  await expect(dialog.locator(".manage-profiles-status")).toContainText(
+    'Created profile "docs profile" from current state.',
   );
+  await expect(
+    dialog.locator(".manage-profiles-row", { hasText: "docs profile" }),
+  ).toContainText("Active");
 
+  // Close, navigate to root, reopen and save a second profile from that state.
+  await dialog.locator(".settings-dialog-close").click();
   await page
     .locator(".file-list-breadcrumb-segment:not(.is-current)")
     .first()
     .click();
-  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(2);
 
-  await page.getByLabel("Profile name").fill("root profile");
-  await page.getByLabel("Save workspace profile").click();
-  await expect(page.locator(".header-profile-status")).toContainText(
-    "Saved profile: root profile",
+  await page.locator(".activity-bar").getByRole("button", { name: "Workspace profile switcher" }).click();
+  await page.locator(".header-profile-switcher-menu-item", {
+    hasText: "Manage Profiles...",
+  }).click();
+  await dialog.locator(".manage-profiles-new-input").fill("root profile");
+  await dialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+  await expect(dialog.locator(".manage-profiles-status")).toContainText(
+    'Created profile "root profile" from current state.',
   );
 
-  await page
-    .getByLabel("Saved workspace profiles")
-    .selectOption("docs profile");
-  await page.getByLabel("Load workspace profile").click();
-  await expect(page.locator(".header-profile-status")).toContainText(
-    "Loaded profile: docs profile",
+  // Switch back to "docs profile" and confirm the workspace state is restored.
+  await dialog
+    .locator(".manage-profiles-row", { hasText: "docs profile" })
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(dialog.locator(".manage-profiles-status")).toContainText(
+    "Switched to profile: docs profile",
   );
+  await dialog.locator(".settings-dialog-close").click();
   await expect(page.locator(".file-list-tab.is-active")).toContainText("docs");
-  await expect(page.locator("tbody tr")).toContainText("notes.txt");
+  await expect(page.locator("tbody [data-file-entry]")).toContainText("notes.txt");
 
-  await page
-    .getByLabel("Saved workspace profiles")
-    .selectOption("root profile");
-  await page.getByLabel("Delete workspace profile").click();
-  await expect(page.locator(".header-profile-status")).toContainText(
-    "Deleted profile: root profile",
+  // Delete "root profile" and confirm it's gone from both the dialog and storage.
+  await page.locator(".activity-bar").getByRole("button", { name: "Workspace profile switcher" }).click();
+  await page.locator(".header-profile-switcher-menu-item", {
+    hasText: "Manage Profiles...",
+  }).click();
+  await dialog
+    .locator(".manage-profiles-row", { hasText: "root profile" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await dialog
+    .locator(".manage-profiles-row", { hasText: "root profile" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(dialog.locator(".manage-profiles-status")).toContainText(
+    'Deleted "root profile"',
   );
   await expect(
-    page.locator(".header-profile-select option[value='root profile']"),
+    dialog.locator(".manage-profiles-row", { hasText: "root profile" }),
   ).toHaveCount(0);
 
   const profileKeys = await page.evaluate(() => {
@@ -262,5 +375,5 @@ test("saves, loads, and deletes workspace profiles from header controls", async 
     }
   });
 
-  expect(profileKeys).toEqual(["docs profile"]);
+  expect(profileKeys).toEqual(["Default", "docs profile"]);
 });

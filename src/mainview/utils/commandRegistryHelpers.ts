@@ -1,0 +1,41 @@
+export interface Command {
+  id: string;
+  label: string;
+  category: string;
+  handler: () => void;
+  /** Human-readable default keybinding, e.g. "Mod+Shift+P". Display-only for now. */
+  keybinding?: string;
+  /** Optional enablement predicate; a command with `when` returning false is filtered from menus/palette but can still be looked up. */
+  when?: () => boolean;
+}
+
+export function upsertCommandList(
+  list: Command[],
+  command: Command,
+): Command[] {
+  const index = list.findIndex((entry) => entry.id === command.id);
+  if (index === -1) {
+    return [...list, command];
+  }
+  const next = list.slice();
+  next[index] = command;
+  return next;
+}
+
+export function removeCommandFromList(
+  list: Command[],
+  id: string,
+): Command[] {
+  return list.filter((entry) => entry.id !== id);
+}
+
+export function findCommandInList(
+  list: Command[],
+  id: string,
+): Command | undefined {
+  return list.find((entry) => entry.id === id);
+}
+
+export function listEnabledCommands(list: Command[]): Command[] {
+  return list.filter((entry) => (entry.when ? entry.when() : true));
+}

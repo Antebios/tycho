@@ -1,0 +1,590 @@
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  type JSX,
+} from "solid-js";
+import type { ViewMode } from "../state/settingsStore";
+import type { SortBy } from "../state/fileListStore";
+import { ProductIcon } from "./ProductIcon";
+import { Select } from "./Select";
+import type {
+  ListerControlLayout,
+  ListerControlVisibility,
+  ListerItemSeparation,
+} from "../utils/listerPresentationHelpers";
+import {
+  ALL_COLUMN_KEYS,
+  toggleFileListColumn,
+} from "../utils/fileListColumnsHelpers";
+import {
+  COLUMN_LABELS,
+  type ColumnKey,
+} from "../utils/columnLayoutController";
+
+const VIEW_MODES: ReadonlyArray<{ value: ViewMode; label: string }> = [
+  { value: "list", label: "List" },
+  { value: "tree", label: "Tree" },
+  { value: "icon", label: "Icon" },
+  { value: "grid", label: "Grid" },
+];
+
+const SORT_OPTIONS: { value: SortBy; label: string }[] = [
+  { value: "name", label: "Name" },
+  { value: "modified", label: "Modified" },
+  { value: "size", label: "Size" },
+  { value: "type", label: "Type" },
+  { value: "created", label: "Created" },
+  { value: "accessed", label: "Accessed" },
+  { value: "attributes", label: "Attributes" },
+];
+
+const ORGANIZATION_OPTIONS: { value: ListerItemSeparation; label: string }[] = [
+  { value: "sections", label: "Sections" },
+  { value: "folders-first", label: "Folders first" },
+  { value: "mixed", label: "Mixed" },
+  { value: "files-first", label: "Files first" },
+];
+
+type ListerPresentationControlsProps = {
+  activeMode: ViewMode;
+  ariaLabel: string;
+  onActivate: () => void;
+  onModeChange: (mode: ViewMode) => void;
+};
+
+export function ListerPresentationControls(
+  props: ListerPresentationControlsProps,
+): JSX.Element {
+  return (
+    <div
+      class="viewmode-selector"
+      role="group"
+      aria-label={props.ariaLabel}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <For each={VIEW_MODES}>
+        {(mode) => (
+          <button
+            type="button"
+            class="viewmode-btn"
+            classList={{ "is-active": props.activeMode === mode.value }}
+            aria-pressed={props.activeMode === mode.value}
+            title={`${mode.label} view`}
+            onClick={() => {
+              props.onActivate();
+              props.onModeChange(mode.value);
+            }}
+          >
+            {mode.label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+type ListerChromeProps = ListerPresentationControlsProps & {
+  activeSort: SortBy;
+  sortAscending: boolean;
+  itemSeparation: ListerItemSeparation;
+  showHidden: boolean;
+  filterText: string;
+  columns: ColumnKey[];
+  layout: ListerControlLayout;
+  visibility: ListerControlVisibility;
+  surface?: "header" | "rail";
+  onSortChange: (sortBy: SortBy) => void;
+  onToggleSortDirection: () => void;
+  onItemSeparationChange: (itemSeparation: ListerItemSeparation) => void;
+  onToggleShowHidden: () => void;
+  onFilterChange: (filterText: string) => void;
+  onColumnsChange: (columns: ColumnKey[]) => void;
+};
+
+export function ListerChrome(props: ListerChromeProps): JSX.Element {
+  const [advancedPanelOpen, setAdvancedPanelOpen] = createSignal(false);
+  const [compact, setCompact] = createSignal(false);
+  const [inspectorExpanded, setInspectorExpanded] = createSignal(true);
+  const isClean = () => props.layout === "clean";
+  const isSectionFocus = () => props.layout === "section-focus";
+  const isInspector = () => props.layout === "inspector";
+  const showCommonControls = () => props.visibility !== "minimal";
+  const showExpandedControls = () => props.visibility === "expanded";
+  const activeModeLabel = () =>
+    VIEW_MODES.find((mode) => mode.value === props.activeMode)?.label ??
+    props.activeMode;
+  const activeSortLabel = () =>
+    SORT_OPTIONS.find((option) => option.value === props.activeSort)?.label ??
+    props.activeSort;
+  let chromeRef: HTMLDivElement | undefined;
+  let advancedPanelRef: HTMLDivElement | undefined;
+  let advancedDialogRef: HTMLDivElement | undefined;
+  let advancedPanelOpenerRef: HTMLButtonElement | undefined;
+  let inspectorHandleRef: HTMLButtonElement | undefined;
+  const inspectorControlsId = `lister-inspector-controls-${createUniqueId()}`;
+
+  const closeAdvancedPanel = (restoreFocus = false) => {
+    setAdvancedPanelOpen(false);
+    if (restoreFocus) advancedPanelOpenerRef?.focus({ preventScroll: true });
+  };
+
+  const openAdvancedPanel = (opener: HTMLButtonElement) => {
+    advancedPanelOpenerRef = opener;
+    setAdvancedPanelOpen(true);
+    queueMicrotask(() => {
+      advancedDialogRef
+        ?.querySelector<HTMLButtonElement>(".viewmode-btn")
+        ?.focus({ preventScroll: true });
+    });
+  };
+
+  const updateCompactState = () => {
+    const paneWidth = chromeRef?.parentElement?.clientWidth ?? 0;
+    const nextCompact = paneWidth > 0 && paneWidth < 520;
+    const compactChanged = nextCompact !== compact();
+    setCompact(nextCompact);
+    if (isInspector() && compactChanged) {
+      setInspectorExpanded(!nextCompact);
+    }
+  };
+
+  const handleOrganizationChange = (value: string, closePanel = false) => {
+    props.onActivate();
+    props.onItemSeparationChange(value as ListerItemSeparation);
+    if (closePanel) closeAdvancedPanel(true);
+  };
+
+  const handleSortChange = (value: string, closePanel = false) => {
+    props.onActivate();
+    props.onSortChange(value as SortBy);
+    if (closePanel) closeAdvancedPanel(true);
+  };
+
+  const handleModeChange = (mode: ViewMode, closePanel = false) => {
+    props.onModeChange(mode);
+    if (closePanel) closeAdvancedPanel(true);
+  };
+
+  onMount(() => {
+    const handleWindowClick = (event: MouseEvent) => {
+      if (
+        advancedPanelOpen() &&
+        advancedPanelRef &&
+        !advancedPanelRef.contains(event.target as Node)
+      ) {
+        closeAdvancedPanel();
+      }
+    };
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (advancedPanelOpen()) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeAdvancedPanel(true);
+      } else if (isInspector() && inspectorExpanded()) {
+        event.preventDefault();
+        event.stopPropagation();
+        setInspectorExpanded(false);
+        inspectorHandleRef?.focus({ preventScroll: true });
+      }
+    };
+    const resizeObserver = new ResizeObserver(updateCompactState);
+    if (chromeRef?.parentElement) resizeObserver.observe(chromeRef.parentElement);
+    updateCompactState();
+    window.addEventListener("click", handleWindowClick);
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    onCleanup(() => {
+      resizeObserver.disconnect();
+      window.removeEventListener("click", handleWindowClick);
+      window.removeEventListener("keydown", handleWindowKeyDown, true);
+    });
+  });
+
+  createEffect(() => {
+    props.layout;
+    updateCompactState();
+  });
+
+  return (
+    <div
+      ref={chromeRef}
+      class="lister-chrome"
+      classList={{
+        "lister-chrome-balanced": props.layout === "balanced",
+        "lister-chrome-section-focus": isSectionFocus(),
+        "lister-chrome-inspector": isInspector(),
+        "lister-chrome-rail": props.surface === "rail",
+        "is-compact": compact(),
+        "is-expanded": inspectorExpanded(),
+      }}
+      role="toolbar"
+      aria-label={`${props.ariaLabel} controls`}
+      data-lister-layout={props.layout}
+      data-lister-control-visibility={props.visibility}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {isInspector() && (
+        <button
+          type="button"
+          ref={inspectorHandleRef}
+          class="lister-inspector-handle"
+          aria-expanded={inspectorExpanded()}
+          aria-controls={inspectorControlsId}
+          onClick={() => {
+            props.onActivate();
+            setInspectorExpanded((expanded) => !expanded);
+          }}
+        >
+          <span>View controls</span>
+          <ProductIcon icon="chevron-left" />
+        </button>
+      )}
+      <Show when={isInspector() && compact() && !inspectorExpanded()}>
+        <button
+          type="button"
+          class="lister-hidden-items-toggle"
+          aria-label={
+            props.showHidden ? "Hide hidden items" : "Show hidden items"
+          }
+          aria-pressed={props.showHidden}
+          title={props.showHidden ? "Hide hidden items" : "Show hidden items"}
+          onClick={() => {
+            props.onActivate();
+            props.onToggleShowHidden();
+          }}
+        >
+          <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
+        </button>
+      </Show>
+      <div
+        id={isInspector() ? inspectorControlsId : undefined}
+        class="lister-chrome-controls"
+      >
+        {props.visibility === "minimal" && (
+          <span
+            class="lister-presentation-summary"
+            aria-label={`Current view ${activeModeLabel()}, sorted by ${activeSortLabel()} ${
+              props.sortAscending ? "ascending" : "descending"
+            }`}
+          >
+            {activeModeLabel()} / {activeSortLabel()}{" "}
+            {props.sortAscending ? "asc" : "desc"}
+          </span>
+        )}
+        {isClean() && showCommonControls() && (
+          <>
+            <button
+              type="button"
+              class="lister-clean-capsule"
+              aria-label={`Change file list view. Current view: ${activeModeLabel()}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                props.onActivate();
+                openAdvancedPanel(event.currentTarget);
+              }}
+            >
+              <ProductIcon icon="list-selection" />
+              <span>{activeModeLabel()}</span>
+              <ProductIcon icon="chevron-down" />
+            </button>
+            <button
+              type="button"
+              class="lister-clean-capsule"
+              aria-label={`Change sorting and organization. Sorted by ${activeSortLabel()} ${
+                props.sortAscending ? "ascending" : "descending"
+              }; ${props.itemSeparation}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                props.onActivate();
+                openAdvancedPanel(event.currentTarget);
+              }}
+            >
+              <ProductIcon icon="sort-precedence" />
+              <span>
+                {activeSortLabel()} ·{" "}
+                {props.itemSeparation === "sections"
+                  ? "Sections"
+                  : ORGANIZATION_OPTIONS.find(
+                      (option) => option.value === props.itemSeparation,
+                    )?.label}
+              </span>
+              <ProductIcon icon="chevron-down" />
+            </button>
+          </>
+        )}
+        {isSectionFocus() && showExpandedControls() && (
+          <Select
+            class="lister-organization-select lister-section-focus-organization"
+            ariaLabel="Organize file list"
+            value={props.itemSeparation}
+            options={ORGANIZATION_OPTIONS}
+            onChange={(value) => {
+              props.onActivate();
+              props.onItemSeparationChange(value as ListerItemSeparation);
+            }}
+          />
+        )}
+        {!isClean() && showCommonControls() && (
+          <>
+            {isInspector() && <span class="lister-inspector-label">View</span>}
+            <ListerPresentationControls
+              activeMode={props.activeMode}
+              ariaLabel={props.ariaLabel}
+              onActivate={props.onActivate}
+              onModeChange={(mode) => handleModeChange(mode)}
+            />
+            <Show when={!isSectionFocus()}>
+              {isInspector() && (
+                <span class="lister-inspector-label">Sort</span>
+              )}
+              <div
+                class="lister-sort-controls"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Select
+                  class="lister-sort-select"
+                  ariaLabel="Sort file list by"
+                  value={props.activeSort}
+                  options={SORT_OPTIONS}
+                  onChange={(value) => handleSortChange(value)}
+                />
+                <button
+                  type="button"
+                  class="lister-sort-direction"
+                  aria-label={
+                    props.sortAscending
+                      ? "Sort ascending; activate to sort descending"
+                      : "Sort descending; activate to sort ascending"
+                  }
+                  aria-pressed={!props.sortAscending}
+                  title={
+                    props.sortAscending ? "Sort descending" : "Sort ascending"
+                  }
+                  onClick={() => {
+                    props.onActivate();
+                    props.onToggleSortDirection();
+                  }}
+                >
+                  {props.sortAscending ? "↑" : "↓"}
+                </button>
+              </div>
+            </Show>
+          </>
+        )}
+        {isInspector() && showExpandedControls() && (
+          <span class="lister-inspector-label">Organize</span>
+        )}
+        {props.layout !== "clean" &&
+          !isSectionFocus() &&
+          showExpandedControls() && (
+            <Select
+              class="lister-organization-select"
+              ariaLabel="Organize file list"
+              value={props.itemSeparation}
+              options={ORGANIZATION_OPTIONS}
+              onChange={(value) => handleOrganizationChange(value)}
+            />
+          )}
+        {!isClean() && !isSectionFocus() && showExpandedControls() && (
+          <input
+            type="search"
+            class="lister-filter-input"
+            aria-label="Filter file list"
+            value={props.filterText}
+            placeholder="Filter"
+            onInput={(event) => {
+              props.onActivate();
+              props.onFilterChange(event.currentTarget.value);
+            }}
+          />
+        )}
+        {!isClean() && !isSectionFocus() && showExpandedControls() && (
+          <details class="lister-columns-control">
+            <summary>Columns</summary>
+            <div class="lister-columns-panel">
+              <For each={ALL_COLUMN_KEYS}>
+                {(column) => (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={props.columns.includes(column)}
+                      onChange={() => {
+                        props.onActivate();
+                        props.onColumnsChange(
+                          toggleFileListColumn(props.columns, column),
+                        );
+                      }}
+                    />
+                    {COLUMN_LABELS[column]}
+                  </label>
+                )}
+              </For>
+            </div>
+          </details>
+        )}
+        <Show when={!isInspector()}>
+          <button
+            type="button"
+            class="lister-hidden-items-toggle"
+            aria-label={
+              props.showHidden ? "Hide hidden items" : "Show hidden items"
+            }
+            aria-pressed={props.showHidden}
+            title={props.showHidden ? "Hide hidden items" : "Show hidden items"}
+            onClick={() => {
+              props.onActivate();
+              props.onToggleShowHidden();
+            }}
+          >
+            <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
+          </button>
+        </Show>
+        <div class="lister-advanced-panel-wrap" ref={advancedPanelRef}>
+          <button
+            type="button"
+            class="lister-advanced-panel-trigger"
+            aria-label="More presentation options"
+            aria-haspopup="dialog"
+            aria-expanded={advancedPanelOpen()}
+            title="More presentation options"
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onActivate();
+              if (advancedPanelOpen()) {
+                closeAdvancedPanel();
+              } else {
+                openAdvancedPanel(event.currentTarget);
+              }
+            }}
+          >
+            <ProductIcon icon="ellipsis" />
+          </button>
+          {advancedPanelOpen() && (
+            <div
+              ref={advancedDialogRef}
+              class="lister-advanced-panel"
+              role="dialog"
+              aria-label="Presentation options"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div class="lister-advanced-panel-group">
+                <span class="lister-advanced-panel-label">View</span>
+                <ListerPresentationControls
+                  activeMode={props.activeMode}
+                  ariaLabel="Choose file list view"
+                  onActivate={props.onActivate}
+                  onModeChange={(mode) => handleModeChange(mode, true)}
+                />
+              </div>
+              <div class="lister-advanced-panel-group">
+                <span class="lister-advanced-panel-label">Sort</span>
+                <div class="lister-sort-controls">
+                  <Select
+                    class="lister-sort-select"
+                    ariaLabel="Sort file list by"
+                    value={props.activeSort}
+                    options={SORT_OPTIONS}
+                    onChange={(value) => handleSortChange(value, true)}
+                  />
+                  <button
+                    type="button"
+                    class="lister-sort-direction"
+                    aria-label={
+                      props.sortAscending
+                        ? "Sort ascending; activate to sort descending"
+                        : "Sort descending; activate to sort ascending"
+                    }
+                    aria-pressed={!props.sortAscending}
+                    title={
+                      props.sortAscending ? "Sort descending" : "Sort ascending"
+                    }
+                    onClick={() => {
+                      props.onActivate();
+                      props.onToggleSortDirection();
+                      closeAdvancedPanel(true);
+                    }}
+                  >
+                    {props.sortAscending ? "↑" : "↓"}
+                  </button>
+                </div>
+              </div>
+              <div class="lister-advanced-panel-group">
+                <span class="lister-advanced-panel-label">Organize</span>
+                <Select
+                  class="lister-organization-select"
+                  ariaLabel="Organize file list"
+                  value={props.itemSeparation}
+                  options={ORGANIZATION_OPTIONS}
+                  onChange={(value) => handleOrganizationChange(value, true)}
+                />
+              </div>
+              <div class="lister-advanced-panel-group">
+                <span class="lister-advanced-panel-label">Visibility</span>
+                <button
+                  type="button"
+                  class="lister-advanced-hidden-toggle"
+                  aria-pressed={props.showHidden}
+                  onClick={() => {
+                    props.onActivate();
+                    props.onToggleShowHidden();
+                  }}
+                >
+                  <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
+                  {props.showHidden
+                    ? "Hidden items shown"
+                    : "Hidden items hidden"}
+                </button>
+              </div>
+              <div class="lister-advanced-panel-group">
+                <label
+                  class="lister-advanced-panel-label"
+                  for={`${inspectorControlsId}-filter`}
+                >
+                  Filter
+                </label>
+                <input
+                  id={`${inspectorControlsId}-filter`}
+                  type="search"
+                  class="lister-filter-input"
+                  value={props.filterText}
+                  placeholder="Filter current tab"
+                  onInput={(event) => {
+                    props.onActivate();
+                    props.onFilterChange(event.currentTarget.value);
+                  }}
+                />
+              </div>
+              <div class="lister-advanced-panel-group">
+                <span class="lister-advanced-panel-label">Columns</span>
+                <div class="lister-advanced-columns">
+                  <For each={ALL_COLUMN_KEYS}>
+                    {(column) => (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={props.columns.includes(column)}
+                          onChange={() => {
+                            props.onActivate();
+                            props.onColumnsChange(
+                              toggleFileListColumn(props.columns, column),
+                            );
+                          }}
+                        />
+                        {COLUMN_LABELS[column]}
+                      </label>
+                    )}
+                  </For>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

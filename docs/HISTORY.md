@@ -1,0 +1,51 @@
+# Documentation History
+
+This repository keeps active documentation concise and current. Retired
+planning artifacts, session logs, stale test ledgers, and baseline-generation
+reports are preserved by Git history rather than duplicated in the active
+documentation tree.
+
+## Retired On July 29, 2026
+
+- The March 2026 documentation baseline report formerly named
+  `COMPLETION-SUMMARY.md`.
+- The MVP1-only test tracker, whose counts and commands no longer represented
+  the MVP2 test suite.
+- Superseded session snapshots previously accumulated in the session-resume
+  document.
+- The completed icon-theming implementation plan; its maintained contract and
+  security constraints now live in `THEMING.md`, `ARCHITECTURE.md`, and ADR-017.
+
+## Retired On August 12, 2026
+
+- The completed ADR-018 File Lister implementation plan and its phase-oriented
+  manual test checklist. Their lasting architecture and behavior live in
+  `DECISIONS.md`, `ARCHITECTURE.md`, `USER-MANUAL.md`, and `MVP2/README.md`.
+- The action-ordered File Lister manual acceptance runbook. Linux and Windows
+  acceptance results remain summarized in `STATUS.md`; the original runbook
+  and detailed delivery evidence remain available in Git history.
+
+Future File Lister enhancements must begin as a new scoped roadmap effort.
+They do not reopen the completed ADR-018 delivery plan or restore these retired
+execution artifacts by default.
+
+The maintained [manual regression guide](MANUAL-TESTING.md) added on August 12,
+2026 is not a restoration of those phase-oriented artifacts. It is a reusable
+current-product checklist for File Lister presentation and Settings regression
+testing, intended to remain accurate as those surfaces evolve.
+
+To recover a retired document, inspect the relevant commit through the version
+control history. Do not restore it to the active docs tree unless it becomes a
+maintained source of truth again.
+
+## Active Documentation Sources
+
+- [STATUS.md](STATUS.md) — dated delivery status and current scope
+- [AGENTS/](AGENTS/) — coding context, guardrails, and workflow
+- [ROADMAP.md](ROADMAP.md) — future milestone boundaries and deferred work
+- [MVP2/README.md](MVP2/README.md) — completed milestone record
+- [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md) — design
+  and decision records
+- [HANDOFF/SESSION-RESUME.md](HANDOFF/SESSION-RESUME.md) — current session
+  handoff only
+- [MANUAL-TESTING.md](MANUAL-TESTING.md) — repeatable manual regression guide

@@ -13,6 +13,8 @@
 5. **Deepen git integration** (merge helpers, interactive staging)
 6. **Add power-user comparison/verification tools** (folder compare/sync,
    duplicate finder, checksum verification, flat/branch view)
+7. **Add tag-based organization** in the Explorer panel, complementing the
+   editable Libraries shipped in MVP2
 
 ## Scope
 
@@ -32,9 +34,17 @@
 Background task queue for copy/move/delete/zip operations.
 
 **Features:**
+- A dedicated **File Operations** grouping in the bottom panel, distinct from
+  terminal sessions and the completed activity history. It presents pending,
+  running, paused, completed, and failed work in a single operational view.
 - Progress display per operation (bytes/eta/throughput)
 - Pause, resume, cancel buttons
-- Queue visualization (pending + in-progress)
+- Queue visualization (pending + in-progress), including operation type,
+  source/destination summary, item count, and current progress
+- Path-aware scheduling: when an operation conflicts with paths held by an
+  active operation, it remains queued until the earlier operation completes,
+  fails, or is cancelled. Independent operations may run according to the
+  worker/concurrency policy selected during implementation.
 - Error handling and retry logic
 - Support for 1000+ file operations
 
@@ -47,9 +57,146 @@ Background task queue for copy/move/delete/zip operations.
 **Acceptance Criteria:**
 - Operations don't block UI
 - Progress is accurate and updates in real-time
+- Large copy/move operations report meaningful per-operation progress in the
+  bottom-panel queue, not only a transient toast or aggregate item count
+- Conflicting requested operations are visibly queued with an explanation;
+  they do not race the active filesystem mutation or disappear
 - User can pause and resume without data loss
 - Cancel works without leaving partial files
 - Supports large file counts (1000+) without performance issues
+
+### File Lister Metadata, Sorting, and View Controls
+MVP2 provides configurable Created, Accessed, and Attributes columns, basic
+sorting, resizable columns, and multiple view modes. This follow-up extends the
+lister without forcing every platform into a misleading lowest-common-
+denominator permission model.
+
+**Features:**
+- An optional **Permissions** column whose value is meaningful for the running
+  platform: a Windows permission/ACL summary on Windows, POSIX mode bits on
+  Linux, and macOS permissions/ACL summary on macOS. It is display-only unless
+  a later, separately designed permission-editing feature is approved.
+- Permissions joins the existing user-configurable metadata columns. Visibility
+  and order are saved per workspace profile; unavailable or unresolved values
+  have an explicit neutral state instead of fabricated data.
+- A clear, pane-local control surface for sorting: selected sort key,
+  ascending/descending direction, and any later grouping behavior are visible
+  and keyboard accessible. The same state is reflected in the active column
+  header where applicable.
+- A discoverable pane-local view control for List, Tree, Icon, and Grid modes,
+  plus relevant layout choices such as density, column selection, and reset to
+  profile defaults. It must work consistently for both panes.
+
+**Acceptance Criteria:**
+- Permission values are platform-native, accurately labelled, and covered by
+  platform-targeted tests; a Windows ACL is never shown as POSIX bits, nor the
+  reverse.
+- A user can show, hide, and order the Permissions and other metadata columns,
+  and the configuration restores with its workspace profile.
+- Sorting and view controls communicate the current state without relying on
+  hidden gestures, and are operable with pointer and keyboard input.
+- Rendering and sorting large directories remains responsive; permission
+  lookup must not introduce unbounded per-row blocking I/O.
+
+### Explorer Navigation UX Redesign
+The current Home/Favorites/Tree/Recent foundation is functional, but its visual
+hierarchy and navigation flow need a deliberate design pass rather than another
+isolated control addition.
+
+**Discovery and design goals:**
+- Study common navigation tasks—jumping to a known folder, moving through a
+  deep hierarchy, returning to recent locations, and managing favorites—in
+  both single- and split-pane workflows.
+- Prototype and validate information hierarchy, section behavior, focus and
+  selection treatment, keyboard traversal, empty states, and compact layouts.
+- Preserve the existing Home, Favorites, Tree, Recent, breadcrumb, tab-history,
+  and hotlist capabilities unless a documented replacement demonstrably
+  improves the workflow.
+
+**Acceptance Criteria:**
+- The selected location, keyboard focus, expanded tree state, and active pane
+  are unambiguous at all times.
+- Core destinations are reachable efficiently with both pointer and keyboard.
+- The redesigned panel remains usable at narrow widths and retains accessible
+  names, focus order, and screen-reader semantics.
+- Usability decisions are captured in implementation notes and regression
+  tests before replacing the current navigation UI.
+
+### Tags in the Explorer Panel (Planned)
+Libraries (shipped in MVP2, ADR-014) answer "collect these specific things
+together". Tags answer the other half: "mark this thing so I can find it from
+anywhere, under more than one label at a time". A file belongs to exactly one
+folder but can carry many tags, which is what makes tags worth building
+separately from Libraries rather than as a variation of them.
+
+**Model:**
+- A tag is `{ id, name, color? }`. Names are unique, case-insensitive, and
+  renaming a tag keeps its id so persisted references stay valid.
+- Tag assignment is a many-to-many relation between a tag id and an absolute
+  path. Files *and* folders can be tagged.
+- Tagging never moves, copies, or modifies the file itself.
+
+**Explorer panel surface:**
+- A `Tags` section in the Explorer sidebar, `source: "workspace"` under
+  ADR-016, listing every tag with its color swatch and match count.
+- Each tag is a leaf node addressed by the virtual path `tycho://tag/<id>`,
+  mirroring the `tycho://library/<id>` pattern Libraries already established.
+  Opening one lists every tagged path through the same explicit-path listing
+  command Libraries uses (`list_paths`).
+- Section-header "+" creates a tag; the row context menu renames, recolors, and
+  deletes it. Deleting a tag removes the assignments, never the files.
+- Multi-tag views (`tycho://tag/a+b`, intersection) are a follow-up, not part of
+  the first pass.
+
+**File list surface:**
+- A `Tags` column, off by default, joining the configurable metadata columns.
+- Row context menu → `Tags ▸` with checkable tag entries plus `New Tag…`,
+  applying to the whole current selection.
+- Tag chips rendered inline on the row when the column is enabled.
+- Advanced Search gains a `tag:` filter that composes with the existing name,
+  content, size, and date filters.
+
+**Storage strategy (decision required before implementation):**
+- *Sidecar store (recommended default).* One workspace-scoped index owned by
+  Tycho. Portable across Windows/Linux/macOS, fast to query, and the only
+  option that can list every file carrying a tag without walking the disk.
+  Cost: tags do not follow a file that is moved by another application, so the
+  index needs pruning and, ideally, a filesystem watcher.
+- *Native metadata.* NTFS alternate data streams on Windows, extended
+  attributes (`user.xdg.tags`) on Linux, and Finder tags (`com.apple.metadata`)
+  on macOS. Tags survive moves and interoperate with the OS, but the semantics
+  differ per platform, several filesystems (FAT/exFAT, many network shares)
+  drop them silently, and enumerating "everything tagged X" still requires a
+  scan or an OS index.
+- *Hybrid.* Sidecar index as the source of truth for enumeration, with an
+  opt-in write-through to native metadata for interoperability.
+- Whichever is chosen, the workspace snapshot must version the tag store the
+  same way `WORKSPACE_STATE_VERSION` versions Libraries, with a migration.
+
+**Relationship to Libraries:**
+- Libraries are ordered, explicit, and hand-curated; tags are unordered,
+  implicit, and query-driven. A library can hold a folder and mean "this whole
+  subtree"; a tag on a folder means only that folder is tagged.
+- Both are virtual leaf locations backed by an explicit path set, so they share
+  the `tycho://` addressing scheme, the `list_paths` backend command, and the
+  "members are never moved or copied" guarantee.
+- A useful bridge, once both exist: "Add all files with tag X to library Y".
+
+**Acceptance Criteria:**
+- Creating, renaming, recoloring, and deleting a tag updates the Explorer
+  section and every open file list without a reload.
+- A file can carry multiple tags; opening a tag lists every path assigned to it
+  across all drives that were indexed.
+- Tag assignments survive app restart and travel with workspace profiles.
+- Deleting a tag or removing an assignment never touches the file on disk.
+- Paths that no longer exist are skipped in a tag view rather than erroring.
+
+**Open questions:**
+- Is the tag store workspace-scoped or machine-global? (Libraries are
+  workspace-scoped; tags arguably should be global.)
+- Do tags apply to paths on remote providers introduced in MVP5?
+- Is there a size ceiling at which the sidecar index must move from
+  localStorage to SQLite (see the ADR-005 reconsideration candidate)?
 
 ### Advanced Search
 Global regex content search with metadata filters.

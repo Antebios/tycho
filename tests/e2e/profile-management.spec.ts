@@ -1,0 +1,222 @@
+import { test, expect, Page } from "@playwright/test";
+
+/**
+ * MVP2 Phase 9: Workspace Profile Management UX (§4).
+ * Minimal self-contained Tauri mock — profile management is pure
+ * frontend/localStorage state, so `list_directory` only needs to return a
+ * stable, minimal listing.
+ */
+async function installMockTauri(page: Page) {
+  await page.addInitScript(() => {
+    const files = [
+      {
+        name: "notes.txt",
+        path: "/notes.txt",
+        isDirectory: false,
+        size: 10,
+        modified: 1700000000,
+        created: 1690000000,
+        accessed: 1710000000,
+        readonly: false,
+      },
+    ];
+
+    const invoke = async (cmd: string, args?: any) => {
+      if (cmd === "list_directory") {
+        return { path: args?.path ?? "/", entries: files };
+      }
+      throw new Error(`Unsupported invoke command: ${cmd}`);
+    };
+
+    (window as any).__TAURI_INTERNALS__ = { invoke };
+  });
+}
+
+function profileRow(dialog: import("@playwright/test").Locator, name: string) {
+  return dialog.locator(`.manage-profiles-row[data-profile-name="${name}"]`);
+}
+
+function profileSwitcherBtn(page: Page) {
+  return page
+    .locator(".activity-bar")
+    .getByRole("button", { name: "Workspace profile switcher" });
+}
+
+test.beforeEach(async ({ page }) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(1);
+});
+
+test("switcher starts with Default, and creating one from current state activates it", async ({
+  page,
+}) => {
+  await expect(profileSwitcherBtn(page)).toHaveAttribute("title", "Default");
+
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const dialog = page.locator(".manage-profiles-dialog");
+  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  await dialog.getByRole("button", { name: "New from Current State" }).click();
+
+  await expect(profileRow(dialog, "Work")).toContainText("Active");
+  await dialog.locator(".settings-dialog-close").click();
+  await expect(profileSwitcherBtn(page)).toHaveAttribute("title", "Work");
+});
+
+test("rename and duplicate a profile from the Manage Profiles view", async ({
+  page,
+}) => {
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const dialog = page.locator(".manage-profiles-dialog");
+  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  await dialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+
+  const row = profileRow(dialog, "Work");
+  await row.getByRole("button", { name: "Rename", exact: true }).click();
+  await row.locator(".manage-profiles-rename-input").fill("Personal");
+  await row.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    profileRow(dialog, "Personal"),
+  ).toBeVisible();
+  await expect(
+    profileRow(dialog, "Work"),
+  ).toHaveCount(0);
+
+  const personalRow = dialog.locator(".manage-profiles-row", {
+    hasText: "Personal",
+  });
+  await personalRow
+    .getByRole("button", { name: "Duplicate", exact: true })
+    .click();
+  await personalRow.locator(".manage-profiles-rename-input").fill("Personal Copy");
+  await personalRow.getByRole("button", { name: "Create" }).click();
+
+  await expect(
+    profileRow(dialog, "Personal Copy"),
+  ).toBeVisible();
+  await expect(dialog.locator(".manage-profiles-row")).toHaveCount(3);
+});
+
+test("delete requires confirmation and falls back to another profile when the active one is removed", async ({
+  page,
+}) => {
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const dialog = page.locator(".manage-profiles-dialog");
+  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  await dialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+  await dialog.locator(".manage-profiles-new-input").fill("Backup");
+  await dialog.getByRole("button", { name: "New Empty Profile" }).click();
+
+  const workRow = profileRow(dialog, "Work");
+  await workRow.getByRole("button", { name: "Delete", exact: true }).click();
+  // First click only arms the confirmation — profile still present.
+  await expect(workRow).toBeVisible();
+  await expect(workRow.locator(".manage-profiles-confirm-text")).toBeVisible();
+
+  await workRow.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog.locator(".manage-profiles-status")).toContainText(
+    'Deleted "Work". Switched to "Backup".',
+  );
+  await expect(
+    profileRow(dialog, "Backup"),
+  ).toContainText("Active");
+});
+
+test("export downloads a JSON file and import restores it under a de-duplicated name", async ({
+  page,
+}) => {
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const dialog = page.locator(".manage-profiles-dialog");
+  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  await dialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+
+  const row = profileRow(dialog, "Work");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    row.getByRole("button", { name: "Export", exact: true }).click(),
+  ]);
+  const exportPath = await download.path();
+  expect(exportPath).toBeTruthy();
+
+  const fs = await import("fs/promises");
+  const exportedJson = await fs.readFile(exportPath!, "utf-8");
+  expect(JSON.parse(exportedJson).name).toBe("Work");
+
+  // Re-importing the same export (profile "Work" already exists) should
+  // create a de-duplicated "Work (2)" rather than silently overwriting it.
+  await page.setInputFiles(
+    'input[type="file"]',
+    { name: "work.tycho-profile.json", mimeType: "application/json", buffer: Buffer.from(exportedJson) },
+  );
+  await expect(dialog.locator(".manage-profiles-status")).toContainText(
+    'Imported profile "Work (2)"',
+  );
+  await expect(
+    profileRow(dialog, "Work (2)"),
+  ).toBeVisible();
+});
+
+test("quick-switch via the command palette lists and switches profiles", async ({
+  page,
+}) => {
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const dialog = page.locator(".manage-profiles-dialog");
+  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  await dialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+  await dialog.locator(".manage-profiles-new-input").fill("Personal");
+  await dialog.getByRole("button", { name: "New Empty Profile" }).click();
+  await dialog.locator(".settings-dialog-close").click();
+
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.locator(".command-palette");
+  await expect(palette).toBeVisible();
+
+  await palette.locator(".command-palette-input").fill("Switch to Profile: Personal");
+  await expect(
+    palette.getByRole("option", { name: /Switch to Profile: Personal/ }),
+  ).toBeVisible();
+  await palette
+    .getByRole("option", { name: /Switch to Profile: Personal/ })
+    .click();
+
+  await expect(palette).toBeHidden();
+  await expect(profileSwitcherBtn(page)).toHaveAttribute("title", "Personal");
+});

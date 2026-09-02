@@ -1,19 +1,134 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createDefaultSettingsSnapshot,
   getViewModeForPath,
   normalizeSettingsSnapshot,
+  SETTINGS_STATE_VERSION,
   setViewModeForPath,
 } from "../../src/mainview/utils/settingsStoreHelpers";
+
+// The default terminal profiles are OS-dependent (Windows gets PowerShell +
+// Command Prompt presets; other platforms get a single generic shell entry).
+// Force Windows detection so these expectations are deterministic regardless
+// of which OS actually runs the test suite.
+beforeAll(() => {
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+  });
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("createDefaultSettingsSnapshot", () => {
   it("defaults to compact density and an empty view-mode map", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
-      version: 2,
+      version: SETTINGS_STATE_VERSION,
       density: "compact",
+      listerControlLayout: "clean",
+      listerControlVisibility: "standard",
+      newTabItemSeparation: "sections",
+      appearance: {
+        source: "tycho",
+        themeId: "dense-power-user",
+        uiFontFamily: null,
+        monospaceFontFamily: null,
+        radiusPreset: "subtle",
+      },
+      iconTheme: {
+        fileIconThemeId: "monochrome",
+        productIconThemeId: "codicons",
+      },
+      extensionRegistry: {
+        enabled: false,
+        url: "https://open-vsx.org",
+      },
+      openWithAssociations: {},
+      contextMenu: {
+        experience: "tycho-rendered",
+        providerSources: {
+          tycho: true,
+          "windows-shell": true,
+          "kde-services": true,
+          "gnome-gio": true,
+          "mac-services": true,
+          plugin: false,
+        },
+        providerPresentations: {
+          tycho: "inherit",
+          "windows-shell": "inherit",
+          "kde-services": "inherit",
+          "gnome-gio": "inherit",
+          "mac-services": "inherit",
+          plugin: "hidden",
+        },
+        promotedActionLimit: 3,
+      },
       viewModeByPath: {},
       showPathActionButtons: true,
       showSplitCloseButton: false,
+      restoreSplitWorkspace: true,
+      paneFeedbackEnabled: true,
+      paneFeedbackColor: null,
+      terminalShellPath: null,
+      terminalProfiles: [
+        {
+          id: "powershell",
+          name: "PowerShell",
+          shellPath: "powershell.exe",
+          shellArgs: [],
+        },
+        {
+          id: "cmd",
+          name: "Command Prompt",
+          shellPath: "cmd.exe",
+          shellArgs: [],
+        },
+      ],
+      activeTerminalProfileId: "powershell",
+      terminalFontSize: 13,
+      closeTerminalPanelWhenEmpty: true,
+      terminalFontFamily: null,
+      terminalLineHeight: 1,
+      activityHistoryRetention: 50,
+      activityBarConfig: {
+        order: [
+          "file-tree",
+          "search",
+          "git",
+          "details",
+          "preview",
+          "tasks",
+          "history",
+        ],
+        hidden: [],
+        icons: {},
+      },
+      mainToolbarConfig: {
+        enabled: true,
+        displayMode: "icon-only",
+        order: [
+          "file.newFile",
+          "file.newFolder",
+          "file.refresh",
+          "edit.rename",
+          "edit.delete",
+          "edit.copy",
+          "edit.cut",
+          "edit.paste",
+          "view.toggleSplit",
+        ],
+        hidden: [],
+      },
+      statusBarSegments: {
+        selection: true,
+        sortView: true,
+        activity: true,
+        git: true,
+      },
+      fileListColumns: ["name", "type", "modified", "size"],
     });
   });
 });
@@ -36,9 +151,279 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.density).toBe("compact");
   });
 
+  it("normalizes remembered Open With associations by extension", () => {
+    const result = normalizeSettingsSnapshot({
+      openWithAssociations: {
+        ".TXT": {
+          applicationId: "org.gnome.TextEditor.desktop",
+          applicationName: "Text Editor",
+        },
+        "bad extension": {
+          applicationId: "ignored.desktop",
+          applicationName: "Ignored",
+        },
+      },
+    });
+    expect(result.openWithAssociations).toEqual({
+      txt: {
+        applicationId: "org.gnome.TextEditor.desktop",
+        applicationName: "Text Editor",
+      },
+    });
+  });
+
+  it("migrates existing profiles to safe context-menu defaults", () => {
+    expect(normalizeSettingsSnapshot({ version: 15 }).contextMenu).toEqual({
+      experience: "tycho-rendered",
+      providerSources: {
+        tycho: true,
+        "windows-shell": true,
+        "kde-services": true,
+        "gnome-gio": true,
+        "mac-services": true,
+        plugin: false,
+      },
+      providerPresentations: {
+        tycho: "inherit",
+        "windows-shell": "inherit",
+        "kde-services": "inherit",
+        "gnome-gio": "inherit",
+        "mac-services": "inherit",
+        plugin: "hidden",
+      },
+      promotedActionLimit: 3,
+    });
+  });
+
+  it("normalizes context-menu preferences field-by-field", () => {
+    expect(
+      normalizeSettingsSnapshot({
+        contextMenu: {
+          experience: "hybrid",
+          providerSources: {
+            tycho: false,
+            "windows-shell": false,
+            plugin: true,
+          },
+          providerPresentations: {
+            "windows-shell": "submenu",
+            plugin: "invalid",
+          },
+          promotedActionLimit: 8,
+        },
+      }).contextMenu,
+    ).toEqual({
+      experience: "hybrid",
+      providerSources: {
+        tycho: true,
+        "windows-shell": false,
+        "kde-services": true,
+        "gnome-gio": true,
+        "mac-services": true,
+        plugin: true,
+      },
+      providerPresentations: {
+        tycho: "inherit",
+        "windows-shell": "submenu",
+        "kde-services": "inherit",
+        "gnome-gio": "inherit",
+        "mac-services": "inherit",
+        plugin: "hidden",
+      },
+      promotedActionLimit: 3,
+    });
+  });
+
+  it("normalizes appearance settings while preserving installed theme IDs", () => {
+    const result = normalizeSettingsSnapshot({
+      appearance: {
+        source: "omarchy",
+        themeId: "  local-custom  ",
+        uiFontFamily: "  Inter  ",
+        monospaceFontFamily: "   ",
+        radiusPreset: "rounded",
+      },
+    });
+    expect(result.appearance).toEqual({
+      source: "omarchy",
+      themeId: "local-custom",
+      uiFontFamily: "Inter",
+      monospaceFontFamily: null,
+      radiusPreset: "rounded",
+    });
+  });
+
+  it("falls back invalid appearance source and radius values", () => {
+    const result = normalizeSettingsSnapshot({
+      appearance: {
+        source: "remote",
+        themeId: "   ",
+        radiusPreset: "pill",
+      },
+    });
+    expect(result.appearance.source).toBe("tycho");
+    expect(result.appearance.themeId).toBe("dense-power-user");
+    expect(result.appearance.radiusPreset).toBe("subtle");
+  });
+
   it("accepts a valid density", () => {
     const result = normalizeSettingsSnapshot({ density: "spacious" });
     expect(result.density).toBe("spacious");
+  });
+
+  it("migrates v11 snapshots with safe lister defaults", () => {
+    const result = normalizeSettingsSnapshot({
+      version: 11,
+      density: "comfortable",
+    });
+
+    expect(result.version).toBe(SETTINGS_STATE_VERSION);
+    expect(result.restoreSplitWorkspace).toBe(true);
+    expect(result.listerControlLayout).toBe("clean");
+    expect(result.listerControlVisibility).toBe("standard");
+    expect(result.newTabItemSeparation).toBe("sections");
+    expect(result.density).toBe("comfortable");
+    expect(result.mainToolbarConfig.enabled).toBe(true);
+  });
+
+  it("normalizes malformed toolbar settings without dropping known commands", () => {
+    const result = normalizeSettingsSnapshot({
+      mainToolbarConfig: {
+        enabled: false,
+        displayMode: "icon-label",
+        order: ["edit.copy", "unknown", "edit.copy"],
+        hidden: ["edit.delete", "unknown", "edit.delete"],
+      },
+    });
+
+    expect(result.mainToolbarConfig).toEqual({
+      enabled: false,
+      displayMode: "icon-label",
+      order: [
+        "edit.copy",
+        "file.newFile",
+        "file.newFolder",
+        "file.refresh",
+        "edit.rename",
+        "edit.delete",
+        "edit.cut",
+        "edit.paste",
+        "view.toggleSplit",
+      ],
+      hidden: ["edit.delete"],
+    });
+  });
+
+  it("normalizes valid lister settings independently from density", () => {
+    const result = normalizeSettingsSnapshot({
+      density: "spacious",
+      listerControlLayout: "inspector",
+      listerControlVisibility: "minimal",
+      newTabItemSeparation: "files-first",
+    });
+
+    expect(result.density).toBe("spacious");
+    expect(result.listerControlLayout).toBe("inspector");
+    expect(result.listerControlVisibility).toBe("minimal");
+    expect(result.newTabItemSeparation).toBe("files-first");
+  });
+
+  it("falls back invalid lister settings field-by-field", () => {
+    const result = normalizeSettingsSnapshot({
+      listerControlLayout: "toolbar",
+      listerControlVisibility: "automatic",
+      newTabItemSeparation: "grouped",
+    });
+
+    expect(result.listerControlLayout).toBe("clean");
+    expect(result.listerControlVisibility).toBe("standard");
+    expect(result.newTabItemSeparation).toBe("sections");
+  });
+
+  it("falls back safely for unsupported future settings versions", () => {
+    expect(
+      normalizeSettingsSnapshot({
+        version: SETTINGS_STATE_VERSION + 1,
+        density: "spacious",
+        listerControlLayout: "inspector",
+      }),
+    ).toEqual(createDefaultSettingsSnapshot());
+  });
+
+  it("defaults icon theme to the built-ins when the field is missing (v9→v10)", () => {
+    const result = normalizeSettingsSnapshot({ version: 9, density: "compact" });
+    expect(result.iconTheme).toEqual({
+      fileIconThemeId: "monochrome",
+      productIconThemeId: "codicons",
+    });
+  });
+
+  it("keeps registry access disabled when normalizing a v10 snapshot", () => {
+    const result = normalizeSettingsSnapshot({ version: 10, density: "compact" });
+    expect(result.version).toBe(SETTINGS_STATE_VERSION);
+    expect(result.extensionRegistry).toEqual({
+      enabled: false,
+      url: "https://open-vsx.org",
+    });
+  });
+
+  it("accepts HTTPS and loopback HTTP registry origins only", () => {
+    expect(
+      normalizeSettingsSnapshot({
+        extensionRegistry: {
+          enabled: true,
+          url: "https://registry.example.test/",
+        },
+      }).extensionRegistry,
+    ).toEqual({ enabled: true, url: "https://registry.example.test" });
+    expect(
+      normalizeSettingsSnapshot({
+        extensionRegistry: {
+          enabled: true,
+          url: "http://127.0.0.1:9876",
+        },
+      }).extensionRegistry,
+    ).toEqual({ enabled: true, url: "http://127.0.0.1:9876" });
+  });
+
+  it("rejects unsafe registry URLs while preserving the enabled preference", () => {
+    for (const url of [
+      "http://registry.example.test",
+      "https://registry.example.test/path",
+      "https://user:secret@registry.example.test",
+      "https://registry.example.test?query=yes",
+      "https://registry.example.test#fragment",
+      "not a url",
+    ]) {
+      expect(
+        normalizeSettingsSnapshot({
+          extensionRegistry: { enabled: true, url },
+        }).extensionRegistry,
+      ).toEqual({ enabled: true, url: "https://open-vsx.org" });
+    }
+  });
+
+  it("preserves valid icon theme ids and trims whitespace", () => {
+    const result = normalizeSettingsSnapshot({
+      iconTheme: {
+        fileIconThemeId: "  vscode-icons  ",
+        productIconThemeId: "none",
+      },
+    });
+    expect(result.iconTheme).toEqual({
+      fileIconThemeId: "vscode-icons",
+      productIconThemeId: "none",
+    });
+  });
+
+  it("falls back invalid icon theme ids to the built-ins", () => {
+    const result = normalizeSettingsSnapshot({
+      iconTheme: { fileIconThemeId: "   ", productIconThemeId: 42 },
+    });
+    expect(result.iconTheme).toEqual({
+      fileIconThemeId: "monochrome",
+      productIconThemeId: "codicons",
+    });
   });
 
   it("drops non-view-mode entries and keeps valid ones from viewModeByPath", () => {
@@ -53,20 +438,231 @@ describe("normalizeSettingsSnapshot", () => {
     });
 
     expect(result).toEqual({
-      version: 2,
+      version: SETTINGS_STATE_VERSION,
       density: "comfortable",
+      listerControlLayout: "clean",
+      listerControlVisibility: "standard",
+      newTabItemSeparation: "sections",
+      appearance: {
+        source: "tycho",
+        themeId: "dense-power-user",
+        uiFontFamily: null,
+        monospaceFontFamily: null,
+        radiusPreset: "subtle",
+      },
+      iconTheme: {
+        fileIconThemeId: "monochrome",
+        productIconThemeId: "codicons",
+      },
+      extensionRegistry: {
+        enabled: false,
+        url: "https://open-vsx.org",
+      },
+      openWithAssociations: {},
+      contextMenu: createDefaultSettingsSnapshot().contextMenu,
       viewModeByPath: {
         "/home/docs": "icon",
         "/home/tree": "tree",
       },
       showPathActionButtons: true,
       showSplitCloseButton: false,
+      restoreSplitWorkspace: true,
+      paneFeedbackEnabled: true,
+      paneFeedbackColor: null,
+      terminalShellPath: null,
+      terminalProfiles: createDefaultSettingsSnapshot().terminalProfiles,
+      activeTerminalProfileId: "powershell",
+      terminalFontSize: 13,
+      closeTerminalPanelWhenEmpty: true,
+      terminalFontFamily: null,
+      terminalLineHeight: 1,
+      activityHistoryRetention: 50,
+      activityBarConfig: {
+        order: [
+          "file-tree",
+          "search",
+          "git",
+          "details",
+          "preview",
+          "tasks",
+          "history",
+        ],
+        hidden: [],
+        icons: {},
+      },
+      mainToolbarConfig: createDefaultSettingsSnapshot().mainToolbarConfig,
+      statusBarSegments: {
+        selection: true,
+        sortView: true,
+        activity: true,
+        git: true,
+      },
+      fileListColumns: ["name", "type", "modified", "size"],
     });
   });
 
   it("ignores a non-object viewModeByPath", () => {
     const result = normalizeSettingsSnapshot({ viewModeByPath: ["nope"] });
     expect(result.viewModeByPath).toEqual({});
+  });
+
+  it("normalizes split-pane feedback preferences", () => {
+    const customized = normalizeSettingsSnapshot({
+      paneFeedbackEnabled: false,
+      paneFeedbackColor: "  #A1B2C3  ",
+    });
+    expect(customized.paneFeedbackEnabled).toBe(false);
+    expect(customized.paneFeedbackColor).toBe("#a1b2c3");
+
+    const invalid = normalizeSettingsSnapshot({
+      paneFeedbackEnabled: "yes",
+      paneFeedbackColor: "blue",
+    });
+    expect(invalid.paneFeedbackEnabled).toBe(true);
+    expect(invalid.paneFeedbackColor).toBeNull();
+  });
+
+  it("accepts a valid terminalShellPath", () => {
+    const result = normalizeSettingsSnapshot({ terminalShellPath: "/bin/zsh" });
+    expect(result.terminalShellPath).toBe("/bin/zsh");
+  });
+
+  it("normalizes a blank terminalShellPath to null", () => {
+    const result = normalizeSettingsSnapshot({ terminalShellPath: "   " });
+    expect(result.terminalShellPath).toBeNull();
+  });
+
+  it("rejects a non-string terminalShellPath", () => {
+    const result = normalizeSettingsSnapshot({ terminalShellPath: 42 });
+    expect(result.terminalShellPath).toBeNull();
+  });
+
+  it("normalizes terminal profiles and active profile id", () => {
+    const result = normalizeSettingsSnapshot({
+      terminalProfiles: [
+        {
+          id: "custom",
+          name: "Custom Shell",
+          shellPath: "pwsh.exe",
+          shellArgs: ["-NoLogo", 42, "  "],
+        },
+      ],
+      activeTerminalProfileId: "custom",
+    });
+
+    expect(result.terminalProfiles).toEqual([
+      {
+        id: "custom",
+        name: "Custom Shell",
+        shellPath: "pwsh.exe",
+        shellArgs: ["-NoLogo"],
+      },
+    ]);
+    expect(result.activeTerminalProfileId).toBe("custom");
+  });
+
+  it("accepts a valid terminalFontSize", () => {
+    const result = normalizeSettingsSnapshot({ terminalFontSize: 16 });
+    expect(result.terminalFontSize).toBe(16);
+  });
+
+  it("falls back to the default terminalFontSize when out of range or invalid", () => {
+    expect(normalizeSettingsSnapshot({ terminalFontSize: 2 }).terminalFontSize).toBe(13);
+    expect(normalizeSettingsSnapshot({ terminalFontSize: 100 }).terminalFontSize).toBe(13);
+    expect(normalizeSettingsSnapshot({ terminalFontSize: "big" }).terminalFontSize).toBe(13);
+  });
+
+  it("accepts a valid terminalFontFamily", () => {
+    const result = normalizeSettingsSnapshot({ terminalFontFamily: "Fira Code" });
+    expect(result.terminalFontFamily).toBe("Fira Code");
+  });
+
+  it("falls back to null terminalFontFamily when blank or invalid", () => {
+    expect(normalizeSettingsSnapshot({ terminalFontFamily: "   " }).terminalFontFamily).toBeNull();
+    expect(normalizeSettingsSnapshot({ terminalFontFamily: 42 }).terminalFontFamily).toBeNull();
+    expect(normalizeSettingsSnapshot({}).terminalFontFamily).toBeNull();
+  });
+
+  it("accepts a valid terminalLineHeight", () => {
+    const result = normalizeSettingsSnapshot({ terminalLineHeight: 1.4 });
+    expect(result.terminalLineHeight).toBe(1.4);
+  });
+
+  it("falls back to the default terminalLineHeight when out of range or invalid", () => {
+    expect(normalizeSettingsSnapshot({ terminalLineHeight: 0.1 }).terminalLineHeight).toBe(1.0);
+    expect(normalizeSettingsSnapshot({ terminalLineHeight: 5 }).terminalLineHeight).toBe(1.0);
+    expect(normalizeSettingsSnapshot({ terminalLineHeight: "tall" }).terminalLineHeight).toBe(1.0);
+  });
+
+  it("accepts a valid activityHistoryRetention", () => {
+    const result = normalizeSettingsSnapshot({ activityHistoryRetention: 100 });
+    expect(result.activityHistoryRetention).toBe(100);
+  });
+
+  it("falls back to the default activityHistoryRetention when out of range or invalid", () => {
+    expect(normalizeSettingsSnapshot({ activityHistoryRetention: 1 }).activityHistoryRetention).toBe(50);
+    expect(normalizeSettingsSnapshot({ activityHistoryRetention: 10000 }).activityHistoryRetention).toBe(50);
+    expect(normalizeSettingsSnapshot({ activityHistoryRetention: "lots" }).activityHistoryRetention).toBe(50);
+  });
+
+  it("falls back to the default activityBarConfig for invalid input", () => {
+    const result = normalizeSettingsSnapshot({ activityBarConfig: "garbage" });
+    expect(result.activityBarConfig).toEqual({
+      order: [
+        "file-tree",
+        "search",
+        "git",
+        "details",
+        "preview",
+        "tasks",
+        "history",
+      ],
+      hidden: [],
+      icons: {},
+    });
+  });
+
+  it("preserves a valid activityBarConfig and drops invalid entries", () => {
+    const result = normalizeSettingsSnapshot({
+      activityBarConfig: {
+        order: ["search", "file-tree", "not-a-module"],
+        hidden: ["search", "not-a-module"],
+        icons: { search: "star-full", details: "not-a-choice" },
+      },
+    });
+    expect(result.activityBarConfig.order).toEqual([
+      "search",
+      "file-tree",
+      "git",
+      "details",
+      "preview",
+      "tasks",
+      "history",
+    ]);
+    expect(result.activityBarConfig.hidden).toEqual(["search"]);
+    expect(result.activityBarConfig.icons).toEqual({ search: "star-full" });
+  });
+
+  it("falls back to default statusBarSegments for invalid input", () => {
+    const result = normalizeSettingsSnapshot({ statusBarSegments: "garbage" });
+    expect(result.statusBarSegments).toEqual({
+      selection: true,
+      sortView: true,
+      activity: true,
+      git: true,
+    });
+  });
+
+  it("normalizes partial/invalid statusBarSegments, keeping valid keys", () => {
+    const result = normalizeSettingsSnapshot({
+      statusBarSegments: { selection: false, git: "nope", extra: true },
+    });
+    expect(result.statusBarSegments).toEqual({
+      selection: false,
+      sortView: true,
+      activity: true,
+      git: true,
+    });
   });
 });
 

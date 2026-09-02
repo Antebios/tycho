@@ -30,4 +30,20 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
+  build: {
+    // Tauri APIs remain lazy in web-mode components. Their internal webview
+    // module imports the same entries eagerly, so Rollup cannot split them.
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      onwarn(warning, warn) {
+        if (
+          warning.message.includes("is dynamically imported by") &&
+          warning.message.includes("@tauri-apps/api/")
+        ) {
+          return;
+        }
+        warn(warning);
+      },
+    },
+  },
 }));

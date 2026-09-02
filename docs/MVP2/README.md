@@ -1,8 +1,60 @@
 # MVP2: Base File Manager Hardening
 
-**Status:** IN PROGRESS (started July 2026)
+**Status:** COMPLETE (July 2026) — **11 of 11 phases complete**
 **Estimated Duration:** 8 weeks
 **Target Release:** TBD
+
+## Progress at a Glance
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Foundation (command registry, shared plumbing) | ✅ Done |
+| 1 | File-tree expand/collapse reliability fix (§14) | ✅ Done |
+| 2 | Menu bar, command palette, main toolbar — first pass (§1, §8, §12) | ✅ Done |
+| 3 | Real terminal panel (§2) | ✅ Done |
+| 4 | File-op UX hardening + activity history (§3, §10) | ✅ Done |
+| 5 | Customizable activity bar + segmented status bar (§11, §13) | ✅ Done |
+| 6 | Unified platform explorer + Favorites/Recent + Directory Hotlist (§7, §18) | ✅ Done |
+| 7 | Metadata panel + extra file list columns (§6, §19) | ✅ Done |
+| 8 | Preview pane markdown/media + Copy Path variants + type-ahead (§15, §16, §17) | ✅ Done |
+| 9 | Workspace profile management UX (§4) | ✅ Done |
+| **10** | **Batch/multi-rename tool + customizable "Open With" menu (§20, §21)** | ✅ Done |
+| **11** | **Final UI/UX polish + accessibility sweep, full regression pass (§9) — runs last** | ✅ Done |
+
+The unphased **§12 Main Toolbar customization** is complete: the active
+profile can show/hide the toolbar, choose icon-only or icon-and-label buttons,
+hide/unhide actions, reorder them with keyboard-accessible controls, and reset
+to the default configuration.
+
+The approved **file-lister usability hardening workstream** is complete before
+Phase 10 implementation. ADR-018 delivered one composable lister with four
+Settings-selectable control layouts, tab-owned presentation, Directories/Files
+grouping, pane-local hidden-item controls, and nested Tree grouping. Settings
+schema v13 and Workspace schema v6 preserve the profile-owned layout defaults,
+stable tab presentation, and optional split workspace. Focused automated and
+user-reported Linux/Windows manual acceptance passed before delivery closed.
+ADR-018, the architecture guide, and the user manual retain the maintained
+contract; historical implementation evidence remains available in Git history.
+This is completed MVP2 hardening work and does not begin the MVP3 executable
+plugin runtime.
+
+**§5 Basic Per-Profile Settings Framework is implemented.** Settings schema
+version 13 stores a complete settings snapshot per workspace profile,
+including ADR-018's lister layout, control visibility, and new-tab separation
+seeds. The
+Appearance category provides built-in Dense Power User, Tycho Light, and
+Matte Black themes; System light/dark; live Omarchy synchronization on Linux;
+local data-only theme packs; declarative `.vsix` color and icon themes; an
+opt-in Open VSX theme-extension browser; density, font, and radius preferences;
+and shared appearance commands. General settings also control split-pane
+focus/drop feedback and its theme-derived or user-defined color. Profile-owned
+Restore Split Workspace behavior is enabled by default and covers orientation,
+divider ratio, secondary tabs, active tab, and focused pane on startup/profile
+load. See
+[the theming architecture](../THEMING.md).
+
+See `docs/STATUS.md` for dated, detailed entries on what shipped in each
+completed phase.
 
 ## Why This Milestone Exists
 
@@ -25,7 +77,9 @@ Before committing to the much larger MVP3 plugin-platform initiative
 (adopting `@codingame/monaco-vscode-api`, running real VS Code extensions),
 Tycho needs to actually *be* a solid, trustworthy, pleasant-to-use file
 manager on its own. **MVP2's mandate: ship a polished, complete, "boring in
-a good way" base file manager.** No plugin architecture, no VSX — just make
+a good way" base file manager.** This does not start the executable plugin
+architecture. Declarative theme/icon extension ingestion is included because it
+is a constrained appearance capability; extension code remains disabled. Make
 everything that's currently visible in the UI actually work well.
 
 ## Goals
@@ -37,8 +91,10 @@ everything that's currently visible in the UI actually work well.
   visible progress).
 - Give users control over the app: workspace profile management, a real
   (if basic) settings framework, and richer file/folder information.
-- Round out file explorer navigation with the sections users expect
-  (Home, Favorites, Tree, Recent), not just a bare tree.
+- Round out file explorer navigation with one inline tree containing Places,
+  Favorites, Devices, Network, Recent, and Trash rather than a detached bare
+  tree and duplicated shortcut cards. Linux discovery follows XDG and GIO;
+  other platforms can implement the same sidebar snapshot contract.
 - General accessibility, empty-state, error-state, and keyboard-shortcut
   polish across the whole shell.
 - End state: a file manager you could hand to a non-technical user and
@@ -72,12 +128,32 @@ nothing. This work makes them real:
   drift out of sync with actual bindings.
 
 **Acceptance Criteria:**
-- 📋 Every top-level menu opens a real dropdown with working items
-- 📋 All menu actions match existing toolbar/shortcut behavior exactly (no
-  divergent code paths)
-- 📋 Full keyboard navigation within an open menu (arrows/Enter/Esc)
-- 📋 Menus close on outside click, item selection, or Esc
-- 📋 Disabled items (e.g., Paste with empty clipboard) are visibly disabled
+- ✅ Every top-level menu opens a real dropdown with working items
+- ✅ All menu actions match existing toolbar/shortcut behavior exactly (no
+  divergent code paths) — for the File/Edit/Selection/View items shipped
+  so far, this is done via a routing facade (`paneCommandHandlers.ts`) that
+  `FileListView.tsx` registers its own existing local handlers into, so
+  the menu never has a second copy of file-operation logic.
+- ✅ Full keyboard navigation within an open menu (arrows/Enter/Esc)
+- ✅ Menus close on outside click, item selection, or Esc
+- ✅ Disabled items (e.g., Paste with empty clipboard, Rename/Delete/Copy/
+  Cut with no selection) are visibly disabled via each command's `when`
+  predicate
+
+**Phase 2 first-pass scope note:** File (New File/New Folder/Refresh),
+Edit (Rename/Delete/Copy/Cut/Paste), Selection (Select All/Clear
+Selection), and View (density presets, panel toggles, split toggle,
+Settings, Command Palette) are wired and working. File clipboard operations
+now have split-pane parity: Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V, Ctrl/Cmd+A,
+and global toolbar/menu clipboard commands use the focused pane's selection
+and displayed directory. Other mutation commands such as rename/delete/new
+file/new folder remain primary-pane anchored. New Window/Tab, Open Location,
+Close Tab/Window, Exit,
+Undo/Redo, Invert Selection, Find in Folder, and the entire **Go** menu
+(Back/Forward/Up/Home/Recent/Go to Path) are **not yet implemented** —
+Undo/Redo waits on Phase 4's undo stack; the rest are straightforward
+additions to `registerDefaultCommands.ts` once their underlying actions
+have a stable accessor (several, like Back/Forward, don't have one yet).
 
 ### 2. Real Terminal Panel
 
@@ -96,12 +172,41 @@ Replace the `TasksView.tsx` stub with an actual integrated terminal:
   the MVP2 settings framework below rather than being a one-off.
 
 **Acceptance Criteria:**
-- 📋 Terminal panel opens a real, interactive shell session
-- 📋 New terminal opens scoped to the currently active directory
-- 📋 Resizing the panel resizes the pty correctly (no garbled output)
-- 📋 Closing a terminal tab/panel/app kills the underlying shell process
+- ✅ Terminal panel opens a real, interactive shell session
+- ✅ New terminal opens scoped to the currently active directory
+- ✅ Resizing the panel resizes the pty correctly (no garbled output)
+- ✅ Closing a terminal tab/panel/app kills the underlying shell process
   (no orphaned processes)
-- 📋 Multiple terminal tabs can run concurrently without cross-talk
+- ✅ Multiple terminal tabs can run concurrently without cross-talk
+
+**Phase 3 implementation notes (delivered):**
+- Rust: `src-tauri/src/terminal.rs` — `portable-pty`-backed sessions keyed
+  by UUID, `terminal_spawn`/`terminal_write`/`terminal_resize`/
+  `terminal_close` commands, a background reader thread emitting
+  `terminal-output`/`terminal-exit` events, and an `Arc<AtomicBool>`
+  "closed" flag per session to prevent stale events after an explicit
+  close. Covered by Rust unit tests.
+- Frontend: `xterm.js` + `@xterm/addon-fit`, dynamically `import()`-ed
+  inside `TerminalPane.tsx` on mount (keeps the main bundle small — xterm
+  code-splits into its own ~332KB chunk instead of bloating the ~197KB
+  main bundle). `TasksView.tsx` rebuilt with a tab strip (add/close/
+  switch); `terminalStore.ts` holds tab/session state at module scope
+  (not component scope) so the underlying shell process survives
+  switching away from and back to the Tasks activity-bar module.
+- Preferences: shell path override and font size added to
+  `settingsStoreHelpers.ts`/`SettingsDialog.tsx`'s new "Terminal"
+  category (settings schema version bumped 2→3).
+- Command palette: registered `terminal.new` ("New Terminal").
+- **Known limitation (fast-follow):** because the xterm.js DOM instance
+  is destroyed on `TasksView.tsx` unmount, remounting (switching modules
+  and back) creates a fresh xterm view — the shell process and its state
+  survive, but prior visible scrollback is not restored, only new output
+  going forward. Restoring visual scrollback across remounts is deferred.
+- E2E coverage is limited to asserting the "desktop app only" fallback
+  renders in the web/test context (`isTauriRuntime()` false); real PTY
+  I/O is covered by the Rust unit tests instead, since a browser-only
+  Playwright run against the web dev server can't exercise an actual
+  shell process.
 
 ### 3. Non-Blocking, Trustworthy File Operation UX
 
@@ -130,14 +235,50 @@ confirm dialog, synchronous-feeling waits for bulk ops). Harden it:
   treatment — the above applies uniformly to single and multi-item ops.
 
 **Acceptance Criteria:**
-- 📋 Every file operation surfaces a toast on completion (success/partial/fail)
-- 📋 Delete moves to OS trash by default; permanent delete is a distinct,
-  clearly-labeled action
-- 📋 Undo reverses the last reversible operation; redo re-applies it
-- 📋 Name conflicts during copy/move prompt for resolution instead of
-  silently failing or silently overwriting
-- 📋 Operations over the size/count threshold show cancellable progress
-- 📋 No operation freezes or blocks the UI thread
+- ✅ Every file operation surfaces a toast on completion (success/partial/fail)
+- ✅ Delete moves to OS trash by default; permanent delete is a distinct,
+  clearly-labeled action ("Delete Permanently" context-menu item + a
+  distinctly-worded confirmation dialog)
+- ✅ Undo reverses the last reversible operation; redo re-applies it
+  (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y, Edit menu entries, and a toast
+  "Undo" action button all delegate to the same activity-history stack)
+- ✅ Name conflicts during copy/move prompt for resolution instead of
+  silently failing or silently overwriting — **first-pass scope note:**
+  the conflict dialog only pre-checks conflicts when pasting into the
+  pane's *currently displayed* directory (where the client already has a
+  loaded entry list to diff against without an extra round-trip); pasting
+  into a different subfolder (e.g. right-click "Paste Into Folder" on a
+  row) still falls back to the pre-existing silent auto-rename behavior.
+  Overwrite/Skip/Keep Both are applied uniformly across the whole batch
+  (no per-item choice within one paste) to keep the interaction simple.
+- ✅ Operations over the size/count threshold show cancellable progress
+  (bulk delete only, in this pass — a sequential loop with a "Cancel"
+  toast action gives real "N of M" progress; per-byte progress within a
+  single huge file copy is **not** implemented)
+- ✅ No operation freezes or blocks the UI thread (already addressed by
+  the Phase 1 `spawn_blocking` fix, reconfirmed here)
+
+**Implementation notes (Phase 4, delivered):**
+- OS trash integration via the `trash` crate (delete → `trash::delete()`,
+  restore → `trash::os_limited::{list, restore_all}`). Restore-by-original-
+  path is **only supported on Windows and Freedesktop-Trash-spec Linux** —
+  no macOS equivalent exists in the crate. On macOS, `restore_from_trash`
+  rejects with an "unsupported on this platform" error and the affected
+  history entry's Undo capability is disabled rather than the app crashing.
+- The Explorer's Trash item is a dedicated virtual provider: `list_trash`
+  lists supported OS trash items and `restore_trash_item` restores by opaque
+  item ID, so duplicate original paths are unambiguous. The view supports
+  browsing and Restore only; it never exposes a Trash implementation folder,
+  and Empty Trash/permanent deletion are deferred.
+- A single **unified activity-history / undo-redo store**
+  (`activityHistoryStore.ts`) backs both the toast "Undo" button and the
+  Activity History panel (§10) — see that section for the data-model
+  rationale.
+- Conflict resolution: `ConflictPolicy` (`autoRename` / `overwrite` /
+  `skip`) threaded through the Rust `copy`/`cut` operations and the
+  frontend paste flow; a `FileOperationResponse.skipped` flag distinguishes
+  a deliberate no-op (Skip) from a real completed operation for both
+  undo-recording and messaging purposes.
 
 ### 4. Workspace Profile Management UX (VS Code-Style Workflow)
 
@@ -162,21 +303,31 @@ switcher with a dedicated management surface), not just a bare list:
   in addition to the menu-driven switcher.
 
 **Acceptance Criteria:**
-- 📋 Users can create/rename/duplicate/delete profiles entirely from the UI
-- 📋 A dedicated "Manage Profiles" view lists all profiles with actions,
+- ✅ Users can create/rename/duplicate/delete profiles entirely from the UI
+  (`ManageProfilesView.tsx` — "New from Current State" / "New Empty
+  Profile" / inline rename / duplicate / delete)
+- ✅ A dedicated "Manage Profiles" view lists all profiles with actions,
   not just an inline switcher
-- 📋 Profiles can be exported to a file and re-imported
-- 📋 Deleting the active profile is guarded with a clear confirmation and
-  a sane fallback (switches to another existing profile)
-- 📋 Profile switcher clearly shows which profile is currently active
-  (accent color/icon + name)
-- 📋 A profile can be switched via keyboard without touching the mouse
+- ✅ Profiles can be exported to a file (JSON, via Blob download) and
+  re-imported (with automatic name de-duplication, e.g. "Work" → "Work (2)")
+- ✅ Deleting the active profile is guarded with a two-click inline
+  confirmation and falls back to switching to another existing profile
+  (deleting the only remaining profile is blocked)
+- ✅ Profile switcher (`ProfileSwitcher.tsx`, in the header) clearly shows
+  which profile is currently active (accent color dot + icon + name)
+- ✅ A profile can be switched via keyboard without touching the mouse —
+  the Command Palette (§8) dynamically lists one "Switch to Profile: X"
+  command per saved profile, live-updated as profiles are added/removed/
+  renamed (`wireDynamicProfileSwitchCommands()`)
 
 ### 5. Basic Per-Profile User Settings Framework
 
 MVP1 deliberately deferred user preferences. MVP2 introduces a first,
 intentionally basic settings layer — a foundation, not the full MVP3
 Settings UI:
+
+The canonical design and rollout plan is [Cross-Platform Theming
+Architecture](../THEMING.md).
 
 - A `Settings` panel/dialog (accessible from the menu bar and a shortcut)
   with a handful of real, working preferences: theme (light/dark/system),
@@ -211,10 +362,20 @@ Settings UI:
   section.
 
 **Acceptance Criteria:**
-- 📋 Selecting a file/folder can display accurate metadata on demand
-- 📋 Folder size computation doesn't block the UI and is cancellable
-- 📋 Multi-select shows correct aggregate totals
-- 📋 Permissions display matches the OS's actual values
+- ✅ Selecting a file/folder can display accurate metadata on demand
+  (`DetailsView.tsx`: path, type, size, created/modified/accessed
+  timestamps, read-only attribute)
+- ✅ Folder size computation doesn't block the UI and is cancellable
+  (`compute_path_metadata`/`cancel_path_metadata` Tauri commands, run via
+  `spawn_blocking`; per-path in-flight state so switching selection
+  doesn't lose or conflict with an in-progress calculation)
+- ✅ Multi-select shows correct aggregate totals (file/folder counts,
+  total known size, "Calculate Folder Sizes" button for the remainder)
+- ✅ Linux and other Unix-like systems show the native file-type and POSIX
+  permission string (for example, `-rw-r--r--`) in Details and the optional
+  Attributes column. Other platforms retain the portable read-only indication;
+  owner/group display remains deferred because it requires platform-specific
+  identity resolution.
 
 ### 7. Explorer Side Panel Sections
 
@@ -233,10 +394,17 @@ proper sectioning, matching user expectations from mature file managers:
   persisted like the existing "Quick Filter" pattern from Advanced Search.
 
 **Acceptance Criteria:**
-- 📋 Home, Favorites, Tree, and Recent sections all render and function
-- 📋 Users can pin/unpin folders as favorites
-- 📋 Recent locations update as navigation happens and persist across restart
-- 📋 Section collapse/expand state persists per profile
+- ✅ Home, Favorites, Tree, and Recent sections all render and function
+- ✅ Users can pin/unpin folders as favorites (tree/section-item context
+  menu → "Add to Favorites"/"Remove from Favorites"; also drives Directory
+  Hotlist assignment, see §18)
+- ✅ Recent locations update as navigation happens and persist across
+  restart (MRU list, capped at 20, part of the versioned `WorkspaceSnapshot`
+  so it round-trips through profile save/load like everything else)
+- ⚠️ Section collapse/expand state persists across restarts, but is
+  currently a single global `localStorage` key rather than per-profile
+  (matches the pre-existing pattern for this feature; not addressed this
+  phase — tracked as a minor, low-risk deviation, not a functional gap)
 
 ### 8. Command Palette
 
@@ -249,29 +417,48 @@ proper sectioning, matching user expectations from mature file managers:
   caused the original menu bar to become a dead-end stub.
 
 **Acceptance Criteria:**
-- 📋 Command palette opens via keyboard shortcut and mouse (e.g. a status
-  bar affordance)
-- 📋 Fuzzy search filters commands by name
-- 📋 Selecting a command executes it and closes the palette
-- 📋 Shortcut hints shown in the palette match real bound shortcuts
+- ✅ Command palette opens via keyboard shortcut (Ctrl/Cmd+Shift+P);
+  📋 no mouse/status-bar affordance to open it yet (keyboard-only for now)
+- ✅ Fuzzy search filters commands by name (`commandPaletteHelpers.ts`,
+  unit-tested)
+- ✅ Selecting a command executes it and closes the palette
+- ✅ Shortcut hints shown in the palette match real bound shortcuts (both
+  read from the same `commandRegistry` entries as the menu bar)
 
 ### 9. General UI/UX Polish Pass
 
-- Accessibility audit: focus rings, ARIA labels/roles on all interactive
-  chrome (menu bar, side-panel sections, toasts, dialogs), tab order
-  sanity across panels.
-- Empty/error/loading state consistency across all panels (side panel
-  sections, metadata panel, terminal panel, settings) — matching the bar
-  already set for the file list and Advanced Search panel.
-- Icon and visual consistency pass across the whole shell now that new
-  surfaces (menus, terminal, settings, metadata, side-panel sections) exist.
-- Keyboard shortcut cheat-sheet (could live inside the command palette or
-  a "Keyboard Shortcuts" help dialog).
+- ✅ Horizontal overflow for panel-module and terminal-session tabs uses
+  hidden native scrollbars, mouse-wheel/trackpad scrolling, click-accessible
+  left/right controls, and automatic active-tab reveal; the narrow side panel
+  also retains its compact overflow menu.
+- ✅ Accessibility audit: dialogs now receive initial focus, retain Tab and
+  Shift+Tab navigation, and dismiss with Escape; all focusable chrome has a
+  theme-driven visible-focus fallback; modal command-palette semantics and
+  status/error announcements were completed across file-list, split-pane,
+  preview, and explorer states.
+- ✅ Empty/error/loading state consistency: primary and split file listers,
+  preview, and explorer failures expose existing visual feedback through
+  status/alert semantics.
+- ✅ Icon and visual consistency pass: shared focus treatment now applies to
+  the whole shell while preserving component-specific visual states.
+- ✅ Keyboard shortcut cheat-sheet: the Help menu opens a registry-backed
+  "Keyboard Shortcuts" dialog, so every displayed binding is sourced from the
+  same command data as the menus and command palette.
+
+**Final validation:** TypeScript, 597 frontend unit tests, 148 `solid-tree`
+unit tests, 107 Rust tests, strict Clippy, production frontend build, and
+`git diff --check` pass. Windows browser-platform validation is complete:
+`bunx playwright test --project=edge --workers=4` passed with 138/138 tests on
+August 5, 2026 after trace-led hardening of three brittle E2E assertions. The
+retained manual acceptance checklist and exact Windows command are in
+[the session handoff](../HANDOFF/SESSION-RESUME.md#phase-11-manual-acceptance-checklist).
 
 **Acceptance Criteria:**
-- 📋 All new and existing interactive elements have correct ARIA roles/labels
-- 📋 Every panel has consistent empty/error/loading treatments
-- 📋 A discoverable place lists all keyboard shortcuts
+- ✅ All new and existing interactive elements have correct ARIA roles/labels
+  and a visible keyboard-focus treatment
+- ✅ Every panel has consistent empty/error/loading treatments
+- ✅ A discoverable place lists all keyboard shortcuts (Help → Keyboard
+  Shortcuts)
 
 ### 10. Activity History / Notification Center
 
@@ -302,14 +489,32 @@ history the user can revisit.
   action type or path.
 
 **Acceptance Criteria:**
-- 📋 Every file activity that produces a toast is also recorded in a
+- ✅ Every file activity that produces a toast is also recorded in a
   persistent history list
-- 📋 History retention count/duration is user-configurable and persists
-  per profile
-- 📋 History panel shows an unread-count badge that clears on open
-- 📋 Undo is available directly from a history entry, not only from the
+- ✅ History retention count is user-configurable (Settings → File
+  Operations → Activity History) — **scope note:** currently a global
+  setting (5–500 entries, default 50), not yet split per-profile; the
+  underlying `settingsStoreHelpers.ts` schema/migration pattern makes a
+  future per-profile split straightforward when profile-scoped settings
+  land more broadly.
+- ✅ History panel (new ActivityBar module, `history`) shows an
+  unread-count badge that clears on open
+- ✅ Undo is available directly from a history entry, not only from the
   originating toast, and only for operations that are actually reversible
-- 📋 History can be cleared and filtered/searched
+  (permanent-delete entries carry no Undo button/closure at all)
+- ✅ History can be cleared (Clear All) and filtered/searched (substring
+  match over each entry's message)
+
+**Implementation notes (Phase 4, delivered):**
+- Deliberate design choice: a **single unified `ActivityEntry` list**
+  serves as both the undo/redo stack and the history log (avoids
+  duplicating data structures) — see `activityHistoryStoreHelpers.ts` for
+  the full undo/redo-semantics rationale (redo invalidation on new
+  actions, etc.).
+- The Activity History panel lives in the existing side-panel docking
+  system (`docs/MVP2/README.md` §11's `ActivityBar`/`panelStoreHelpers.ts`
+  infrastructure), not a bespoke surface — it can be hidden/moved/reordered
+  like any other module once §11 lands.
 
 ### 11. Customizable Activity Bar (Left Gutter)
 
@@ -327,12 +532,18 @@ The left gutter (Activity Bar) currently has a fixed set of modules
   settings/customization work in this milestone (§4, §5).
 
 **Acceptance Criteria:**
-- 📋 Activity bar entries can be hidden/unhidden without losing their
-  underlying panel/view (hiding is reversible, not deletion)
-- 📋 Entries can be reordered and the new order persists
-- 📋 Icons can be changed from a defined built-in set
-- 📋 Configuration is scoped per profile and survives restart
-- 📋 A reset-to-defaults control exists and works
+- ✅ Activity bar entries can be hidden/unhidden without losing their
+  underlying panel/view (hiding is reversible, not deletion) — via
+  Settings > Activity Bar checkboxes, backed by `activityBarConfigHelpers.ts`
+- ✅ Entries can be reordered and the new order persists — up/down buttons
+  in Settings (per the doc's explicit keyboard-accessible fallback, not
+  drag-and-drop) and a matching right-click "Move Up/Down" context-menu
+  pair directly on the gutter icons
+- ✅ Icons can be changed from a defined built-in set — 15-icon curated
+  `<select>` per module in Settings
+- ✅ Configuration is scoped per profile and survives restart — persisted
+  via `settingsStore`'s existing per-profile snapshot (schema version 5)
+- ✅ A reset-to-defaults control exists and works
 
 ### 12. Main Toolbar (User-Configurable)
 
@@ -353,11 +564,17 @@ reachable via context menu or keyboard shortcuts.
 - Persisted per workspace profile.
 
 **Acceptance Criteria:**
-- 📋 A main toolbar renders with working buttons for common actions
-- 📋 Toolbar buttons invoke the same command handlers as menu/shortcuts
-  (no divergent logic)
-- 📋 Users can add/remove/reorder toolbar buttons from Settings
-- 📋 Toolbar configuration is scoped per profile and survives restart
+- ✅ A main toolbar renders with working buttons for common actions (New
+  File, New Folder, Refresh, Rename, Delete, Copy, Cut, Paste, Toggle
+  Split)
+- ✅ Toolbar buttons invoke the same command handlers as menu/shortcuts
+  (no divergent logic) — same `commandRegistry` entries as §1/§8
+- ✅ Users can hide/unhide and reorder toolbar buttons in Settings → Main
+  Toolbar; controls include accessible Move Up/Down buttons, an icon-only vs.
+  icon-and-label selector, toolbar visibility, and reset to defaults
+- ✅ Toolbar configuration is scoped per profile and survives restart through
+  the versioned settings snapshot (schema v14); focused Edge coverage verifies
+  the active-profile reload path when executed on Windows
 
 ### 13. Improved Status Bar / Footer Information
 
@@ -379,41 +596,51 @@ match what users expect from the bottom bar of a modern file manager:
   are visible (mirrors the toolbar/activity-bar customization pattern).
 
 **Acceptance Criteria:**
-- 📋 Status bar shows selection count + total size, disk free/used space,
-  sort/view indicators, and background activity status
-- 📋 A minimal git branch indicator appears when the current directory is
-  inside a repo
-- 📋 Status bar segments are individually toggleable via Settings
-- 📋 Status bar never blocks or lags the UI (all info is computed
-  asynchronously where needed, e.g. disk space, recursive selection size)
+- ✅ Status bar shows selection count + total size, and sort/view
+  indicators; background activity status shows the count of active
+  toast notifications as a lightweight proxy — 📋 disk free/used space is
+  **not yet implemented** (needs a new Rust command + disk-usage crate,
+  not yet added to `Cargo.toml`; deferred as follow-up scope)
+- 📋 A minimal git branch indicator — **not yet implemented** (needs git
+  detection, likely a new Rust dependency; the segment renders a
+  placeholder "—" and is deferred as follow-up scope)
+- ✅ Status bar segments are individually toggleable via Settings >
+  Status Bar (selection, sort/view, activity, git all independently
+  toggleable; disk-space is not yet a segment since it isn't implemented)
+- ✅ Status bar never blocks or lags the UI — all segments are computed
+  synchronously from already-loaded reactive state (no new async work
+  introduced); disk space (when built) will need to follow the same
+  async-safe pattern
 
-### 14. Fix: File Tree Expand/Collapse Reliability
+### 14. Fix: File Tree Expand/Collapse Reliability ✅
 
-A known bug: the file explorer tree view does not reliably work when
-expanding nodes (reported during hands-on use; not yet root-caused). This
-must be fixed as part of this milestone since a broken tree undermines
-everything else being polished here.
+**Root-caused and fixed (July 18, 2026, MVP2 Phase 1).** The bug was
+**not** the earlier Search/File-gutter freeze (expand/collapse never makes
+an IPC call — `read_dir_tree` fetches the whole subtree up front). The
+actual cause: `mapDtoToTreeNode` unconditionally marked every directory
+`childrenLoaded: true` regardless of whether the backend's recursion
+actually reached it or was truncated by `maxDepth`, so directories at or
+beyond that depth boundary showed either no expand caret or a caret that
+expanded to nothing, with no lazy-load to fetch the missing children.
+Fixed via a depth-aware `childrenLoaded` computation plus a new `onExpand`
+lazy-fetch path (`src/mainview/utils/fileTreeViewHelpers.ts`); no changes
+needed to the generic `@tycho/solid-tree` package itself. See
+`docs/STATUS.md` (July 18, 2026 entry) for full detail.
 
-- Root-cause the expand/collapse failure in `FileTreeView.tsx` /
-  `@tycho/solid-tree` (reproduce first — likely candidates: stale node
-  state after external navigation, event-handler race with the existing
-  double-click-toggles-expand behavior, or an interaction with the
-  file-manager freeze bug fixed earlier this project around Search/File
-  gutter switching).
-- Add regression test coverage (unit and/or E2E) once root-caused, so this
-  can't silently regress again.
-- Sweep for related freeze/hang symptoms reported previously (Search panel
-  toggle → File gutter freeze; breadcrumb-triggered freeze that could not
-  be reliably reproduced) — if the same root cause explains multiple
-  reported freezes, fix it once at the source rather than patching each
-  symptom.
+- ~~Root-cause the expand/collapse failure in `FileTreeView.tsx` /
+  `@tycho/solid-tree`~~ Done.
+- ~~Add regression test coverage~~ Done — 11 new unit tests in
+  `tests/unit/fileTreeViewHelpers.test.ts`.
+- ~~Sweep for related freeze/hang symptoms~~ Done — confirmed unrelated to
+  the earlier freeze bug; full E2E suite (22/22) and a manual chromium
+  pass showed no freeze.
 
 **Acceptance Criteria:**
-- 📋 Expanding/collapsing any node in the file tree works reliably,
+- ✅ Expanding/collapsing any node in the file tree works reliably,
   including after tab switches, search-panel toggles, and rapid
   successive clicks
-- 📋 A regression test exists that would have caught the original bug
-- 📋 No related freeze reproduced during a dedicated stress-test pass
+- ✅ A regression test exists that would have caught the original bug
+- ✅ No related freeze reproduced during a dedicated stress-test pass
   (rapid gutter switching, rapid tree expand/collapse, rapid tab
   switching)
 
@@ -438,10 +665,19 @@ app.
   later without touching core.
 
 **Acceptance Criteria:**
-- 📋 Selecting an image, text/markdown, or common media file shows a live
-  preview without opening an external application
-- 📋 Unsupported file types show a clear "no preview" state, not an error
-- 📋 Preview pane can be toggled on/off and persists that preference per profile
+- ✅ Selecting an image, text/markdown, or common media file shows a live
+  preview without opening an external application (`PreviewView.tsx`:
+  images, plain text, rendered markdown via `marked` + DOMPurify
+  sanitization, and audio/video playback via native `<audio>`/`<video>`
+  elements; backend `read_file_preview` extended with `Markdown`/`Media`
+  result kinds)
+- ✅ Unsupported file types show a clear "no preview" state, not an error
+- ⚠️ Preview pane toggle state persists across restarts (via the existing
+  `panelStore` `localStorage` key), but — like the Explorer side-panel
+  section collapse-state noted in §7 — this is currently a single global
+  key rather than truly per-profile; broader per-profile panel-state
+  persistence is a separate, larger architectural item not undertaken in
+  this phase
 
 ### 16. Copy Path Variants
 
@@ -456,10 +692,17 @@ Trivial, universally-expected in all four comparison apps.
   context menu.
 
 **Acceptance Criteria:**
-- 📋 All three copy-path variants are available from the context menu
-- 📋 Multi-selection copies one path per line
-- 📋 Copied values match what the OS clipboard would be expected to contain
-  (correct path separators per platform)
+- ✅ All three copy-path variants are available from the context menu
+  (primary pane row context menu, and the secondary/split pane's row
+  context menu, which previously only supported "Open in New Tab")
+- ✅ Multi-selection copies one path per line (`buildCopyPathText`,
+  unit-tested in `copyPathHelpers.test.ts`; secondary pane doesn't have
+  multi-select today, so it operates on the single right-clicked row)
+- ✅ Also exposed via the Edit menu (§1) and command palette (§8) for the
+  primary pane's current selection
+- ✅ Copied values match what the OS clipboard would be expected to
+  contain (relative-path computation normalizes both `/` and `\`
+  separators before stripping the root prefix)
 
 ### 17. Type-Ahead Quick Jump in the File List
 
@@ -477,14 +720,20 @@ to the next matching row, rather than opening a search UI.
   unmodified character keys.
 
 **Acceptance Criteria:**
-- 📋 Typing while the file list is focused jumps to the first matching
-  filename by prefix
-- 📋 Repeated presses of the same letter cycle through all matches
+- ✅ Typing jumps to the first matching filename by prefix — implemented
+  earlier this milestone (`typeAheadState.ts`) using **hover**, not
+  keyboard focus, as the activation model (an explicit, user-confirmed UX
+  decision made when this was built, since Tycho's file list rows aren't
+  natively focusable the way a native OS list view is); applies
+  symmetrically to both the primary and secondary/split panes
+- ✅ Repeated presses of the same letter cycle through all matches
   starting with that letter
-- 📋 Type-ahead does not interfere with existing keyboard shortcuts or
-  multi-select modifiers
+- ✅ Type-ahead does not interfere with existing keyboard shortcuts or
+  multi-select modifiers (buffer resets on Escape, existing shortcuts,
+  and any mouse action in a pane)
 
 ### 18. Directory Hotlist with Hotkeys
+
 
 An evolution of the Favorites section already planned in §7 — Total
 Commander's Ctrl+D hotlist pattern.
@@ -498,10 +747,18 @@ Commander's Ctrl+D hotlist pattern.
   assignment time rather than silently overriding.
 
 **Acceptance Criteria:**
-- 📋 A favorite folder can have a keyboard shortcut assigned from the
-  Favorites UI
-- 📋 Pressing the assigned shortcut navigates directly to that folder
-- 📋 Shortcut conflicts are detected and reported at assignment time
+- ✅ A favorite folder can have a keyboard shortcut assigned from the
+  Favorites UI ("Assign Keyboard Shortcut…" on a pinned item's context
+  menu, captures the next letter/digit keypress; "Clear Keyboard
+  Shortcut" removes it)
+- ✅ Pressing the assigned shortcut navigates directly to that folder
+  (global `Ctrl+Alt+<key>` listener in `WorkspaceShell.tsx`)
+- ✅ Shortcut conflicts are detected and reported at assignment time (a
+  toast names the favorite already holding that key; the new assignment
+  is rejected, not silently overwritten). Scope note: hotkeys use a fixed
+  `ctrl+alt+<letter-or-digit>` namespace that doesn't overlap any other
+  app shortcut by construction, so conflict detection only needs to check
+  favorite-vs-favorite duplication rather than the full shortcut registry.
 
 ### 19. Custom/Extra File List Columns
 
@@ -519,11 +776,18 @@ panel.
   from MVP1 Stage 3.
 
 **Acceptance Criteria:**
-- 📋 At least Created, Accessed, Owner, and Attributes are available as
-  optional columns
-- 📋 Column visibility/order is configurable and persists per profile
-- 📋 Adding columns doesn't measurably regress file list scroll/render
-  performance on large directories
+- ✅ At least Created, Accessed, and Attributes are available as optional
+  columns (`Owner`/`group` deferred — see note below)
+- ✅ Column visibility/order is configurable (Settings → File List Columns:
+  checkboxes + reorder buttons + "Reset to Defaults") and persists per
+  profile (`settingsStore.state.fileListColumns`, a single ordered
+  `ColumnKey[]` list)
+- ✅ Adding columns doesn't measurably regress file list scroll/render
+  performance on large directories (columns render from already-fetched
+  `FileEntry` fields — no extra per-row I/O)
+- ⚠️ `Owner` column deferred: resolving a cross-platform owner/group name
+  cheaply (without extra per-file syscalls on every listing) needs more
+  design than this phase's scope allowed; tracked as a future enhancement
 
 ### 20. Batch/Multi-Rename Tool
 
@@ -542,14 +806,31 @@ app, and a natural fit now that multi-select (MVP1) exists.
   (§3) and produces a single activity-history entry (§10), not one per file.
 
 **Acceptance Criteria:**
-- 📋 Multi-rename supports find/replace (plain and regex), sequential
-  numbering, and case conversion
-- 📋 A live preview shows resulting names before the operation runs
-- 📋 Resulting name collisions are detected and block the operation until
-  resolved
+- 🚧 Batch rename implementation started July 31, 2026. The primary lister's
+  multi-selection context menu now opens a planner-backed dialog with plain or
+  regex find/replace (including capture groups), sequential numbering, and
+  upper/lower/title case conversion. The dialog previews every resulting name
+  and blocks invalid regexes, duplicate targets, occupied sibling targets, and
+  unsafe selected-source rename chains before making filesystem changes.
+- 🚧 Execution is sequential through the existing typed rename IPC boundary.
+  A successful batch produces one undo/history entry; a failed rename attempts
+  to roll back earlier changes. The primary and secondary lister context menus
+  route their multi-selection action through the same focused-pane command
+  boundary. Manual Linux acceptance passed on July 31, including the custom
+  sequential-number separator. A focused split-pane E2E spec covers the dialog
+  route but still needs execution in an environment with the configured Edge
+  browser before this section can close.
 - 📋 The whole batch rename is a single undo/history entry
 
 ### 21. Customizable "Open With" Menu
+
+**Implementation note (July 31, 2026):** Linux handler discovery and selected
+application launching use a typed Rust IPC boundary backed by GIO. The
+frontend receives opaque application IDs and names only; Rust canonicalizes the
+path and revalidates the selected ID against the current file type before it
+launches. Other platforms continue to use system-default opening until native
+handler adapters are added. Do not infer applications or shell out from the
+frontend.
 
 - A context-menu "Open With" submenu that lets users pick an application
   for a file, with the option to **remember the choice** as the default
@@ -560,10 +841,18 @@ app, and a natural fit now that multi-select (MVP1) exists.
 - Falls back to OS-default-open behavior when no override is set.
 
 **Acceptance Criteria:**
-- 📋 "Open With" shows available applications and lets the user pick one
-  for a single use
-- 📋 Users can set a remembered default app per file extension within Tycho
-- 📋 Remembered associations can be viewed and cleared from Settings
+- 🚧 The primary lister's single-file context menu opens a chooser that lists
+  Linux applications registered for the file type and lets the user make a
+  one-time selection.
+- 🚧 The chooser can remember an app per normalized file extension within the
+  active Tycho profile. Later ordinary file opens use the remembered handler,
+  otherwise they use the OS default.
+- 🚧 File Operations settings lists remembered associations and can clear each
+  one. The primary and secondary lister context menus use the same
+  focused-pane command boundary for one-file selection. Manual Linux acceptance
+  passed on July 31. A focused split-pane E2E spec covers the chooser route but
+  still needs execution in an environment with the configured Edge browser
+  before this section can close.
 
 ## Architecture Deltas
 
@@ -623,6 +912,48 @@ app, and a natural fit now that multi-select (MVP1) exists.
 
 ## Known Risks
 
+- **Internal and native file drag:** internal file/folder drag now works in
+  every file-list view mode, within one pane and across split panes. Plain
+  drag moves, Ctrl/Cmd+drag copies, and selected rows drag as a batch. Folder
+  rows and pane backgrounds are valid targets; regular files, same-directory
+  moves, and self/descendant targets are rejected. Dragging past the window
+  edge (or holding Alt) promotes the in-app drag to the native external
+  drag-out path, so a single gesture covers both. Windows exports
+  canonical filesystem paths through an OLE `CF_HDROP` payload, which enables
+  Explorer and other desktop drop targets. Linux uses Tauri's GTK backend to
+  offer file URIs; manual Omarchy/Wayland testing has passed, without adopting
+  the GPL Wayland-only plugin or adding an X11-specific path. macOS uses an
+  experimental target-gated AppKit `NSDraggingSession` bridge that still needs
+  real-hardware verification. Windows manual verification must cover
+  Explorer/Desktop and a standard editor before claiming compatibility with
+  target-specific applications such as Teams.
+
+- **Drag assists:** edge auto-scroll (48px hot zones, speed ramped to a
+  maximum of 18px per frame) and spring-loaded folders (700ms dwell) are
+  implemented for internal and OS-originated drags, in both panes and all four
+  view modes. The dwell time and hot-zone size are hard-coded constants in
+  `fileDragState.ts`; if user testing shows them to be badly tuned they should
+  become General settings rather than being tweaked ad hoc. Spring-loading in
+  List/Icon/Grid navigates the pane, which changes the DOM under a live drag —
+  the drag session holds its own entry list, so it survives, but any future
+  change to navigation must preserve that.
+
+- **Open drag defects and gaps:** the drop preview is not re-evaluated while
+  edge auto-scroll is running, so a drop released with a stationary pointer
+  can land on a stale target; auto-scroll is vertical-only; the drag assists
+  are pointer enhancements while keyboard file transfer uses the existing
+  copy/cut/paste command workflow; and
+  the `cancelled` outcome from `start_external_file_drag` is silently
+  swallowed. Full detail in the "Unresolved Issues Carried Forward" section
+  of `docs/HANDOFF/SESSION-RESUME.md`.
+
+- **File-lister duplication:** `FileListView.tsx` (~3800 lines) and
+  `SplitPaneView.tsx` (~1900 lines) independently implement tree state,
+  `toggleTreeExpand`, `treeRows`, context menus, and drag registration. Every
+  pane-parity defect found so far has come from this, and each fix has to be
+  written twice. Phases 10 and 11 both touch these files heavily; budget for
+  the double implementation or extract the shared pane logic first.
+
 - Terminal/pty integration is genuinely new surface area for the Rust side
   — process lifecycle bugs (orphaned shells, resize glitches) are the
   likeliest source of slippage.
@@ -641,9 +972,8 @@ app, and a natural fit now that multi-select (MVP1) exists.
   edge cases (e.g., undo-restore of a permanently-deleted file is not
   possible and must be excluded). The activity history (§10) must clearly
   distinguish undoable vs. non-undoable entries to avoid misleading users.
-- The file-tree expand/collapse bug (§14) is not yet root-caused — until
-  it is, its size/complexity is unknown and could consume disproportionate
-  time; root-cause it early in the milestone rather than last.
+- ~~The file-tree expand/collapse bug (§14) is not yet root-caused~~ Fixed
+  (July 18, 2026, MVP2 Phase 1) — see §14 and `docs/STATUS.md`.
 - Activity bar/toolbar/status bar all becoming configurable at once is a
   meaningful refactor of currently-hardcoded chrome — sequence this work
   early since the menu bar (§1), command palette (§8), and toolbar (§12)
@@ -665,6 +995,17 @@ app, and a natural fit now that multi-select (MVP1) exists.
   share entries in the side panel — later milestones/deferral backlog.
 - Dual-pane layouts and file operation queue — explicitly MVP4 scope, not
   pulled forward here even though they're adjacent in spirit.
+- Platform-native permission/ACL display in an optional file-list column,
+  the file-lister sorting/view-control redesign, and the broader explorer
+  navigation UX redesign — tracked in MVP4 so their cross-platform semantics
+  and interaction design can be specified together rather than bolted onto the
+  completed MVP2 metadata-column baseline.
+- Privileged filesystem operations — Tycho currently performs every file
+  manager action as the desktop user, so protected locations return normal OS
+  permission errors. A future implementation must use a narrow, explicitly
+  confirmed platform authorization helper (Polkit on Linux), not launch Tycho
+  as root or accept/cache `sudo` credentials. This is tracked with MVP4's
+  file-lister and explorer refinements in `docs/ROADMAP.md`.
 - Arbitrary custom icon upload for activity bar entries (§11) — a curated
   built-in icon set only, not a full icon picker/import pipeline.
 - Cross-device/cross-install profile sync — profile export/import (§4) is

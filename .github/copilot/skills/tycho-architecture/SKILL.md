@@ -23,12 +23,14 @@ Read these first and align with them:
 - `docs/ARCHITECTURE.md`
 - `docs/DECISIONS.md`
 - `docs/ROADMAP.md`
-- `docs/MVP1/README.md` while MVP1 is active
-- `docs/MVP2/README.md` for extension work
+- `docs/MVP2/README.md` while MVP2 is active
+- `docs/HANDOFF/SESSION-RESUME.md` for the current handoff
 
 If implementation and docs conflict, prefer small changes and ask before broad rewrites.
 
-While MVP1 Stage 1 is still in progress, prioritize shell foundation quality and avoid assuming later milestone readiness.
+MVP1 is complete. While MVP2 is active, prioritize its remaining hardening
+scope and do not assume MVP3 executable-plugin readiness. Declarative theme
+extensions are data-only and do not establish a general plugin runtime.
 
 ## Architecture Rules
 

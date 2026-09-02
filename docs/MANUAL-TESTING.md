@@ -1,0 +1,514 @@
+# Manual Testing: File Lister And Settings
+
+This is the maintained, repeatable manual regression guide for the File Lister
+presentation layouts and the Settings dialog. It is intentionally independent
+of the retired ADR-018 implementation plan: use it after UI changes, before a
+release, or a section at a time when convenient.
+
+Automated tests cover the underlying state and command contracts. Manual
+testing should concentrate on visual hierarchy, responsive transitions,
+desktop interaction, keyboard usability, and platform rendering.
+
+## Test Record
+
+Fill in this block for each pass. A partial pass is useful; leave unfinished
+checkboxes open and continue later.
+
+| Field            | Value                               |
+| ---------------- | ----------------------------------- |
+| Date             |                                     |
+| Tester           |                                     |
+| Commit/build     |                                     |
+| Operating system |                                     |
+| Browser/webview  |                                     |
+| Display scale    |                                     |
+| Theme            |                                     |
+| Result           | Not started / Partial / Pass / Fail |
+
+## Safe Test Workspace
+
+Use a disposable directory. Do not test rename, move, or delete against files
+that are not backed up.
+
+- [ ] Include at least two directories and several files.
+- [ ] Include enough entries to make the file list scroll.
+- [ ] Include one hidden file and one hidden directory.
+- [ ] Include files with different names, sizes, types, and modified dates.
+- [ ] Open two tabs, including two tabs for the same path if possible.
+- [ ] Give the tabs visibly different view, sort, filter, or organization state.
+- [ ] Open a split view and place one tab in each pane.
+
+## Startup Splash Screen
+
+This check opens visible native windows. Announce it before launching the app
+and collect a human observation; an automated process launch is not acceptance.
+Run one fresh development launch and one fresh packaged launch on each platform.
+
+- [ ] The compact Tycho splash is the first visible application window.
+- [ ] The splash is centered, undecorated, non-resizable, and has no separate
+      taskbar or dock entry.
+- [ ] The main Tycho window replaces it after the file-manager shell first
+      paints, receives keyboard focus, and the splash closes exactly once.
+- [ ] If the renderer fails before its first frame, the main window appears
+      after the eight-second recovery deadline instead of leaving the splash
+      visible indefinitely; record any blank or failed shell separately.
+- [ ] With the operating system reduced-motion preference enabled, the splash
+      retains a visible loading indication without animation.
+- [ ] Record the platform, development or package mode, display scale, and
+      any focus or visual defect in
+      [Startup Splash Screen](PLANS/STARTUP-SPLASH-SCREEN.md).
+
+**Acceptance evidence (August 18, 2026):** A Windows development launch passed:
+the splash appeared before the main window, then closed after focus transferred
+to the rendered file-manager shell. On August 25, packaged Windows acceptance
+also passed: splash presentation, focus transfer, taskbar behavior, and the
+reduced-motion state were confirmed. On August 31, a rebuilt Linux AppImage
+passed on Omarchy/Hyprland 0.56.2 at 1.6 display scale: compositor event order
+and monitor video captured the painted splash, its close, and the mapped,
+focused main window. Linux reduced motion and macOS remain open.
+
+## 1. File Lister Layouts
+
+Open **Settings → File Lister** and test all four control layouts. Layout
+selection should change the chrome immediately without changing the active
+tab's presentation state.
+
+### 1.1 Clean
+
+- [ ] Select **Clean** and confirm the lister shows compact View and
+      Sort/Organization capsules rather than a full inline command bar.
+- [ ] Open the presentation options from each capsule.
+- [ ] Confirm view, sort, organization, filter, hidden-item, and column controls
+      remain reachable.
+- [ ] Press Escape and confirm the options close and focus returns to the
+      control that opened them.
+- [ ] Confirm Minimal visibility reduces the direct chrome to a summary and
+      overflow without removing access to presentation controls.
+
+### 1.2 Balanced
+
+- [ ] Select **Balanced** and confirm common view, sort, and organization
+      controls remain inline when the pane is wide.
+- [ ] Confirm overflow remains available for lower-priority controls.
+- [ ] Narrow the window and confirm controls collapse by priority without
+      clipping, overlap, or horizontal page overflow.
+- [ ] Change a control in the secondary pane and confirm the primary pane does
+      not change.
+
+### 1.3 Section Focus
+
+- [ ] Select **Section Focus** and confirm Directories and Files use prominent
+      section headers.
+- [ ] Reverse sort direction from a section header and confirm the direction
+      changes for that pane only.
+- [ ] Change organization to Mixed or Files first and confirm the section
+      presentation updates correctly.
+- [ ] Narrow the pane and confirm presentation controls remain reachable from
+      **More presentation options**.
+- [ ] In a narrow split view, open overflow in one pane and confirm it does not
+      open in the other pane.
+
+### 1.4 Inspector
+
+- [ ] Select **Inspector** and confirm a vertical rail appears beside the file
+      list rather than above it.
+- [ ] Expand the rail and confirm the View, Sort, and Organize labels and
+      controls are visible.
+- [ ] Collapse and reopen the rail without shifting or covering file content.
+- [ ] Narrow the window and confirm the compact rail handle remains visible and
+      usable.
+- [ ] Press Escape while the compact rail is expanded and confirm it closes and
+      returns focus to its handle.
+- [ ] In split view, expand the secondary rail and confirm the primary rail
+      remains unchanged.
+
+## 2. Shared File Lister Contract
+
+Repeat the highest-risk checks in at least two layouts, including one narrow
+layout and split view.
+
+- [ ] List, Tree, Icon, and Grid views remain usable.
+- [ ] Sort by Name, Type, Modified, and Size; reverse direction at least once.
+- [ ] Test Sections, Folders first, Mixed, and Files first organization.
+- [ ] Apply a filter and confirm focus remains in the filter input while typing.
+- [ ] Toggle visible columns in List or Tree mode.
+- [ ] Toggle hidden entries and confirm the active pane shows a persistent
+      hidden-items indicator.
+- [ ] Collapse and expand Directories and Files sections.
+- [ ] Confirm section headers and synthetic Tree group rows cannot become file
+      operation targets.
+- [ ] Select and open a real file or directory from each pane.
+- [ ] Open a row context menu and confirm its commands target the selected real
+      item.
+- [ ] Switch layouts and confirm the active tab keeps its view, sort,
+      organization, filter, columns, collapsed sections, and hidden-item state.
+- [ ] Switch between same-path tabs and confirm each tab keeps independent
+      presentation state.
+- [ ] Move a tab between panes and confirm its presentation state follows it.
+- [ ] Use the Command Palette after focusing the secondary pane and confirm the
+      command changes the secondary pane only.
+
+### 2.1 Windows Native Context Menu
+
+Run this Windows-only check in the disposable workspace after selecting
+**Settings → Context Menu → Native**. It is a visible native-popup test; do not
+run it unattended. This matrix passed user acceptance on August 16, 2026;
+repeat it after changes to the Native presentation or Shell host.
+
+- [ ] Right-click a file in the primary pane. Confirm the Windows menu opens
+      directly at the pointer and its top section contains applicable Tycho
+      commands.
+- [ ] Select **Copy** or **Cut**, then use the target pane or folder to confirm
+      the operation affects the selected item.
+- [ ] Right-click a folder and select **Open in New Tab**. Confirm the new tab
+      opens in the pane you clicked.
+- [ ] Select **Properties** from the Windows menu. Confirm the Windows
+      Properties dialog appears and remains usable until you close it.
+- [ ] In the secondary pane, right-click a file and confirm **Rename** and
+      **Delete** target that pane's selection. Use only disposable entries.
+- [ ] Dismiss a native menu with `Escape`; confirm no operation runs and focus
+      returns to Tycho.
+- [ ] Click outside the native menu; confirm it dismisses without running an
+      operation. Repeat the `Escape` and click-away checks on the first menu
+      after starting Tycho and on a later menu.
+- [ ] Hold `Shift` while opening a Windows menu and confirm any extended
+      Windows verbs appear where the operating system provides them.
+- [ ] Switch back to **Tycho-rendered** and **Hybrid**. Confirm their rendered
+      menus continue to expose **System actions...** and that it opens the
+      Windows menu.
+- [ ] Hold `Shift` while opening a rendered menu with enough extended verbs to
+      exceed the display height. Confirm the menu scrolls and **System
+      actions...** remains reachable at its bottom.
+
+**Acceptance evidence (August 16, 2026):** On `Archive.zip` in
+Tycho-rendered mode, both normal and Shift right-click menus retained
+**System actions...**. The Shift menu scrolled to the fallback, and it opened
+the native Windows menu. Selecting **Properties** from that native menu opened
+the selected item's usable Windows Properties dialog.
+
+### 2.2 Windows Translated Shell Actions
+
+Run this Windows-only check in the disposable workspace after selecting
+**Settings → Context Menu → Tycho-rendered**, then repeat it in **Hybrid**. It
+executes real Windows Shell actions; do not run it unattended.
+
+- [ ] Right-click a file and confirm one or more safe Windows actions appear
+      below Tycho commands when Windows supplies simple top-level entries. The
+      **System actions...** fallback appears immediately; wait up to three
+      seconds for translated entries.
+- [ ] Choose a harmless translated action other than **Properties**. Confirm it
+      runs for the selected file, then close any window it opens. **Properties**
+      is intentionally available only through **System actions...**, where its
+      Windows-owned dialog can be hosted correctly.
+- [ ] Right-click again and confirm **System actions...** remains available and
+      opens the complete Windows menu.
+- [ ] Dismiss the rendered menu without choosing an action, wait at least 30
+      seconds, then open a new menu and confirm its translated actions still
+      work. This exercises expiry cleanup for the abandoned menu session.
+- [ ] Leave a rendered menu open for at least 30 seconds, then choose one of
+      its translated actions. Confirm no operation runs, keyboard focus returns
+      to the originating pane, and Tycho reports that the system action is no
+      longer available. Reopen the menu and confirm a fresh translated action
+      works.
+- [ ] Repeat the harmless translated action from the secondary pane and confirm
+      it targets that pane's selection.
+
+**Acceptance evidence (August 16-17, 2026):** Safe translated action
+invocation passed in the primary and secondary panes. Hybrid presentation
+retained both translated actions and the complete **System actions...**
+fallback. The complete failure-matrix pass confirmed stale translated actions
+after expiry remain inert, restore focus, and show the safe reopen prompt;
+ZIP, text, and folder selections retained usable fallbacks in all three
+presentation modes; cancellation left later menus responsive; and an
+elevation-sensitive action did not hang or crash Tycho. UX feedback observed
+during the pass is deferred to a separate work item.
+
+**Rendered-menu stability evidence (August 25, 2026):** Installed-build
+screenshots first reproduced the Tycho menu moving and widening when Windows
+actions arrived. After the shared geometry fix, follow-up screenshots confirmed
+that the popup stays anchored and width-stable while translated actions append
+inside its scrollable area. Tycho-rendered and Hybrid showed the same current
+Windows composition; this is expected until separately scoped Phase 4 pinning,
+learning, and promotion are implemented.
+
+### 2.3 Linux GIO And KDE Services
+
+Run these checks on a real Linux desktop. Use only a disposable directory and
+announce any action that launches another application. This matrix is required
+before Phase 3 can be accepted; it has not been completed by automated tests.
+
+#### GIO / GNOME Host
+
+- [x] In **Settings → Context Menu**, confirm **GNOME services** reports
+      available. Select a regular file, right-click, and confirm **Open With**
+      lists compatible registered applications.
+- [x] Launch a harmless non-default application and confirm it opens the
+      selected file. Repeat from the secondary pane.
+- [x] Select two files, a folder, and a missing item in turn. Confirm GIO
+      actions do not appear for unsupported selections and the usual chooser
+      remains available.
+- [x] Open a menu, change or remove its selected item, then choose its former
+      GIO action. Confirm no application launches, focus returns to the source
+      pane, and Tycho asks you to reopen the menu.
+
+#### KDE Host
+
+Use a disposable Omarchy session fixture. These commands create three direct,
+non-shell service actions and disposable selections; each action writes only a
+marker under `/tmp`:
+
+```bash
+export TYCHO_KDE_FIXTURE_ROOT="$(mktemp -d /tmp/tycho-kde-acceptance.XXXXXX)"
+export TYCHO_KDE_SERVICE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/kio/servicemenus"
+mkdir -p "$TYCHO_KDE_SERVICE_DIR" "$TYCHO_KDE_FIXTURE_ROOT/folder"
+printf 'one\n' > "$TYCHO_KDE_FIXTURE_ROOT/one.txt"
+printf 'two\n' > "$TYCHO_KDE_FIXTURE_ROOT/two.txt"
+
+cat > "$TYCHO_KDE_SERVICE_DIR/tycho-single.desktop" <<'EOF'
+[Desktop Entry]
+Type=Service
+Name=Tycho single-file fixture
+MimeType=text/plain;
+X-KDE-Protocols=file;
+X-KDE-RequiredNumberOfUrls=1
+Actions=Mark;
+[Desktop Action Mark]
+Name=Create single-file marker
+Exec=/usr/bin/touch /tmp/tycho-kde-single-invoked
+EOF
+
+cat > "$TYCHO_KDE_SERVICE_DIR/tycho-directory.desktop" <<'EOF'
+[Desktop Entry]
+Type=Service
+Name=Tycho directory fixture
+MimeType=inode/directory;
+X-KDE-Protocols=file;
+X-KDE-RequiredNumberOfUrls=1
+Actions=Mark;
+[Desktop Action Mark]
+Name=Create directory marker
+Exec=/usr/bin/touch /tmp/tycho-kde-directory-invoked
+EOF
+
+cat > "$TYCHO_KDE_SERVICE_DIR/tycho-multi.desktop" <<'EOF'
+[Desktop Entry]
+Type=Service
+Name=Tycho two-item fixture
+MimeType=all/all;
+X-KDE-Protocols=file;
+X-KDE-RequiredNumberOfUrls=2
+Actions=Mark;
+[Desktop Action Mark]
+Name=Create multi-selection marker
+Exec=/usr/bin/touch /tmp/tycho-kde-multi-invoked
+EOF
+```
+
+- [x] Confirm **KDE services** reports available. Record whether each listed
+      source is `user` or `system` in the provider inventory/debug evidence.
+      Record the desktop/session (`echo "$XDG_CURRENT_DESKTOP / $XDG_SESSION_TYPE"`)
+      and effective XDG roots (`echo "${XDG_DATA_HOME:-$HOME/.local/share} / ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"`).
+- [x] Test one compatible file, one directory, and a multi-selection against a
+      matching fixture above in both the primary and secondary panes. Confirm
+      **KDE Services** appears only when MIME, `file` protocol, and the required
+      selection count permit it. Invoke each action and verify its `/tmp` marker.
+- [x] Create a disposable user-level service menu that overrides a system menu
+      with the same desktop filename. Choose a service shown as `system`, copy
+      that file from an `XDG_DATA_DIRS` `kio/servicemenus` directory into
+      `$TYCHO_KDE_SERVICE_DIR`, reopen the menu, and confirm inventory reports
+      the duplicate filename as `user`. Remove the copied override afterward.
+- [x] Use deliberately rejected fixtures for `Terminal=true`,
+      `DBusActivatable=true`, a shell wrapper such as `sh -c`, malformed
+      quoting, and an unsupported field code such as `%d`. Confirm none is
+      offered. The platform-neutral Rust fixture suite covers the same rules.
+- [x] Launch one harmless compatible action, close the launched application,
+      and repeat from the secondary pane. For the fixtures above, verify the
+      marker and confirm the original Tycho menu and both panes remain responsive.
+- [x] Open a KDE Services menu, change the selection, then invoke the stale
+      action. Confirm no process starts and the source pane regains focus.
+
+**Acceptance evidence (August 31, 2026):** Omarchy on Hyprland 0.56.2/Wayland
+used `XDG_DATA_HOME=$HOME/.local/share` and a disposable first
+`XDG_DATA_DIRS` root. Inventory reported the action fixtures as `user` and the
+precedence fixture as `system`; a same-name user copy changed that entry to
+`user`, and removing it restored `system`. Compatible single-file, directory,
+and two-item actions created only their expected `/tmp` markers. Terminal,
+DBus, shell-wrapper, malformed-quoting, and unsupported-field-code fixtures
+were absent from accepted inventory and created no rejection marker. A Linux
+Rust test confirmed changed selection returns `unavailable` before spawning,
+while Chromium acceptance confirmed the stale action restores and prompts both
+source panes. All Tycho fixtures and markers were removed; the installed
+Ghostty service menu was left intact.
+
+Clean up before leaving the host:
+
+```bash
+rm -f "$TYCHO_KDE_SERVICE_DIR"/tycho-{single,directory,multi}.desktop
+rm -f /tmp/tycho-kde-{single,directory,multi}-invoked
+rm -rf "$TYCHO_KDE_FIXTURE_ROOT"
+```
+
+#### macOS Services (Mac Required; Implementation and Acceptance Pending)
+
+- [ ] Once the AppKit Services provider exists, test Services population for a
+      compatible file and folder using UTType matching.
+- [ ] Test single and multi-selection, a service that succeeds, cancellation,
+      and a service failure. Confirm the file-URL pasteboard receives only the
+      current selection and focus returns to Tycho.
+- [ ] Confirm Finder-only Quick Actions and Finder Sync extensions are not
+      represented as imported Tycho commands.
+
+### Density And Visibility Independence
+
+Control visibility and density are separate settings. Test these representative
+pairs rather than every possible combination.
+
+- [ ] Compact density with Minimal visibility.
+- [ ] Comfortable density with Standard visibility.
+- [ ] Spacious density with Expanded visibility.
+- [ ] Changing visibility does not change row or icon density.
+- [ ] Changing density does not select another control layout.
+
+## 3. Settings Dialog Shell
+
+Open the Activity Bar Settings popover and choose **More settings…**.
+
+### Navigation And Search
+
+- [ ] Confirm initial keyboard focus enters the dialog.
+- [ ] Search for a category, open a result, and clear the search.
+- [ ] Confirm the active category is visually clear.
+- [ ] Visit General, Terminal, File Operations, Appearance, Activity Bar, Main
+      Toolbar, Status Bar, File List Columns, File Lister, and Extensions.
+- [ ] Confirm every category remains vertically reachable.
+
+### Wide And Narrow Layout
+
+- [ ] At a wide dialog width, confirm category navigation remains in the side
+      rail and field groups align without large empty or crowded regions.
+- [ ] Resize the dialog below approximately 620 px.
+- [ ] Confirm categories move into a horizontally scrollable rail.
+- [ ] Confirm every category remains reachable from that rail.
+- [ ] Confirm labels, buttons, selects, checkboxes, previews, and segmented
+      controls do not clip or overlap.
+- [ ] Confirm content remains vertically scrollable at the narrow width.
+
+### Window Geometry
+
+- [ ] Drag the dialog by its header.
+- [ ] Resize it wider, narrower, taller, and shorter.
+- [ ] Close and reopen Settings and confirm its size and position persist.
+- [ ] Resize the Tycho window smaller and confirm the dialog stays within the
+      available viewport.
+- [ ] Activate **Reset settings window size and position** and confirm the
+      centered default geometry is restored.
+
+## 4. File Lister Settings
+
+### Control Layout Cards
+
+- [ ] Confirm Clean, Balanced, Section Focus, and Inspector each have distinct
+      preview anatomy matching the runtime layout.
+- [ ] Confirm only one card is selected and its border/background remain clear
+      in both light and dark themes.
+- [ ] Select every card and confirm the live lister updates immediately.
+- [ ] Close and reopen Settings and confirm the selected card remains selected.
+- [ ] Reload or restart Tycho and confirm the selected layout persists.
+- [ ] Focus a layout radio and use Arrow keys to change the selection.
+- [ ] Confirm keyboard selection also updates the live lister.
+
+### Defaults
+
+- [ ] Test **Control visibility**: Minimal, Standard, and Expanded.
+- [ ] Test **New-tab organization**: Sections, Folders first, Mixed, and Files
+      first.
+- [ ] Confirm organization defaults affect newly opened tabs but do not rewrite
+      existing tabs.
+- [ ] Test **Density**: Compact, Comfortable, and Spacious.
+- [ ] At a wide width, confirm each control group aligns beside its explanation.
+- [ ] At a narrow width, confirm each control group stacks below its explanation.
+- [ ] Use Arrow keys within each native-radio group and confirm selection moves
+      predictably.
+
+## 5. Appearance Style Controls
+
+Open **Settings → Appearance → Style**.
+
+- [ ] Test Layout density: Compact, Comfortable, and Spacious.
+- [ ] Test Corner radius: Square, Subtle, and Rounded.
+- [ ] Confirm exactly one button in each group appears selected.
+- [ ] Confirm each density visibly changes application spacing and row height.
+- [ ] Confirm each radius visibly changes applicable control corners.
+- [ ] Use Tab to reach every option; activate one option with Space and another
+      with Enter.
+- [ ] Confirm the selected state is visible and exposed as pressed.
+- [ ] Narrow the dialog and confirm neither segmented group overflows.
+- [ ] Close and reopen Settings, then restart Tycho, and confirm both choices
+      persist for the active profile.
+
+## 6. Keyboard And Assistive Technology
+
+- [ ] Use Tab and Shift+Tab through category search, category navigation,
+      layout radios, segmented buttons, selects, checkboxes, color controls,
+      reorder controls, and clear/remove actions.
+- [ ] Confirm focus remains visibly distinguishable in light and dark themes.
+- [ ] Confirm Tab and Shift+Tab wrap inside the modal rather than moving focus
+      into the workspace behind it.
+- [ ] Press Escape and confirm the topmost popover closes before the Settings
+      dialog closes.
+- [ ] Confirm the Settings close button has a useful accessible name.
+- [ ] With a screen reader, confirm File Lister preview artwork is not announced
+      and each real control has a useful name.
+
+## 7. Persistence And Profiles
+
+- [ ] Save the current workspace profile after choosing a layout, visibility,
+      density, appearance density, and corner radius.
+- [ ] Switch to another profile and choose visibly different values.
+- [ ] Switch between profiles and confirm each profile restores its settings.
+- [ ] Close and restart Tycho and confirm the active profile's values return.
+- [ ] Export and import a profile and confirm its File Lister and appearance
+      settings survive the round trip.
+- [ ] If split restoration is enabled, confirm panes, tabs, divider, focused
+      pane, and tab-owned presentation state restore.
+- [ ] If split restoration is disabled, confirm startup returns to a single
+      primary pane.
+
+## 8. Windows Edge Visual Baselines
+
+The committed selected-layout snapshots are Windows Edge baselines. Do not
+replace them with Linux Chromium captures.
+
+- [ ] On Windows with Microsoft Edge installed, run the four visual checks:
+
+  ```powershell
+  bunx playwright test tests/e2e/lister-sections.spec.ts --project=edge --workers=1 --grep "selected .* layout visual capture"
+  ```
+
+- [ ] Inspect differences for Clean, Balanced, Section Focus, and Inspector.
+- [ ] Confirm text, controls, section headers, rails, and content do not overlap
+      at the 1440 × 900 capture viewport.
+- [ ] If every difference is intentional, refresh only those four baselines:
+
+  ```powershell
+  bunx playwright test tests/e2e/lister-sections.spec.ts --project=edge --workers=1 --grep "selected .* layout visual capture" --update-snapshots
+  ```
+
+- [ ] Review the changed `*-edge-win32.png` files before accepting them.
+
+## Completion Notes
+
+Record defects with the layout, pane, width, profile, theme, and exact steps
+that exposed them. A screenshot is especially useful for clipping, overlap,
+responsive, and theme-contrast problems.
+
+| Section                | Result | Notes or issue link |
+| ---------------------- | ------ | ------------------- |
+| File Lister layouts    |        |                     |
+| Shared lister contract |        |                     |
+| Settings shell         |        |                     |
+| File Lister settings   |        |                     |
+| Appearance style       |        |                     |
+| Keyboard/accessibility |        |                     |
+| Persistence/profiles   |        |                     |
+| Windows Edge baselines |        |                     |

@@ -96,6 +96,26 @@ test("drags a tab from the secondary pane into a specific position in the primar
   ).toContainText("beta");
 });
 
+test("creates a new tab from the primary pane plus button", async ({
+  page,
+}) => {
+  await installMockTauri(page, ["/alpha"]);
+  await page.goto("/");
+
+  const primary = page.locator('[data-pane="primary"]');
+  await expect(primary.locator(".file-list-tab")).toHaveCount(1);
+  await expect(
+    primary.getByRole("button", { name: "New primary tab" }),
+  ).toBeVisible();
+
+  await primary.getByRole("button", { name: "New primary tab" }).click();
+
+  await expect(primary.locator(".file-list-tab")).toHaveCount(2);
+  await expect(
+    primary.locator('.file-list-tab[aria-selected="true"]'),
+  ).toHaveCount(1);
+});
+
 test("closes the split when the last tab is dragged out of the secondary pane", async ({
   page,
 }) => {

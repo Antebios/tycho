@@ -7,23 +7,36 @@ import {
   onMount,
   onCleanup,
 } from "solid-js";
-import {
-  AiOutlineArrowLeft,
-  AiOutlineArrowRight,
-  AiOutlineArrowDown,
-} from "solid-icons/ai";
 import { ActivityBar } from "./ActivityBar";
 import { Header } from "./Header";
+import { MainToolbar } from "./MainToolbar";
+import { ProductIcon } from "./ProductIcon";
+import { CommandPalette } from "./CommandPalette";
+import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
+import { SettingsDialog } from "./SettingsDialog";
+import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
+import { ToastContainer } from "./ToastContainer";
+import { HorizontalTabStrip } from "./HorizontalTabStrip";
 import { panelStore } from "../state/panelStore";
 import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
 import { directoryTabsStore } from "../state/directoryTabsStore";
+import { paneStore } from "../state/paneStore";
 import { explorerStore, fileListNavigation } from "../state/explorerStore";
 import { typeAheadState } from "../state/typeAheadState";
+import { registerDefaultCommands } from "../state/registerDefaultCommands";
+import { commandRegistry } from "../state/commandRegistry";
+import { activityHistoryStore } from "../state/activityHistoryStore";
+import { appearanceStore } from "../state/appearanceStore";
+import { extensionStore } from "../state/extensionStore";
+import { iconThemeStore } from "../state/iconThemeStore";
+import { workspaceStore } from "../state/workspaceStore";
+import { buildHotkeyFromKey } from "../utils/explorerFavoritesHelpers";
+import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
 import type {
   ModuleDock,
   ModuleId,
@@ -37,7 +50,8 @@ const moduleTitles: Record<ModuleId, string> = {
   git: "Git",
   details: "Details",
   preview: "Preview",
-  tasks: "Tasks",
+  tasks: "Terminal",
+  history: "Activity History",
 };
 
 function renderView(viewId: ViewId): JSX.Element {
@@ -75,6 +89,58 @@ export function WorkspaceShell(): JSX.Element {
   // -------------------------------------------------------------------------
   createEffect(() => {
     document.documentElement.dataset.density = settingsStore.state.density;
+    // Track all persisted appearance fields so profile switches and Settings
+    // edits are reflected without component-specific styling logic.
+    void settingsStore.state.appearance.source;
+    void settingsStore.state.appearance.themeId;
+    void settingsStore.state.appearance.uiFontFamily;
+    void settingsStore.state.appearance.monospaceFontFamily;
+    void settingsStore.state.appearance.radiusPreset;
+    appearanceStore.applyCurrent();
+  });
+
+  createEffect(() => {
+    const source = settingsStore.state.appearance.source;
+    void appearanceStore.syncSource(source);
+  });
+
+  // -------------------------------------------------------------------------
+  // Bridge persisted icon theme selections onto the runtime icon theme store.
+  // `initializeIconThemes()` applies the persisted ids once at startup; this
+  // effect handles later changes (Settings edits and profile switches, which
+  // replace the whole snapshot). The equality guard avoids re-triggering the
+  // async theme load when the runtime store already matches — otherwise the
+  // effect would fire on the store's own state churn during a swap.
+  // -------------------------------------------------------------------------
+  createEffect(() => {
+    const fileIconThemeId = settingsStore.state.iconTheme.fileIconThemeId;
+    if (fileIconThemeId !== iconThemeStore.state.fileThemeId) {
+      void iconThemeStore.setFileIconTheme(fileIconThemeId);
+    }
+  });
+
+  createEffect(() => {
+    const productIconThemeId = settingsStore.state.iconTheme.productIconThemeId;
+    if (productIconThemeId !== iconThemeStore.state.productThemeId) {
+      void iconThemeStore.setProductIconTheme(productIconThemeId);
+    }
+  });
+
+  onMount(() => {
+    void appearanceStore.initialize().then(() => extensionStore.initialize());
+    onCleanup(() => void appearanceStore.dispose());
+  });
+
+  onMount(() => {
+    onCleanup(scheduleStartupSplashCompletion());
+  });
+
+  // -------------------------------------------------------------------------
+  // MVP2 Phase 2: menu bar / command palette / main toolbar all read from a
+  // single shared command registry — register the default command set once.
+  // -------------------------------------------------------------------------
+  onMount(() => {
+    registerDefaultCommands();
   });
 
   // -------------------------------------------------------------------------
@@ -118,6 +184,27 @@ export function WorkspaceShell(): JSX.Element {
         typeAheadState.append(e.key);
       }
 
+      // Directory Hotlist (§18): Ctrl+Alt+<key> jumps directly to an
+      // assigned favorite folder. This fixed namespace never overlaps any
+      // other shortcut in the app, so the only conflict to guard against
+      // is two favorites sharing the same key (handled at assignment time
+      // in FileTreeView.tsx's hotkey capture).
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
+        const hotkey = buildHotkeyFromKey(e.key);
+        if (hotkey) {
+          const favorite = workspaceStore.state.favorites.find(
+            (f) => f.hotkey === hotkey,
+          );
+          if (favorite) {
+            e.preventDefault();
+            const newTab = directoryTabsStore.openTab(favorite.path);
+            directoryTabsStore.activateTab(newTab.id);
+            fileListNavigation.navigate(favorite.path);
+            return;
+          }
+        }
+      }
+
       if (!e.ctrlKey && !e.metaKey) return;
 
       // Any Ctrl/Cmd-combo shortcut (copy/cut/paste/close-tab/etc.) also
@@ -126,8 +213,47 @@ export function WorkspaceShell(): JSX.Element {
 
       const key = e.key.toLowerCase();
 
+      if (key === "z") {
+        // Ctrl+Z / Ctrl+Shift+Z: undo/redo the most recent reversible file
+        // operation (MVP2 Phase 4, §3) — a single global stack shared by
+        // all panes' file operations.
+        e.preventDefault();
+        if (e.shiftKey) {
+          void activityHistoryStore.redo();
+        } else {
+          void activityHistoryStore.undo();
+        }
+        return;
+      }
+
+      if (key === "y" && !e.shiftKey) {
+        // Ctrl+Y: common alternate redo shortcut (Windows convention).
+        e.preventDefault();
+        void activityHistoryStore.redo();
+        return;
+      }
+
       if (key === "w") {
-        // Ctrl+W: Close active tab
+        // Ctrl+W: Close the active tab of the focused pane. Same reasoning as
+        // Ctrl+T below — tab shortcuts follow focus, not the primary pane.
+        if (
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.focusedPane === "secondary"
+        ) {
+          const secondaryTabs = paneStore.getSecondaryTabs();
+          const secondaryTabId = secondaryTabs.state.activeTabId;
+          if (!secondaryTabId) return;
+          e.preventDefault();
+          if (secondaryTabs.state.tabs.length === 1) {
+            // A secondary pane with zero tabs is meaningless, so closing the
+            // last one closes the split (mirrors the tab strip's close button).
+            paneStore.closeSplit();
+            return;
+          }
+          secondaryTabs.closeTab(secondaryTabId);
+          return;
+        }
+
         const tabId = directoryTabsStore.state.activeTabId;
         if (!tabId) return;
         e.preventDefault();
@@ -144,8 +270,46 @@ export function WorkspaceShell(): JSX.Element {
         return;
       }
 
-      if (key === "n" || key === "t") {
-        // Ctrl+N / Ctrl+T: Open new tab (duplicate of current directory)
+      if (key === "n") {
+        // Ctrl+N / Ctrl+Shift+N: New File / New Folder in the active pane.
+        // Dispatched through the registry so the palette and the File menu,
+        // which already advertise these shortcuts, stay the single source of
+        // truth — and so each command's `when` guard is respected. Ctrl+N used
+        // to be swallowed by the new-tab shortcut below, which meant the
+        // advertised binding silently did something else entirely.
+        e.preventDefault();
+        commandRegistry.execute(e.shiftKey ? "file.newFolder" : "file.newFile");
+        return;
+      }
+
+      if (key === "h" && !e.shiftKey) {
+        e.preventDefault();
+        commandRegistry.execute("view.fileLister.toggleHiddenItems");
+        return;
+      }
+
+      if (key === "t") {
+        // Ctrl+T: Open a new tab (duplicate of the current directory) in the
+        // pane that currently has focus. Routing through `focusedPane` is what
+        // stops a Ctrl+T pressed inside the split pane from silently adding a
+        // tab to the primary pane's strip instead.
+        if (
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.focusedPane === "secondary"
+        ) {
+          const secondaryTabs = paneStore.getSecondaryTabs();
+          const path =
+            paneStore.state.secondaryPath ??
+            secondaryTabs.state.tabs.find(
+              (t) => t.id === secondaryTabs.state.activeTabId,
+            )?.path;
+          if (!path) return;
+          e.preventDefault();
+          const newTab = secondaryTabs.openTab(path);
+          secondaryTabs.activateTab(newTab.id);
+          return;
+        }
+
         const path =
           explorerStore.state.selectedPath ??
           directoryTabsStore.state.tabs.find(
@@ -219,7 +383,7 @@ export function WorkspaceShell(): JSX.Element {
     return {
       ...panel,
       title: activeModule ? moduleTitles[activeModule] : emptyTitle,
-      activeView: (activeModule ?? "home") as ViewId,
+      activeView: (activeModule ?? "file-list") as ViewId,
       dockSide: dock,
     };
   };
@@ -347,6 +511,7 @@ export function WorkspaceShell(): JSX.Element {
           panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))
         }
       />
+      <MainToolbar />
 
       <ActivityBar />
 
@@ -386,18 +551,13 @@ export function WorkspaceShell(): JSX.Element {
         </Show>
         <Show when={leftClosed() && dragState.isActive()}>
           <div class="dock-drop-hint" aria-hidden="true">
-            <span class="material-symbols-outlined">west</span>
+            <ProductIcon icon="arrow-left" />
           </div>
         </Show>
       </div>
 
       <div class="grid-center">
-        <Panel
-          panel={center()}
-          onToggleCollapse={() => panelStore.toggleCollapse("center")}
-        >
-          {renderView(center().activeView)}
-        </Panel>
+        <Panel panel={center()}>{renderView(center().activeView)}</Panel>
       </div>
 
       <div
@@ -431,84 +591,85 @@ export function WorkspaceShell(): JSX.Element {
             onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
             headerContent={
-              <div
+              <HorizontalTabStrip
                 class="bottom-tabs in-header side-tabs"
-                role="tablist"
-                aria-label="Side panel modules"
-              >
-                <div class="side-tabs-scroll">
-                  <For each={visibleRightTabs()}>
-                    {(moduleId) => (
+                ariaLabel="Side panel modules"
+                activeKey={activeRight()}
+                viewportClass="side-tabs-scroll"
+                trailingContent={
+                  <Show when={overflowRightTabs().length > 0}>
+                    <div class="side-tabs-overflow">
                       <button
-                        class={`bottom-tab ${activeRight() === moduleId ? "is-active" : ""}`}
-                        role="tab"
-                        aria-selected={activeRight() === moduleId}
-                        draggable
-                        title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
-                        onClick={() =>
-                          panelStore.setActiveDockModule("right", moduleId)
-                        }
-                        onContextMenu={(e) =>
-                          handleBottomTabContextMenu(e, moduleId)
-                        }
-                        onDragStart={(e) =>
-                          handlePanelHeaderDragStart(e, moduleId)
-                        }
-                        onDragEnd={handlePanelHeaderDragEnd}
+                        class="bottom-tab side-tabs-overflow-btn"
+                        title="More side panel modules"
+                        aria-label="More side panel modules"
+                        aria-haspopup="true"
+                        aria-expanded={rightOverflowOpen()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRightOverflowOpen((open) => !open);
+                        }}
                       >
-                        {moduleTitles[moduleId]}
+                        +{overflowRightTabs().length}
                       </button>
-                    )}
-                  </For>
-                </div>
-                <Show when={overflowRightTabs().length > 0}>
-                  <div class="side-tabs-overflow">
+                      <Show when={rightOverflowOpen()}>
+                        <div
+                          class="context-menu-overlay"
+                          onClick={() => setRightOverflowOpen(false)}
+                          onContextMenu={(e) => e.preventDefault()}
+                        />
+                        <div
+                          class="side-tabs-overflow-menu"
+                          role="menu"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <For each={overflowRightTabs()}>
+                            {(moduleId) => (
+                              <button
+                                class="side-tabs-overflow-item"
+                                role="menuitem"
+                                onClick={() => {
+                                  panelStore.setActiveDockModule(
+                                    "right",
+                                    moduleId,
+                                  );
+                                  setRightOverflowOpen(false);
+                                }}
+                              >
+                                {moduleTitles[moduleId]}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                    </div>
+                  </Show>
+                }
+              >
+                <For each={visibleRightTabs()}>
+                  {(moduleId) => (
                     <button
-                      class="bottom-tab side-tabs-overflow-btn"
-                      title="More side panel modules"
-                      aria-label="More side panel modules"
-                      aria-haspopup="true"
-                      aria-expanded={rightOverflowOpen()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRightOverflowOpen((open) => !open);
-                      }}
+                      class={`bottom-tab ${activeRight() === moduleId ? "is-active" : ""}`}
+                      role="tab"
+                      aria-selected={activeRight() === moduleId}
+                      draggable
+                      title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
+                      onClick={() =>
+                        panelStore.setActiveDockModule("right", moduleId)
+                      }
+                      onContextMenu={(e) =>
+                        handleBottomTabContextMenu(e, moduleId)
+                      }
+                      onDragStart={(e) =>
+                        handlePanelHeaderDragStart(e, moduleId)
+                      }
+                      onDragEnd={handlePanelHeaderDragEnd}
                     >
-                      +{overflowRightTabs().length}
+                      {moduleTitles[moduleId]}
                     </button>
-                    <Show when={rightOverflowOpen()}>
-                      <div
-                        class="context-menu-overlay"
-                        onClick={() => setRightOverflowOpen(false)}
-                        onContextMenu={(e) => e.preventDefault()}
-                      />
-                      <div
-                        class="side-tabs-overflow-menu"
-                        role="menu"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <For each={overflowRightTabs()}>
-                          {(moduleId) => (
-                            <button
-                              class="side-tabs-overflow-item"
-                              role="menuitem"
-                              onClick={() => {
-                                panelStore.setActiveDockModule(
-                                  "right",
-                                  moduleId,
-                                );
-                                setRightOverflowOpen(false);
-                              }}
-                            >
-                              {moduleTitles[moduleId]}
-                            </button>
-                          )}
-                        </For>
-                      </div>
-                    </Show>
-                  </div>
-                </Show>
-              </div>
+                  )}
+                </For>
+              </HorizontalTabStrip>
             }
           >
             {activeRight()
@@ -518,7 +679,7 @@ export function WorkspaceShell(): JSX.Element {
         </Show>
         <Show when={rightClosed() && dragState.isActive()}>
           <div class="dock-drop-hint" aria-hidden="true">
-            <span class="material-symbols-outlined">east</span>
+            <ProductIcon icon="arrow-right" />
           </div>
         </Show>
       </div>
@@ -550,10 +711,10 @@ export function WorkspaceShell(): JSX.Element {
             onToggleCollapse={() => panelStore.toggleCollapse("bottom")}
             onDockChange={(dockSide) => moveActiveModule("bottom", dockSide)}
             headerContent={
-              <div
+              <HorizontalTabStrip
                 class="bottom-tabs in-header"
-                role="tablist"
-                aria-label="Bottom modules"
+                ariaLabel="Bottom modules"
+                activeKey={activeBottom()}
               >
                 <For each={bottomModules()}>
                   {(moduleId) => (
@@ -569,14 +730,16 @@ export function WorkspaceShell(): JSX.Element {
                       onContextMenu={(e) =>
                         handleBottomTabContextMenu(e, moduleId)
                       }
-                      onDragStart={(e) => handlePanelHeaderDragStart(e, moduleId)}
+                      onDragStart={(e) =>
+                        handlePanelHeaderDragStart(e, moduleId)
+                      }
                       onDragEnd={handlePanelHeaderDragEnd}
                     >
                       {moduleTitles[moduleId]}
                     </button>
                   )}
                 </For>
-              </div>
+              </HorizontalTabStrip>
             }
           >
             {activeBottom()
@@ -586,7 +749,7 @@ export function WorkspaceShell(): JSX.Element {
         </Show>
         <Show when={bottomClosed() && dragState.isActive()}>
           <div class="dock-drop-hint" aria-hidden="true">
-            <span class="material-symbols-outlined">south</span>
+            <ProductIcon icon="arrow-down" />
           </div>
         </Show>
       </div>
@@ -615,7 +778,7 @@ export function WorkspaceShell(): JSX.Element {
                 onClick={() => moveModuleTo("left")}
               >
                 <span class="context-menu-icon">
-                  <AiOutlineArrowLeft size={16} />
+                  <ProductIcon icon="arrow-left" />
                 </span>
                 Move to Primary (Left)
               </button>
@@ -624,7 +787,7 @@ export function WorkspaceShell(): JSX.Element {
                 onClick={() => moveModuleTo("right")}
               >
                 <span class="context-menu-icon">
-                  <AiOutlineArrowRight size={16} />
+                  <ProductIcon icon="arrow-right" />
                 </span>
                 Move to Secondary (Right)
               </button>
@@ -633,7 +796,7 @@ export function WorkspaceShell(): JSX.Element {
                 onClick={() => moveModuleTo("bottom")}
               >
                 <span class="context-menu-icon">
-                  <AiOutlineArrowDown size={16} />
+                  <ProductIcon icon="arrow-down" />
                 </span>
                 Move to Bottom
               </button>
@@ -641,6 +804,12 @@ export function WorkspaceShell(): JSX.Element {
           </>
         )}
       </Show>
+
+      <SettingsDialog />
+      <ManageProfilesView />
+      <ToastContainer />
+      <CommandPalette />
+      <KeyboardShortcutsDialog />
     </main>
   );
 }

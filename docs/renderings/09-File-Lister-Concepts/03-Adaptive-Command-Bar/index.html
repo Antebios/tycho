@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tycho Lister Concept C — Adaptive Command Bar</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <style>
+      .lister {
+        grid-template-rows: 30px 38px minmax(0, 1fr) 22px;
+      }
+      .navrow {
+        padding: 5px 7px;
+      }
+      .commandbar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .command-group {
+        height: 28px;
+        display: flex;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        overflow: hidden;
+        background: #17191d;
+      }
+      .command-item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 0 8px;
+        border: 0;
+        border-right: 1px solid var(--border);
+        background: transparent;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .command-item:last-child {
+        border-right: 0;
+      }
+      .command-item.active {
+        color: #f2c15d;
+        background: var(--accent-soft);
+      }
+      .complexity-label {
+        height: 20px;
+        display: flex;
+        align-items: center;
+        padding: 0 7px;
+        border-radius: 10px;
+        background: #25282e;
+        color: #9ca3ad;
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .standard-control,
+      .expanded-control {
+        display: none;
+      }
+      .controls-standard .standard-control,
+      .controls-expanded .standard-control,
+      .controls-expanded .expanded-control {
+        display: flex;
+      }
+      .state-narrow .expanded-control,
+      .state-narrow .standard-control.hide-narrow-control {
+        display: none;
+      }
+      .state-narrow .command-item .label {
+        display: none;
+      }
+      .state-narrow .command-item {
+        padding: 0 7px;
+      }
+      .level-switch {
+        margin-left: auto;
+        display: flex;
+        gap: 3px;
+      }
+      .level-switch button {
+        height: 22px;
+        border: 1px solid var(--border);
+        background: #15171a;
+        color: var(--faint);
+        font-size: 9px;
+      }
+      .level-switch button.active {
+        color: #f1bd55;
+        background: var(--accent-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="demo">
+      <header class="demo-controls">
+        <strong class="demo-title">C · Adaptive Command Bar</strong
+        ><button class="state-btn" data-state="default">Default</button
+        ><button class="state-btn" data-state="hidden">Hidden on</button
+        ><button class="state-btn" data-state="split">Split tabs</button
+        ><button class="state-btn" data-state="tree">Tree groups</button
+        ><button class="state-btn" data-state="narrow">Narrow</button
+        ><span class="demo-note"
+          >Control level and content density remain independent</span
+        >
+      </header>
+      <section class="app-shell controls-standard">
+        <div class="titlebar">
+          <span class="brand">Tycho</span>
+          <div class="menus">
+            <span>File</span><span>Edit</span><span>Selection</span
+            ><span>View</span><span>Go</span>
+          </div>
+          <div class="window-actions">▭ ▢ ×</div>
+        </div>
+        <div class="main-toolbar">
+          <div class="toolbar-actions">
+            <button class="tool-icon">＋</button
+            ><button class="tool-icon">↻</button
+            ><button class="tool-icon">✎</button
+            ><button class="tool-icon">⌫</button>
+          </div>
+          <div class="level-switch">
+            <span class="complexity-label">Controls</span
+            ><button data-level="minimal">Minimal</button
+            ><button class="active" data-level="standard">Standard</button
+            ><button data-level="expanded">Expanded</button
+            ><span class="complexity-label">Density · Compact</span>
+          </div>
+        </div>
+        <div class="workspace">
+          <nav class="activity">
+            <button class="active">▱</button><button>⌕</button><button>⑂</button
+            ><button>ⓘ</button>
+          </nav>
+          <aside class="sidebar">
+            <div class="sidebar-title">
+              <span>Explorer</span><span>•••</span>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Places</div>
+              <div class="side-row">⌂ Home</div>
+              <div class="side-row">▰ Desktop</div>
+              <div class="side-row">▰ Documents</div>
+              <div class="side-row active">▰ dev</div>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Favorites</div>
+              <div class="side-row">★ tycho-tauri</div>
+              <div class="side-row">★ Downloads</div>
+            </div>
+          </aside>
+          <div class="lister-stage">
+            <div class="lister-grid">
+              <article class="lister focused">
+                <div class="tabbar">
+                  <button class="tab">
+                    <span>Downloads</span><span class="close">×</span></button
+                  ><button class="tab active">
+                    <span>tycho-tauri</span><span class="close">×</span></button
+                  ><button class="tab-add">＋</button>
+                </div>
+                <div class="navrow">
+                  <div class="command-group">
+                    <button class="command-item">‹</button
+                    ><button class="command-item">›</button
+                    ><button class="command-item">↑</button>
+                  </div>
+                  <div class="breadcrumb">
+                    <span>home</span><span class="slash">/</span
+                    ><span>richard</span><span class="slash">/</span
+                    ><span>dev</span><span class="slash">/</span
+                    ><strong>tycho-tauri</strong>
+                  </div>
+                  <div class="commandbar">
+                    <div class="command-group">
+                      <button class="command-item active">
+                        <span>▤</span><span class="label">List</span></button
+                      ><button class="command-item"><span>⌄</span></button>
+                    </div>
+                    <div class="command-group standard-control">
+                      <button class="command-item">
+                        <span>↕</span><span class="label">Name ↑</span></button
+                      ><button class="command-item"><span>⌄</span></button>
+                    </div>
+                    <div class="command-group expanded-control">
+                      <button class="command-item">
+                        <span>☷</span><span class="label">Sections</span>
+                      </button>
+                    </div>
+                    <div class="command-group expanded-control">
+                      <button class="command-item">
+                        <span>▥</span><span class="label">Columns</span>
+                      </button>
+                    </div>
+                    <div class="command-group hidden-inline">
+                      <button class="command-item active">
+                        <span>◉</span><span class="label">Hidden</span>
+                      </button>
+                    </div>
+                    <div class="command-group">
+                      <button class="command-item">•••</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="content">
+                  <div class="list-content" data-list-fixture></div>
+                  <div class="tree-content" data-tree-fixture></div>
+                </div>
+                <footer class="lister-footer">
+                  <span
+                    ><span class="state-label"></span> · Standard controls</span
+                  ><span class="hidden-inline footer-accent"
+                    >Hidden items visible · Ctrl+H</span
+                  ><span>14 visible · 2 selected</span>
+                </footer>
+              </article>
+              <div class="splitter"></div>
+              <article class="lister secondary-lister">
+                <div class="tabbar">
+                  <button class="tab active">
+                    <span>Downloads</span><span class="close">×</span>
+                  </button>
+                </div>
+                <div class="navrow">
+                  <div class="command-group">
+                    <button class="command-item">‹</button
+                    ><button class="command-item">›</button>
+                  </div>
+                  <div class="breadcrumb">
+                    <span>home</span><span class="slash">/</span
+                    ><strong>Downloads</strong>
+                  </div>
+                  <div class="command-group">
+                    <button class="command-item active">
+                      ▦ <span class="label">Grid</span>
+                    </button>
+                  </div>
+                  <div class="command-group standard-control">
+                    <button class="command-item">Modified ↓</button>
+                  </div>
+                  <div class="command-group">
+                    <button class="command-item">•••</button>
+                  </div>
+                </div>
+                <div class="content" data-list-fixture></div>
+                <footer class="lister-footer">
+                  <span>Independent tab controls</span
+                  ><span>Grid · Modified ↓</span>
+                </footer>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar">
+          <div class="status-left">
+            <span>▰ 14 items</span><span>▤ List</span><span>↕ Name</span>
+          </div>
+          <div class="status-right">
+            <span>Standard controls</span><span>Compact density</span>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () =>
+        document.querySelectorAll("[data-level]").forEach((b) =>
+          b.addEventListener("click", () => {
+            const a = document.querySelector(".app-shell");
+            a.classList.remove(
+              "controls-minimal",
+              "controls-standard",
+              "controls-expanded",
+            );
+            a.classList.add("controls-" + b.dataset.level);
+            document
+              .querySelectorAll("[data-level]")
+              .forEach((x) => x.classList.toggle("active", x === b));
+          }),
+        ),
+      );
+    </script>
+  </body>
+</html>

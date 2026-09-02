@@ -11,6 +11,9 @@ import type { SortBy } from "../state/fileListStore";
 
 export type ColumnKey = SortBy;
 
+/** Columns shown by default (MVP1 baseline). Additional columns below are
+ * opt-in via Settings > File List Columns (§19), off by default so they
+ * don't change existing behavior for users who don't opt in. */
 export const DEFAULT_COLUMN_ORDER: ColumnKey[] = [
   "name",
   "type",
@@ -18,11 +21,21 @@ export const DEFAULT_COLUMN_ORDER: ColumnKey[] = [
   "size",
 ];
 
+/** New optional columns added in MVP2 §19, hidden by default. */
+export const OPTIONAL_COLUMNS: ColumnKey[] = [
+  "created",
+  "accessed",
+  "attributes",
+];
+
 export const COLUMN_LABELS: Record<ColumnKey, string> = {
   name: "Name",
   type: "Type",
   modified: "Modified",
   size: "Size",
+  created: "Created",
+  accessed: "Accessed",
+  attributes: "Attributes",
 };
 
 export const MIN_COLUMN_WIDTH: Record<ColumnKey, number> = {
@@ -30,6 +43,9 @@ export const MIN_COLUMN_WIDTH: Record<ColumnKey, number> = {
   type: 100,
   modified: 140,
   size: 90,
+  created: 140,
+  accessed: 140,
+  attributes: 90,
 };
 
 export const DEFAULT_COLUMN_WIDTHS: Record<ColumnKey, number> = {
@@ -37,6 +53,9 @@ export const DEFAULT_COLUMN_WIDTHS: Record<ColumnKey, number> = {
   type: 170,
   modified: 220,
   size: 110,
+  created: 200,
+  accessed: 200,
+  attributes: 110,
 };
 
 export type ColumnDropPreview = {
@@ -54,14 +73,19 @@ export type ColumnDragGhost = {
 export function createColumnLayoutController(options?: {
   /** Narrower default widths, e.g. for the secondary split pane. */
   defaultWidths?: Record<ColumnKey, number>;
+  /** Initial visible columns + order, e.g. from settingsStore.state.fileListColumns. */
+  initialOrder?: ColumnKey[];
+  /** Called after a drag-reorder completes, so callers can persist the new order. */
+  onOrderChange?: (order: ColumnKey[]) => void;
 }) {
   const defaultWidths = options?.defaultWidths ?? DEFAULT_COLUMN_WIDTHS;
 
   const [columnWidths, setColumnWidths] = createSignal<
     Record<ColumnKey, number>
   >({ ...defaultWidths });
-  const [columnOrder, setColumnOrder] =
-    createSignal<ColumnKey[]>(DEFAULT_COLUMN_ORDER);
+  const [columnOrder, setColumnOrder] = createSignal<ColumnKey[]>(
+    options?.initialOrder ?? DEFAULT_COLUMN_ORDER,
+  );
   const [draggingColumn, setDraggingColumn] = createSignal<ColumnKey | null>(
     null,
   );
@@ -173,6 +197,7 @@ export function createColumnLayoutController(options?: {
       const insertionIndex =
         preview.position === "after" ? insertionBase + 1 : insertionBase;
       next.splice(insertionIndex, 0, sourceColumn);
+      options?.onOrderChange?.(next);
       return next;
     });
   };
@@ -247,6 +272,7 @@ export function createColumnLayoutController(options?: {
 
   return {
     columnOrder,
+    setColumnOrder,
     columnWidths,
     draggingColumn,
     columnDropPreview,

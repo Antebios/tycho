@@ -69,7 +69,7 @@ on top of this foundation — see [../STATUS.md](../STATUS.md) and
 
 ## Remaining For MVP1
 
-Test tracking for MVP1 is maintained in [TEST-TRACKER.md](TEST-TRACKER.md).
+Current validation status is maintained in [../STATUS.md](../STATUS.md).
 
 **MVP1 is complete — no open items remain in any stage.** The previously
 tracked "replace prompt/confirm-based file-operation UX with app-native

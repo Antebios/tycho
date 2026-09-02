@@ -234,7 +234,9 @@ describe("mergeStoredPanelState", () => {
     const persisted = {
       panels: {
         ...defaults.panels,
-        center: { ...defaults.panels.center, activeView: "home" },
+        // Simulates a stale/removed ViewId lingering in localStorage from
+        // an older app version (e.g. the since-removed "home" view).
+        center: { ...defaults.panels.center, activeView: "stale-view" },
       },
     };
     const merged = mergeStoredPanelState(persisted);

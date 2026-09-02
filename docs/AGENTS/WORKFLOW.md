@@ -22,6 +22,16 @@ bun run tauri dev
 bun run tauri build
 ```
 
+For visible desktop validation, follow the **Interactive Desktop Validation**
+protocol in [CODING-GUARDRAILS.md](CODING-GUARDRAILS.md). Announce the popup
+and intended action first; explicitly hand off only interactions that require
+user judgement or environment-specific confirmation.
+
+For frontend behavior that can run in web mode, prefer focused Playwright
+coverage during implementation, including screenshot assertions when layout or
+visual overflow is part of the change. Use manual desktop validation only for
+native Tauri or platform-Shell behavior that Playwright cannot exercise.
+
 ## Change Rules
 
 - Keep changes scoped to the user request

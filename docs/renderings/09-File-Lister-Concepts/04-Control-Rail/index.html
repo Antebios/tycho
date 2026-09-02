@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tycho Lister Concept D — Control Rail</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <style>
+      .lister-shell {
+        min-width: 0;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 188px minmax(0, 1fr);
+      }
+      .presentation-rail {
+        min-height: 0;
+        overflow: hidden;
+        border-right: 1px solid var(--border);
+        background: #191b1f;
+      }
+      .rail-top {
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--border);
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #afb5bd;
+        font-weight: 700;
+      }
+      .rail-section {
+        padding: 9px 8px;
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .rail-label {
+        margin-bottom: 6px;
+        color: var(--faint);
+        font-size: 9px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-weight: 700;
+      }
+      .rail-options {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+      }
+      .rail-option {
+        height: 27px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 7px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: #15171a;
+        color: var(--muted);
+      }
+      .rail-option.active {
+        color: #f3c15c;
+        border-color: #70531d;
+        background: var(--accent-soft);
+      }
+      .rail-line {
+        height: 28px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: #bcc1c8;
+      }
+      .rail-line .value {
+        margin-left: auto;
+        color: var(--muted);
+      }
+      .switch {
+        width: 25px;
+        height: 14px;
+        padding: 2px;
+        border-radius: 8px;
+        background: #333840;
+      }
+      .switch::after {
+        content: "";
+        display: block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #89919c;
+      }
+      .switch.on {
+        background: #77581f;
+      }
+      .switch.on::after {
+        margin-left: 11px;
+        background: #f1bc50;
+      }
+      .lister-shell > .lister {
+        min-width: 0;
+      }
+      .rail-handle {
+        display: none;
+      }
+      .state-narrow .lister-shell {
+        grid-template-columns: 34px minmax(0, 1fr);
+      }
+      .state-narrow .presentation-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 5px;
+      }
+      .state-narrow .rail-top,
+      .state-narrow .rail-section {
+        display: none;
+      }
+      .state-narrow .rail-handle {
+        display: flex;
+        writing-mode: vertical-rl;
+        gap: 10px;
+        color: var(--muted);
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+      .state-split .presentation-rail {
+        display: none;
+      }
+      .state-split .lister-shell {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="demo">
+      <header class="demo-controls">
+        <strong class="demo-title">D · Control Rail</strong
+        ><button class="state-btn" data-state="default">Default</button
+        ><button class="state-btn" data-state="hidden">Hidden on</button
+        ><button class="state-btn" data-state="split">Split tabs</button
+        ><button class="state-btn" data-state="tree">Tree groups</button
+        ><button class="state-btn" data-state="narrow">Rail collapsed</button
+        ><span class="demo-note"
+          >A persistent inspector keeps the content header almost empty</span
+        >
+      </header>
+      <section class="app-shell">
+        <div class="titlebar">
+          <span class="brand">Tycho</span>
+          <div class="menus">
+            <span>File</span><span>Edit</span><span>Selection</span
+            ><span>View</span><span>Go</span>
+          </div>
+          <div class="window-actions">▭ ▢ ×</div>
+        </div>
+        <div class="main-toolbar">
+          <div class="toolbar-actions">
+            <button class="tool-icon">＋</button
+            ><button class="tool-icon">↻</button
+            ><button class="tool-icon">✎</button
+            ><button class="tool-icon">⌫</button>
+          </div>
+          <span style="margin-left: auto; font-size: 10px"
+            >Presentation rail belongs to the focused tab</span
+          >
+        </div>
+        <div class="workspace">
+          <nav class="activity">
+            <button class="active">▱</button><button>⌕</button><button>⑂</button
+            ><button>ⓘ</button>
+          </nav>
+          <aside class="sidebar">
+            <div class="sidebar-title">
+              <span>Explorer</span><span>•••</span>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Places</div>
+              <div class="side-row">⌂ Home</div>
+              <div class="side-row">▰ Desktop</div>
+              <div class="side-row">▰ Documents</div>
+              <div class="side-row active">▰ dev</div>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Favorites</div>
+              <div class="side-row">★ tycho-tauri</div>
+              <div class="side-row">★ Downloads</div>
+            </div>
+          </aside>
+          <div class="lister-stage">
+            <div class="lister-grid">
+              <div class="lister-shell">
+                <aside class="presentation-rail">
+                  <div class="rail-top">
+                    <span>View controls</span><span>‹</span>
+                  </div>
+                  <div class="rail-handle">
+                    <span>›</span><span>View controls</span>
+                  </div>
+                  <div class="rail-section">
+                    <div class="rail-label">Presentation</div>
+                    <div class="rail-options">
+                      <div class="rail-option active">▤ List</div>
+                      <div class="rail-option">⌘ Tree</div>
+                      <div class="rail-option">▦ Icons</div>
+                      <div class="rail-option">▥ Grid</div>
+                    </div>
+                  </div>
+                  <div class="rail-section">
+                    <div class="rail-label">Organization</div>
+                    <div class="rail-line">
+                      <span>☷</span><span>Sections</span
+                      ><span class="value">On</span>
+                    </div>
+                    <div class="rail-line">
+                      <span>↕</span><span>Sort</span
+                      ><span class="value">Name ↑</span>
+                    </div>
+                    <div class="rail-line">
+                      <span>▥</span><span>Columns</span
+                      ><span class="value">4</span>
+                    </div>
+                  </div>
+                  <div class="rail-section">
+                    <div class="rail-label">Visibility</div>
+                    <div class="rail-line">
+                      <span>◉</span><span>Hidden items</span
+                      ><span class="switch hidden-off"></span
+                      ><span class="switch on hidden-inline"></span>
+                    </div>
+                    <div class="rail-line">
+                      <span>⌄</span><span>Directories</span
+                      ><span class="value">Open</span>
+                    </div>
+                    <div class="rail-line">
+                      <span>⌄</span><span>Files</span
+                      ><span class="value">Open</span>
+                    </div>
+                  </div>
+                  <div class="rail-section">
+                    <div class="rail-label">Tab ownership</div>
+                    <div style="color: var(--muted); font-size: 10px">
+                      These choices travel with
+                      <strong style="color: var(--text)">tycho-tauri</strong>,
+                      not the pane or folder.
+                    </div>
+                  </div>
+                </aside>
+                <article class="lister focused">
+                  <div class="tabbar">
+                    <button class="tab">
+                      <span>Downloads</span><span class="close">×</span></button
+                    ><button class="tab active">
+                      <span>tycho-tauri</span
+                      ><span class="close">×</span></button
+                    ><button class="tab-add">＋</button>
+                  </div>
+                  <div class="navrow">
+                    <button class="nav">‹</button><button class="nav">›</button
+                    ><button class="nav">↑</button>
+                    <div class="breadcrumb">
+                      <span>home</span><span class="slash">/</span
+                      ><span>richard</span><span class="slash">/</span
+                      ><span>dev</span><span class="slash">/</span
+                      ><strong>tycho-tauri</strong>
+                    </div>
+                    <div class="control hidden-inline active">◉ Hidden</div>
+                    <button class="nav">☷</button>
+                  </div>
+                  <div class="content">
+                    <div class="list-content" data-list-fixture></div>
+                    <div class="tree-content" data-tree-fixture></div>
+                  </div>
+                  <footer class="lister-footer">
+                    <span><span class="state-label"></span> · 14 visible</span
+                    ><span class="hidden-inline footer-accent"
+                      >Hidden items visible</span
+                    ><span>List · Sections · Name ↑</span>
+                  </footer>
+                </article>
+              </div>
+              <div class="splitter"></div>
+              <article class="lister secondary-lister">
+                <div class="tabbar">
+                  <button class="tab active">
+                    <span>Downloads · Grid</span><span class="close">×</span>
+                  </button>
+                </div>
+                <div class="navrow">
+                  <button class="nav">‹</button><button class="nav">›</button>
+                  <div class="breadcrumb">
+                    <span>home</span><span class="slash">/</span
+                    ><strong>Downloads</strong>
+                  </div>
+                  <div class="control">☷</div>
+                </div>
+                <div class="content" data-list-fixture></div>
+                <footer class="lister-footer">
+                  <span>Rail collapses in split mode</span
+                  ><span>Grid · Modified ↓</span>
+                </footer>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar">
+          <div class="status-left">
+            <span>▰ 14 items</span><span>▤ List</span><span>☷ Rail open</span>
+          </div>
+          <div class="status-right"><span>Idle</span><span>main</span></div>
+        </div>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+  </body>
+</html>

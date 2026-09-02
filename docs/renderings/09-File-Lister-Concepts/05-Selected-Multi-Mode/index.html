@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tycho — Selected Multi-Mode Lister Settings</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <style>
+      .settings-backdrop {
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: radial-gradient(circle at 60% 0, #262b33 0, #0c0e11 58%);
+      }
+      .settings {
+        width: min(1080px, calc(100vw - 64px));
+        height: min(720px, calc(100vh - 96px));
+        display: grid;
+        grid-template-columns: 210px minmax(0, 1fr);
+        overflow: hidden;
+        border: 1px solid #464b53;
+        border-radius: 10px;
+        background: #17191d;
+        box-shadow: 0 28px 90px rgba(0, 0, 0, 0.62);
+      }
+      .settings-nav {
+        padding: 15px 10px;
+        background: #141619;
+        border-right: 1px solid var(--border);
+      }
+      .settings-nav h2 {
+        margin: 0 10px 15px;
+        font-size: 12px;
+      }
+      .settings-nav button {
+        width: 100%;
+        height: 34px;
+        padding: 0 10px;
+        text-align: left;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--muted);
+      }
+      .settings-nav button.active {
+        color: var(--text);
+        background: #25292f;
+        box-shadow: inset 2px 0 var(--accent);
+      }
+      .settings-main {
+        min-width: 0;
+        overflow: auto;
+        padding: 22px 26px 30px;
+      }
+      .settings-head {
+        display: flex;
+        align-items: start;
+        justify-content: space-between;
+        margin-bottom: 18px;
+      }
+      .settings-head h1 {
+        margin: 0 0 5px;
+        font-size: 20px;
+      }
+      .settings-head p,
+      .hint {
+        margin: 0;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .close-settings {
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--muted);
+      }
+      .section-title {
+        margin: 22px 0 10px;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        color: #b9bec6;
+      }
+      .mode-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .mode-card {
+        position: relative;
+        min-height: 145px;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: #1d2024;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .mode-card:hover {
+        border-color: #555b64;
+        background: #22262b;
+      }
+      .mode-card.selected {
+        border-color: #8b641e;
+        background: linear-gradient(
+          145deg,
+          rgba(212, 154, 39, 0.13),
+          #1c1f23 55%
+        );
+        box-shadow: inset 0 0 0 1px rgba(212, 154, 39, 0.16);
+      }
+      .mode-card input {
+        position: absolute;
+        opacity: 0;
+      }
+      .mode-title {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--text);
+        font-weight: 700;
+      }
+      .recommended {
+        margin-left: auto;
+        padding: 2px 6px;
+        border-radius: 8px;
+        color: #f0bd56;
+        background: #4c3917;
+        font-size: 9px;
+        text-transform: uppercase;
+      }
+      .mode-desc {
+        height: 31px;
+        margin: 5px 0 10px;
+        font-size: 10px;
+      }
+      .mini {
+        height: 55px;
+        display: grid;
+        grid-template-rows: 10px 13px 1fr;
+        overflow: hidden;
+        border: 1px solid #363a41;
+        border-radius: 4px;
+        background: #111316;
+      }
+      .mini-tabs {
+        background: #202329;
+        border-bottom: 1px solid #343840;
+      }
+      .mini-bar {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 4px;
+        background: #1a1d21;
+        border-bottom: 1px solid #30343a;
+      }
+      .mini-pill {
+        height: 7px;
+        width: 25px;
+        border-radius: 3px;
+        background: #3b414a;
+      }
+      .mini-pill.accent {
+        background: #8b641e;
+      }
+      .mini-content {
+        display: grid;
+        grid-template-rows: 8px repeat(3, 1fr);
+      }
+      .mini-section {
+        background: #292d33;
+        border-bottom: 1px solid #3a3e45;
+      }
+      .mini-row {
+        border-bottom: 1px solid #22262b;
+      }
+      .mini-section.strong {
+        background: #3a3223;
+      }
+      .mini.inspector {
+        grid-template-columns: 40px 1fr;
+        grid-template-rows: 1fr;
+      }
+      .mini.inspector::before {
+        content: "";
+        grid-row: 1;
+        background: #24272c;
+        border-right: 1px solid #3b4047;
+      }
+      .mini.inspector .mini-main {
+        display: grid;
+        grid-template-rows: 10px 13px 1fr;
+      }
+      .setting-row {
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .setting-row strong {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 11px;
+      }
+      .setting-row span {
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .seg-setting {
+        display: flex;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+      }
+      .seg-setting button {
+        height: 28px;
+        padding: 0 11px;
+        border: 0;
+        border-right: 1px solid var(--border);
+        background: #17191d;
+        color: var(--muted);
+      }
+      .seg-setting button:last-child {
+        border: 0;
+      }
+      .seg-setting button.active {
+        color: #f1bd55;
+        background: var(--accent-soft);
+      }
+      .preview-note {
+        margin-top: 14px;
+        padding: 9px 11px;
+        border-left: 2px solid var(--accent);
+        background: #1c1f23;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      @media (max-width: 850px) {
+        .settings {
+          grid-template-columns: 160px 1fr;
+        }
+        .mode-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="demo">
+      <header class="demo-controls">
+        <strong class="demo-title">Selected · Multi-Mode Lister</strong
+        ><span class="state-btn active">Settings → File Lister</span
+        ><span class="demo-note"
+          >One state model · four user-selectable control layouts</span
+        >
+      </header>
+      <div class="settings-backdrop">
+        <section class="settings" role="dialog" aria-label="Settings">
+          <nav class="settings-nav">
+            <h2>Settings</h2>
+            <button>General</button><button>Appearance</button
+            ><button class="active">File Lister</button
+            ><button>File List Columns</button><button>Terminal</button
+            ><button>File Operations</button><button>Activity Bar</button
+            ><button>Status Bar</button><button>Extensions</button>
+          </nav>
+          <div class="settings-main">
+            <header class="settings-head">
+              <div>
+                <h1>File Lister</h1>
+                <p>
+                  Choose how presentation controls are arranged. Files, tabs,
+                  and commands behave identically in every layout.
+                </p>
+              </div>
+              <button class="close-settings">×</button>
+            </header>
+            <h2 class="section-title">Control layout</h2>
+            <div
+              class="mode-grid"
+              role="radiogroup"
+              aria-label="File lister control layout"
+            >
+              <label class="mode-card selected"
+                ><input type="radio" name="mode" value="clean" checked />
+                <div class="mode-title">
+                  <span>◫</span> Clean <span class="recommended">Default</span>
+                </div>
+                <div class="mode-desc">
+                  Compact View and Sort capsules preserve the most content
+                  space.
+                </div>
+                <div class="mini">
+                  <div class="mini-tabs"></div>
+                  <div class="mini-bar">
+                    <span class="mini-pill" style="flex: 1"></span
+                    ><span class="mini-pill accent"></span
+                    ><span class="mini-pill"></span>
+                  </div>
+                  <div class="mini-content">
+                    <div class="mini-section"></div>
+                    <div class="mini-row"></div>
+                    <div class="mini-row"></div>
+                    <div class="mini-row"></div>
+                  </div></div
+              ></label>
+              <label class="mode-card"
+                ><input type="radio" name="mode" value="balanced" />
+                <div class="mode-title"><span>▤</span> Balanced</div>
+                <div class="mode-desc">
+                  An adaptive command bar keeps common controls visible and
+                  moves the rest into overflow.
+                </div>
+                <div class="mini">
+                  <div class="mini-tabs"></div>
+                  <div class="mini-bar">
+                    <span class="mini-pill" style="flex: 1"></span
+                    ><span class="mini-pill accent"></span
+                    ><span class="mini-pill"></span
+                    ><span class="mini-pill"></span>
+                  </div>
+                  <div class="mini-content">
+                    <div class="mini-section"></div>
+                    <div class="mini-row"></div>
+                    <div class="mini-row"></div>
+                    <div class="mini-row"></div>
+                  </div></div
+              ></label>
+              <label class="mode-card"
+                ><input type="radio" name="mode" value="section-focus" />
+                <div class="mode-title"><span>☷</span> Section Focus</div>
+                <div class="mode-desc">
+                  Prominent Directories and Files headers carry counts,
+                  collapse, and sort summaries.
+                </div>
+                <div class="mini">
+                  <div class="mini-tabs"></div>
+                  <div class="mini-bar">
+                    <span class="mini-pill" style="flex: 1"></span
+                    ><span class="mini-pill"></span>
+                  </div>
+                  <div class="mini-content">
+                    <div class="mini-section strong"></div>
+                    <div class="mini-row"></div>
+                    <div class="mini-section strong"></div>
+                    <div class="mini-row"></div>
+                  </div></div
+              ></label>
+              <label class="mode-card"
+                ><input type="radio" name="mode" value="inspector" />
+                <div class="mode-title"><span>▥</span> Inspector</div>
+                <div class="mode-desc">
+                  A collapsible, fully labelled control rail supports persistent
+                  advanced configuration.
+                </div>
+                <div class="mini inspector">
+                  <div class="mini-main">
+                    <div class="mini-tabs"></div>
+                    <div class="mini-bar">
+                      <span class="mini-pill" style="flex: 1"></span>
+                    </div>
+                    <div class="mini-content">
+                      <div class="mini-section"></div>
+                      <div class="mini-row"></div>
+                      <div class="mini-row"></div>
+                    </div>
+                  </div></div
+              ></label>
+            </div>
+            <h2 class="section-title">Independent presentation choices</h2>
+            <div class="setting-row">
+              <div>
+                <strong>Control visibility</strong
+                ><span
+                  >How many controls remain visible before moving into
+                  overflow.</span
+                >
+              </div>
+              <div class="seg-setting">
+                <button>Minimal</button><button class="active">Standard</button
+                ><button>Expanded</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Item density</strong
+                ><span
+                  >Changes row, icon, target, and type size without changing the
+                  control layout.</span
+                >
+              </div>
+              <div class="seg-setting">
+                <button class="active">Compact</button
+                ><button>Comfortable</button><button>Spacious</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>New-tab organization</strong
+                ><span>Existing tabs keep their own presentation state.</span>
+              </div>
+              <div class="seg-setting">
+                <button class="active">Sections</button
+                ><button>Folders first</button><button>Mixed</button>
+              </div>
+            </div>
+            <div class="preview-note">
+              Hidden items remain off for new tabs. When enabled per tab with
+              Ctrl+H, every layout shows the same persistent amber indicator.
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script>
+      document.querySelectorAll(".mode-card").forEach((card) =>
+        card.addEventListener("click", () => {
+          document
+            .querySelectorAll(".mode-card")
+            .forEach((item) => item.classList.remove("selected"));
+          card.classList.add("selected");
+        }),
+      );
+      document.querySelectorAll(".seg-setting").forEach((group) =>
+        group.querySelectorAll("button").forEach((button) =>
+          button.addEventListener("click", () => {
+            group
+              .querySelectorAll("button")
+              .forEach((item) => item.classList.remove("active"));
+            button.classList.add("active");
+          }),
+        ),
+      );
+    </script>
+  </body>
+</html>

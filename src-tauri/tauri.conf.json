@@ -12,13 +12,32 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "tycho-tauri",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "decorations": false,
+        "visible": false
+      },
+      {
+        "label": "splashscreen",
+        "url": "splashscreen.html",
+        "title": "Tycho",
+        "width": 460,
+        "height": 300,
+        "center": true,
+        "decorations": false,
+        "resizable": false,
+        "skipTaskbar": true,
+        "alwaysOnTop": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPCONFIG/extensions/**"]
+      }
     }
   },
   "bundle": {

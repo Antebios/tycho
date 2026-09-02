@@ -1,8 +1,13 @@
 import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
 import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
+import { fileDragState } from "../../state/fileDragState";
 import { typeAheadState } from "../../state/typeAheadState";
+import { toastStore } from "../../state/toastStore";
+import { paneCommandHandlers } from "../../state/paneCommandHandlers";
+import { panelStore } from "../../state/panelStore";
 import {
   formatSize,
   formatModified,
@@ -10,10 +15,16 @@ import {
   resolveTypeAheadMatch,
   type SortBy,
 } from "../../state/fileListStore";
+import { sortEntries } from "../../utils/fileListStoreHelpers";
 import { settingsStore, type ViewMode } from "../../state/settingsStore";
+import {
+  openWithApplication,
+  openWithDefaultApplication,
+} from "../../state/openWithCommands";
 import {
   buildBreadcrumbSegments,
   inferFileType,
+  suppressMiddleClickAutoscroll,
 } from "../../utils/fileListViewHelpers";
 import {
   createColumnLayoutController,
@@ -22,6 +33,51 @@ import {
   type ColumnKey,
 } from "../../utils/columnLayoutController";
 import { isTauriRuntime } from "../../utils/tauri";
+import { FileIcon } from "../FileIcon";
+import { ProductIcon } from "../ProductIcon";
+import { ActionMenu } from "../ActionMenu";
+import { ListerChrome } from "../ListerChrome";
+import { ListerSectionHeader } from "../ListerSectionHeader";
+import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
+import {
+  buildCopyPathText,
+  type CopyPathVariant,
+} from "../../utils/copyPathHelpers";
+import {
+  createListerTreeItems,
+  type ListerTreeItem,
+} from "../../utils/listerPresentationHelpers";
+import {
+  buildActionMenuModel,
+  ProviderRequestCoordinator,
+  type ProviderActionResult,
+} from "../../utils/actionBroker";
+import type { ActionDescriptor } from "../../utils/actionProviderTypes";
+import { createFileActionContext } from "../../utils/actionContextHelpers";
+import {
+  createGeneratedExtractFolderName,
+  createTychoRowActions,
+} from "../../utils/tychoActionProvider";
+import {
+  getWindowsNativeTychoActions,
+  getWindowsShellNativeMenuAction,
+  isWindowsShellProviderEnabled,
+  isWindowsNativeMenuEnabled,
+  createWindowsShellTrace,
+  invokeWindowsShellMenuAction,
+  invokeWindowsShellMenu,
+  windowsShellProvider,
+} from "../../utils/windowsShellProvider";
+import {
+  gnomeGioProvider,
+  invokeGnomeGioAction,
+  isGnomeGioProviderEnabled,
+} from "../../utils/gnomeGioProvider";
+import {
+  invokeKdeServiceAction,
+  isKdeServiceProviderEnabled,
+  kdeServiceProvider,
+} from "../../utils/kdeServiceProvider";
 import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
 
 /**
@@ -40,15 +96,27 @@ import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
  * (see ../../utils/columnLayoutController.ts), rather than a stripped-down
  * fixed-width table.
  *
- * Scope note: mutation actions (create/rename/delete/paste, drag & drop)
- * are intentionally left to the primary pane for this pass — the secondary
- * pane is a fully independent *navigation* surface. Its tabs are session-only
+ * Scope note: file clipboard shortcuts and file drag-and-drop are shared
+ * across both panes. Other mutation commands remain anchored in the primary
+ * pane. Its tabs are session-only
  * (not persisted to the workspace snapshot across app restarts), unlike the
  * primary pane's tabs.
  */
-export function SplitPaneView() {
+type SplitPaneViewProps = {
+  onQueueClipboard: (kind: "copy" | "cut", entries: FileEntry[]) => void;
+  onPaste: (targetDirectory: string) => void;
+  canPaste: () => boolean;
+};
+
+function getFileExtension(name: string): string | null {
+  const separator = name.lastIndexOf(".");
+  if (separator <= 0 || separator === name.length - 1) return null;
+  return name.slice(separator + 1).toLowerCase();
+}
+
+export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const controller = paneStore.getSecondaryController();
-  const { state, actions, filteredAndSortedEntries } = controller;
+  const { state, actions, filteredAndSortedEntries, presentedEntries } = controller;
   const tabs = paneStore.getSecondaryTabs();
 
   const columnLayout = createColumnLayoutController({
@@ -59,9 +127,17 @@ export function SplitPaneView() {
       name: 240,
       modified: 170,
     },
+    initialOrder: controller.activePresentation().columns,
+    onOrderChange: (columns) => {
+      const activeTabId = tabs.state.activeTabId;
+      if (activeTabId) {
+        tabs.updateTabPresentation(activeTabId, { columns });
+      }
+    },
   });
   const {
     columnOrder,
+    setColumnOrder,
     columnWidths,
     draggingColumn,
     columnDropPreview,
@@ -71,13 +147,22 @@ export function SplitPaneView() {
     handleColumnMouseDown,
     consumeSortClickSuppression,
   } = columnLayout;
-  onCleanup(() => columnLayout.dispose());
+  onCleanup(() => {
+    cancelProviderRequest?.();
+    columnLayout.dispose();
+  });
+
+  // Columns belong to the active tab; global settings only seed newly created
+  // tabs. Switching tabs must therefore restore the tab's own order.
+  createEffect(() => {
+    setColumnOrder([...controller.activePresentation().columns]);
+  });
 
   const handleSort = (column: SortBy) => {
     if (consumeSortClickSuppression()) {
       return;
     }
-    if (state.sortBy === column) {
+    if (controller.activePresentation().sortBy === column) {
       actions.toggleSortDir();
     } else {
       actions.setSortBy(column);
@@ -85,20 +170,37 @@ export function SplitPaneView() {
   };
 
   const sortArrow = (column: SortBy) =>
-    state.sortBy === column ? (
-      <span class="file-list-sort-arrow">
-        {state.sortAsc ? "↑" : "↓"}
-      </span>
+    controller.activePresentation().sortBy === column ? (
+      <span class="file-list-sort-arrow">{controller.activePresentation().sortAsc ? "↑" : "↓"}</span>
     ) : null;
+
+  const sectionRowIndex = (sectionIndex: number, entryIndex: number) =>
+    presentedEntries()
+      .sections.slice(0, sectionIndex)
+      .reduce((total, section) => total + section.entries.length, 0) + entryIndex;
+
+  const isSectionCollapsed = (kind: "directories" | "files" | "items") =>
+    kind !== "items" &&
+    controller.activePresentation().itemSeparation === "sections" &&
+    controller.activePresentation().collapsedSections[kind];
+
+  const toggleSectionCollapsed = (kind: "directories" | "files" | "items") => {
+    if (kind !== "items") {
+      actions.toggleSectionCollapsed(kind);
+    }
+  };
 
   const renderEntryCell = (column: ColumnKey, entry: FileEntry) => {
     switch (column) {
       case "name":
         return (
           <td class="file-list-cell file-list-cell-name">
-            <span class="file-list-icon">
-              {entry.isDirectory ? "📁" : "📄"}
-            </span>
+            <FileIcon
+              name={entry.name}
+              isDirectory={entry.isDirectory}
+              size={14}
+              class="file-list-icon"
+            />
             <span class="file-list-name">{entry.name}</span>
           </td>
         );
@@ -120,6 +222,24 @@ export function SplitPaneView() {
             {entry.isDirectory ? "—" : formatSize(entry.size)}
           </td>
         );
+      case "created":
+        return (
+          <td class="file-list-cell file-list-cell-created">
+            {entry.created ? formatModified(entry.created) : "—"}
+          </td>
+        );
+      case "accessed":
+        return (
+          <td class="file-list-cell file-list-cell-accessed">
+            {entry.accessed ? formatModified(entry.accessed) : "—"}
+          </td>
+        );
+      case "attributes":
+        return (
+          <td class="file-list-cell file-list-cell-attributes">
+            {entry.attributes ?? (entry.readonly ? "Read-only" : "—")}
+          </td>
+        );
       default:
         return null;
     }
@@ -134,16 +254,34 @@ export function SplitPaneView() {
     x: number;
     y: number;
     entry: FileEntry;
+    selectedEntries: FileEntry[];
+    selectedPaths: string[];
+    modifiers: {
+      alt: boolean;
+      control: boolean;
+      meta: boolean;
+      shift: boolean;
+    };
   } | null>(null);
+  const [providerResults, setProviderResults] = createSignal<
+    ProviderActionResult[]
+  >([]);
+  const providerRequestCoordinator = new ProviderRequestCoordinator();
+  let cancelProviderRequest: (() => void) | null = null;
+  let nativeContextMenuRequest = 0;
   const [tabStripContextMenu, setTabStripContextMenu] = createSignal<{
     x: number;
     y: number;
     tabId: string;
   } | null>(null);
+  const [backgroundContextMenu, setBackgroundContextMenu] = createSignal<{
+    x: number;
+    y: number;
+    directory: string;
+  } | null>(null);
   const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
-  const [tabDropPreview, setTabDropPreview] = createSignal<
-    ReturnType<typeof resolveTabDropPreview>
-  >(null);
+  const [tabDropPreview, setTabDropPreview] =
+    createSignal<ReturnType<typeof resolveTabDropPreview>>(null);
   const [tabDragGhost, setTabDragGhost] = createSignal<{
     label: string;
     x: number;
@@ -197,31 +335,731 @@ export function SplitPaneView() {
     // keystroke, clobbering the just-typed filter text back to whatever was
     // last persisted (see FileListView.tsx's matching effect for the same
     // fix on the primary pane).
-    untrack(() => actions.restoreTabViewState(path));
+    untrack(() => actions.restoreTabViewState());
     loadDirectory(path);
   });
 
-  const handleRowClick = (index: number, _entry: FileEntry) => {
-    actions.selectEntry(index);
-  };
-
-  const handleRowDblClick = (entry: FileEntry) => {
-    if (entry.isDirectory) {
-      actions.setFilterText("");
-      paneStore.navigateSecondary(entry.path);
+  const handleRowClick = (
+    event: MouseEvent,
+    index: number,
+    _entry: FileEntry,
+  ) => {
+    if (fileDragState.consumeClick("secondary")) return;
+    if (event.shiftKey) {
+      actions.selectRange(index);
+    } else if (event.ctrlKey || event.metaKey) {
+      actions.toggleEntrySelection(index);
+    } else {
+      actions.selectEntry(index);
     }
   };
 
+  const isRowSelected = (index: number) =>
+    state.selectedIndices.includes(index);
+
+  const beginFileDrag = (
+    event: PointerEvent,
+    entry: FileEntry,
+    index: number,
+  ) => {
+    const selected = state.selectedIndices.includes(index)
+      ? state.selectedIndices
+          .map((selectedIndex) => filteredAndSortedEntries()[selectedIndex])
+          .filter((item): item is FileEntry => Boolean(item))
+      : [entry];
+    fileDragState.begin(event, {
+      sourcePane: "secondary",
+      sourceDirectory: currentPath(),
+      entries: selected,
+      operation: event.ctrlKey || event.metaKey ? "copy" : "move",
+    });
+  };
+
+  const isPaneFeedbackVisible = () =>
+    paneStore.state.orientation !== "single" &&
+    settingsStore.state.paneFeedbackEnabled;
+  const isFileDropTarget = (path: string) =>
+    isPaneFeedbackVisible() && fileDragState.preview()?.directory === path;
+  const isDraggedFile = (path: string) =>
+    fileDragState.current()?.entries.some((entry) => entry.path === path) ??
+    false;
+
+  const restoreSecondaryPaneFocus = () => {
+    paneStore.setFocusedPane("secondary");
+    queueMicrotask(() => containerRef?.focus({ preventScroll: true }));
+  };
+
+  const openFileWithPreferredApplication = async (entry: FileEntry) => {
+    if (!isTauriRuntime()) return;
+    const extension = getFileExtension(entry.name);
+    const remembered = extension
+      ? settingsStore.state.openWithAssociations[extension]
+      : undefined;
+    try {
+      if (remembered) {
+        await openWithApplication(entry.path, remembered.applicationId);
+      } else {
+        await openWithDefaultApplication(entry.path);
+      }
+    } catch (error) {
+      toastStore.show({
+        message: `Couldn't open ${entry.name}: ${String(error)}`,
+        variant: "error",
+      });
+    }
+  };
+
+  const handleRowDblClick = (entry: FileEntry) => {
+    if (entry.isTrashed) return;
+    if (entry.isDirectory) {
+      actions.setFilterText("");
+      paneStore.navigateSecondary(entry.path);
+      return;
+    }
+    void openFileWithPreferredApplication(entry);
+  };
+
   const handleRowContextMenu = (e: MouseEvent, entry: FileEntry) => {
-    if (!entry.isDirectory) return;
     e.preventDefault();
-    setTabContextMenu({ x: e.clientX, y: e.clientY, entry });
+    e.stopPropagation();
+    setBackgroundContextMenu(null);
+    // Right-click focuses this pane and, when the row sits outside the current
+    // selection, collapses the selection onto it. Both matter because the menu
+    // below delegates to `paneCommandHandlers`, which resolves its target from
+    // `paneStore.state.focusedPane` — without this, a right-click here would
+    // act on the primary pane.
+    paneStore.setFocusedPane("secondary");
+    const index = filteredAndSortedEntries().findIndex(
+      (candidate) => candidate.path === entry.path,
+    );
+    if (index >= 0 && !state.selectedIndices.includes(index)) {
+      actions.selectEntry(index);
+    }
+    const modifiers = {
+      alt: e.altKey,
+      control: e.ctrlKey,
+      meta: e.metaKey,
+      shift: e.shiftKey,
+    };
+    const requestId = ++nativeContextMenuRequest;
+
+    cancelProviderRequest?.();
+    setProviderResults([]);
+    const selected = state.selectedIndices
+      .map((selectedIndex) => filteredAndSortedEntries()[selectedIndex])
+      .filter((candidate): candidate is FileEntry => Boolean(candidate));
+    const entries = selected.length > 0 ? selected : [entry];
+    const menuState = {
+      x: e.clientX,
+      y: e.clientY,
+      entry,
+      selectedEntries: entries,
+      selectedPaths: entries.map((candidate) => candidate.path),
+      modifiers,
+    };
+    const context = createFileActionContext({
+      entries,
+      containingDirectory: currentPath(),
+      screenPosition: { x: e.clientX, y: e.clientY },
+      modifiers,
+    });
+    if (isWindowsNativeMenuEnabled(settingsStore.state.contextMenu)) {
+      const tychoActions = getWindowsNativeTychoActions(
+        createTychoRowActions({
+          selectionCount: state.selectedIndices.length,
+          isDirectory: entry.isDirectory,
+          isTrashed: Boolean(entry.isTrashed),
+          canPaste: props.canPaste(),
+          canExtractZip:
+            selected.length === 1 &&
+            !entry.isDirectory &&
+            !entry.isTrashed &&
+            entry.name.toLowerCase().endsWith(".zip"),
+          generatedExtractFolderName: createGeneratedExtractFolderName(
+            entry.name,
+            state.entries.map((candidate) => candidate.name),
+          ),
+          canCompress: selected.length > 0 && !selected.some((candidate) => candidate.isTrashed),
+        }),
+      );
+      void getWindowsShellNativeMenuAction(
+        context,
+        new AbortController().signal,
+      ).then((nativeMenuAction) => {
+          if (requestId !== nativeContextMenuRequest) return;
+          if (!nativeMenuAction) {
+            setTabContextMenu(menuState);
+            return;
+          }
+          const trace = createWindowsShellTrace(
+            {
+              shift: e.shiftKey,
+              pointerDownShift: e.shiftKey,
+              clickShift: e.shiftKey,
+            },
+            entries.length,
+            context.surface,
+          );
+          setTabContextMenu(null);
+          return invokeWindowsShellMenu(
+            nativeMenuAction,
+            context,
+            trace,
+            tychoActions.map((action) => action.id),
+          ).then((result) => {
+            if (result?.outcome === "invoked") {
+              const path = currentPath();
+              if (path) loadDirectory(path);
+              return;
+            }
+            if (result?.outcome !== "tychoCommand" || !result.tychoCommandId) {
+              restoreSecondaryPaneFocus();
+              return;
+            }
+
+            const tychoAction = tychoActions.find(
+              (action) => action.id === result.tychoCommandId,
+            );
+            if (!tychoAction) {
+              restoreSecondaryPaneFocus();
+              return;
+            }
+            setTabContextMenu(menuState);
+            invokeRowMenuAction(tychoAction);
+          });
+        })
+        .catch(() => {
+          if (requestId === nativeContextMenuRequest) {
+            setTabContextMenu(menuState);
+          }
+        });
+      return;
+    }
+    setTabContextMenu(menuState);
+    const providers = [
+      ...(isWindowsShellProviderEnabled(settingsStore.state.contextMenu)
+        ? [windowsShellProvider]
+        : []),
+      ...(isGnomeGioProviderEnabled(settingsStore.state.contextMenu)
+        ? [gnomeGioProvider]
+        : []),
+      ...(isKdeServiceProviderEnabled(settingsStore.state.contextMenu)
+        ? [kdeServiceProvider]
+        : []),
+    ];
+    if (providers.length === 0) {
+      return;
+    }
+    cancelProviderRequest = providerRequestCoordinator.request(
+      context,
+      providers,
+      setProviderResults,
+    );
+  };
+
+  /**
+   * Runs one of the shared, pane-scoped file commands registered by
+   * FileListView. The secondary pane deliberately does not own its own
+   * rename/delete dialogs — routing through the single registry keeps both
+   * panes on identical operation, undo, and refresh behavior.
+   */
+  const runPaneCommand = (
+    run: (commands: NonNullable<ReturnType<typeof paneCommandHandlers.handlers>>) => void,
+  ) => {
+    const commands = paneCommandHandlers.handlers();
+    if (!commands) return;
+    paneStore.setFocusedPane("secondary");
+    setTabContextMenu(null);
+    run(commands);
+  };
+
+  const rowMenuActions = (): ActionDescriptor[] => {
+    const current = tabContextMenu();
+    if (!current) return [];
+    const selected = state.selectedIndices
+      .map((index) => filteredAndSortedEntries()[index])
+      .filter((entry): entry is FileEntry => Boolean(entry));
+    return buildActionMenuModel({
+      tychoActions: createTychoRowActions({
+        selectionCount: state.selectedIndices.length,
+        isDirectory: current.entry.isDirectory,
+        isTrashed: Boolean(current.entry.isTrashed),
+        canPaste: props.canPaste(),
+        canExtractZip:
+          selected.length === 1 &&
+          !current.entry.isDirectory &&
+          !current.entry.isTrashed &&
+          current.entry.name.toLowerCase().endsWith(".zip"),
+        generatedExtractFolderName: createGeneratedExtractFolderName(
+          current.entry.name,
+          state.entries.map((entry) => entry.name),
+        ),
+        canCompress: selected.length > 0 && !selected.some((entry) => entry.isTrashed),
+      }),
+      providerResults: providerResults(),
+    });
+  };
+
+  const invokeRowMenuAction = (
+    action: ActionDescriptor,
+    activation?: { shift: boolean; pointerDownShift: boolean; clickShift: boolean },
+  ) => {
+    const current = tabContextMenu();
+    if (!current) return;
+
+    if (
+      action.providerId === "kde-services" &&
+      action.invocationToken &&
+      action.enabled
+    ) {
+      cancelProviderRequest?.();
+      cancelProviderRequest = null;
+      setProviderResults([]);
+      setTabContextMenu(null);
+      void invokeKdeServiceAction(action, current.selectedPaths)
+        .then((result) => {
+          if (result?.outcome === "invoked") {
+            const path = currentPath();
+            if (path) loadDirectory(path);
+            return;
+          }
+          restoreSecondaryPaneFocus();
+          if (result?.message) {
+            toastStore.show({ message: result.message, variant: "info" });
+          }
+        })
+        .catch((error) => {
+          restoreSecondaryPaneFocus();
+          toastStore.show({
+            message: `KDE service action couldn't run: ${String(error)}`,
+            variant: "error",
+          });
+        });
+      return;
+    }
+
+    if (
+      action.providerId === "gnome-gio" &&
+      action.invocationToken &&
+      action.enabled
+    ) {
+      cancelProviderRequest?.();
+      cancelProviderRequest = null;
+      setProviderResults([]);
+      setTabContextMenu(null);
+      void invokeGnomeGioAction(action, current.selectedPaths)
+        .then((result) => {
+          if (result?.outcome === "invoked") {
+            const path = currentPath();
+            if (path) loadDirectory(path);
+            return;
+          }
+          restoreSecondaryPaneFocus();
+          if (result?.message) {
+            toastStore.show({ message: result.message, variant: "info" });
+          }
+        })
+        .catch((error) => {
+          restoreSecondaryPaneFocus();
+          toastStore.show({
+            message: `Open With action couldn't run: ${String(error)}`,
+            variant: "error",
+          });
+        });
+      return;
+    }
+
+    if (
+      action.providerId === "windows-shell" &&
+      action.invocationToken &&
+      action.enabled
+    ) {
+      const trace = activation
+        ? createWindowsShellTrace(
+            activation,
+            current.selectedPaths.length,
+            "context-menu",
+          )
+        : null;
+      cancelProviderRequest?.();
+      cancelProviderRequest = null;
+      setProviderResults([]);
+      setTabContextMenu(null);
+      void invokeWindowsShellMenuAction(action, current.selectedPaths, trace)
+        .then((result) => {
+          if (result?.outcome === "invoked") {
+            const path = currentPath();
+            if (path) loadDirectory(path);
+            return;
+          }
+          restoreSecondaryPaneFocus();
+          if (result?.outcome === "unavailable") {
+            toastStore.show({
+              message:
+                result.message ??
+                "This system action is no longer available. Open the menu again.",
+              variant: "info",
+            });
+          }
+        })
+        .catch((error) => {
+          restoreSecondaryPaneFocus();
+          toastStore.show({
+            message: `System action couldn't run: ${String(error)}`,
+            variant: "error",
+          });
+        });
+      return;
+    }
+
+    if (action.kind === "nativeMenu") {
+      const context = createFileActionContext({
+        entries: current.selectedEntries,
+        containingDirectory: currentPath(),
+        screenPosition: { x: current.x, y: current.y },
+        modifiers: {
+          ...current.modifiers,
+          // Windows extended verbs depend on Shift at menu-item activation,
+          // which may differ from the modifier state that opened Tycho's menu.
+          shift: activation?.shift ?? current.modifiers.shift,
+        },
+      });
+      const trace = activation
+        ? createWindowsShellTrace(
+            activation,
+            current.selectedEntries.length,
+            context.surface,
+          )
+        : null;
+      cancelProviderRequest?.();
+      cancelProviderRequest = null;
+      setProviderResults([]);
+      setTabContextMenu(null);
+      void invokeWindowsShellMenu(action, context, trace)
+        .then((result) => {
+          if (result?.outcome === "invoked") {
+            const path = currentPath();
+            if (path) loadDirectory(path);
+            return;
+          }
+          restoreSecondaryPaneFocus();
+        })
+        .catch((error) => {
+          restoreSecondaryPaneFocus();
+          toastStore.show({
+            message: `System actions couldn't open: ${String(error)}`,
+            variant: "error",
+          });
+        });
+      return;
+    }
+
+    switch (action.id) {
+      case "tycho.open-in-new-tab":
+        openEntryInNewTab(current.entry);
+        break;
+      case "tycho.extract-here":
+        runPaneCommand((commands) => commands.extractSelectedArchive("here"));
+        break;
+      case "tycho.extract-to-picker":
+        runPaneCommand((commands) => commands.extractSelectedArchive("picker"));
+        break;
+      case "tycho.extract-to-generated":
+        runPaneCommand((commands) => commands.extractSelectedArchive("generated"));
+        break;
+      case "tycho.compress-to-zip":
+        runPaneCommand((commands) => commands.compressSelectedToZip());
+        break;
+      case "tycho.copy":
+        runPaneCommand((commands) => commands.copySelected());
+        break;
+      case "tycho.cut":
+        runPaneCommand((commands) => commands.cutSelected());
+        break;
+      case "tycho.paste-into-folder":
+        setTabContextMenu(null);
+        paneStore.setFocusedPane("secondary");
+        props.onPaste(current.entry.path);
+        break;
+      case "tycho.rename":
+        runPaneCommand((commands) => commands.renameFocused());
+        break;
+      case "tycho.batch-rename":
+        runPaneCommand((commands) => commands.batchRenameSelected());
+        break;
+      case "tycho.open-with":
+        runPaneCommand((commands) => commands.openWithFocused());
+        break;
+      case "tycho.delete":
+        runPaneCommand((commands) => commands.deleteSelected());
+        break;
+      case "tycho.permanent-delete":
+        runPaneCommand((commands) => commands.deleteSelectedPermanently());
+        break;
+      case "tycho.copy-path":
+        void copyRowPathFromContext("absolute");
+        break;
+      case "tycho.copy-relative-path":
+        void copyRowPathFromContext("relative");
+        break;
+      case "tycho.copy-as-name":
+        void copyRowPathFromContext("name");
+        break;
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Tree view mode: mirrors the primary pane's Tree View fix in
+  // FileListView.tsx — functional expand/collapse with lazily-loaded
+  // children, plus the same metadata columns as List view. See that file's
+  // comments for the full selection-model rationale; the short version:
+  // `state.selectedIndex` only indexes the shared top-level
+  // `filteredAndSortedEntries()` array, so top-level tree rows keep that
+  // existing index-based selection unchanged, while nested (expanded
+  // child) rows get a separate local highlight signal
+  // (`treeHighlightedPath`). Unlike the primary pane, this pane's
+  // right-click menu (`tabContextMenu`, "Open in new tab") is already
+  // entry-object-based with no bulk/multi-select fallback to worry about,
+  // so nested rows can reuse `handleRowContextMenu` as-is.
+  const [treeExpandedPaths, setTreeExpandedPaths] = createSignal<Set<string>>(
+    new Set<string>(),
+  );
+  const [treeChildrenCache, setTreeChildrenCache] = createSignal<
+    Record<string, FileEntry[]>
+  >({});
+  const [treeLoadingPaths, setTreeLoadingPaths] = createSignal<Set<string>>(
+    new Set<string>(),
+  );
+  const [treeHighlightedPath, setTreeHighlightedPath] = createSignal<
+    string | null
+  >(null);
+  const [treeAnnouncement, setTreeAnnouncement] = createSignal("");
+
+  createEffect(() => {
+    void currentPath();
+    setTreeExpandedPaths(new Set<string>());
+    setTreeChildrenCache({});
+    setTreeLoadingPaths(new Set<string>());
+    setTreeHighlightedPath(null);
+    setTreeAnnouncement("");
+  });
+
+  const toggleTreeExpand = async (entry: FileEntry) => {
+    if (!entry.isDirectory) return;
+    const path = entry.path;
+
+    if (treeExpandedPaths().has(path)) {
+      setTreeExpandedPaths((prev) => {
+        const next = new Set(prev);
+        next.delete(path);
+        return next;
+      });
+      setTreeAnnouncement(`Collapsed ${entry.name}`);
+      return;
+    }
+
+    setTreeExpandedPaths((prev) => new Set(prev).add(path));
+    setTreeAnnouncement(`Expanded ${entry.name}`);
+
+    if (treeChildrenCache()[path] !== undefined || !isTauriRuntime()) {
+      return;
+    }
+
+    setTreeLoadingPaths((prev) => new Set(prev).add(path));
+    try {
+      const listing = await invoke<DirectoryListing>("list_directory", {
+        path,
+      });
+      setTreeChildrenCache((prev) => ({ ...prev, [path]: listing.entries }));
+    } catch (error) {
+      setTreeChildrenCache((prev) => ({ ...prev, [path]: [] }));
+      toastStore.show({
+        message: `Couldn't read "${entry.name}": ${String(error)}`,
+        variant: "error",
+      });
+    } finally {
+      setTreeLoadingPaths((prev) => {
+        const next = new Set(prev);
+        next.delete(path);
+        return next;
+      });
+    }
+  };
+
+  type TreeRow =
+    | (Extract<ListerTreeItem, { type: "group" }> & {
+        depth: number;
+      })
+    | (Extract<ListerTreeItem, { type: "entry" }> & {
+        depth: number;
+        /** Index into `filteredAndSortedEntries()` for top-level rows, or -1 for nested rows. */
+        topLevelIndex: number;
+      });
+
+  const treeRows = (): TreeRow[] => {
+    const rows: TreeRow[] = [];
+    const expanded = treeExpandedPaths();
+    const cache = treeChildrenCache();
+
+    const walk = (
+      parentPath: string,
+      entries: FileEntry[],
+      depth: number,
+      isTopLevel: boolean,
+    ) => {
+      createListerTreeItems(parentPath, entries).forEach((item) => {
+        if (item.type === "group") {
+          rows.push({ ...item, depth });
+          return;
+        }
+
+        const entryIndex = entries.indexOf(item.entry);
+        rows.push({
+          ...item,
+          depth: depth + 1,
+          topLevelIndex: isTopLevel ? entryIndex : -1,
+        });
+        const { entry } = item;
+        if (entry.isDirectory && expanded.has(entry.path)) {
+          const children = cache[entry.path];
+          if (children) {
+            walk(
+              entry.path,
+              sortEntries(
+                children,
+                controller.activePresentation().sortBy,
+                controller.activePresentation().sortAsc,
+              ),
+              depth + 2,
+              false,
+            );
+          }
+        }
+      });
+    };
+    walk(currentPath(), controller.treeEntries(), 0, true);
+    return rows;
+  };
+
+  const isTreeRowSelected = (row: TreeRow) =>
+    row.type === "entry" && row.topLevelIndex >= 0
+      ? isRowSelected(row.topLevelIndex)
+      : row.type === "entry" && treeHighlightedPath() === row.entry.path;
+
+  // Spring-loaded folders for this pane — mirrors the primary pane: tree view
+  // expands the hovered row in place, every other view mode navigates into it.
+  const disposeHoverExpand = fileDragState.configureHoverExpand(
+    "secondary",
+    (directory) => {
+      if (activeViewMode() === "tree") {
+        const row = treeRows().find(
+          (candidate) =>
+            candidate.type === "entry" && candidate.entry.path === directory,
+        );
+        if (row?.type === "entry" && !treeExpandedPaths().has(directory)) {
+          void toggleTreeExpand(row.entry);
+        }
+        return;
+      }
+
+      actions.setFilterText("");
+      paneStore.navigateSecondary(directory);
+    },
+  );
+  onCleanup(disposeHoverExpand);
+
+  const handleTreeRowClick = (event: MouseEvent, row: TreeRow) => {
+    if (row.type === "group") return;
+    if (fileDragState.consumeClick("secondary")) return;
+    if (row.topLevelIndex >= 0) {
+      setTreeHighlightedPath(null);
+      handleRowClick(event, row.topLevelIndex, row.entry);
+      return;
+    }
+    actions.clearSelection();
+    setTreeHighlightedPath(row.entry.path);
+  };
+
+  const handleTreeGroupContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const renderTreeNameCell = (row: TreeRow) => {
+    if (row.type === "group") {
+      return (
+        <td
+          class="content-tree-group-cell"
+          colSpan={columnOrder().length}
+        >
+          <span
+            class="content-tree-indent"
+            style={{ width: `${row.depth * 16}px` }}
+            aria-hidden="true"
+          />
+          <span class="content-tree-group-label">{row.label}</span>
+          <span class="content-tree-group-count">{row.count}</span>
+        </td>
+      );
+    }
+    const isExpanded = () => treeExpandedPaths().has(row.entry.path);
+    const isLoading = () => treeLoadingPaths().has(row.entry.path);
+    return (
+      <td class="file-list-cell file-list-cell-name">
+        <span
+          class="content-tree-indent"
+          style={{ width: `${row.depth * 16}px` }}
+          aria-hidden="true"
+        />
+        <Show
+          when={row.entry.isDirectory}
+          fallback={<span class="content-tree-twisty" aria-hidden="true" />}
+        >
+          <button
+            type="button"
+            class="content-tree-twisty"
+            classList={{ "is-expanded": isExpanded() }}
+            aria-label={`${isExpanded() ? "Collapse" : "Expand"} ${row.entry.name}`}
+            aria-expanded={isExpanded()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleTreeExpand(row.entry);
+            }}
+          >
+            {isLoading() ? "…" : isExpanded() ? "▾" : "▸"}
+          </button>
+        </Show>
+        <FileIcon
+          name={row.entry.name}
+          isDirectory={row.entry.isDirectory}
+          size={14}
+          class="file-list-icon"
+        />
+        <span class="file-list-name">{row.entry.name}</span>
+      </td>
+    );
   };
 
   const openEntryInNewTab = (entry: FileEntry) => {
     const newTab = tabs.openTab(entry.path);
     tabs.activateTab(newTab.id);
     setTabContextMenu(null);
+  };
+
+  const handlePaneAuxClick = (event: MouseEvent) => {
+    if (event.button !== 1) return;
+    const entry = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-file-entry]",
+    );
+    if (entry?.dataset.fileDirectory !== "true") return;
+    const path = entry.dataset.filePath;
+    if (!path) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    paneStore.setFocusedPane("secondary");
+    const newTab = tabs.openTab(path);
+    tabs.activateTab(newTab.id);
   };
 
   const handleBreadcrumbClick = (path: string) => {
@@ -234,12 +1072,14 @@ export function SplitPaneView() {
 
   const goBack = () => {
     const path = tabs.goBack();
-    if (path !== null) paneStore.navigateSecondary(path, { recordHistory: false });
+    if (path !== null)
+      paneStore.navigateSecondary(path, { recordHistory: false });
   };
 
   const goForward = () => {
     const path = tabs.goForward();
-    if (path !== null) paneStore.navigateSecondary(path, { recordHistory: false });
+    if (path !== null)
+      paneStore.navigateSecondary(path, { recordHistory: false });
   };
 
   const reload = () => {
@@ -262,18 +1102,43 @@ export function SplitPaneView() {
     if (!path) return;
 
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(path);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = path;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-      }
+      await writeTextToClipboard(path);
+      setCopyFeedback("copied");
+    } catch {
+      setCopyFeedback("error");
+    }
+  };
+
+  const writeTextToClipboard = async (text: string) => {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    document.body.removeChild(textarea);
+  };
+
+  // Copy Path / Copy Relative Path / Copy as Name for the row that opened
+  // the tab-strip context menu (§16). Secondary pane doesn't support
+  // multi-select today, so this always operates on the single entry.
+  const copyRowPathFromContext = async (variant: CopyPathVariant) => {
+    const current = tabContextMenu();
+    if (!current) return;
+    setTabContextMenu(null);
+
+    const selected = getSelectedEntries();
+    const entries = selected.length > 0 ? selected : [current.entry];
+    const text = buildCopyPathText(entries, variant, currentPath());
+    if (!text) return;
+
+    try {
+      await writeTextToClipboard(text);
       setCopyFeedback("copied");
     } catch {
       setCopyFeedback("error");
@@ -315,6 +1180,7 @@ export function SplitPaneView() {
 
   let breadcrumbInputRef: HTMLInputElement | undefined;
   let tbodyRef!: HTMLTableSectionElement;
+  let containerRef!: HTMLElement;
 
   const scrollRowIntoView = (index: number) => {
     const row = tbodyRef?.querySelector<HTMLTableRowElement>(
@@ -323,15 +1189,192 @@ export function SplitPaneView() {
     row?.scrollIntoView({ block: "nearest" });
   };
 
+  /** Scrolls a tree row into view by entry path (works for nested rows too,
+   * unlike `scrollRowIntoView`, which keys off `data-row-index` — a value
+   * that's `-1` and thus ambiguous for every nested row). */
+  const scrollTreeRowIntoView = (path: string) => {
+    if (typeof CSS === "undefined" || !CSS.escape) return;
+    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
+      `tr[data-row-path="${CSS.escape(path)}"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  };
+
+  /** Index of the currently active row within `rows` (Tree view's flattened
+   * row list) — see FileListView.tsx's `treeActiveRowIndex` for the full
+   * rationale behind the top-level-index-vs-nested-highlight split. */
+  const treeActiveRowIndex = (rows: TreeRow[]): number | null => {
+    const highlighted = treeHighlightedPath();
+    if (highlighted !== null) {
+      const idx = rows.findIndex(
+        (row) => row.type === "entry" && row.entry.path === highlighted,
+      );
+      return idx >= 0 ? idx : null;
+    }
+    const selected = state.selectedIndex;
+    if (selected === null) return null;
+    const idx = rows.findIndex(
+      (row) => row.type === "entry" && row.topLevelIndex === selected,
+    );
+    return idx >= 0 ? idx : null;
+  };
+
+  const findTreeEntryRowIndex = (
+    rows: TreeRow[],
+    startIndex: number,
+    direction: 1 | -1,
+  ): number | null => {
+    for (
+      let index = startIndex;
+      index >= 0 && index < rows.length;
+      index += direction
+    ) {
+      if (rows[index]?.type === "entry") return index;
+    }
+    return null;
+  };
+
+  /** Selects/highlights the row at `idx` in Tree view's flattened row list. */
+  const selectTreeRowAt = (rows: TreeRow[], idx: number) => {
+    const row = rows[idx];
+    if (!row || row.type === "group") return;
+    if (row.topLevelIndex >= 0) {
+      setTreeHighlightedPath(null);
+      actions.selectEntry(row.topLevelIndex);
+    } else {
+      actions.clearSelection();
+      setTreeHighlightedPath(row.entry.path);
+    }
+    scrollTreeRowIntoView(row.entry.path);
+    setTreeAnnouncement(`Selected ${row.entry.name}`);
+  };
+
+  const getSelectedEntries = (): FileEntry[] => {
+    const highlightedPath = treeHighlightedPath();
+    if (activeViewMode() === "tree" && highlightedPath) {
+      const highlighted = treeRows().find(
+        (row) => row.type === "entry" && row.entry.path === highlightedPath,
+      );
+      return highlighted?.type === "entry" ? [highlighted.entry] : [];
+    }
+
+    const entries =
+      activeViewMode() === "tree"
+        ? controller.treeEntries()
+        : filteredAndSortedEntries();
+    return state.selectedIndices
+      .map((index) => entries[index])
+      .filter((entry): entry is FileEntry => Boolean(entry));
+  };
+
   /**
-   * Arrow/Home/End/Enter/Escape row navigation, mirroring FileListView.tsx's
-   * `handleContainerKeyDown` for parity between the primary and secondary
-   * panes. Mutation shortcuts (copy/cut/paste/rename/delete) are
-   * intentionally NOT duplicated here — see the module doc comment: the
-   * secondary pane is a navigation-only surface.
+   * Keyboard navigation and pane-local clipboard routing. Clipboard events
+   * stop here so they cannot bubble into FileListView's primary-pane handler.
    */
   const handleContainerKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT") return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+      e.stopPropagation();
+      const selected = getSelectedEntries();
+      if (selected.length > 0) {
+        e.preventDefault();
+        props.onQueueClipboard("copy", selected);
+      }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x") {
+      e.stopPropagation();
+      const selected = getSelectedEntries();
+      if (selected.length > 0) {
+        e.preventDefault();
+        props.onQueueClipboard("cut", selected);
+      }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
+      e.stopPropagation();
+      const targetDirectory = currentPath();
+      if (targetDirectory && props.canPaste()) {
+        e.preventDefault();
+        props.onPaste(targetDirectory);
+      }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.stopPropagation();
+      const entries = filteredAndSortedEntries();
+      if (entries.length > 0) {
+        e.preventDefault();
+        actions.selectAll(entries.length);
+      }
+      return;
+    }
+
+    // Rename / Delete are routed to the shared pane-scoped command registry
+    // so they act on this pane instead of the primary one. `stopPropagation`
+    // keeps WorkspaceShell's global binding from firing the same command a
+    // second time.
+    if (e.key === "F2" || e.key === "Delete") {
+      e.stopPropagation();
+      const selected = getSelectedEntries();
+      if (selected.length === 0) return;
+      e.preventDefault();
+      if (e.key === "F2") {
+        runPaneCommand((commands) => commands.renameFocused());
+      } else if (e.shiftKey) {
+        runPaneCommand((commands) => commands.deleteSelectedPermanently());
+      } else {
+        runPaneCommand((commands) => commands.deleteSelected());
+      }
+      return;
+    }
+
+    // Tree view: Up/Down move within the flattened (expansion-aware) tree
+    // row list; Right/Left expand/collapse the active directory node
+    // (no-op on files, or if already expanded/collapsed). See
+    // FileListView.tsx's matching block for the full rationale.
+    if (
+      activeViewMode() === "tree" &&
+      (e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight")
+    ) {
+      const rows = treeRows();
+      if (rows.length === 0) return;
+      e.preventDefault();
+      const activeIdx = treeActiveRowIndex(rows);
+
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const direction = e.key === "ArrowDown" ? 1 : -1;
+        let startIndex: number;
+        if (activeIdx === null) {
+          startIndex = direction === 1 ? 0 : rows.length - 1;
+        } else {
+          startIndex = activeIdx + direction;
+        }
+        const nextIdx = findTreeEntryRowIndex(rows, startIndex, direction);
+        if (nextIdx !== null) selectTreeRowAt(rows, nextIdx);
+        return;
+      }
+
+      if (activeIdx !== null) {
+        const row = rows[activeIdx];
+        if (row?.type === "entry" && row.entry.isDirectory) {
+          const isExpanded = treeExpandedPaths().has(row.entry.path);
+          if (e.key === "ArrowRight" && !isExpanded) {
+            void toggleTreeExpand(row.entry);
+          } else if (e.key === "ArrowLeft" && isExpanded) {
+            void toggleTreeExpand(row.entry);
+          }
+        }
+      }
+      return;
+    }
 
     const entries = filteredAndSortedEntries();
     const current = state.selectedIndex;
@@ -341,7 +1384,11 @@ export function SplitPaneView() {
     switch (e.key) {
       case "ArrowDown": {
         e.preventDefault();
-        const next = getNextSelectionIndex(current, entries.length, "ArrowDown");
+        const next = getNextSelectionIndex(
+          current,
+          entries.length,
+          "ArrowDown",
+        );
         if (next !== null) {
           actions.selectEntry(next);
           scrollRowIntoView(next);
@@ -397,13 +1444,24 @@ export function SplitPaneView() {
   // FileListView.tsx — reacts to buffered characters while this pane is
   // the hovered one, selects the first matching visible entry, and
   // scrolls it into view.
+  //
+  // `state.selectedIndex` is read via `untrack` for the same reason as the
+  // primary pane (see FileListView.tsx): this effect also writes that same
+  // value via `actions.selectEntry`, so a reactive read would re-trigger
+  // itself on its own write and ping-pong the selection between every
+  // entry sharing the typed prefix, pegging the main thread indefinitely.
   createEffect(() => {
     void typeAheadState.state.version;
     if (typeAheadState.state.hoveredPane !== "secondary") return;
     const buffer = typeAheadState.state.buffer;
     if (!buffer) return;
     const entries = filteredAndSortedEntries();
-    const match = resolveTypeAheadMatch(entries, buffer, state.selectedIndex);
+    const match = resolveTypeAheadMatch(
+      entries,
+      buffer,
+      untrack(() => state.selectedIndex),
+    );
+    typeAheadState.setMatched(match !== null);
     if (match !== null) {
       actions.selectEntry(match);
       scrollRowIntoView(match);
@@ -441,6 +1499,62 @@ export function SplitPaneView() {
     e.stopPropagation();
     setTabContextMenu(null);
     setTabStripContextMenu({ tabId, x: e.clientX, y: e.clientY });
+  };
+
+  const backgroundMenuActions = (): ActionDescriptor[] =>
+    buildActionMenuModel({
+      tychoActions: [
+        {
+          id: "tycho.new-file",
+          providerId: "tycho",
+          title: "New File",
+          kind: "command",
+          enabled: true,
+          pinEligible: false,
+          rankEligible: false,
+        },
+        {
+          id: "tycho.new-folder",
+          providerId: "tycho",
+          title: "New Folder",
+          kind: "command",
+          enabled: true,
+          pinEligible: false,
+          rankEligible: false,
+        },
+        {
+          id: "tycho.paste",
+          providerId: "tycho",
+          title: "Paste",
+          kind: "command",
+          enabled: props.canPaste(),
+          pinEligible: false,
+          rankEligible: false,
+        },
+      ],
+    });
+
+  const invokeBackgroundMenuAction = (action: ActionDescriptor) => {
+    const current = backgroundContextMenu();
+    if (!current) return;
+
+    switch (action.id) {
+      case "tycho.new-file":
+        setBackgroundContextMenu(null);
+        paneStore.setFocusedPane("secondary");
+        paneCommandHandlers.handlers()?.newFile();
+        break;
+      case "tycho.new-folder":
+        setBackgroundContextMenu(null);
+        paneStore.setFocusedPane("secondary");
+        paneCommandHandlers.handlers()?.newFolder();
+        break;
+      case "tycho.paste":
+        setBackgroundContextMenu(null);
+        paneStore.setFocusedPane("secondary");
+        props.onPaste(current.directory);
+        break;
+    }
   };
 
   /** Moves a tab to the primary pane via the tab-strip context menu (appends to the end — no drop-position gesture here). */
@@ -535,43 +1649,132 @@ export function SplitPaneView() {
 
   return (
     <section
+      ref={containerRef}
       class="pane split-pane"
       data-pane="secondary"
+      data-pane-active={
+        paneStore.state.focusedPane === "secondary" ? "true" : "false"
+      }
+      data-drop-active={
+        fileDragState.preview()?.pane === "secondary" ? "true" : "false"
+      }
+      data-file-pane-root={currentPath()}
+      classList={{
+        "has-inspector-rail":
+          settingsStore.state.listerControlLayout === "inspector",
+        "is-focused-pane":
+          isPaneFeedbackVisible() &&
+          paneStore.state.focusedPane === "secondary",
+        "is-file-pane-drop-target":
+          isPaneFeedbackVisible() &&
+          fileDragState.preview()?.pane === "secondary",
+      }}
       tabIndex={0}
       onKeyDown={handleContainerKeyDown}
       onClick={() => {
         setTabContextMenu(null);
         setTabStripContextMenu(null);
+        setBackgroundContextMenu(null);
       }}
-      onMouseDown={() => {
+      onContextMenu={(event) => {
+        // Empty-space right-click: create/paste into this pane's directory.
+        // Row right-clicks call `stopPropagation` upstream, so anything that
+        // reaches here is genuinely background.
+        const target = event.target as HTMLElement;
+        if (target.closest(".file-list-row, .file-list-tab, button, input")) {
+          return;
+        }
+        const directory = currentPath();
+        if (!directory) return;
+        event.preventDefault();
+        paneStore.setFocusedPane("secondary");
+        setTabContextMenu(null);
+        setTabStripContextMenu(null);
+        setBackgroundContextMenu({
+          x: event.clientX,
+          y: event.clientY,
+          directory,
+        });
+      }}
+      onMouseDown={(event) => {
+        suppressMiddleClickAutoscroll(event);
         paneStore.setFocusedPane("secondary");
         typeAheadState.reset();
+        const target = event.target as HTMLElement;
+        if (
+          !target.closest(
+            "button, input, textarea, select, [contenteditable='true']",
+          )
+        ) {
+          containerRef.focus({ preventScroll: true });
+        }
       }}
+      onAuxClick={handlePaneAuxClick}
       onMouseEnter={() => typeAheadState.setHoveredPane("secondary")}
-      onMouseLeave={() =>
-        typeAheadState.state.hoveredPane === "secondary" &&
-        typeAheadState.setHoveredPane(null)
-      }
     >
+      <div
+        class="visually-hidden"
+        data-tree-announcement
+        role="status"
+        aria-live="polite"
+      >
+        {treeAnnouncement()}
+      </div>
+      <div
+        class="visually-hidden"
+        data-lister-announcement
+        role="status"
+        aria-live="polite"
+      >
+        {controller.state.listerAnnouncement}
+      </div>
+      <Show
+        when={
+          isPaneFeedbackVisible() &&
+          fileDragState.preview()?.pane === "secondary"
+        }
+      >
+        <div class="file-pane-drop-feedback" aria-hidden="true">
+          <span class="file-pane-drop-feedback-icon">
+            {fileDragState.current()?.operation === "copy" ? "+" : "↪"}
+          </span>
+          <span class="file-pane-drop-feedback-copy">
+            <strong>
+              {fileDragState.current()?.operation === "copy"
+                ? "Copy here"
+                : "Move here"}
+            </strong>
+            <small>Secondary pane will accept the drop</small>
+          </span>
+        </div>
+      </Show>
+
       <Show when={tabContextMenu() !== null}>
-        <ul
-          class="tree-context-menu"
-          role="menu"
-          style={{
-            left: `${tabContextMenu()!.x}px`,
-            top: `${tabContextMenu()!.y}px`,
+        <ActionMenu
+          actions={rowMenuActions()}
+          position={tabContextMenu()!}
+          onInvoke={invokeRowMenuAction}
+          onDismiss={() => {
+            cancelProviderRequest?.();
+            cancelProviderRequest = null;
+            setProviderResults([]);
+            setTabContextMenu(null);
           }}
-          onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
         >
           <li
             role="menuitem"
             class="tree-context-menu-item"
-            onClick={() => openEntryInNewTab(tabContextMenu()!.entry)}
+            onClick={() => {
+              setTabContextMenu(null);
+              panelStore.setActiveDockModule(
+                panelStore.state.moduleDock.details,
+                "details",
+              );
+            }}
           >
-            Open in New Tab
+            Properties
           </li>
-        </ul>
+        </ActionMenu>
       </Show>
 
       <Show when={tabStripContextMenu() !== null}>
@@ -588,13 +1791,49 @@ export function SplitPaneView() {
           <li
             role="menuitem"
             class="tree-context-menu-item"
-            onClick={() =>
-              moveTabToPrimaryPane(tabStripContextMenu()!.tabId)
-            }
+            onClick={() => moveTabToPrimaryPane(tabStripContextMenu()!.tabId)}
           >
             Move to Primary Pane
           </li>
         </ul>
+      </Show>
+
+      <Show when={backgroundContextMenu() !== null}>
+        <ActionMenu
+          actions={backgroundMenuActions()}
+          position={backgroundContextMenu()!}
+          onInvoke={invokeBackgroundMenuAction}
+          onDismiss={() => setBackgroundContextMenu(null)}
+        />
+      </Show>
+
+      <Show when={settingsStore.state.listerControlLayout === "inspector"}>
+        <ListerChrome
+          surface="rail"
+          activeMode={activeViewMode()}
+          activeSort={controller.activePresentation().sortBy}
+          sortAscending={controller.activePresentation().sortAsc}
+          itemSeparation={controller.activePresentation().itemSeparation}
+          showHidden={controller.activePresentation().showHidden}
+          filterText={controller.activePresentation().filterText}
+          columns={controller.activePresentation().columns}
+          ariaLabel="Split pane content view mode"
+          layout="inspector"
+          visibility={settingsStore.state.listerControlVisibility}
+          onActivate={() => paneStore.setFocusedPane("secondary")}
+          onModeChange={setActiveViewMode}
+          onSortChange={actions.setSortBy}
+          onToggleSortDirection={actions.toggleSortDir}
+          onItemSeparationChange={actions.setItemSeparation}
+          onToggleShowHidden={actions.toggleShowHidden}
+          onFilterChange={actions.setFilterText}
+          onColumnsChange={(columns) => {
+            const activeTabId = tabs.state.activeTabId;
+            if (activeTabId) {
+              tabs.updateTabPresentation(activeTabId, { columns });
+            }
+          }}
+        />
       </Show>
 
       <Show when={tabs.state.tabs.length > 0}>
@@ -660,8 +1899,9 @@ export function SplitPaneView() {
           </For>
           <button
             type="button"
-            class="split-pane-tab-add"
+            class="file-list-tab-add split-pane-tab-add"
             title="New tab"
+            aria-label="New secondary tab"
             onClick={openNewTabAtCurrentPath}
           >
             +
@@ -773,7 +2013,10 @@ export function SplitPaneView() {
                         {segment.label}
                       </button>
                       <Show when={!isLast()}>
-                        <span class="file-list-breadcrumb-sep" aria-hidden="true">
+                        <span
+                          class="file-list-breadcrumb-sep"
+                          aria-hidden="true"
+                        >
                           /
                         </span>
                       </Show>
@@ -784,35 +2027,33 @@ export function SplitPaneView() {
             </div>
           </Show>
 
-          <div
-            class="viewmode-selector"
-            role="group"
-            aria-label="Split pane content view mode"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <For
-              each={
-                [
-                  { value: "list", label: "List" },
-                  { value: "tree", label: "Tree" },
-                  { value: "icon", label: "Icon" },
-                  { value: "grid", label: "Grid" },
-                ] as { value: ViewMode; label: string }[]
-              }
-            >
-              {(mode) => (
-                <button
-                  type="button"
-                  class="viewmode-btn"
-                  classList={{ "is-active": activeViewMode() === mode.value }}
-                  title={`${mode.label} view`}
-                  onClick={() => setActiveViewMode(mode.value)}
-                >
-                  {mode.label}
-                </button>
-              )}
-            </For>
-          </div>
+          <Show when={settingsStore.state.listerControlLayout !== "inspector"}>
+            <ListerChrome
+              activeMode={activeViewMode()}
+              activeSort={controller.activePresentation().sortBy}
+              sortAscending={controller.activePresentation().sortAsc}
+              itemSeparation={controller.activePresentation().itemSeparation}
+              showHidden={controller.activePresentation().showHidden}
+              filterText={controller.activePresentation().filterText}
+              columns={controller.activePresentation().columns}
+              ariaLabel="Split pane content view mode"
+              layout={settingsStore.state.listerControlLayout}
+              visibility={settingsStore.state.listerControlVisibility}
+              onActivate={() => paneStore.setFocusedPane("secondary")}
+              onModeChange={setActiveViewMode}
+              onSortChange={actions.setSortBy}
+              onToggleSortDirection={actions.toggleSortDir}
+              onItemSeparationChange={actions.setItemSeparation}
+              onToggleShowHidden={actions.toggleShowHidden}
+              onFilterChange={actions.setFilterText}
+              onColumnsChange={(columns) => {
+                const activeTabId = tabs.state.activeTabId;
+                if (activeTabId) {
+                  tabs.updateTabPresentation(activeTabId, { columns });
+                }
+              }}
+            />
+          </Show>
 
           <Show when={settingsStore.state.showPathActionButtons}>
             <div class="file-list-breadcrumb-actions">
@@ -853,15 +2094,15 @@ export function SplitPaneView() {
       </Show>
 
       <Show when={state.isLoading}>
-        <div class="file-list-loading">
+        <div class="file-list-loading" role="status">
           <div class="file-list-spinner" />
           <div class="file-list-loading-text">Loading...</div>
         </div>
       </Show>
 
       <Show when={state.loadError}>
-        <div class="file-list-error">
-          <div class="file-list-error-icon">⚠️</div>
+        <div class="file-list-error" role="alert">
+          <ProductIcon icon="warning" size={40} class="file-list-error-icon" />
           <div class="file-list-error-title">Failed to load directory</div>
           <div class="file-list-error-message">{state.loadError}</div>
         </div>
@@ -874,10 +2115,12 @@ export function SplitPaneView() {
           filteredAndSortedEntries().length === 0
         }
       >
-        <div class="file-list-empty">
-          <div class="file-list-empty-icon">
-            {state.entries.length === 0 ? "📁" : "🔍"}
-          </div>
+        <div class="file-list-empty" role="status">
+          <ProductIcon
+            icon={state.entries.length === 0 ? "folder" : "search"}
+            size={48}
+            class="file-list-empty-icon"
+          />
           <div class="file-list-empty-title">
             {state.entries.length === 0 ? "No files" : "No matches"}
           </div>
@@ -888,7 +2131,7 @@ export function SplitPaneView() {
                   ? "This directory is empty"
                   : "File listing only available in Tauri desktop app"
                 : "Enter a path above to browse"
-              : `No files match the filter pattern "${state.filterText}"`}
+              : `No files match the filter pattern "${controller.activePresentation().filterText}"`}
           </div>
         </div>
       </Show>
@@ -902,97 +2145,274 @@ export function SplitPaneView() {
       >
         <Show when={activeViewMode() === "icon"}>
           <div class="icon-canvas-wrap">
-            <div class="icon-canvas">
-              <For each={filteredAndSortedEntries()}>
-                {(entry, index) => (
-                  <div
-                    class={`icon-item${
-                      state.selectedIndex === index() ? " selected" : ""
-                    }${entry.isDirectory ? " is-directory" : ""}`}
-                    data-row-index={index()}
-                    onClick={() => handleRowClick(index(), entry)}
-                    onDblClick={() => handleRowDblClick(entry)}
-                    onContextMenu={(e) => handleRowContextMenu(e, entry)}
+            <For each={presentedEntries().sections}>
+              {(section, sectionIndex) => (
+                <section class="lister-section-content">
+                  <Show
+                    when={
+                      controller.activePresentation().itemSeparation ===
+                      "sections"
+                    }
                   >
-                    <div
-                      class={`file-glyph${entry.isDirectory ? " folder" : ""}`}
-                    >
-                      {entry.isDirectory ? "📁" : "📄"}
+                    <ListerSectionHeader
+                      section={section}
+                      collapsed={isSectionCollapsed(section.kind)}
+                      onToggle={() => toggleSectionCollapsed(section.kind)}
+                    />
+                  </Show>
+                  <Show when={!isSectionCollapsed(section.kind)}>
+                    <div class="icon-canvas">
+                      <For each={section.entries}>
+                        {({ entry }, entryIndex) => {
+                          const index = () =>
+                            sectionRowIndex(sectionIndex(), entryIndex());
+                          return (
+                            <div
+                              class={`icon-item${
+                                isRowSelected(index()) ? " selected" : ""
+                              }${entry.isDirectory ? " is-directory" : ""}`}
+                              data-row-index={index()}
+                              data-file-entry
+                              data-file-path={entry.path}
+                              data-file-directory={entry.isDirectory}
+                              classList={{
+                                "is-file-drop-target": isFileDropTarget(
+                                  entry.path,
+                                ),
+                                "is-file-dragging": isDraggedFile(entry.path),
+                              }}
+                              onPointerDown={(event) =>
+                                beginFileDrag(event, entry, index())
+                              }
+                              onClick={(event) =>
+                                handleRowClick(event, index(), entry)
+                              }
+                              onDblClick={() => handleRowDblClick(entry)}
+                              onContextMenu={(e) =>
+                                handleRowContextMenu(e, entry)
+                              }
+                            >
+                              <div
+                                class={`file-glyph${entry.isDirectory ? " folder" : ""}`}
+                              >
+                                <FileIcon
+                                  name={entry.name}
+                                  isDirectory={entry.isDirectory}
+                                  size={32}
+                                />
+                              </div>
+                              <div class="item-name" title={entry.name}>
+                                {entry.name}
+                              </div>
+                              <div class="item-meta">
+                                {entry.isDirectory
+                                  ? "—"
+                                  : formatSize(entry.size)}
+                              </div>
+                            </div>
+                          );
+                        }}
+                      </For>
                     </div>
-                    <div class="item-name" title={entry.name}>
-                      {entry.name}
-                    </div>
-                    <div class="item-meta">
-                      {entry.isDirectory ? "—" : formatSize(entry.size)}
-                    </div>
-                  </div>
-                )}
-              </For>
-            </div>
+                  </Show>
+                </section>
+              )}
+            </For>
           </div>
         </Show>
 
         <Show when={activeViewMode() === "grid"}>
           <div class="grid-canvas-wrap">
-            <div class="grid-canvas">
-              <For each={filteredAndSortedEntries()}>
-                {(entry, index) => (
-                  <div
-                    class={`grid-card${
-                      state.selectedIndex === index() ? " selected" : ""
-                    }${entry.isDirectory ? " is-directory" : ""}`}
-                    data-row-index={index()}
-                    onClick={() => handleRowClick(index(), entry)}
-                    onDblClick={() => handleRowDblClick(entry)}
-                    onContextMenu={(e) => handleRowContextMenu(e, entry)}
+            <For each={presentedEntries().sections}>
+              {(section, sectionIndex) => (
+                <section class="lister-section-content">
+                  <Show
+                    when={
+                      controller.activePresentation().itemSeparation ===
+                      "sections"
+                    }
                   >
-                    <div
-                      class={`grid-thumb${entry.isDirectory ? " folder" : ""}`}
-                    >
-                      {entry.isDirectory ? "📁" : "📄"}
+                    <ListerSectionHeader
+                      section={section}
+                      collapsed={isSectionCollapsed(section.kind)}
+                      onToggle={() => toggleSectionCollapsed(section.kind)}
+                    />
+                  </Show>
+                  <Show when={!isSectionCollapsed(section.kind)}>
+                    <div class="grid-canvas">
+                      <For each={section.entries}>
+                        {({ entry }, entryIndex) => {
+                          const index = () =>
+                            sectionRowIndex(sectionIndex(), entryIndex());
+                          return (
+                            <div
+                              class={`grid-card${
+                                isRowSelected(index()) ? " selected" : ""
+                              }${entry.isDirectory ? " is-directory" : ""}`}
+                              data-row-index={index()}
+                              data-file-entry
+                              data-file-path={entry.path}
+                              data-file-directory={entry.isDirectory}
+                              classList={{
+                                "is-file-drop-target": isFileDropTarget(
+                                  entry.path,
+                                ),
+                                "is-file-dragging": isDraggedFile(entry.path),
+                              }}
+                              onPointerDown={(event) =>
+                                beginFileDrag(event, entry, index())
+                              }
+                              onClick={(event) =>
+                                handleRowClick(event, index(), entry)
+                              }
+                              onDblClick={() => handleRowDblClick(entry)}
+                              onContextMenu={(e) =>
+                                handleRowContextMenu(e, entry)
+                              }
+                            >
+                              <div
+                                class={`grid-thumb${entry.isDirectory ? " folder" : ""}`}
+                              >
+                                <FileIcon
+                                  name={entry.name}
+                                  isDirectory={entry.isDirectory}
+                                  size={44}
+                                  class="grid-thumb-glyph"
+                                />
+                              </div>
+                              <div class="card-title" title={entry.name}>
+                                {entry.name}
+                              </div>
+                              <div class="card-meta">
+                                {entry.isDirectory
+                                  ? "Folder"
+                                  : formatSize(entry.size)}
+                                {" · "}
+                                {formatModified(entry.modified)}
+                              </div>
+                            </div>
+                          );
+                        }}
+                      </For>
                     </div>
-                    <div class="card-title" title={entry.name}>
-                      {entry.name}
-                    </div>
-                    <div class="card-meta">
-                      {entry.isDirectory ? "Folder" : formatSize(entry.size)}
-                      {" · "}
-                      {formatModified(entry.modified)}
-                    </div>
-                  </div>
-                )}
-              </For>
-            </div>
+                  </Show>
+                </section>
+              )}
+            </For>
           </div>
         </Show>
 
         <Show when={activeViewMode() === "tree"}>
-          <div class="content-tree-wrap">
-            <For each={filteredAndSortedEntries()}>
-              {(entry, index) => (
-                <div
-                  class={`content-tree-row${
-                    state.selectedIndex === index() ? " selected" : ""
-                  }`}
-                  data-row-index={index()}
-                  onClick={() => handleRowClick(index(), entry)}
-                  onDblClick={() => handleRowDblClick(entry)}
-                  onContextMenu={(e) => handleRowContextMenu(e, entry)}
-                >
-                  <span class="content-tree-twisty">
-                    {entry.isDirectory ? "▸" : ""}
-                  </span>
-                  <span
-                    class={`content-tree-icon${
-                      entry.isDirectory ? " folder" : ""
-                    }`}
-                  >
-                    {entry.isDirectory ? "📁" : "📄"}
-                  </span>
-                  <span class="content-tree-name">{entry.name}</span>
-                </div>
-              )}
-            </For>
+          <div class="file-list-table-wrap content-tree-wrap">
+            <table class="file-list-table" aria-label="File tree">
+              <colgroup>
+                <For each={columnOrder()}>
+                  {(column) => (
+                    <col style={{ width: `${columnWidths()[column]}px` }} />
+                  )}
+                </For>
+              </colgroup>
+              <thead>
+                <tr class="file-list-header-row">
+                  <For each={columnOrder()}>
+                    {(column) => {
+                      const isDragging = () => draggingColumn() === column;
+                      const isDropBefore = () =>
+                        columnDropPreview()?.target === column &&
+                        columnDropPreview()?.position === "before";
+                      const isDropAfter = () =>
+                        columnDropPreview()?.target === column &&
+                        columnDropPreview()?.position === "after";
+                      return (
+                        <th
+                          ref={(el) => setColumnHeaderRef(column, el)}
+                          class={`file-list-column file-list-column-${column}${isDragging() ? " is-dragging" : ""}${isDropBefore() ? " is-drop-before" : ""}${isDropAfter() ? " is-drop-after" : ""}`}
+                          onMouseDown={(event) =>
+                            handleColumnMouseDown(column, event)
+                          }
+                        >
+                          <button
+                            type="button"
+                            class={`file-list-column-btn${column === "size" ? " file-list-column-btn-size" : ""}`}
+                            onClick={() => handleSort(column)}
+                          >
+                            <span class="file-list-column-label">
+                              {COLUMN_LABELS[column]}
+                            </span>
+                            {sortArrow(column)}
+                          </button>
+                          <div
+                            class="file-list-resize-handle"
+                            role="separator"
+                            aria-orientation="vertical"
+                            onMouseDown={(event) => beginResize(column, event)}
+                          />
+                        </th>
+                      );
+                    }}
+                  </For>
+                </tr>
+              </thead>
+              <tbody ref={tbodyRef}>
+                <For each={treeRows()}>
+                  {(row) =>
+                    row.type === "group" ? (
+                      <tr
+                        class="content-tree-group-row"
+                        role="row"
+                        data-tree-group={row.group}
+                        data-tree-depth={row.depth}
+                        aria-label={`${row.label}: ${row.count} ${row.count === 1 ? "item" : "items"}`}
+                        onContextMenu={handleTreeGroupContextMenu}
+                      >
+                        {renderTreeNameCell(row)}
+                      </tr>
+                    ) : (
+                      <tr
+                        data-row-index={row.topLevelIndex}
+                        data-row-path={row.entry.path}
+                        data-tree-depth={row.depth}
+                        data-file-entry
+                        data-file-path={row.entry.path}
+                        data-file-directory={row.entry.isDirectory}
+                        aria-level={row.depth + 1}
+                        aria-expanded={
+                          row.entry.isDirectory
+                            ? treeExpandedPaths().has(row.entry.path)
+                            : undefined
+                        }
+                        aria-selected={isTreeRowSelected(row)}
+                        class={`file-list-row content-tree-row${
+                          isTreeRowSelected(row) ? " selected" : ""
+                        }${row.entry.isDirectory ? " is-directory" : ""}`}
+                        classList={{
+                          "is-file-drop-target": isFileDropTarget(
+                            row.entry.path,
+                          ),
+                          "is-file-dragging": isDraggedFile(row.entry.path),
+                        }}
+                        onPointerDown={(event) =>
+                          beginFileDrag(event, row.entry, row.topLevelIndex)
+                        }
+                        onClick={(event) => handleTreeRowClick(event, row)}
+                        onDblClick={() => handleRowDblClick(row.entry)}
+                        onContextMenu={(e) =>
+                          handleRowContextMenu(e, row.entry)
+                        }
+                      >
+                        <For each={columnOrder()}>
+                          {(column) =>
+                            column === "name"
+                              ? renderTreeNameCell(row)
+                              : renderEntryCell(column, row.entry)
+                          }
+                        </For>
+                      </tr>
+                    )
+                  }
+                </For>
+              </tbody>
+            </table>
           </div>
         </Show>
 
@@ -1048,21 +2468,75 @@ export function SplitPaneView() {
                 </tr>
               </thead>
               <tbody ref={tbodyRef}>
-                <For each={filteredAndSortedEntries()}>
-                  {(entry, index) => (
-                    <tr
-                      class={`file-list-row${
-                        state.selectedIndex === index() ? " selected" : ""
-                      }${entry.isDirectory ? " is-directory" : ""}`}
-                      data-row-index={index()}
-                      onClick={() => handleRowClick(index(), entry)}
-                      onDblClick={() => handleRowDblClick(entry)}
-                      onContextMenu={(e) => handleRowContextMenu(e, entry)}
-                    >
-                      <For each={columnOrder()}>
-                        {(column) => renderEntryCell(column, entry)}
-                      </For>
-                    </tr>
+                <For each={presentedEntries().sections}>
+                  {(section, sectionIndex) => (
+                    <>
+                      <Show
+                        when={
+                          controller.activePresentation().itemSeparation ===
+                          "sections"
+                        }
+                      >
+                        <ListerTableSectionHeader
+                          section={section}
+                          columnCount={columnOrder().length}
+                          collapsed={isSectionCollapsed(section.kind)}
+                          prominent={
+                            settingsStore.state.listerControlLayout ===
+                            "section-focus"
+                          }
+                          sortLabel={
+                            COLUMN_LABELS[
+                              controller.activePresentation().sortBy
+                            ]
+                          }
+                          sortAscending={
+                            controller.activePresentation().sortAsc
+                          }
+                          onToggle={() => toggleSectionCollapsed(section.kind)}
+                          onToggleSortDirection={actions.toggleSortDir}
+                        />
+                      </Show>
+                      <Show when={!isSectionCollapsed(section.kind)}>
+                        <For each={section.entries}>
+                          {({ entry }, entryIndex) => {
+                            const index = () =>
+                              sectionRowIndex(sectionIndex(), entryIndex());
+                            return (
+                              <tr
+                                class={`file-list-row${
+                                  isRowSelected(index()) ? " selected" : ""
+                                }${entry.isDirectory ? " is-directory" : ""}`}
+                                data-row-index={index()}
+                                data-file-entry
+                                data-file-path={entry.path}
+                                data-file-directory={entry.isDirectory}
+                                classList={{
+                                  "is-file-drop-target": isFileDropTarget(
+                                    entry.path,
+                                  ),
+                                  "is-file-dragging": isDraggedFile(entry.path),
+                                }}
+                                onPointerDown={(event) =>
+                                  beginFileDrag(event, entry, index())
+                                }
+                                onClick={(event) =>
+                                  handleRowClick(event, index(), entry)
+                                }
+                                onDblClick={() => handleRowDblClick(entry)}
+                                onContextMenu={(e) =>
+                                  handleRowContextMenu(e, entry)
+                                }
+                              >
+                                <For each={columnOrder()}>
+                                  {(column) => renderEntryCell(column, entry)}
+                                </For>
+                              </tr>
+                            );
+                          }}
+                        </For>
+                      </Show>
+                    </>
                   )}
                 </For>
               </tbody>
@@ -1083,11 +2557,12 @@ export function SplitPaneView() {
           </Show>
         </Show>
 
-
         <div class="file-list-footer">
           {filteredAndSortedEntries().length} item
           {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-          {state.selectedIndex !== null ? " · 1 selected" : ""}
+          {state.selectedIndices.length > 0
+            ? ` · ${state.selectedIndices.length} selected`
+            : ""}
         </div>
       </Show>
     </section>

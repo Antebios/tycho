@@ -1,0 +1,467 @@
+import { createEffect } from "solid-js";
+import { commandRegistry } from "./commandRegistry";
+import { paneCommandHandlers } from "./paneCommandHandlers";
+import { panelStore } from "./panelStore";
+import { paneStore } from "./paneStore";
+import { explorerStore } from "./explorerStore";
+import { settingsStore } from "./settingsStore";
+import { settingsDialogState } from "./settingsDialogState";
+import { commandPaletteState } from "./commandPaletteState";
+import { keyboardShortcutsDialogState } from "./keyboardShortcutsDialogState";
+import { terminalStore } from "./terminalStore";
+import { activityHistoryStore } from "./activityHistoryStore";
+import { workspaceStore } from "./workspaceStore";
+import { workspaceProfileActions } from "./workspaceProfileActions";
+import { manageProfilesDialogState } from "./manageProfilesDialogState";
+import { isTauriRuntime } from "../utils/tauri";
+import { appearanceStore } from "./appearanceStore";
+
+let registered = false;
+let profileCommandsWired = false;
+const PROFILE_SWITCH_COMMAND_PREFIX = "profile.switchTo:";
+
+/**
+ * Registers MVP2's default command set into the shared `commandRegistry`
+ * (menu bar / command palette / main toolbar all read from here — see
+ * `docs/MVP2/README.md` §1, §8, §12). Call once at app startup.
+ *
+ * File/Edit commands delegate to `paneCommandHandlers`, populated by the
+ * primary `FileListView` on mount; their `when` predicate disables them
+ * (hidden from the palette, greyed in menus) whenever no pane has
+ * registered yet, e.g. during initial load.
+ */
+export function registerDefaultCommands(): void {
+  if (registered) return;
+  registered = true;
+
+  const pane = () => paneCommandHandlers.handlers();
+
+  commandRegistry.registerAll([
+    // ---- File ----
+    {
+      id: "file.newFile",
+      label: "New File",
+      category: "File",
+      keybinding: "Ctrl+N",
+      when: () => pane() !== null,
+      handler: () => pane()?.newFile(),
+    },
+    {
+      id: "file.newFolder",
+      label: "New Folder",
+      category: "File",
+      keybinding: "Ctrl+Shift+N",
+      when: () => pane() !== null,
+      handler: () => pane()?.newFolder(),
+    },
+    {
+      id: "file.refresh",
+      label: "Refresh",
+      category: "File",
+      keybinding: "F5",
+      when: () => pane() !== null,
+      handler: () => pane()?.refresh(),
+    },
+    {
+      id: "file.quit",
+      label: "Quit",
+      category: "File",
+      keybinding: "Alt+F4",
+      handler: () => {
+        if (isTauriRuntime()) {
+          return void import("@tauri-apps/api/window").then(
+            ({ getCurrentWindow }) => getCurrentWindow().close(),
+          );
+        }
+        window.close();
+      },
+    },
+
+    // ---- Edit ----
+    {
+      id: "edit.undo",
+      label: "Undo",
+      category: "Edit",
+      keybinding: "Ctrl+Z",
+      when: () => activityHistoryStore.canUndo(),
+      handler: () => void activityHistoryStore.undo(),
+    },
+    {
+      id: "edit.redo",
+      label: "Redo",
+      category: "Edit",
+      keybinding: "Ctrl+Shift+Z",
+      when: () => activityHistoryStore.canRedo(),
+      handler: () => void activityHistoryStore.redo(),
+    },
+    {
+      id: "edit.rename",
+      label: "Rename",
+      category: "Edit",
+      keybinding: "F2",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.renameFocused(),
+    },
+    {
+      id: "edit.delete",
+      label: "Delete",
+      category: "Edit",
+      keybinding: "Delete",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.deleteSelected(),
+    },
+    {
+      id: "edit.copy",
+      label: "Copy",
+      category: "Edit",
+      keybinding: "Ctrl+C",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.copySelected(),
+    },
+    {
+      id: "edit.cut",
+      label: "Cut",
+      category: "Edit",
+      keybinding: "Ctrl+X",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.cutSelected(),
+    },
+    {
+      id: "edit.paste",
+      label: "Paste",
+      category: "Edit",
+      keybinding: "Ctrl+V",
+      when: () => pane()?.canPaste() ?? false,
+      handler: () => pane()?.paste(),
+    },
+    {
+      id: "edit.copyPath",
+      label: "Copy Path",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.copyPath("absolute"),
+    },
+    {
+      id: "edit.copyRelativePath",
+      label: "Copy Relative Path",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.copyPath("relative"),
+    },
+    {
+      id: "edit.copyAsName",
+      label: "Copy as Name",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.copyPath("name"),
+    },
+
+    // ---- Selection ----
+    {
+      id: "selection.selectAll",
+      label: "Select All",
+      category: "Selection",
+      keybinding: "Ctrl+A",
+      when: () => pane() !== null,
+      handler: () => pane()?.selectAll(),
+    },
+    {
+      id: "selection.clear",
+      label: "Clear Selection",
+      category: "Selection",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.clearSelection(),
+    },
+
+    // ---- Terminal (§2) ----
+    {
+      id: "terminal.new",
+      label: "New Terminal",
+      category: "Terminal",
+      handler: () => {
+        const profile = settingsStore.getActiveTerminalProfile();
+        return void terminalStore.openTab(explorerStore.state.selectedPath, {
+          shellPath: profile.shellPath,
+          shellArgs: profile.shellArgs,
+        });
+      },
+    },
+
+    // ---- View ----
+    {
+      id: "view.toggleLeftPanel",
+      label: "Toggle Primary Side Bar",
+      category: "View",
+      keybinding: "Ctrl+B",
+      handler: () => panelStore.toggleCollapse("left-sidebar"),
+    },
+    {
+      id: "view.toggleRightPanel",
+      label: "Toggle Secondary Side Bar",
+      category: "View",
+      handler: () => panelStore.toggleCollapse("right-sidebar"),
+    },
+    {
+      id: "view.toggleBottomPanel",
+      label: "Toggle Panel",
+      category: "View",
+      keybinding: "Ctrl+J",
+      handler: () => panelStore.toggleCollapse("bottom"),
+    },
+    {
+      id: "view.toggleSplit",
+      label: "Toggle Split Pane",
+      category: "View",
+      handler: () =>
+        paneStore.state.orientation === "single"
+          ? paneStore.splitVertical(explorerStore.state.selectedPath)
+          : paneStore.closeSplit(),
+    },
+    {
+      id: "view.fileLister.list",
+      label: "File Lister: List View",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setViewMode("list"),
+    },
+    {
+      id: "view.fileLister.tree",
+      label: "File Lister: Tree View",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setViewMode("tree"),
+    },
+    {
+      id: "view.fileLister.icon",
+      label: "File Lister: Icon View",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setViewMode("icon"),
+    },
+    {
+      id: "view.fileLister.grid",
+      label: "File Lister: Grid View",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setViewMode("grid"),
+    },
+    {
+      id: "view.fileLister.sortByName",
+      label: "File Lister: Sort by Name",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("name"),
+    },
+    {
+      id: "view.fileLister.sortByModified",
+      label: "File Lister: Sort by Modified",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("modified"),
+    },
+    {
+      id: "view.fileLister.sortBySize",
+      label: "File Lister: Sort by Size",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("size"),
+    },
+    {
+      id: "view.fileLister.sortByType",
+      label: "File Lister: Sort by Type",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("type"),
+    },
+    {
+      id: "view.fileLister.sortByCreated",
+      label: "File Lister: Sort by Created",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("created"),
+    },
+    {
+      id: "view.fileLister.sortByAccessed",
+      label: "File Lister: Sort by Accessed",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("accessed"),
+    },
+    {
+      id: "view.fileLister.sortByAttributes",
+      label: "File Lister: Sort by Attributes",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setSortBy("attributes"),
+    },
+    {
+      id: "view.fileLister.toggleSortDirection",
+      label: "File Lister: Toggle Sort Direction",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.toggleSortDir(),
+    },
+    {
+      id: "view.fileLister.organizeSections",
+      label: "File Lister: Organize in Sections",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setItemSeparation("sections"),
+    },
+    {
+      id: "view.fileLister.organizeFoldersFirst",
+      label: "File Lister: Organize Folders First",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setItemSeparation("folders-first"),
+    },
+    {
+      id: "view.fileLister.organizeMixed",
+      label: "File Lister: Organize Mixed",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setItemSeparation("mixed"),
+    },
+    {
+      id: "view.fileLister.organizeFilesFirst",
+      label: "File Lister: Organize Files First",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setItemSeparation("files-first"),
+    },
+    {
+      id: "view.fileLister.toggleHiddenItems",
+      label: "File Lister: Toggle Hidden Items",
+      category: "View",
+      keybinding: "Ctrl+H",
+      when: () => pane() !== null,
+      handler: () => pane()?.toggleShowHidden(),
+    },
+    {
+      id: "view.densityCompact",
+      label: "Density: Compact",
+      category: "View",
+      handler: () => settingsStore.setDensity("compact"),
+    },
+    {
+      id: "view.densityComfortable",
+      label: "Density: Comfortable",
+      category: "View",
+      handler: () => settingsStore.setDensity("comfortable"),
+    },
+    {
+      id: "view.densitySpacious",
+      label: "Density: Spacious",
+      category: "View",
+      handler: () => settingsStore.setDensity("spacious"),
+    },
+    {
+      id: "view.openSettings",
+      label: "Open Settings",
+      category: "View",
+      keybinding: "Ctrl+,",
+      handler: () => settingsDialogState.open(),
+    },
+    {
+      id: "appearance.openSettings",
+      label: "Open Appearance Settings",
+      category: "View",
+      handler: () => settingsDialogState.open("appearance"),
+    },
+    {
+      id: "appearance.nextTheme",
+      label: "Select Next Color Theme",
+      category: "View",
+      handler: () => appearanceStore.selectNextTychoTheme(),
+    },
+    {
+      id: "appearance.refreshExternalSource",
+      label: "Refresh External Theme",
+      category: "View",
+      when: () => settingsStore.state.appearance.source === "omarchy",
+      handler: () => void appearanceStore.refreshExternalSource(),
+    },
+    {
+      id: "view.openCommandPalette",
+      label: "Show All Commands",
+      category: "View",
+      keybinding: "Ctrl+Shift+P",
+      handler: () => commandPaletteState.open(),
+    },
+    {
+      id: "help.keyboardShortcuts",
+      label: "Keyboard Shortcuts",
+      category: "Help",
+      handler: () => keyboardShortcutsDialogState.open(),
+    },
+
+    // ---- Workspace Profiles (§4) ----
+    {
+      id: "profile.manage",
+      label: "Manage Profiles...",
+      category: "Profile",
+      handler: () => manageProfilesDialogState.open(),
+    },
+    {
+      id: "profile.newFromCurrentState",
+      label: "New Profile from Current State...",
+      category: "Profile",
+      handler: () => {
+        const name = window.prompt("New profile name (from current state):");
+        if (name && name.trim()) {
+          workspaceProfileActions.createProfileFromCurrentState(name.trim());
+        }
+      },
+    },
+    {
+      id: "profile.newEmpty",
+      label: "New Empty Profile...",
+      category: "Profile",
+      handler: () => {
+        const name = window.prompt("New empty profile name:");
+        if (name && name.trim()) {
+          workspaceProfileActions.createEmptyProfile(name.trim());
+        }
+      },
+    },
+  ]);
+
+  wireDynamicProfileSwitchCommands();
+}
+
+/**
+ * Registers/re-registers one "Switch to Profile: <name>" command per saved
+ * profile, so the Command Palette doubles as a keyboard-only quick-switcher
+ * (§4's "quick-switch keyboard shortcut" acceptance criterion). Re-runs
+ * whenever the profile list changes; stale commands (renamed/deleted
+ * profiles) are unregistered first so the palette never shows ghosts.
+ */
+function wireDynamicProfileSwitchCommands(): void {
+  if (profileCommandsWired) return;
+  profileCommandsWired = true;
+
+  let previousIds: string[] = [];
+
+  createEffect(() => {
+    const names = workspaceStore.listProfiles();
+    const activeName = workspaceStore.getActiveProfileName();
+
+    for (const id of previousIds) {
+      commandRegistry.unregister(id);
+    }
+
+    previousIds = names.map((name) => `${PROFILE_SWITCH_COMMAND_PREFIX}${name}`);
+
+    commandRegistry.registerAll(
+      names.map((name) => ({
+        id: `${PROFILE_SWITCH_COMMAND_PREFIX}${name}`,
+        label:
+          name === activeName
+            ? `Switch to Profile: ${name} (active)`
+            : `Switch to Profile: ${name}`,
+        category: "Profile",
+        handler: () => workspaceProfileActions.switchToProfile(name),
+      })),
+    );
+  });
+}

@@ -1,0 +1,158 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("solid-js/store", () => ({
+  createStore: <T extends object>(initial: T) => {
+    const state = { ...initial };
+    const setState = (update: T | ((current: T) => Partial<T>)) => {
+      Object.assign(
+        state,
+        typeof update === "function" ? update(state) : update,
+      );
+    };
+    return [state, setState];
+  },
+}));
+
+vi.mock("../../src/mainview/state/explorerStore", () => ({
+  explorerStore: { state: { selectedPath: null } },
+}));
+
+vi.mock("../../src/mainview/state/directoryTabsStore", () => ({
+  directoryTabsStore: {
+    getActivePresentation: () => null,
+    state: { activeTabId: null },
+    updateTabPresentation: () => undefined,
+  },
+}));
+
+vi.mock("../../src/mainview/state/filterOptionsStore", () => ({
+  filterOptionsStore: {
+    state: {
+      mode: "regex",
+      caseSensitive: false,
+      wholeWord: false,
+      invert: false,
+    },
+  },
+}));
+
+import {
+  createFileListController,
+} from "../../src/mainview/state/fileListStore";
+import {
+  createDefaultListerPresentationState,
+  type ListerPresentationState,
+} from "../../src/mainview/utils/listerPresentationHelpers";
+
+describe("file-list controller presentation callbacks", () => {
+  it("keeps sort and filter state isolated for same-path active tabs", () => {
+    const presentations = new Map<string, ListerPresentationState>([
+      ["left", createDefaultListerPresentationState()],
+      ["right", createDefaultListerPresentationState()],
+    ]);
+    let activeTabId = "left";
+
+    const controller = createFileListController({
+      getActivePresentation: () => presentations.get(activeTabId) ?? null,
+      updateActivePresentation: (update) => {
+        const current = presentations.get(activeTabId);
+        if (!current) return;
+        presentations.set(activeTabId, { ...current, ...update });
+      },
+    });
+
+    controller.actions.restoreTabViewState();
+    controller.actions.setSortBy("size");
+
+    activeTabId = "right";
+    controller.actions.restoreTabViewState();
+    controller.actions.setFilterText("invoice");
+
+    expect(presentations.get("left")).toMatchObject({
+      sortBy: "size",
+      sortAsc: true,
+      filterText: "",
+    });
+    expect(presentations.get("right")).toMatchObject({
+      sortBy: "name",
+      sortAsc: true,
+      filterText: "invoice",
+    });
+
+    activeTabId = "left";
+    controller.actions.restoreTabViewState();
+    expect(controller.activePresentation()).toMatchObject({
+      sortBy: "size",
+      sortAsc: true,
+      filterText: "",
+    });
+  });
+
+  it("uses the active presentation selector and clears selection on reordering", () => {
+    const presentation = createDefaultListerPresentationState();
+    presentation.filterText = "txt";
+    const controller = createFileListController({
+      getActivePresentation: () => presentation,
+      updateActivePresentation: (update) => Object.assign(presentation, update),
+    });
+
+    controller.actions.restoreTabViewState();
+    controller.actions.setEntries([
+      { name: "zeta", path: "/zeta", isDirectory: true, size: 0, modified: 1, created: 0, accessed: 0, readonly: false },
+      { name: "beta.txt", path: "/beta.txt", isDirectory: false, size: 1, modified: 2, created: 0, accessed: 0, readonly: false },
+      { name: "alpha.txt", path: "/alpha.txt", isDirectory: false, size: 1, modified: 3, created: 0, accessed: 0, readonly: false },
+    ]);
+
+    expect(controller.filteredAndSortedEntries().map((entry) => entry.name)).toEqual([
+      "alpha.txt",
+      "beta.txt",
+    ]);
+
+    controller.actions.selectEntry(0);
+    controller.actions.toggleSortDir();
+
+    expect(controller.filteredAndSortedEntries().map((entry) => entry.name)).toEqual([
+      "beta.txt",
+      "alpha.txt",
+    ]);
+    expect(controller.state.selectedIndex).toBeNull();
+    expect(controller.state.selectedIndices).toEqual([]);
+  });
+
+  it("exposes presented sections while preserving their flat operation order", () => {
+    const presentation = createDefaultListerPresentationState();
+    const controller = createFileListController({
+      getActivePresentation: () => presentation,
+      updateActivePresentation: (update) => Object.assign(presentation, update),
+    });
+
+    controller.actions.setEntries([
+      { name: "folder", path: "/folder", isDirectory: true, size: 0, modified: 1, created: 0, accessed: 0, readonly: false },
+      { name: "file.txt", path: "/file.txt", isDirectory: false, size: 1, modified: 2, created: 0, accessed: 0, readonly: false },
+    ]);
+
+    expect(controller.presentedEntries().sections).toMatchObject([
+      { kind: "directories", label: "Directories", visibleCount: 1 },
+      { kind: "files", label: "Files", visibleCount: 1 },
+    ]);
+    expect(controller.presentedEntries().flatEntries.map(({ entry }) => entry.path)).toEqual([
+      "/folder",
+      "/file.txt",
+    ]);
+  });
+
+  it("clears selection when toggling a tab-owned section collapse state", () => {
+    const presentation = createDefaultListerPresentationState();
+    const controller = createFileListController({
+      getActivePresentation: () => presentation,
+      updateActivePresentation: (update) => Object.assign(presentation, update),
+    });
+
+    controller.actions.selectEntry(0);
+    controller.actions.toggleSectionCollapsed("directories");
+
+    expect(presentation.collapsedSections.directories).toBe(true);
+    expect(controller.state.selectedIndices).toEqual([]);
+    expect(controller.state.selectedIndex).toBeNull();
+  });
+});

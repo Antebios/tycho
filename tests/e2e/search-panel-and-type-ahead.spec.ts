@@ -22,6 +22,9 @@ async function installMockTauri(page: Page) {
       { name: "cherry", path: "/cherry", isDirectory: true, size: 0, modified: 3 },
       { name: "zebra.txt", path: "/zebra.txt", isDirectory: false, size: 5, modified: 4 },
       { name: "script.rs", path: "/script.rs", isDirectory: false, size: 15, modified: 6 },
+      // Shares the "a" prefix with apple.txt — needed to exercise the
+      // multiple-matches-for-one-prefix regression test below.
+      { name: "avocado.txt", path: "/avocado.txt", isDirectory: false, size: 12, modified: 7 },
     ];
     // Only returned by the "inside" query below, to exercise nested/tree results.
     const nestedEntry = {
@@ -30,6 +33,22 @@ async function installMockTauri(page: Page) {
       isDirectory: false,
       size: 8,
       modified: 5,
+    };
+    // A subdirectory of "cherry", used to exercise Tree view's expand/collapse
+    // (a file alone can't be expanded — this gives "cherry" a directory child).
+    const vaultEntry = {
+      name: "vault",
+      path: "/cherry/vault",
+      isDirectory: true,
+      size: 0,
+      modified: 9,
+    };
+    const vaultFile = {
+      name: "treasure.txt",
+      path: "/cherry/vault/treasure.txt",
+      isDirectory: false,
+      size: 3,
+      modified: 10,
     };
     // Fixture "file contents" for content/combined-mode search: files whose
     // content mentions "TODO" (used to test combined name+content search).
@@ -51,7 +70,8 @@ async function installMockTauri(page: Page) {
       if (cmd === "list_directory") {
         const path = args?.path ?? "/";
         if (path === "/") return { path, entries: rootEntries };
-        if (path === "/cherry") return { path, entries: [nestedEntry] };
+        if (path === "/cherry") return { path, entries: [nestedEntry, vaultEntry] };
+        if (path === "/cherry/vault") return { path, entries: [vaultFile] };
         return { path, entries: [] };
       }
       if (cmd === "search_workspace") {
@@ -218,9 +238,8 @@ test("advanced search metadata filters narrow results by entry type and size", a
   await page.getByRole("button", { name: "Files only" }).click();
   await page.getByLabel("Minimum size").fill("18");
   await page.getByLabel("Maximum size").fill("25");
-  await page
-    .getByLabel("Size unit")
-    .selectOption("B");
+  await page.getByRole("button", { name: "Size unit" }).click();
+  await page.getByRole("option", { name: "B", exact: true }).click();
   await page.locator(".search-run-btn").click();
 
   await expect(
@@ -304,4 +323,215 @@ test("type-ahead buffer resets on mouse click so a stale buffer doesn't affect t
   await appleRow.hover();
   await page.keyboard.press("z");
   await expect(page.locator(".file-list-row.selected", { hasText: "zebra.txt" })).toBeVisible();
+});
+
+test("type-ahead keeps working after the mouse leaves the pane (sticky hover), and the status bar shows feedback", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+
+  const cherryRow = page.locator(".file-list-row", { hasText: "cherry" });
+  await cherryRow.hover();
+
+  // Move the mouse away from the file-list pane entirely (e.g. onto the
+  // activity bar) — previously this cleared `hoveredPane` and silently
+  // dropped every subsequent keystroke with zero feedback, which looked
+  // exactly like the app hanging.
+  await page.locator(".activity-bar").hover();
+
+  await page.keyboard.press("c");
+  await page.keyboard.press("h");
+  await page.keyboard.press("e");
+
+  await expect(
+    page.locator(".file-list-row.selected", { hasText: "cherry" }),
+  ).toBeVisible();
+
+  // The status bar shows the live type-ahead buffer as feedback.
+  await expect(page.locator(".status-item-type-ahead")).toContainText(
+    'Find: "che"',
+  );
+  await expect(page.locator(".status-item-type-ahead")).not.toHaveClass(
+    /is-no-match/,
+  );
+});
+
+test("status bar shows a 'no match' indicator when the type-ahead buffer matches nothing", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+
+  const row = page.locator(".file-list-row", { hasText: "cherry" });
+  await row.hover();
+
+  await page.keyboard.press("q");
+  await page.keyboard.press("q");
+  await page.keyboard.press("q");
+
+  await expect(page.locator(".status-item-type-ahead")).toContainText(
+    'Find: "qqq"',
+  );
+  await expect(page.locator(".status-item-type-ahead")).toContainText(
+    "no match",
+  );
+  await expect(page.locator(".status-item-type-ahead")).toHaveClass(
+    /is-no-match/,
+  );
+});
+
+test("typing a prefix shared by multiple entries settles on one match instead of hanging", async ({
+  page,
+}) => {
+  // Regression test for an infinite-loop bug: the type-ahead effect read
+  // `selectedIndex` reactively AND wrote it via `selectEntry`, so when a
+  // buffer (e.g. "a") matched more than one entry ("apple.txt" and
+  // "avocado.txt"), each selection change re-triggered the same effect,
+  // which resolved the *next* match after the new index and selected it,
+  // forever ping-ponging the selection between the two entries and
+  // pegging the main thread — indistinguishable from the app freezing.
+  await installMockTauri(page);
+  await page.goto("/");
+
+  const row = page.locator(".file-list-row", { hasText: "cherry" });
+  await row.hover();
+  await page.keyboard.press("a");
+
+  // If the effect were looping, the page would never settle and this
+  // assertion would time out instead of passing quickly.
+  await expect(page.locator(".status-item-type-ahead")).toContainText(
+    'Find: "a"',
+  );
+  await expect(page.locator(".status-item-type-ahead")).not.toHaveClass(
+    /is-no-match/,
+  );
+  const selected = page.locator(".file-list-row.selected");
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toContainText(/apple\.txt|avocado\.txt/);
+
+  // The page should remain responsive: a follow-up keystroke narrowing the
+  // buffer to "av" must be processed promptly and land on avocado.txt.
+  await page.keyboard.press("v");
+  await expect(
+    page.locator(".file-list-row.selected", { hasText: "avocado.txt" }),
+  ).toBeVisible();
+});
+
+test("tree view mode expands directories in place and shows the same metadata columns as list view", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+
+  // The breadcrumb bar (which hosts the List/Tree/Icon/Grid view mode
+  // buttons) is only rendered for a non-root path, so navigate into
+  // "cherry" first — it has a "vault" subdirectory to exercise expand.
+  await page
+    .locator(".file-list-row", { hasText: "cherry" })
+    .dblclick();
+  await expect(page.locator(".file-list-breadcrumb")).toBeVisible();
+
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.locator(".command-palette");
+  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
+
+  // Metadata columns (Type/Modified/Size) must render for Tree view, same
+  // as List view — previously Tree view only rendered a Name column.
+  await expect(
+    page.locator(".file-list-header-row .file-list-column-type"),
+  ).toBeVisible();
+  await expect(
+    page.locator(".file-list-header-row .file-list-column-modified"),
+  ).toBeVisible();
+  await expect(
+    page.locator(".file-list-header-row .file-list-column-size"),
+  ).toBeVisible();
+
+  const vaultRow = page.locator(".file-list-row", { hasText: "vault" });
+  await expect(vaultRow.locator(".file-list-cell-type")).toContainText(
+    "Folder",
+  );
+
+  // Nothing is expanded yet — the nested "treasure.txt" child isn't rendered.
+  await expect(
+    page.locator(".file-list-row", { hasText: "treasure.txt" }),
+  ).toHaveCount(0);
+
+  // Clicking the twisty (not the row itself) expands "vault" in place and
+  // lazily loads its children, without changing the top-level selection.
+  await vaultRow.locator(".content-tree-twisty").click();
+  const treasureRow = page.locator(".file-list-row", {
+    hasText: "treasure.txt",
+  });
+  await expect(treasureRow).toBeVisible();
+  await expect(treasureRow.locator(".file-list-cell-size")).not.toHaveText(
+    "",
+  );
+
+  // Clicking the twisty again collapses it back.
+  await vaultRow.locator(".content-tree-twisty").click();
+  await expect(
+    page.locator(".file-list-row", { hasText: "treasure.txt" }),
+  ).toHaveCount(0);
+});
+
+test("tree view arrow keys move selection within the tree and expand/collapse the active directory", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+
+  await page.locator(".file-list-row", { hasText: "cherry" }).dblclick();
+  await page.keyboard.press("Control+Shift+P");
+  const palette = page.locator(".command-palette");
+  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
+
+  // Tree mode groups directories before files, so selecting inside.txt first
+  // requires moving up to reach the directory row.
+  const insideRow = page.locator(".file-list-row", { hasText: "inside.txt" });
+  const vaultRow = page.locator(".file-list-row", { hasText: "vault" });
+  const treasureRow = page.locator(".file-list-row", {
+    hasText: "treasure.txt",
+  });
+
+  // Establish focus + a baseline selection by clicking the first row.
+  await insideRow.click();
+  await expect(insideRow).toHaveClass(/selected/);
+
+  // Up moves to "vault" (directory group is above files).
+  await page.keyboard.press("ArrowUp");
+  await expect(vaultRow).toHaveClass(/selected/);
+  await expect(insideRow).not.toHaveClass(/selected/);
+
+  // Right expands "vault" (it's a directory) and reveals its child.
+  await expect(treasureRow).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(treasureRow).toBeVisible();
+  // Right again on an already-expanded directory is a no-op.
+  await page.keyboard.press("ArrowRight");
+  await expect(treasureRow).toBeVisible();
+
+  // Down moves into the now-visible nested child.
+  await page.keyboard.press("ArrowDown");
+  await expect(treasureRow).toHaveClass(/selected/);
+
+  // Left on a file (not a directory) does nothing — still expanded, still on treasureRow.
+  await page.keyboard.press("ArrowLeft");
+  await expect(treasureRow).toBeVisible();
+  await expect(treasureRow).toHaveClass(/selected/);
+
+  // Up moves back to "vault".
+  await page.keyboard.press("ArrowUp");
+  await expect(vaultRow).toHaveClass(/selected/);
+
+  // Left collapses "vault", hiding its child.
+  await page.keyboard.press("ArrowLeft");
+  await expect(treasureRow).toHaveCount(0);
+  // Left again on an already-collapsed directory is a no-op (no error, stays collapsed).
+  await page.keyboard.press("ArrowLeft");
+  await expect(treasureRow).toHaveCount(0);
+  await expect(vaultRow).toHaveClass(/selected/);
 });

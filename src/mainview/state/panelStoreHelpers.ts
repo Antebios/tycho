@@ -16,10 +16,10 @@ export type ViewId =
   | "git"
   | "details"
   | "preview"
-  | "home"
   | "tasks"
+  | "history"
   | "file-list";
-export type ModuleId = Exclude<ViewId, "home" | "file-list">;
+export type ModuleId = Exclude<ViewId, "file-list">;
 
 export interface PanelConfig {
   id: PanelId;
@@ -48,6 +48,7 @@ export const MODULE_IDS: ModuleId[] = [
   "details",
   "preview",
   "tasks",
+  "history",
 ];
 
 export function isModuleDock(value: unknown): value is ModuleDock {
@@ -98,7 +99,7 @@ export function createDefaultPanelState(): PanelState {
       },
       bottom: {
         id: "bottom",
-        title: "Tasks",
+        title: "Terminal",
         dockSide: "bottom",
         visible: true,
         collapsed: false,
@@ -113,6 +114,7 @@ export function createDefaultPanelState(): PanelState {
       details: "right",
       preview: "right",
       tasks: "bottom",
+      history: "right",
     },
     activeByDock: {
       left: null,
@@ -176,8 +178,8 @@ export function mergeStoredPanelState(parsed: unknown): PanelState {
       ...defaults.panels,
       ...candidate.panels,
       // Center panel activeView is app-controlled, not user-persisted.
-      // Always use the current default so stale localStorage never shows
-      // an outdated view (e.g. "home" instead of "file-list").
+      // Always use the current default so a stale localStorage value never
+      // shows an outdated view.
       center: {
         ...(candidate.panels?.center ?? defaults.panels.center),
         activeView: defaults.panels.center.activeView,

@@ -13,6 +13,26 @@ export function buildChildPath(directory: string, name: string): string {
   return `${directory}${separator}${name}`;
 }
 
+/**
+ * Stops Chromium from starting its middle-click *autoscroll* gesture on a file
+ * row.
+ *
+ * Middle-mousedown inside a scrollable region puts Chromium (and therefore
+ * WebView2) into autoscroll mode. It then consumes the matching mouseup to
+ * leave that mode, so no `auxclick` is ever dispatched and our
+ * middle-click-to-open-in-a-new-tab handler silently never runs. Cancelling the
+ * default on the mousedown keeps the gesture ours.
+ *
+ * Only middle-button presses that land on a file entry are suppressed, so
+ * autoscroll still works everywhere else in the pane.
+ */
+export function suppressMiddleClickAutoscroll(event: MouseEvent): void {
+  if (event.button !== 1) return;
+  const target = event.target as HTMLElement | null;
+  if (!target?.closest("[data-file-entry]")) return;
+  event.preventDefault();
+}
+
 /** Return the leaf segment for either POSIX or Windows-style paths. */
 export function getPathLeaf(path: string): string {
   if (!path) return "";

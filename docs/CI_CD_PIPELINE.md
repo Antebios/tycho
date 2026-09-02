@@ -16,22 +16,33 @@ builds; broader automatic test-on-every-commit coverage (`test:rust`,
 ## Current scope ("for now")
 
 - **Platforms:** Arch Linux (AppImage) and Windows 11 (MSI + NSIS installer).
-- **Trigger:** All jobs are `when: manual` — nothing runs automatically yet.
-  Trigger a run from the GitLab UI: **CI/CD → Pipelines → Run pipeline**,
-  then click the manual "▶" play button next to each job once the `test`
-  stage has passed.
+- **Trigger:** `test:frontend` and `build:linux` run automatically; the Windows
+  build remains manual until its runner is available.
 - **Artifacts:** Plain GitLab CI job artifacts (downloadable zip from the
-  pipeline/job page), retained for 2 weeks. No package registry publishing
-  yet.
+  pipeline/job page), retained for 2 weeks. Native bundle metadata, installer
+  filenames, and artifact archive names use `GitVersion_SemVer`. No package
+  registry publishing yet.
 
 Explicitly **out of scope** for this pass (can be added later on request):
+
 - macOS build job.
-- Automatic triggers (on push, on merge request, on tag).
 - Publishing to GitLab's generic package registry or a Release.
 - SAST/dependency scanning (a `.semgrep.yml` is referenced as optional by
   `scripts/validate-ci.sh` but not part of this pipeline yet).
 
 ## Stages and jobs
+
+### `.pre` stage — `get_unique_semversion`
+
+The included `ultimate-auto-semversioning` component runs GitVersion and
+publishes its selected outputs through a dotenv artifact. `GitVersion.yml`
+defines the conventional-commit increment rules. Native builds use
+`GitVersion_SemVer` as the Tauri package version and in GitLab artifact names.
+
+Both native build jobs explicitly list `get_unique_semversion` with
+`artifacts: true` in `needs`. This is required because jobs that use `needs`
+download artifacts only from the jobs named there; omitting the version job
+leaves `GitVersion_SemVer` unset even though it ran in `.pre`.
 
 ### `test` stage — `test:frontend`
 
@@ -48,8 +59,9 @@ bun run test:ts
 Deliberately excludes `bun run test:rust` (needs a Rust toolchain — the
 native build jobs already exercise the Rust side by compiling it) and
 `bun run test:e2e` (Playwright, slower, browser-dependent) to keep this stage
-quick. Both build jobs `needs: [test:frontend]`, so they only become
-available once this passes.
+quick. Both build jobs need `test:frontend`, so they only become available
+once this passes; they also need the GitVersion dotenv artifact as described
+above.
 
 > **Workspace package gotcha (fixed):** `packages/solid-tree/dist` is
 > gitignored (built output, not committed), so a fresh clone/CI checkout has
@@ -108,17 +120,22 @@ Runs on the `docker` runner using the official `archlinux:latest` image.
    Arch image.
 2. Installs Rust via `rustup` and Bun via its official installer script
    (neither ships in the base Arch image).
-3. Runs `NO_STRIP=true bun run tauri build --bundles appimage`.
+3. Verifies `GitVersion_SemVer` is present, then runs `NO_STRIP=true bun run
+  tauri build --bundles appimage` with that value as a Tauri `version` config
+  override.
    - `--bundles appimage` restricts the bundler to AppImage only. The
      project's `tauri.conf.json` has `"targets": "all"`, which would also
      attempt `.deb`/`.rpm` bundles — those need `dpkg-deb`/`rpmbuild`, which
      aren't meaningfully installed (or useful) on an Arch build image, so CI
      narrows the target explicitly instead of installing unrelated
      packaging tools.
-   - `NO_STRIP=true` matches the project's existing `tauri:arch` npm script
-     (see `package.json`) — this env var already existed for local Arch
-     builds before this pipeline was added.
-4. Artifact: `src-tauri/target/release/bundle/appimage/*.AppImage`.
+   - This matches the project's `tauri:arch` Bun script (see `package.json`):
+     `APPIMAGE_EXTRACT_AND_RUN=1` avoids mounting the cached `linuxdeploy`
+     AppImage through FUSE, while `NO_STRIP=true` preserves symbols for local
+     Arch debugging.
+4. Artifact: `src-tauri/target/release/bundle/appimage/*.AppImage`, with the
+  GitVersion SemVer in both the AppImage filename and downloadable artifact
+  archive name.
 
 Cargo registry and `src-tauri/target` are cached, keyed off
 `src-tauri/Cargo.lock`, so repeated manual runs don't recompile every Rust
@@ -134,12 +151,13 @@ registered, this job:
 1. Installs `rustup` (MSVC host triple) and Bun if not already present on the
    runner (idempotent — skips if already installed, so the runner can be
    pre-provisioned to skip this every run).
-2. Runs `bun install --frozen-lockfile` then `bun run build:tauri` (the
-   existing default Tauri build script — no special flags needed; the
-   resulting installer works on Windows 10 and 11 alike, since Tauri doesn't
-   version-gate the bundle by Windows release).
+2. Runs `bun install --frozen-lockfile`, verifies `GitVersion_SemVer`, and
+   passes that version to `bun run tauri build` through a PowerShell-generated
+   Tauri config override. The resulting installer works on Windows 10 and 11
+   alike, since Tauri doesn't version-gate the bundle by Windows release.
 3. Artifacts: `src-tauri/target/release/bundle/msi/*.msi` and
-   `src-tauri/target/release/bundle/nsis/*.exe`.
+   `src-tauri/target/release/bundle/nsis/*.exe`, with the GitVersion SemVer in
+   installer filenames and the downloadable artifact archive name.
 
 WebView2 (required at runtime by any Tauri app on Windows) ships with Windows
 11 by default, so the pipeline does not install it — if the Windows runner
@@ -150,8 +168,9 @@ machine is a stripped-down Windows Server image instead of an actual Windows
 
 Natural next steps, not built yet because they weren't asked for in this
 pass:
-- Switch `build:linux`/`build:windows` to `when: on_success` (or restrict to
-  tags/`main`) once manual runs are validated as reliable.
+
+- Switch `build:windows` to `when: on_success` once its runner is available,
+  or restrict native builds to tags/`main` when a release policy is selected.
 - Add `build:macos` alongside the other two, following the same pattern.
 - Add `test:rust` (`cargo test`) and `test:e2e` (Playwright) as additional
   `test` stage jobs, or as a separate `test:full` stage that only runs on

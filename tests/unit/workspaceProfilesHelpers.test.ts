@@ -1,12 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   createDefaultWorkspaceProfilesState,
+  DEFAULT_PROFILE_ICON,
+  duplicateWorkspaceProfile,
+  ensureDefaultWorkspaceProfile,
   getWorkspaceProfileNames,
   normalizeProfileName,
   normalizeWorkspaceProfilesState,
+  parseImportedProfile,
   removeWorkspaceProfile,
+  renameWorkspaceProfile,
+  serializeProfileForExport,
+  setActiveProfileName,
+  setProfileAppearance,
+  setProfileSettings,
   upsertWorkspaceProfile,
 } from "../../src/mainview/utils/workspaceProfilesHelpers";
+import { WORKSPACE_STATE_VERSION } from "../../src/mainview/utils/workspaceStoreHelpers";
+import {
+  createDefaultSettingsSnapshot,
+  SETTINGS_STATE_VERSION,
+} from "../../src/mainview/utils/settingsStoreHelpers";
+import { createDefaultListerPresentationState } from "../../src/mainview/utils/listerPresentationHelpers";
 
 describe("normalizeProfileName", () => {
   it("trims valid names", () => {
@@ -45,11 +60,15 @@ describe("normalizeWorkspaceProfilesState", () => {
     });
 
     expect(Object.keys(state.profiles)).toEqual(["Docs Focus"]);
-    expect(state.profiles["Docs Focus"]?.snapshot.version).toBe(2);
-    expect(state.profiles["Docs Focus"]?.snapshot.openPaths).toEqual(["/docs"]);
+    expect(state.profiles["Docs Focus"]?.snapshot.version).toBe(
+      WORKSPACE_STATE_VERSION,
+    );
     expect(
-      state.profiles["Docs Focus"]?.snapshot.tabViewState["/docs"],
-    ).toEqual({
+      state.profiles["Docs Focus"]?.snapshot.tabs.map((tab) => tab.path),
+    ).toEqual(["/docs"]);
+    expect(
+      state.profiles["Docs Focus"]?.snapshot.tabs[0]?.presentation,
+    ).toMatchObject({
       sortBy: "size",
       sortAsc: false,
       filterText: "readme",
@@ -66,9 +85,85 @@ describe("normalizeWorkspaceProfilesState", () => {
 
     expect(state).toEqual(createDefaultWorkspaceProfilesState());
   });
+
+  it("adopts the current settings once for legacy profile records", () => {
+    const currentSettings = createDefaultSettingsSnapshot();
+    currentSettings.appearance.themeId = "matte-black";
+    const state = normalizeWorkspaceProfilesState(
+      {
+        profiles: {
+          Legacy: { snapshot: { openPaths: ["/docs"] } },
+        },
+      },
+      currentSettings,
+    );
+
+    expect(state.profiles.Legacy?.settingsSnapshot.appearance.themeId).toBe(
+      "matte-black",
+    );
+    currentSettings.appearance.themeId = "tycho-light";
+    expect(
+      normalizeWorkspaceProfilesState(state, currentSettings).profiles.Legacy
+        ?.settingsSnapshot.appearance.themeId,
+    ).toBe("matte-black");
+  });
+
+  it("migrates stored profile settings to the current schema", () => {
+    const state = normalizeWorkspaceProfilesState({
+      profiles: {
+        Legacy: {
+          snapshot: { openPaths: ["/docs"] },
+          settingsSnapshot: {
+            version: 11,
+            density: "comfortable",
+          },
+        },
+      },
+    });
+
+    const settings = state.profiles.Legacy?.settingsSnapshot;
+    expect(settings?.version).toBe(SETTINGS_STATE_VERSION);
+    expect(settings?.restoreSplitWorkspace).toBe(true);
+    expect(settings?.density).toBe("comfortable");
+    expect(settings?.listerControlLayout).toBe("clean");
+    expect(settings?.listerControlVisibility).toBe("standard");
+    expect(settings?.newTabItemSeparation).toBe("sections");
+  });
 });
 
 describe("workspace profile operations", () => {
+  it("creates and activates the Default profile when no profiles exist", () => {
+    const settings = createDefaultSettingsSnapshot();
+    settings.appearance.themeId = "matte-black";
+
+    const state = ensureDefaultWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      SNAPSHOT,
+      settings,
+      "2026-07-23T00:00:00.000Z",
+    );
+
+    expect(Object.keys(state.profiles)).toEqual(["Default"]);
+    expect(state.activeProfileName).toBe("Default");
+    expect(state.profiles.Default?.snapshot).toEqual(SNAPSHOT);
+    expect(state.profiles.Default?.settingsSnapshot.appearance.themeId).toBe(
+      "matte-black",
+    );
+    expect(state.profiles.Default?.updatedAt).toBe("2026-07-23T00:00:00.000Z");
+  });
+
+  it("does not add Default when a profile already exists", () => {
+    const existing = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Work",
+      SNAPSHOT,
+      "2026-07-23T00:00:00.000Z",
+    );
+
+    expect(ensureDefaultWorkspaceProfile(existing)).toBe(existing);
+    expect(Object.keys(existing.profiles)).toEqual(["Work"]);
+  });
+
   it("upserts normalized profile records", () => {
     const state = upsertWorkspaceProfile(
       createDefaultWorkspaceProfilesState(),
@@ -83,7 +178,9 @@ describe("workspace profile operations", () => {
       "2026-04-28T12:00:00.000Z",
     );
 
-    expect(state.profiles["Docs Focus"]?.snapshot.version).toBe(2);
+    expect(state.profiles["Docs Focus"]?.snapshot.version).toBe(
+      WORKSPACE_STATE_VERSION,
+    );
     expect(state.profiles["Docs Focus"]?.updatedAt).toBe(
       "2026-04-28T12:00:00.000Z",
     );
@@ -135,5 +232,301 @@ describe("workspace profile operations", () => {
     );
 
     expect(getWorkspaceProfileNames(withBeta)).toEqual(["Alpha", "Zeta"]);
+  });
+});
+
+const SNAPSHOT = {
+  version: WORKSPACE_STATE_VERSION,
+  tabs: [
+    {
+      id: "tab-1",
+      path: "/docs",
+      presentation: createDefaultListerPresentationState(),
+    },
+  ],
+  activeTabId: "tab-1",
+  selectedPath: "/docs",
+  favorites: [],
+  recentLocations: [],
+  libraries: [],
+  hiddenLibraryIds: [],
+  split: null,
+};
+
+describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, export/import", () => {
+  it("setActiveProfileName only accepts an existing profile name or null", () => {
+    const withProfile = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+
+    expect(setActiveProfileName(withProfile, "Docs Focus").activeProfileName).toBe(
+      "Docs Focus",
+    );
+    expect(setActiveProfileName(withProfile, null).activeProfileName).toBeNull();
+    // Unknown profile name is rejected (state unchanged).
+    expect(setActiveProfileName(withProfile, "Nope")).toEqual(withProfile);
+  });
+
+  it("removeWorkspaceProfile clears activeProfileName only if the removed profile was active", () => {
+    const withProfile = setActiveProfileName(
+      upsertWorkspaceProfile(
+        createDefaultWorkspaceProfilesState(),
+        "Docs Focus",
+        SNAPSHOT,
+        "2026-07-19T00:00:00.000Z",
+      ),
+      "Docs Focus",
+    );
+
+    const removed = removeWorkspaceProfile(withProfile, "Docs Focus");
+    expect(removed.activeProfileName).toBeNull();
+  });
+
+  it("upsertWorkspaceProfile defaults accentColor/icon and preserves them on re-save", () => {
+    const created = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+    expect(created.profiles["Docs Focus"]?.accentColor).toBeTruthy();
+    expect(created.profiles["Docs Focus"]?.icon).toBeTruthy();
+
+    const withAppearance = setProfileAppearance(created, "Docs Focus", {
+      accentColor: "#123456",
+      icon: "star-full",
+    });
+
+    const resaved = upsertWorkspaceProfile(
+      withAppearance,
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T01:00:00.000Z",
+    );
+    expect(resaved.profiles["Docs Focus"]?.accentColor).toBe("#123456");
+    expect(resaved.profiles["Docs Focus"]?.icon).toBe("star-full");
+  });
+
+  /*
+   * Profiles persisted before the icon-theming sweep hold Material Symbols
+   * ligature names. They migrate to their codicon equivalent rather than
+   * falling back to the default, so a customised profile keeps its identity.
+   */
+  it("setProfileAppearance migrates legacy Material Symbols icon tokens", () => {
+    const created = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+
+    expect(
+      setProfileAppearance(created, "Docs Focus", { icon: "rocket_launch" })
+        .profiles["Docs Focus"]?.icon,
+    ).toBe("rocket");
+    expect(
+      setProfileAppearance(created, "Docs Focus", { icon: "science" }).profiles[
+        "Docs Focus"
+      ]?.icon,
+    ).toBe("beaker");
+    expect(
+      setProfileAppearance(created, "Docs Focus", { icon: "not-an-icon" })
+        .profiles["Docs Focus"]?.icon,
+    ).toBe(DEFAULT_PROFILE_ICON);
+  });
+
+  it("renameWorkspaceProfile moves a profile to a new key, preserving its data", () => {
+    const created = setActiveProfileName(
+      upsertWorkspaceProfile(
+        createDefaultWorkspaceProfilesState(),
+        "Docs Focus",
+        SNAPSHOT,
+        "2026-07-19T00:00:00.000Z",
+      ),
+      "Docs Focus",
+    );
+
+    const renamed = renameWorkspaceProfile(created, "Docs Focus", "Docs V2");
+    expect(Object.keys(renamed.profiles)).toEqual(["Docs V2"]);
+    expect(renamed.profiles["Docs V2"]?.name).toBe("Docs V2");
+    expect(renamed.activeProfileName).toBe("Docs V2");
+  });
+
+  it("renameWorkspaceProfile fails when the source is missing or the target already exists", () => {
+    const created = upsertWorkspaceProfile(
+      upsertWorkspaceProfile(
+        createDefaultWorkspaceProfilesState(),
+        "Docs Focus",
+        SNAPSHOT,
+        "2026-07-19T00:00:00.000Z",
+      ),
+      "Other",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+
+    expect(renameWorkspaceProfile(created, "Missing", "New")).toEqual(created);
+    expect(renameWorkspaceProfile(created, "Docs Focus", "Other")).toEqual(
+      created,
+    );
+  });
+
+  it("duplicateWorkspaceProfile deep-copies the snapshot under a new name", () => {
+    const created = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+
+    const duplicated = duplicateWorkspaceProfile(
+      created,
+      "Docs Focus",
+      "Docs Focus Copy",
+      "2026-07-19T02:00:00.000Z",
+    );
+
+    expect(duplicated.profiles["Docs Focus Copy"]?.snapshot).toEqual(
+      created.profiles["Docs Focus"]?.snapshot,
+    );
+    expect(duplicated.profiles["Docs Focus Copy"]?.snapshot).not.toBe(
+      created.profiles["Docs Focus"]?.snapshot,
+    );
+    expect(duplicated.profiles["Docs Focus Copy"]?.settingsSnapshot).toEqual(
+      created.profiles["Docs Focus"]?.settingsSnapshot,
+    );
+    expect(duplicated.profiles["Docs Focus Copy"]?.settingsSnapshot).not.toBe(
+      created.profiles["Docs Focus"]?.settingsSnapshot,
+    );
+  });
+
+  it("updates only the selected profile's full settings snapshot", () => {
+    const created = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+    const settings = createDefaultSettingsSnapshot();
+    settings.appearance.themeId = "matte-black";
+    settings.density = "comfortable";
+    settings.listerControlLayout = "balanced";
+    settings.listerControlVisibility = "expanded";
+    settings.newTabItemSeparation = "mixed";
+
+    const updated = setProfileSettings(created, "Docs Focus", settings);
+    expect(
+      updated.profiles["Docs Focus"]?.settingsSnapshot.appearance.themeId,
+    ).toBe("matte-black");
+    expect(updated.profiles["Docs Focus"]?.settingsSnapshot.density).toBe(
+      "comfortable",
+    );
+    expect(
+      updated.profiles["Docs Focus"]?.settingsSnapshot.listerControlLayout,
+    ).toBe("balanced");
+    expect(
+      updated.profiles["Docs Focus"]?.settingsSnapshot.listerControlVisibility,
+    ).toBe("expanded");
+    expect(
+      updated.profiles["Docs Focus"]?.settingsSnapshot.newTabItemSeparation,
+    ).toBe("mixed");
+  });
+
+  it("duplicateWorkspaceProfile fails if the source is missing or target already exists", () => {
+    const created = upsertWorkspaceProfile(
+      createDefaultWorkspaceProfilesState(),
+      "Docs Focus",
+      SNAPSHOT,
+      "2026-07-19T00:00:00.000Z",
+    );
+
+    expect(duplicateWorkspaceProfile(created, "Missing", "New", "t")).toEqual(
+      created,
+    );
+    expect(
+      duplicateWorkspaceProfile(created, "Docs Focus", "Docs Focus", "t"),
+    ).toEqual(created);
+  });
+
+  it("serializeProfileForExport / parseImportedProfile round-trip a profile", () => {
+    const withAppearance = setProfileAppearance(
+      upsertWorkspaceProfile(
+        createDefaultWorkspaceProfilesState(),
+        "Docs Focus",
+        SNAPSHOT,
+        "2026-07-19T00:00:00.000Z",
+      ),
+      "Docs Focus",
+      { accentColor: "#123456", icon: "star-full" },
+    );
+    const settings = createDefaultSettingsSnapshot();
+    settings.listerControlLayout = "section-focus";
+    settings.listerControlVisibility = "expanded";
+    settings.newTabItemSeparation = "folders-first";
+    const created = setProfileSettings(withAppearance, "Docs Focus", settings);
+
+    const exported = serializeProfileForExport(created.profiles["Docs Focus"]!);
+    const parsed = parseImportedProfile(exported);
+
+    expect(parsed?.name).toBe("Docs Focus");
+    expect(parsed?.accentColor).toBe("#123456");
+    expect(parsed?.icon).toBe("star-full");
+    expect(parsed?.snapshot.tabs.map((tab) => tab.path)).toEqual(["/docs"]);
+    expect(parsed?.settingsSnapshot).toEqual(
+      created.profiles["Docs Focus"]?.settingsSnapshot,
+    );
+  });
+
+  it("migrates an imported legacy profile into tab-owned presentation", () => {
+    const settings = createDefaultSettingsSnapshot();
+    settings.newTabItemSeparation = "files-first";
+    settings.viewModeByPath = { "/docs": "icon" };
+
+    const parsed = parseImportedProfile(
+      JSON.stringify({
+        name: "Legacy Docs",
+        settingsSnapshot: settings,
+        snapshot: {
+          version: 4,
+          openPaths: ["/docs"],
+          activePath: "/docs",
+          tabViewState: {
+            "/docs": {
+              sortBy: "modified",
+              sortAsc: false,
+              filterText: "report",
+            },
+          },
+        },
+      }),
+    );
+
+    expect(parsed?.snapshot).toMatchObject({
+      version: WORKSPACE_STATE_VERSION,
+      activeTabId: "tab-1",
+      tabs: [
+        {
+          id: "tab-1",
+          path: "/docs",
+          presentation: {
+            viewMode: "icon",
+            itemSeparation: "files-first",
+            sortBy: "modified",
+            sortAsc: false,
+            filterText: "report",
+            showHidden: false,
+          },
+        },
+      ],
+    });
+  });
+
+  it("parseImportedProfile rejects malformed or incomplete JSON", () => {
+    expect(parseImportedProfile("not json")).toBeNull();
+    expect(parseImportedProfile("{}")).toBeNull();
+    expect(parseImportedProfile(JSON.stringify({ name: "X" }))).toBeNull();
   });
 });

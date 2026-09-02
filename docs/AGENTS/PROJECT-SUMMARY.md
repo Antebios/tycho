@@ -22,7 +22,11 @@ Tycho is a cross-platform file manager for power users, built around extensibili
 
 ## Current Scope
 
-- Work is still targeting MVP1
+- MVP1 and MVP2 are complete. No new implementation milestone is selected;
+  choose and scope the next effort from `docs/ROADMAP.md`.
+- MVP2 includes a delivered declarative extension workflow for color and icon
+  themes: local `.vsix` import and opt-in Open VSX browsing. It does not run
+  extension code and is not the MVP3 plugin runtime.
 - Keep changes incremental and reviewable
 - Do not treat MVP3 plugin/runtime work as active scope unless the task explicitly asks for it
 

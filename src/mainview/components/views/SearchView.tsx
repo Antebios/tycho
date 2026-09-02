@@ -19,6 +19,8 @@ import {
   formatResultSize,
 } from "../../utils/searchFilterHelpers";
 import { formatModified } from "../../utils/formatters";
+import { Select } from "../Select";
+import { FileIcon } from "../FileIcon";
 import "./SearchView.css";
 
 interface ContentMatchGroup {
@@ -386,24 +388,18 @@ export function SearchView(): JSX.Element {
                     )
                   }
                 />
-                <select
+                <Select
                   class="search-metadata-unit-select"
-                  aria-label="Size unit"
+                  ariaLabel="Size unit"
                   value={searchStore.state.sizeUnit}
-                  onChange={(e) =>
-                    searchStore.setSizeUnit(
-                      (e.target as HTMLSelectElement).value as
-                        | "B"
-                        | "KB"
-                        | "MB"
-                        | "GB",
-                    )
+                  options={SIZE_UNITS.map((unit) => ({
+                    value: unit,
+                    label: unit,
+                  }))}
+                  onChange={(value) =>
+                    searchStore.setSizeUnit(value as "B" | "KB" | "MB" | "GB")
                   }
-                >
-                  <For each={SIZE_UNITS}>
-                    {(unit) => <option value={unit}>{unit}</option>}
-                  </For>
-                </select>
+                />
               </div>
 
               <div class="search-metadata-row">
@@ -503,9 +499,11 @@ export function SearchView(): JSX.Element {
                                 )
                               }
                             >
-                              <span class="search-result-icon">
-                                {match.isDirectory ? "📁" : "📄"}
-                              </span>
+                              <FileIcon
+                                name={match.name}
+                                isDirectory={match.isDirectory}
+                                class="search-result-icon"
+                              />
                               <span class="search-result-name">
                                 {match.name}
                               </span>
@@ -552,7 +550,10 @@ export function SearchView(): JSX.Element {
                               class="search-result-group-header"
                               title={group.path}
                             >
-                              <span class="search-result-icon">📄</span>
+                              <FileIcon
+                                name={group.name}
+                                class="search-result-icon"
+                              />
                               <span class="search-result-name">
                                 {group.name}
                               </span>

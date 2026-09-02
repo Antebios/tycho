@@ -76,9 +76,22 @@ Current configuration:
 Preferred:
 
 - `@tauri-apps/api` for calling Rust commands and app APIs
+- `@tauri-apps/plugin-dialog` for explicit user-initiated native file/folder
+  selection; keep filesystem mutation in typed Rust commands
 - `@tauri-apps/plugin-opener` only where needed
 
-### Extension Runtime Direction (MVP3)
+### Declarative Theme Extensions (MVP2)
+
+- Rust owns `.vsix` extraction, installed-extension storage, Open VSX requests,
+	and file reads for extension assets; frontend code receives typed results via
+	explicit Tauri commands.
+- `ureq` with Rustls platform verification is the registry client. Preserve
+	OS-trust-store certificate validation; do not add an insecure TLS bypass.
+- Extension handling is limited to declarative color/file/product-icon theme
+	contributions. Do not execute extension JavaScript or add a general plugin
+	host as part of this workflow.
+
+### Executable Extension Runtime Direction (MVP3)
 
 Preferred:
 
@@ -202,6 +215,7 @@ Dependencies:
 - `solid-js`
 - `solid-icons`
 - `@tauri-apps/api`
+- `@tauri-apps/plugin-dialog`
 - `@tauri-apps/plugin-opener`
 - `tailwindcss`
 - `@tailwindcss/vite`

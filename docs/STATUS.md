@@ -1,10 +1,963 @@
 # Tycho Status
 
-- Active milestone: MVP2 (Base File Manager Hardening) — see `docs/MVP2/README.md`
+- Startup splash screen (August 17, 2026): implemented as a portable Tauri
+  two-window lifecycle. A compact, offline static splash is visible while the
+  explicitly labelled primary window initializes; after the Solid shell's
+  first frame, Rust shows and focuses the primary window and closes the splash.
+  The display-only splash version is `0.1.0-alpha-mvp2`; package and release
+  versions remain `0.1.0`. Focused notifier tests, Rust tests, and a fresh
+  Windows `build:tauri` producing MSI and NSIS bundles pass. Windows
+  development-launch acceptance passed August 18: the splash appeared first,
+  transferred focus to the main window, and closed cleanly. Packaged Windows
+  acceptance passed August 25: the splash presentation, focus transfer,
+  taskbar behavior, and reduced-motion state all behaved correctly. Packaged
+  Linux AppImage acceptance passed August 31 on Omarchy/Hyprland 0.56.2 at
+  1.6 display scale: compositor events and a monitor recording captured the
+  painted splash before it closed, followed by the mapped and focused main
+  window. Testing exposed that hidden WebKitGTK renderers can suspend
+  `requestAnimationFrame`; startup completion now retains the frame callback
+  but adds a one-shot 250 ms fallback, while Rust's eight-second recovery
+  deadline remains unchanged. Linux reduced-motion and macOS acceptance remain
+  open before this behavior can be described as accepted on every platform.
+  On August 25, the focused Windows
+  lister suite passed 36/36 after reviewed Clean and Section Focus baselines
+  were refreshed, two stale Tree interactions were moved to the consolidated
+  Command Palette path, and the full configured Edge suite passed 153/153.
+  A release executable also launched without a console error before the later
+  observed packaged acceptance. See
+  `docs/PLANS/STARTUP-SPLASH-SCREEN.md`.
+- Open standalone workstream: **Cross-Platform Action Providers**, selected August 13,
+  2026. Phases 0 through 2 are complete. Phase 3 Linux implementation and
+  real-host acceptance are complete: GIO registered applications appear in a tokenized
+  **Open With** submenu, and declarative KDE service-menu desktop files from
+  XDG user/system locations appear in a tokenized **KDE Services** submenu in
+  both listers. KDE commands are parsed into structured argv and never passed
+  through a shell; dynamic Dolphin plugins, terminal wrappers, DBus activation,
+  and unsupported field codes are excluded. Settings reports GIO/KDE runtime
+  availability and does not offer Native presentation for either provider.
+  Focused frontend provider/menu tests pass. GIO acceptance is complete. On
+  August 31, native Omarchy/Hyprland acceptance verified user and system
+  provenance, user-over-system filename precedence, MIME/protocol/count
+  filtering, single-file, directory, and multi-selection marker invocation,
+  exclusion of unsafe fixtures, and changed-selection rejection before process
+  spawn. The browser stale-action flow also passed in both panes with focus
+  restoration and the safe reopen prompt. macOS Services is unimplemented
+  pending a separately scoped AppKit host.
+  Phase 0 delivered the maintained plan,
+  ADR-019, provider-neutral TypeScript contracts, and an isolated Windows
+  Shell helper proof. Native single-file, same-parent multi-file, ZIP extraction dispatch,
+  third-party invocation, watchdog termination, and restart acceptance passed
+  on Windows 11. Phase 1 delivered a shared provider-neutral menu and
+  app-owned provider, profile-owned Context Menu preferences, and bounded
+  asynchronous provider coordination.
+  Portable ZIP Extract Here, native-picker Extract to..., collision-safe
+  generated-folder extraction, and Compress to ZIP are
+  available through the Tycho menus with hardened Rust extraction/compression
+  boundaries, request-scoped cancellation, throttled progress, partial-output
+  cleanup, dual-pane destination refresh, and preflight Extract Here conflict
+  choices for Keep Both, Replace, Skip, or Cancel. Phase 2, the production Windows
+  Shell provider, began with a lazy, version-negotiated sidecar supervisor,
+  bounded restart circuit, kill-on-close Job Object containment,
+  short protocol and interactive-menu watchdogs, graceful-shutdown/kill-reap
+  fallback, availability command with path-free,
+  typed diagnostic codes and a nonblocking busy fallback, and session-bound
+  native-menu IPC command. Cancelled and failed native menus recycle their
+  helper immediately. A successful native Shell command keeps its isolated
+  helper alive for Windows-owned modeless UI, then recycles it before the next
+  native request or when Tycho exits. Foreground-permission and malformed
+  descriptor-response failures also immediately retire the helper before
+  contributing to its bounded restart circuit. Both row
+  menus now append a profile-gated, opaque **System actions...** entry through
+  the shared broker. Native-mode presentation and safe HMENU translation are
+  accepted on Windows. A session-bound, read-only `describeMenu`
+  IPC endpoint now returns validated simple top-level Shell labels while always
+  retaining the complete native fallback. Enabled descriptors now receive
+  opaque, expiring, one-time tokens which invoke only the retained helper
+  session and then recycle it; abandoned sessions are reaped after 30 seconds.
+  Before invoking a translated action, the helper canonicalizes the active
+  selection and rejects it if it no longer matches the descriptor session.
+  Opening the full native fallback also invalidates any retained descriptor
+  tokens and starts a fresh helper containment session.
+  Consumed, expired, or invalidated translated-action tokens now return a
+  typed unavailable result; Tycho restores focus to the originating pane and
+  prompts the user to reopen the menu without exposing Shell details.
+  UI-hosting canonical verbs, including **Properties**, remain available only
+  through the complete native **System actions...** menu.
+  For a single filesystem item, the helper detects the canonical `properties`
+  verb and opens the Windows-owned sheet with `SHObjectProperties`, preserving
+  the selected item context rather than translating it into a Tycho action.
+  Tycho-rendered and Hybrid menus now show eligible token-bound leaves while
+  retaining **System actions...** for the full Windows menu; translated action
+  invocation in both panes and Hybrid acceptance passed August 16.
+  On August 25, installed-build testing exposed that asynchronous Windows
+  descriptors could move and widen the already-open rendered menu. The shared
+  menu now establishes its position, width, and viewport-bounded height from
+  the initial action set; later provider actions append inside that fixed,
+  scrollable surface. User screenshots after the fix confirmed that the menu
+  remains anchored while Windows actions arrive. Tycho-rendered and Hybrid are
+  intentionally equivalent for the currently delivered Windows action set:
+  both include safe translated actions and **System actions...**. Hybrid's
+  planned pinned, learned, and promoted ordering remains unimplemented Phase 4
+  work; the persisted promoted-slot limit is not yet consumed by menu-model
+  construction.
+  Tycho-rendered fallback acceptance
+  passed August 16 for normal and Shift menus on `Archive.zip`; the long Shift
+  menu scrolls to its **System actions...** entry before opening the native
+  Windows menu. On August 16, user acceptance also confirmed that selecting
+  **Properties** from that full native menu opens the correct usable Windows
+  Properties dialog. Native popup placement converts WebView client coordinates to
+  physical desktop coordinates using the Tauri client-area origin and display
+  scale, so it opens at the pointer on high-DPI displays. Manual Shift-menu
+  acceptance completed August 15 on the
+  same `Archive.zip` test file: normal activation reached `QueryContextMenu`
+  with `queryFlags=0x0`; Shift activation propagated `extended=true` through
+  every boundary, sampled `physicalShift=true`, and reached
+  `QueryContextMenu` with `CMF_EXTENDEDVERBS` (`queryFlags=0x100`). The Shift
+  legacy menu added **Open in new process**, which the normal native menu did
+  not contain. The app-owned Tycho menu is intentionally unchanged. An opt-in,
+  development-only, path-free trace remains available through
+  `localStorage["tycho.windowsShellTrace"] = "1"`; no behavior change or
+  further modifier fallback was necessary.
+  Platform-neutral KDE coverage verifies user-over-system filename
+  precedence, protocol/count filtering, rejected terminal and DBus services,
+  malformed quoting, unsupported field codes, shell wrappers, and one-time or
+  expired invocation tokens. The maintained Omarchy checklist has exact
+  disposable fixtures and cleanup; its native KDE discovery/invocation gate
+  passed August 31, and all temporary fixtures were removed afterward without
+  modifying the installed Ghostty service menu.
+  On August 17, manual Phase 2 failure-matrix acceptance passed: descriptor
+  expiry safely rejected stale translated actions and restored pane focus;
+  ZIP, text, and folder selections retained usable **System actions...**
+  fallbacks in Native, Tycho-rendered, and Hybrid modes; cancellation left
+  later menus responsive; and an elevation-sensitive action did not hang or
+  crash Tycho. UX feedback from this pass is deferred to a separate work item.
+  A packaged Tycho-rendered request exposed one post-acceptance defect: the
+  console-subsystem helper allocated a visible terminal that reported
+  `0x800700E8` as its protocol pipe closed. The supervisor now starts the
+  helper with `CREATE_NO_WINDOW`; production MSI and NSIS bundles build
+  successfully. On August 17, the updated installed application was accepted
+  without admin rights: a Tycho-rendered right-click showed no terminal window.
+  Real-filesystem ZIP acceptance passed August 25 in a disposable workspace:
+  extraction variants, compression, collision handling, secondary-pane use,
+  responsive progress, and cancellation cleanup behaved correctly without
+  leaving staging directories or partial ZIP output. See
+  `docs/PLANS/ACTION-PROVIDERS.md`.
+- MVP2 (Base File Manager Hardening) remains complete. This standalone
+  post-MVP2 effort does not start the MVP3 executable plugin runtime.
 - MVP1: Complete. Stage 1 complete; Stage 2 complete; Stage 3 complete (including multi-select/range-select, added July 17, 2026); Stage 4 complete (panel, workspace/tab, per-tab view state, snapshot migration, named workspace profiles + user-facing profile UI all implemented). GUI re-skin Phase 1 (visual parity) complete; GUI re-skin Phase 2 (new functionality) complete and user-confirmed, including split-pane toolbar unification, column parity, last-tab close, and resizable split divider.
-- MVP2 scope: functional menu bar, real terminal panel, non-blocking file-op UX (toasts/undo/trash/conflict-resolution), activity history/notification center with configurable retention and undo-from-history, customizable activity bar (hide/reorder/icon), user-configurable main toolbar, VS Code-style workspace profile management (create/rename/duplicate/delete/export/import), basic per-profile settings framework, file/folder metadata panel, explorer side-panel sections (Home/Favorites/Tree/Recent), richer configurable status bar, file-tree expand/collapse bug fix, command palette, general UI/UX polish. Not yet started.
-- Overall status: In progress
-- Last reviewed: July 18, 2026
+- MVP2 scope: functional menu bar, real terminal panel, non-blocking file-op UX (toasts/undo/trash/conflict-resolution), activity history/notification center with configurable retention and undo-from-history, customizable activity bar (hide/reorder/icon), user-configurable main toolbar, VS Code-style workspace profile management (create/rename/duplicate/delete/export/import), basic per-profile settings framework, file/folder metadata panel, explorer side-panel sections (Home/Favorites/Tree/Recent), richer configurable status bar, file-tree expand/collapse bug fix, command palette, and general UI/UX polish are **complete** across all 11 MVP2 phases. See `docs/MVP2/README.md` for the completed milestone record.
+- MVP2 §5 Basic Per-Profile Settings Framework is implemented: complete per-profile settings snapshots, semantic themes, Dense Power User/Tycho Light/Matte Black built-ins, System mode, local data-only theme packs, and live read-only Omarchy synchronization. The formerly open unphased §12 Main Toolbar customization is now delivered: per-profile settings support toolbar visibility, icon-only/icon-and-label display, action visibility, reorder, and reset via Settings → Main Toolbar (schema v14). Help → Keyboard Shortcuts is a registry-backed shortcut reference. Phase 11 added shared keyboard-focus visibility, consistent modal focus containment/Escape dismissal, and status/alert semantics for primary file-list, split-pane, preview, and explorer state feedback. Final local evidence: TypeScript, 597 frontend unit tests, 148 `solid-tree` tests, 107 Rust tests, strict Clippy, production build, and `git diff --check` pass. Windows browser-platform validation is now complete: `bunx playwright test --project=edge --workers=4` passed with 138/138 tests on August 5, 2026 after trace-led updates to three brittle E2E assertions. The manual checklist is retained in `docs/HANDOFF/SESSION-RESUME.md`.
+- Overall status: Complete — 11 of 11 phases complete. MVP2 Phase 10 began
+  July 31 with the Batch Rename vertical slice: planner-backed preview,
+  preflight collision checks, sequential typed rename execution, and one
+  undo/history entry. The primary and split listers now route batch rename
+  through the same focused-pane command boundary. The Linux GIO-backed Open
+  With chooser likewise works from either lister, with per-profile remembered
+  extension associations, OS-default fallback, and File Operations management.
+  User-reported manual Linux acceptance passed July 31, including secondary
+  multi-selection, batch rename with a custom separator, and Open With.
+  The Windows Edge follow-up has passed and is now documented evidence rather
+  than an open blocker.
+- The experimental copy-only macOS external drag-out bridge remains deferred
+  and incomplete until a real Mac validation host is available. It is not an
+  active work item for the current session.
+- File Lister delivery (July 31, 2026): ADR-018's composable multi-mode File
+  Lister is complete. Clean, Balanced, Section Focus, and Inspector share one
+  pane-aware controller and tab-owned presentation model; List/Icon/Grid and
+  nested Tree render Directories/Files groups without exposing synthetic rows
+  to file operations. Settings schema v13 adds profile-owned lister layout,
+  visibility, defaults, and split-restoration behavior; Workspace schema v6
+  persists stable tab records and an optional normalized split workspace.
+  Focused evidence includes 33 lister Chromium E2E tests, 18 file-operation
+  E2E tests, and four selected-layout visual baselines. User-reported manual
+  acceptance passed on Linux and Windows, including native and dot-prefixed
+  hidden entries on Windows. ADR-018, `docs/ARCHITECTURE.md`, and the user
+  manual retain the lasting contract; the completed implementation plan and
+  acceptance checklists were retired to Git history on August 12, 2026.
+- File Lister presentation refinement (August 12, 2026): the first standalone
+  post-ADR-018 enhancement now restores the selected rendering concepts'
+  distinct information hierarchy without changing lister state or commands.
+  Clean uses compact View and Sort/Organization capsules backed by the complete
+  shared options dialog; Balanced keeps the adaptive inline command bar;
+  Section Focus moves sort direction into prominent Directories/Files headers;
+  and Inspector is a collapsible vertical rail beside each pane. Responsive
+  collapse and split-pane ownership remain pane-local. TypeScript and all 31
+  non-visual File Lister Chromium E2E tests pass on Linux; the four maintained
+  Edge/Windows selected-layout snapshots still require refresh and approval on
+  the configured Windows browser host.
+- Privileged filesystem operations are not implemented: Tycho's file-manager
+  commands run as the desktop user. Future work is documented in
+  `docs/ROADMAP.md`; it requires an explicit, narrowly scoped authorization
+  helper rather than running the application as root.
+- Last reviewed: August 13, 2026
+
+## ✅ Declarative Theme Extensions — Phases 5 and 6 Delivered (July 29, 2026)
+
+The VS Code theme-extension workstream now delivers the Phase 5 offline store
+and Phase 6 opt-in Open VSX browsing workflow. **Settings → Extensions** can
+install, list, and uninstall declarative color/icon-theme extensions from a
+local `.vsix` or Open VSX. Installed contributions appear in Appearance and
+are automatically applied on installation. Extension JavaScript is never
+executed.
+
+- Backend: hardened `.vsix`/ZIP extractor (`src-tauri/src/vsix.rs`) + on-disk
+  store with per-file sanitisation (`src-tauri/src/extensions.rs`), plus the
+  native `openvsx.rs` network boundary. Contributions are **declarative only**
+  — an extension `main` is parsed but never executed.
+- Frontend: `extensionStore.ts` dispatches icon contributions to the icon-theme
+  store and color themes through a new VS Code → Tycho color adapter
+  (`vscodeThemeAdapter.ts`), merged into the Appearance picker. Extension icon
+  sources are refreshed reactively and discarded on uninstall.
+- Registry browsing: off by default; constrained Open VSX category search;
+  visible download/registration feedback; automatic selection of the first
+  contributed color, file-icon, and product-icon themes; explicit uninstall.
+- Network boundary: HTTPS required other than exact loopback registries,
+  same-origin API/metadata requests, bounded redirects and payloads, platform
+  trust-store certificate validation, and a narrowly scoped official Open VSX
+  artifact-host redirect exception. No certificate bypass exists.
+- Extraction: archive count is bounded at 16,000 entries to accommodate large
+  icon themes, while per-entry, total-size, compression-ratio, path, symlink,
+  and content checks remain enforced.
+- Phase 7 extension/theming validation is complete: 548 frontend unit tests,
+  148 `solid-tree` unit tests, 111 Rust tests, and 93 deterministic Edge E2E
+  tests pass. The E2E suite includes registry IPC stubbing rather than live
+  Open VSX requests, plus appearance picker `None` and persistence coverage.
+  TypeScript checks, the production `build:tauri` (MSI and NSIS), diagnostics,
+  and `git diff --check` are clean. This validation workstream preceded the
+  completed MVP2 product phases 10 and 11.
+
+## ✅ Fonts Vendored Locally / ADR Numbering Repaired (July 27, 2026)
+
+Groundwork for the icon-theming framework. Two independent cleanups, no
+user-facing feature change.
+
+- **Offline rendering fixed.** `index.html` pulled Inter, JetBrains Mono, Space
+  Grotesk and Material Symbols Outlined from the Google Fonts CDN with no
+  subsetting, so a cold offline launch of a *desktop* app rendered fallback
+  text and no icons at all. Fonts are now vendored through Fontsource and
+  bundled by Vite; no CDN reference survives in `index.html`, `src/`, or the
+  build output.
+  - Families are Fontsource's variable builds, so the CSS names gained a
+    `Variable` suffix (`"Inter Variable"`, `"JetBrains Mono Variable"`,
+    `"Material Symbols Outlined Variable"`), each with the old name retained as
+    a fallback. Three rules hardcoded the CDN spelling; `.file-tree-icon` and
+    `.explorer-location-icon` were missed on the first pass, which rendered
+    every Explorer sidebar icon as literal ligature text. All three now resolve
+    through a single `--font-icon` token so they cannot drift apart again.
+  - `appearanceStore.applyResolvedTheme` inline-styles `--font-ui` /
+    `--font-mono` onto `<html>` and therefore outranks the stylesheet; its
+    hardcoded defaults were extracted to `DEFAULT_UI_FONT_STACK` /
+    `DEFAULT_MONO_FONT_STACK` and updated to match `src/App.css`. Left as-is,
+    fonts would have reverted the moment a user switched color theme.
+  - Space Grotesk was loaded but referenced nowhere in `src/` (only in the
+    `docs/renderings/` mockups), so it was dropped rather than vendored.
+  - Bundled font weight is ~1.0 MB, of which 748 KB is Material Symbols. That
+    file disappears once icons move to Iconify SVG data.
+- **Duplicate ADR numbers repaired.** `docs/DECISIONS.md` carried two ADR-012
+  and two ADR-013 headings, so a reference like "see ADR-013" identified two
+  different decisions. The older record kept each number:
+  - ADR-012 Linux Explorer Discovery Uses GIO → **ADR-015**
+  - ADR-013 Explorer Sidebar Sections Are Platform-Owned → **ADR-016**
+  - ADR-012 (Extension API Strategy), ADR-013 (Theming & Preference
+    Extensibility) and ADR-014 (Libraries) are unchanged.
+  - Every cross-reference was reclassified by context across `docs/`,
+    `src-tauri/`, `src/`, and `tests/`. ADR numbers now run 001–016 with no
+    gaps or duplicates.
+  - `scripts/validate-ci.sh` gained a guard that fails the pipeline if any ADR
+    number is ever duplicated again.
+
+## ✅ Editable Libraries in the Explorer Sidebar (July 25, 2026)
+
+The Libraries section is now user-editable without giving up the
+platform-owned catalog from ADR-016. The backend still publishes the machine's
+`*.library-ms` descriptors; the frontend overlays workspace state on top of
+them (ADR-014).
+
+- Users can create custom libraries — flat collections of files and folders
+  gathered from anywhere — from the Libraries section "+" button or from
+  `Add to Library ▸ New Library…` in the tree and file-list context menus.
+  Members are never moved or copied.
+- Custom libraries can be renamed and removed, and members can be added or
+  removed from the file list (`Add to Library` / `Remove from Library`).
+- Pre-defined libraries can be removed with `Remove from Libraries`. This
+  hides the entry in Tycho only; the `.library-ms` file is never touched, and
+  `Restore Default Libraries` brings every hidden entry back.
+- A library is an expandable branch addressed by `tycho://library/<id>`, in the
+  same virtual-path family as `tycho://trash`. Ids are stable slugs, so
+  renaming a library does not invalidate a persisted path.
+- New `list_paths` Tauri command stats an explicit set of paths and returns
+  them as one directory listing, sorted directories-first; members that no
+  longer exist are skipped rather than failing the call.
+- Workspace snapshots moved to `WORKSPACE_STATE_VERSION` 4, adding `libraries`
+  and `hiddenLibraryIds`. The v3 → v4 migration defaults both to empty, so
+  library state travels with workspace profiles.
+- Tags — a complementary, many-to-many way to organize files — are specified as
+  future work in `docs/MVP4/README.md`.
+
+### Follow-up fixes (July 26, 2026)
+
+Three gaps reported against the first cut are now closed:
+
+- **Libraries expand in the sidebar.** Library rows were leaves, so a library
+  could never be opened from the tree and a newly added folder produced no
+  visible change. They are now branches whose children are their directory
+  members, fetched with `list_paths`.
+- **The tree refreshes in place.** Rebuilding the explorer drops a library's
+  cached children whenever its membership changed and re-fetches them
+  immediately, so an already-expanded library picks up a new folder without
+  being collapsed first.
+- **Pre-defined libraries are editable.** Adding to one "adopts" it: an
+  override entry keyed by the platform id is seeded with the folder the
+  platform resolved and then extended, so the row keeps its contents and gains
+  the same rename/add/remove menu as a custom library. `Reset Library to
+  Default` deletes the override and restores the platform row. Nothing is ever
+  written to `.library-ms`.
+
+## ✅ Windows Explorer Sidebar + Platform-Owned Sections (July 24, 2026)
+
+The Explorer sidebar section catalog moved from the frontend to Rust, and a
+Windows catalog was added alongside the existing Linux one (ADR-016).
+
+- `get_sidebar_locations` now returns
+  `SidebarLocationsSnapshot { platform, sections[], warning }`. Every section
+  declares `id`, `label`, `source` (`platform` | `workspace`) and
+  `hideWhenEmpty`; the frontend renders the list verbatim instead of owning a
+  hard-coded order and label table.
+- Windows shows Places · Quick Access · This PC · Network · Cloud Storage ·
+  Libraries · Linux · Recent · Recycle Bin. Cloud Storage, Libraries, and Linux
+  are hidden when empty. Linux keeps Places · Favorites · Devices · Network ·
+  Recent · Trash, and unsupported platforms fall back to Places · Favorites ·
+  Recent · Trash.
+- `sidebar_locations_windows.rs` reads logical drives with Explorer-style
+  `Label (C:)` names plus capacity, mapped network drives with their UNC
+  target, OneDrive roots, `*.library-ms` descriptors, and WSL distributions
+  from the `Lxss` registry key. A polling observer watches the drive bitmask
+  and mapped-share fingerprint every 1.5 s and emits
+  `sidebar-locations-changed`.
+- Quick Access is the existing Favorites section under the Windows name, plus a
+  hover/focus pin toggle on user folders, cloud roots, and libraries. Drives
+  render an inline capacity bar that turns red below 10% free.
+- Persisted `collapsedSections` records are now merged over defaults rather
+  than discarded on shape mismatch, so catalog changes never reset the sidebar.
+- Fixed: the list view's empty state ignored virtual Trash and showed
+  "No files" instead of "Trash is empty".
+- macOS remains on the generic fallback catalog; a dedicated catalog
+  (Locations, iCloud Drive) is documented but not implemented.
+
+## ✅ Internal File Transfer Foundation (July 23–24, 2026)
+
+Implemented file/folder drag-and-drop within the primary file panel and in
+both directions across a vertical or horizontal split view.
+
+- Plain drag moves; Ctrl/Cmd+drag copies. Dragging past the window edge hands
+  the gesture off to the platform-native external drag-out path (currently
+  Windows-only); holding Alt hands off immediately without leaving the window.
+- Browser-native text selection is suppressed from initial pointer-down
+  through drop/cancel (including movement before the 8px activation
+  threshold), so dragging across names and table cells never paints a text
+  selection behind the drag ghost.
+- Dragging a selected row carries the complete multi-selection; dragging an
+  unselected row carries only that entry. The secondary pane now has matching
+  Ctrl/Cmd toggle-selection and Shift range-selection behavior.
+- List, Tree, Icon, and Grid entries expose shared DOM drop metadata. Folders
+  accept drops into themselves, while pane backgrounds target the directory
+  currently displayed by that pane. Regular files reject drops.
+- A shared `fileDragState.ts` module owns the manual pointer gesture, 8px
+  activation threshold, cross-pane hit testing, Escape cancellation, drag
+  ghost, and destination preview. This follows the reliable manual-pointer
+  tab-drag precedent instead of HTML5 DnD.
+- Drag transfers reuse the existing copy/cut command, conflict dialog,
+  activity history, and undo/redo construction. Both visible pane listings
+  refresh after mutations so source and destination update together.
+- Ctrl/Cmd+C, Ctrl/Cmd+X, Ctrl/Cmd+V, and Ctrl/Cmd+A are pane-aware in split
+  mode. A click in the secondary lister focuses it, secondary selections can
+  be copied or cut, and paste targets the focused pane's displayed directory
+  instead of falling through to the primary lister.
+- Primary and secondary tab strips both expose a matching `+` action that
+  opens and activates another tab at that pane's current directory.
+- Middle-clicking a directory in either pane opens and activates it in a new
+  tab. Pane-level event delegation keeps this behavior consistent across
+  List, Tree, Icon, and Grid views without affecting middle-clicks on files.
+- The focused split pane now has a persistent accent frame plus highlighted
+  tab/footer chrome. During file drag, the valid destination pane receives a
+  stronger accent wash and a centered `Move here`/`Copy here` callout; after
+  drop, that destination becomes the focused pane for subsequent commands.
+- Pane feedback is a per-profile General setting (settings schema version 9),
+  enabled by default and never shown with only one file lister open. Users can
+  disable it or choose a custom feedback color; the default follows the live
+  semantic theme accent, including System/Omarchy/theme-pack changes.
+- Keep Both conflict names increment deterministically (`name (1)`,
+  `name (2)`, `name (3)`) for files and folders. Existing numbered names
+  continue their counter rather than becoming nested forms such as
+  `name (1) (1)`, and batch transfers run sequentially so concurrent target
+  checks cannot allocate the same suffix.
+- Rust transfer safety now canonicalizes source/destination paths, rejects
+  missing/non-directory targets, rejects folder-to-self/descendant transfers,
+  prevents overwrite-self data loss, and treats same-directory moves as safe
+  no-ops.
+- Verification: TypeScript clean; 343/343 frontend unit tests; 63/63 Rust
+  tests; focused Playwright file-operation suite 11/11 on Chromium for the
+  drag foundation, plus the pane-aware keyboard clipboard regression 1/1.
+
+## ✅ Linux Wayland External Drag-Out (July 25, 2026)
+
+Tycho uses the GTK
+3 drag APIs already present in Tauri's Linux backend to expose canonical local
+paths as `text/uri-list` and `text/plain;charset=utf-8` from the live WebKit
+widget. The implementation is Linux-target-gated; the existing Windows OLE
+`CF_HDROP` source remains unchanged.
+
+- The native command now resolves the Tauri GTK window on its owning main
+  thread and runs the GTK drag lifecycle there, avoiding X11 input simulation
+  and the previously rejected GPL Wayland-only plugin.
+- URI creation is unit-tested for percent encoding. TypeScript type checks and
+  unit tests are clean; focused Rust external-drag tests and library Clippy are
+  clean.
+- Manual Omarchy/Hyprland validation has passed for the exercised external
+  drag-and-drop scenarios. No X11-specific source is needed: GTK supplies the
+  appropriate backend for the active Linux display protocol.
+
+## 🚧 macOS External Drag-Out (July 25, 2026)
+
+An experimental, target-gated AppKit bridge now creates copy-only
+`NSDraggingSession` file drags from Tauri's native content view. It exports
+canonical local file URLs through AppKit's pasteboard writer and refuses to
+synthesize pointer input: a valid live left-button event is required. The
+bridge and its Objective-C source compile only for macOS; Linux and Windows
+packages do not link or execute it.
+
+Runtime validation on macOS is still required before this can be advertised as
+supported. Verify edge and Alt handoff, multi-file drag, cancellation, Finder,
+desktop, and an editor target on a real macOS machine.
+
+The drag assist now re-hit-tests the stationary pointer every auto-scroll
+animation frame, preventing the stale destination-preview bug. A cancelled
+native drag now shows an informational toast rather than being silently lost.
+
+## ✅ Drag Assists: Edge Auto-Scroll + Spring-Loaded Folders
+
+Closed the two remaining drag-and-drop follow-ups, so a destination that is
+off-screen or nested is reachable without dropping the files somewhere
+temporary first. Both assists run for internal drags and for OS-originated
+drags, in either pane, in all four view modes.
+
+- **Edge auto-scroll.** Holding the pointer inside a 48px hot zone at the top
+  or bottom of a pane's scroller scrolls it, ramping linearly from 1 to 18
+  pixels per animation frame with edge proximity. On a pane too short to hold
+  two full hot zones they are halved rather than allowed to overlap, which
+  would otherwise let the top zone win everywhere and make the list scroll only
+  upward.
+- The scroller is found by walking up from the hit-tested element to the
+  nearest vertically scrollable ancestor, stopping at `[data-file-pane-root]`.
+  That covers `.file-list-table-wrap`, `.icon-canvas-wrap`, and
+  `.grid-canvas-wrap` without each view opting in, and stops a drag over one
+  pane from scrolling the shell around it.
+- **Spring-loaded folders.** Resting on a directory row for 700ms opens it:
+  Tree view expands the row in place, every other view mode navigates the pane
+  (the same path as double-clicking that row). The countdown restarts whenever
+  the hovered folder changes and is cancelled on drop, Escape, and drag-leave.
+- A folder never springs open twice in a row, the pane background never springs
+  (it is already the open directory), and a folder that is part of the drag is
+  refused by the same `isInvalidFileDrop` guard used for drops.
+- Both assists live in `fileDragState.ts` behind pure, unit-testable helpers
+  (`resolveDragScrollStep`, `findDragScrollContainer`,
+  `resolveHoverExpandTarget`). Panes register their spring-load action through
+  `configureHoverExpand(pane, handler)`, mirroring the existing
+  `configure`/`configureOsDrag` pattern, so the state module stays free of
+  Tauri and component imports.
+- Verification: TypeScript clean; 373/373 frontend unit tests (+17); 69/69 Rust
+  tests; clippy clean; Playwright 76/76 (+4 in `tests/e2e/drag-assist.spec.ts`).
+
+The stale auto-scroll preview and silent cancellation issues have been
+addressed. The remaining drag inventory and
+structural debt are in the "Unresolved Issues Carried Forward" section of
+[HANDOFF/SESSION-RESUME.md](HANDOFF/SESSION-RESUME.md).
+
+## ✅ MVP2 §5: Per-Profile Settings + Cross-Platform Theming
+
+Implemented the canonical [Cross-Platform Theming Architecture](THEMING.md):
+
+- Added a versioned data-only theme contract, complete semantic token resolver,
+  Dense Power User/Tycho Light/Matte Black registry, root token application,
+  and semantic xterm palette.
+- Upgraded settings to schema version 9 and made complete normalized settings
+  snapshots profile-owned across save/load/duplicate/import/export, including
+  one-time adoption for legacy profiles.
+- Added System light/dark reactivity, the Appearance settings experience,
+  local safe/atomic theme-pack management, and shared appearance commands.
+- Added a Rust Omarchy parser and a debounced watcher that observes atomic
+  active-theme swaps, retains the last valid in-session palette on errors, and
+  supports explicit refresh.
+- Verification: TypeScript clean; 335/335 frontend unit tests; 56/56 Rust tests;
+  production Rust Clippy clean; production web build clean; full 63/63
+  Playwright regression passes with the documented Chromium workaround.
+  Manual dark/light Omarchy switching remains a final cross-environment
+  verification item.
+
+## ✅ MVP2 Phase 9: Workspace Profile Management UX (July 19, 2026)
+
+Built a full VS Code-style profile management workflow on top of the
+existing MVP1 Stage 4 named-profile persistence (§4).
+
+- **`workspaceProfilesHelpers.ts`**: added `activeProfileName` tracking
+  and per-profile `accentColor`/`icon` fields (curated 8-color/8-icon
+  constant sets); new pure functions `renameWorkspaceProfile`,
+  `duplicateWorkspaceProfile`, `setActiveProfileName`,
+  `setProfileAppearance`, `serializeProfileForExport`,
+  `parseImportedProfile`. 17 new unit tests, all passing.
+- **`workspaceStore.ts`**/**`workspaceProfileActions.ts`**: new
+  rename/duplicate/export/import/setAppearance/setActiveProfile actions;
+  `deleteProfile` now returns `{ deleted, fallbackProfile }` so deleting
+  the active profile auto-switches to a sane fallback (blocked entirely
+  when it's the only remaining profile).
+- **Default profile initialization**: new installations and existing/corrupt
+  empty profile collections now create and activate a `Default` profile from
+  the current workspace and settings snapshots before normalized state is
+  persisted.
+- **New UI**: `ProfileSwitcher.tsx` (header dropdown showing the active
+  profile's accent dot/icon/name, with a menu to switch or open
+  management) replaces the old inline save/load/delete controls in
+  `Header.tsx`; `ManageProfilesView.tsx` (new dedicated dialog) provides
+  full CRUD — create from current state or empty, inline rename/
+  duplicate, two-click delete confirmation with fallback-switch,
+  per-profile accent-color/icon pickers, export (JSON download) and
+  import (with automatic name de-duplication, e.g. "Work" → "Work (2)").
+- **Command palette quick-switch (§4 + §8)**:
+  `wireDynamicProfileSwitchCommands()` in `registerDefaultCommands.ts`
+  reactively registers one "Switch to Profile: X" command per saved
+  profile (kept in sync as profiles are added/renamed/removed), plus
+  static `profile.manage`/`profile.newFromCurrentState`/`profile.newEmpty`
+  commands — satisfies the keyboard-only quick-switch acceptance criterion.
+- **Testing**: new `tests/e2e/profile-management.spec.ts` (5 tests:
+  create-activates, rename+duplicate, delete-confirm+fallback,
+  export/import de-dup, command-palette quick-switch); rewrote the
+  pre-existing profile test in `workspace-persistence.spec.ts` to match
+  the new UI. Debugged a Playwright strict-mode violation caused by
+  `hasText` substring-matching profile-icon `<option>` text inside each
+  row's `<select>` (e.g. an icon named "work" matched a filter for
+  profile "Work" on an unrelated row) — fixed by adding a stable
+  `data-profile-name` attribute to each row and matching on that instead
+  of free-text row content.
+- **Verification**: `bun run typecheck` clean; `bun run test:ts` 319/319;
+  `bun run build` clean; `cargo build`/`cargo test` (50/50)/`cargo clippy`
+  clean; full Playwright E2E suite 52/52 passing (chromium workaround,
+  msedge unavailable in this sandbox).
+
+## ✅ MVP2 Phase 8: Preview Pane Polish + Copy Path Variants + Type-Ahead (July 19, 2026)
+
+Extended `PreviewView.tsx`, added Copy Path/Relative Path/as Name actions,
+and confirmed type-ahead already satisfies §17 (§15, §16, §17).
+
+- **Rust backend**: `FilePreview` enum gained `Markdown` and `Media`
+  variants; `read_file_preview_impl` now returns `Markdown` for `.md`/
+  `.markdown` files and `Media` (base64 data URL, size-capped at 32MB) for
+  recognized audio (mp3/wav/ogg/flac/m4a) and video (mp4/webm/mov)
+  extensions via new `guess_media_mime()`/`is_markdown_ext()` helpers. 6
+  new Rust unit tests added, all passing.
+- **`PreviewView.tsx`**: renders markdown via `marked` + `DOMPurify`-
+  sanitized `innerHTML`, and media via native `<video>`/`<audio controls>`
+  elements. New CSS in `src/App.css` for markdown/media preview styling.
+- **Copy Path variants (§16)**: new pure helper module
+  `src/mainview/utils/copyPathHelpers.ts` (`buildCopyPathText`,
+  `toRelativePath`), unit-tested (11 tests). Wired into the file-list row
+  context menu, the secondary (split) pane's row context menu (which also
+  had a pre-existing bug fixed — right-clicking a *file* row did nothing
+  at all, since the menu was gated to directories only), and the Edit
+  menu/command palette via the Phase 0 command registry
+  (`edit.copyPath`/`edit.copyRelativePath`/`edit.copyAsName`).
+- **Type-ahead (§17)**: confirmed already fully implemented from earlier
+  work (hover-based activation, buffer/idle-reset/cycling) — an
+  intentional prior UX decision, not a gap needing further work.
+- **Verification**: `bun run typecheck` clean; `bun run test:ts` 310/310;
+  `bun run build` clean; `cargo build`/`cargo test` (50/50)/`cargo clippy`
+  clean (one pre-existing unrelated warning); full Playwright E2E suite
+  47/47 passing (chromium workaround, msedge unavailable in this sandbox).
+
+## ✅ MVP2 Phase 7: Metadata Panel + Extra File List Columns (July 19, 2026)
+
+Fleshed out the `details` activity-bar module into a real metadata/
+properties panel and added optional file-list columns (§6, §19).
+
+- **`DetailsView.tsx` rewritten** from an 11-line placeholder into a full
+  panel: single-selection view (path, type, size, created/modified/
+  accessed timestamps, read-only attribute), on-demand recursive
+  folder-size calculation (cancellable, per-path in-flight state so
+  switching selection doesn't lose an in-progress calculation), and a
+  multi-select aggregate view (file/folder counts, total known size,
+  "Calculate Folder Sizes" button).
+- **Backend**: `FileEntry` extended with `created`/`accessed`/`readonly`;
+  new `compute_path_metadata`/`cancel_path_metadata` async Tauri commands.
+- **New optional file-list columns**: Created, Accessed, Attributes —
+  configurable visibility/order per profile via a new "File List Columns"
+  Settings category (checkboxes + reorder buttons + "Reset to Defaults"),
+  backed by `settingsStore.state.fileListColumns` (a single ordered
+  `ColumnKey[]` list; schema bumped 5→6). Column rendering added to both
+  the primary (`FileListView.tsx`) and secondary/split (`SplitPaneView.tsx`)
+  panes for parity.
+- **New "Properties" context-menu entry** on file list rows, opening the
+  Details panel for the current selection.
+- Owner/group metadata deferred (needs more cross-platform design work);
+  tracked as a future enhancement, not a blocker.
+- **Bug found and fixed while adding E2E coverage for this phase (not a
+  regression from this phase's own changes — confirmed pre-existing back
+  to the last commit)**: clicking any activity-bar button that changes
+  the active module in a dock (e.g. Git, Details, Preview, Search) was
+  unconditionally clearing the file list's current selection and
+  re-fetching the directory, even for docks with no relationship to the
+  file list. Root cause: `panelStore.ts`'s `toggleModule`/`openModule`/
+  `setActiveDockModule`/`moveModule` applied their computed next-state via
+  a single `setState(wholeNewObject)` call built from spreading the
+  entire top-level `PanelState`. Even though unrelated leaf values were
+  unchanged, replacing whole nested objects this way defeated Solid
+  store's structural-sharing/fine-grained-update guarantees enough that
+  downstream reactive subscribers (here, `FileListView.tsx`'s effect
+  watching `explorerStore.state.selectedPath`) spuriously re-ran. Fixed by
+  applying each of those four setters via targeted, path-based `setState`
+  calls (matching the pattern already used by `toggleVisible`/
+  `toggleCollapse`/`setSize`/`setDock`) instead of one bulk object
+  replacement. Verified via a regression E2E test (folded into the Phase 7
+  suite) that selection now survives switching activity-bar modules.
+- **Tests**: `tests/unit/fileListColumnsHelpers.test.ts` (18 tests, new);
+  `tests/e2e/metadata-panel-columns.spec.ts` (4 tests, new, covering
+  single-select metadata, folder-size compute+cancel, the Properties
+  context-menu entry, and the Settings column toggle).
+- **Verified**: `bun run typecheck`, `bun run test:ts` (299/299),
+  `bun run build`, `cargo build`/`cargo test` (44/44)/`cargo clippy`, and
+  the full Playwright E2E suite (43/43, chromium workaround) all clean.
+
+## ✅ MVP2 Phase 6: Explorer Side Panel Favorites/Recent + Directory Hotlist (July 19, 2026)
+
+### Linux-native unified explorer follow-up
+
+- Replaced the detached active-folder tree and shortcut cards with one inline
+  tree ordered Places, Favorites, Devices, Network, Recent, and Trash.
+- Added a platform-neutral sidebar IPC contract. Linux Places use Home plus
+  valid XDG user directories; mounted local and path-backed network locations
+  use GIO `GVolumeMonitor` and refresh through a debounced Tauri event.
+- Added live XDG configuration monitoring, namespaced duplicate-path nodes,
+  lazy inline folder expansion, loaded-subtree reconciliation, active-device
+  removal fallback to Home, and honest empty states.
+- Trash is now a virtual browse-and-restore view on FreeDesktop Linux and
+  Windows. It uses opaque `trash`-crate IDs to restore the selected item even
+  when multiple deleted items share an original path; it does not expose a
+  Trash implementation directory or provide empty/permanent-delete actions.
+- The Linux observers now retain the GIO volume monitor for the GTK main-loop
+  lifetime and watch the XDG configuration directory. This continues to work
+  when `user-dirs.dirs` is created later or atomically replaced by a settings
+  tool, rather than only when that file already existed at startup.
+- Omarchy's `udiskie`/UDisks2 stack remains the automount owner. Tycho only
+  observes mounts and does not make direct UDisks calls.
+- Favorites, Recent, and hotkey persistence formats remain unchanged; legacy
+  collapsed-section keys migrate to the new section model.
+
+Replaced the explorer side panel's hardcoded placeholder Pinned/Recent
+data with real, user-driven Favorites and Recent Locations, plus a
+Directory Hotlist keyboard-shortcut feature (§7, §18).
+
+- **New `explorerFavoritesHelpers.ts`** (pure, unit-tested, 22 tests):
+  favorites normalize/toggle/remove/hotkey-assignment (with conflict
+  detection), Recent Locations MRU push (capped at 20, deduped), and
+  section-building/merging helpers.
+- **`WorkspaceSnapshot` bumped 2→3**: added `favorites`/`recentLocations`
+  fields, migrated via the existing versioned-migration pattern — both
+  now persist per profile automatically, same as everything else captured
+  by a workspace snapshot.
+- **`workspaceStore.ts`** gained `toggleFavorite`/`removeFavorite`/
+  `setFavoriteHotkey`/`recordRecentLocation` actions; `explorerStore.ts`
+  gained `allSections()`, which reactively merges the filesystem-derived
+  sections with live Pinned/Recent sections at render time (no change to
+  the existing async section-build lifecycle), and wired `selectPath()`
+  to record recent locations on every navigation.
+- **`FileTreeView.tsx`**: removed the hardcoded "Pin Home"/"Recent: Home"
+  placeholder data; tree/section-item context menu gained "Add/Remove
+  Favorites", "Assign Keyboard Shortcut…", and "Clear Keyboard Shortcut".
+- **Directory Hotlist**: fixed `Ctrl+Alt+<letter-or-digit>` hotkey
+  namespace (chosen so it never collides with any existing app shortcut
+  by construction) — assign from a pinned favorite's context menu, global
+  listener in `WorkspaceShell.tsx` navigates directly to the folder,
+  conflicting assignments are rejected with a toast naming the
+  already-assigned favorite.
+- **Scope note:** section collapse/expand state persistence remains a
+  single global `localStorage` key rather than per-profile (pre-existing
+  pattern, not changed this phase — low-risk, documented deviation).
+- Verified: `bun run typecheck` clean, `bun run test:ts` 281/281,
+  `cargo build`/`clippy` clean (no Rust changes), `bun run build` clean,
+  full E2E suite 39/39 (chromium workaround) including 4 new tests in
+  `favorites-hotlist.spec.ts` (pin/unpin, recent-locations population,
+  hotkey assign + navigate, hotkey conflict detection).
+
+## ✅ MVP2 Phase 5: Customizable Activity Bar + Status Bar (July 19, 2026)
+
+Made the left-gutter Activity Bar fully user-customizable and replaced the
+fully-static status bar footer with a real, segmented, data-driven one.
+
+- **New `activityBarConfigHelpers.ts`** (pure, unit-tested): per-module
+  hide/unhide, reorder (up/down), icon override from a curated 15-icon
+  set, and a self-healing `normalizeActivityBarConfig` that recovers from
+  stale/malformed persisted config (missing/renamed/duplicate module ids).
+- **Settings schema bumped 4→5**: `activityBarConfig` and
+  `statusBarSegments` (selection/sortView/activity/git visibility toggles)
+  added to `SettingsSnapshot`, persisted per profile like every other
+  MVP2 setting.
+- **`ActivityBar.tsx` rewritten** to render from `settingsStore.state.activityBarConfig`
+  instead of hardcoded `actions`/`bottomActions` arrays; "Home" stays
+  fixed/first (not a customizable `ModuleId`). Right-click context menu
+  gained "Move Up/Down in Activity Bar" and "Hide from Activity Bar"
+  alongside the existing dock-move items.
+- **New "Activity Bar" and "Status Bar" Settings categories**: checkboxes
+  with up/down reorder, an icon `<select>`, and "Reset to Defaults" for the
+  activity bar; per-segment visibility checkboxes for the status bar.
+- **`StatusBar.tsx` rebuilt** (was a fully static placeholder) into a
+  segmented component reflecting whichever pane (primary or split
+  secondary) most recently had focus: selection count + total size,
+  sort order + view mode (clickable target for follow-up), and a
+  background-activity indicator (active toast count as a lightweight
+  proxy, since per-operation progress isn't tracked separately). New
+  `statusBarHelpers.ts` (pure, unit-tested) computes the selection
+  summary and formats sort/size labels.
+- **Explicitly deferred (documented in `docs/MVP2/README.md` §13):** disk
+  free/used space and git branch/status — both need a new Rust
+  command/dependency not yet in `Cargo.toml`; the git segment renders a
+  placeholder "—" until that lands.
+- **Verified:** `bun run typecheck` clean; `bun run test:ts` 258/258 (28
+  new tests: `activityBarConfigHelpers.test.ts` 19, `statusBarHelpers.test.ts`
+  9, plus settings-schema-version updates to existing tests); `cargo build`/
+  `clippy` clean (no Rust changes this phase); `bun run build` clean; full
+  E2E suite 35/35 (chromium workaround), including 4 new tests in
+  `activitybar-statusbar.spec.ts` covering hide/reset, reorder, and
+  status-bar segment toggling.
+
+## ✅ MVP2 Phase 4: File Operation UX Hardening + Activity History (July 18, 2026)
+
+Hardened every file operation (copy/cut/paste/delete/rename/create) with
+toast feedback, OS-trash-backed soft delete, a unified undo/redo +
+activity-history store, and pre-flight conflict resolution for same-
+directory pastes.
+
+- **Rust:** added the `trash` crate; `Delete` now moves to the OS trash
+  (`trash::delete()`) instead of permanently removing; new
+  `PermanentDelete` operation variant bypasses the trash entirely; new
+  `restore_from_trash` command (list + restore-by-original-path via
+  `trash::os_limited`) — **Windows/Linux only**, rejects gracefully with
+  an "unsupported" error on macOS (no crate equivalent there). New
+  `ConflictPolicy` enum (`autoRename` default / `overwrite` / `skip`)
+  threaded through `Copy`/`Cut`, with a `skipped` flag on the response so
+  a deliberate no-op (Skip) is distinguishable from a completed operation.
+  4 new Rust unit tests (`cargo test` 39/39 total).
+- **Unified activity-history / undo-redo store**
+  (`activityHistoryStoreHelpers.ts` + `activityHistoryStore.ts`, new): a
+  single newest-first `ActivityEntry` list backs both the undo/redo stack
+  and the persistent history log (VS Code "Timeline"-style unification) —
+  undo = most recent non-undone entry with an undo closure, redo = most
+  recently undone entry whose redo chain hasn't been invalidated by a
+  newer action. 17 new unit tests.
+- **Wiring:** every file operation in `FileListView.tsx` (single-item ops,
+  bulk delete, bulk paste) now records a toast (with an "Undo" action
+  button where reversible) *additively* alongside the pre-existing status-
+  bar feedback — the existing E2E assertions against the status-bar text
+  were left completely untouched. Bulk delete runs sequentially (not
+  `Promise.all`) to support real "N of M" progress and a mid-batch Cancel.
+- **Conflict resolution UI:** a new modal (Overwrite / Skip / Keep Both /
+  Cancel) triggers when pasting into the pane's *currently displayed*
+  directory and a name collision is detected against the already-loaded
+  entry list; pasting into a different subfolder still silently
+  auto-renames (documented first-pass scope limitation — see
+  `docs/MVP2/README.md` §3).
+- **Global Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z / Ctrl+Y** shortcuts
+  (`WorkspaceShell.tsx`) and **Edit menu Undo/Redo** entries
+  (`registerDefaultCommands.ts`) both delegate to the same
+  `activityHistoryStore`.
+- **New "Delete Permanently"** context-menu action (distinct from the
+  now-trash-based "Delete") with its own confirmation wording; its
+  activity-history entry carries no undo closure.
+- **New Activity History side panel** (`HistoryView.tsx`, new
+  `history` ActivityBar module): entry list (newest-first), per-entry
+  Undo/Redo, unread-count badge on the ActivityBar icon (clears on open),
+  Clear All, and a substring search/filter box.
+- **Settings:** new "Activity History" retention field (5–500 entries,
+  default 50) in a new "File Operations" Settings category — currently a
+  global setting, not yet split per-profile (see §10 scope note).
+- Also fixed a pre-existing accessibility bug surfaced by this work: the
+  toast container's individual toasts shared `role="status"` with the
+  existing status-bar feedback element, causing `getByRole("status")` to
+  resolve ambiguously in tests once toasts started appearing alongside it
+  — removed the redundant per-toast role (the container's
+  `aria-live="polite"` region already provides the announcement).
+- Verified: `cargo build`/`clippy` clean, `cargo test` 39/39; `bun run
+  typecheck` clean; `bun run test:ts` 226/226; `bun run build` clean; full
+  E2E suite 31/31 (chromium workaround), including 4 new Phase 4 tests
+  (delete+toast-undo, global Ctrl+Z, Delete Permanently, conflict dialog).
+
+## ✅ MVP2 Phase 3: Real Terminal Panel (July 18, 2026)
+
+Replaced the `TasksView.tsx` stub with a real, PTY-backed integrated
+terminal.
+
+- **Rust (`src-tauri/src/terminal.rs`, new module):** `portable-pty`-backed
+  sessions keyed by UUID (`TerminalState`, `Mutex<HashMap<String,
+  TerminalSession>>`), with async `terminal_spawn`/`terminal_write`/
+  `terminal_resize`/`terminal_close` commands and a background reader
+  thread emitting `terminal-output`/`terminal-exit` Tauri events. An
+  `Arc<AtomicBool>` "closed" flag per session prevents the reader thread
+  from emitting stale output/exit events after an explicit close. Covered
+  by new Rust unit tests (`cargo test` 35/35 total, 3 new).
+- **Frontend:** `xterm.js` + `@xterm/addon-fit`, dynamically `import()`-ed
+  inside `TerminalPane.tsx` on mount rather than statically imported —
+  keeps the main bundle small by letting Vite code-split xterm into its
+  own ~332KB chunk (main bundle 197KB) instead of triggering a >500KB
+  chunk warning. `TasksView.tsx` rebuilt from an 11-line placeholder into
+  a tabbed terminal panel (add/close/switch tabs). `terminalStore.ts`
+  holds tab/session state at **module scope** (not component scope) so
+  the underlying shell process survives switching the activity-bar module
+  away from and back to Tasks — `WorkspaceShell.tsx` fully unmounts the
+  inactive module's view.
+- **Preferences:** shell path override and terminal font size added to
+  `settingsStoreHelpers.ts` (settings schema version bumped 2→3) and a new
+  "Terminal" category in `SettingsDialog.tsx`.
+- **Command palette:** registered `terminal.new` ("New Terminal").
+- **Known limitation (documented fast-follow):** the xterm.js DOM instance
+  is destroyed on `TasksView.tsx` unmount, so switching back to Tasks
+  creates a fresh xterm view — the shell process and its state survive,
+  but prior visible scrollback is not restored (only new output going
+  forward is shown). Restoring visual scrollback across remounts is
+  deferred.
+- New unit tests: `terminalTabsHelpers.test.ts` (11), plus updated
+  `settingsStoreHelpers.test.ts` coverage for the new terminal preference
+  fields and version bump. New E2E: `terminal-panel.spec.ts` (1 test)
+  asserting the "desktop app only" fallback renders in the web/test
+  context, since real PTY I/O can't be exercised in a browser-only
+  Playwright run against the web dev server (covered by Rust unit tests
+  instead).
+- Verified: `bun run typecheck` clean, `bun run test:ts` 207/207, `cargo
+  build`/`cargo clippy` clean (no new warnings), `cargo test` 35/35,
+  `bun run build` clean (code-split xterm chunk), full E2E 27/27 (ad-hoc
+  chromium run, msedge unavailable in this sandbox).
+
+## ✅ MVP2 Phase 2: Menu Bar, Command Palette, Main Toolbar — First Pass (July 18, 2026)
+
+Wired up the previously non-functional menu bar (`Header.tsx`'s File/Edit/
+Selection/View/Go buttons), a new fuzzy-search command palette, and a new
+main toolbar — all backed by a single shared command registry
+(`commandRegistry.ts`, built in Phase 0) so none of the three surfaces has
+divergent logic.
+
+- **`DropdownMenu.tsx`** (new): generic, keyboard-navigable (arrows/Enter/
+  Esc, mouse hover) menu component, reused for all five menu-bar buttons.
+  Lists whatever commands are registered under a given category and are
+  currently enabled (`when` predicate).
+- **`CommandPalette.tsx`** (new): Ctrl/Cmd+Shift+P overlay, fuzzy-filters
+  the full command list via `commandPaletteHelpers.ts` (subsequence match
+  with word-start/contiguous bonuses), Enter executes + closes, Esc closes.
+- **`MainToolbar.tsx`** (new): fixed default button set (New File, New
+  Folder, Refresh, Rename, Delete, Copy, Cut, Paste, Toggle Split) rendered
+  as a new toolbar row under the header; buttons disable themselves via
+  the same `when` predicates as the menu/palette entries. Full user
+  configurability (add/remove/reorder, icon+label mode) is **not yet
+  built** — documented as a fast-follow in `docs/MVP2/README.md` §12.
+- **`paneCommandHandlers.ts`** (new): a routing facade `FileListView.tsx`
+  registers its existing local file-operation functions into on mount
+  (new/rename/delete/copy/cut/paste/refresh/select-all/clear-selection),
+  rather than duplicating that logic at the menu/palette/toolbar layer.
+  First-pass scope is the **primary pane only**; secondary/split-pane
+  parity is a documented fast-follow, consistent with the "primary is the
+  anchor" precedent already used for cross-pane tab moves.
+- **`registerDefaultCommands.ts`** (new): registers the actual command set
+  (File: New File/New Folder/Refresh; Edit: Rename/Delete/Copy/Cut/Paste;
+  Selection: Select All/Clear Selection; View: density presets, panel
+  toggles, split toggle, Open Settings, Show All Commands) into the shared
+  registry once at app startup.
+- Not yet implemented (tracked in `docs/MVP2/README.md` §1/§8/§12): Go menu
+  (Back/Forward/Up/Home/Recent/Go to Path), New Window/Tab, Open Location,
+  Close Tab/Window, Exit, Undo/Redo (waits on Phase 4), Invert Selection,
+  Find in Folder, a mouse/status-bar affordance to open the command
+  palette, and toolbar user-configurability.
+- New CSS: `.header-menu-item-wrapper`/`.dropdown-menu*` (menu), `.main-
+  toolbar*` (toolbar, new `"toolbar"` grid row added to `.workspace-shell`),
+  `.command-palette*` (palette overlay).
+- New unit tests: `dropdownMenuHelpers.test.ts` (12), `commandPaletteHelpers
+  .test.ts` (8) — total suite now 191/191 passing.
+- New E2E spec: `menu-palette-toolbar.spec.ts` (4 tests) covering menu-item
+  execution, the File→New Folder dialog flow, command palette open/filter/
+  close, and toolbar button count. Full E2E suite: 26/26 passing (ad-hoc
+  chromium run, msedge unavailable in this sandbox).
+- Verified: `bun run typecheck` clean, `bun run test:ts` 191/191, `cargo
+  build` clean (no Rust changes), `bun run build` clean, full E2E 26/26.
+
+## ✅ MVP2 Phase 1: File Tree Expand/Collapse Bug Root-Caused and Fixed (July 18, 2026)
+
+Root-caused `docs/MVP2/README.md` §14. The explorer tree fetches the whole
+subtree up front via `read_dir_tree(rootPath, maxDepth: 4)` — expand/collapse
+itself never makes an IPC call, so this was **not** the same root cause as
+the earlier Search/File-gutter freeze bug (already fixed in a prior
+session). The actual bug: `mapDtoToTreeNode` unconditionally marked every
+directory node `childrenLoaded: true`, regardless of whether the backend's
+recursion had actually reached it or was truncated by `maxDepth`. For any
+directory sitting at or beyond that depth boundary, the truncated (empty)
+`children` array was taken at face value — so a subdirectory several
+levels deep either showed no expand caret at all, or showed one that
+expanded to reveal nothing, even though it had real contents. No lazy-load
+existed to fetch the missing children on demand.
+
+**Fix** (`src/mainview/utils/fileTreeViewHelpers.ts`, new pure/testable
+module + `FileTreeView.tsx` wiring):
+
+- `mapDirTreeDtoToTreeNode` now tracks depth and only marks a directory
+  `childrenLoaded: true` when its recursion definitely completed (depth <
+  `maxDepth`); nodes at the fetch boundary are `childrenLoaded: false`
+  ("unknown, not yet fetched") regardless of their apparent child count.
+- `needsLazyChildrenLoad` / `replaceNodeChildrenInTree` (immutable,
+  path-only cloning so sibling subtrees keep their object identity) back a
+  new `onExpand` handler on the tree's `createTreeState` config: expanding
+  a not-yet-loaded node now fetches its children via `read_dir_tree` scoped
+  to that path and merges them into the existing tree, with an in-flight
+  guard to avoid duplicate fetches on rapid re-expansion.
+- The generic `@tycho/solid-tree` package itself needed no changes — its
+  `onExpand`/`toggleNode` primitives were already correct; the bug and fix
+  are entirely in this app's tree-data mapping layer.
+
+Verified: `bun run typecheck` clean, `bun run test:ts` 171/171 passing (11
+new unit tests for `fileTreeViewHelpers.ts` covering the depth-boundary
+`childrenLoaded` logic and the immutable children-replace helper), `cargo
+build` clean (no Rust changes needed), `bun run build` clean, full E2E
+suite 22/22 passing (chromium). No related freeze reproduced.
+
+## ✅ MVP2 Phase 0: Foundation Infrastructure Landed (July 18, 2026)
+
+Kicked off MVP2 implementation (see `docs/MVP2/README.md`) with the shared
+infrastructure most later phases build on:
+
+- **Command registry** (`src/mainview/state/commandRegistry.ts` +
+  `src/mainview/utils/commandRegistryHelpers.ts`): single source of truth
+  for user-invocable commands (id/label/category/handler/keybinding/`when`
+  enablement), to be consumed by the menu bar, command palette, main
+  toolbar, and directory-hotlist keybindings in later phases so they never
+  diverge.
+- **Toast/notification service** (`src/mainview/state/toastStore.ts` +
+  `src/mainview/utils/toastStoreHelpers.ts` +
+  `src/mainview/components/ToastContainer.tsx`): queued, auto-dismissing
+  (or sticky) toasts with an optional action button, mounted globally in
+  `WorkspaceShell.tsx`. File-op UX hardening (Phase 4) will wire this into
+  every copy/cut/paste/delete/rename/move.
+- **Settings dialog shell** (`src/mainview/state/settingsDialogState.ts` +
+  `src/mainview/components/SettingsDialog.tsx`): a modal with a
+  category-list layout, seeded with a "General" category migrated from the
+  ActivityBar's existing quick-settings popover (density, pane display
+  toggles). Opened via a new "More settings…" link in that popover. Later
+  phases (terminal shell/font, Open With associations, activity history
+  retention, toolbar/activity-bar customization) register their own
+  categories here instead of inventing new surfaces.
+- Decided to defer the full `WorkspaceProfile` schema extension
+  (favorites/toolbarConfig/activityBarConfig/statusBarConfig/
+  activityHistoryRetention) to be added incrementally by the phase that
+  first needs each field, rather than one large upfront migration —
+  smaller, independently-testable changes, consistent with this project's
+  existing incremental-migration pattern (`WORKSPACE_STATE_VERSION`).
+
+Verified: `bun run typecheck` clean, `bun run test:ts` 160/160 passing
+(11 new unit tests for the two new helper modules), `bun run build` clean.
+
+Next: Phase 1 (file-tree expand/collapse reliability fix), then Phase 2
+(menu bar + command palette + main toolbar) on top of this registry.
 
 ## ✅ File List: Multi-Select and Range-Select (July 17, 2026)
 
@@ -21,6 +974,7 @@ backed by pure, unit-tested helpers (`computeToggleSelection`,
 `computeRangeSelection` in `fileListStoreHelpers.ts`).
 
 Interaction model (`FileListView.tsx`):
+
 - Plain click selects a single row and sets it as the range anchor.
 - Shift+click and Shift+Arrow/Home/End extend a range from the anchor.
 - Ctrl/Cmd+click toggles a row in/out of the selection (directories keep
@@ -53,6 +1007,7 @@ request to confirm what, if anything, remains for MVP1). Finding: MVP1 was
 already fully complete per `README.md`/this file — the only genuine gap
 was the multi-select item above, now closed. Along the way, fixed doc
 staleness that could mislead future readers:
+
 - `STAGE-3-IMPLEMENTATION-CHECKLIST.md` — added a banner noting it's a
   pre-implementation planning template whose checkboxes were never updated
   after each slice shipped (defer to `README.md`/`STATUS.md` for current
@@ -365,6 +1320,7 @@ while a split is active; always appends to the end of the destination
 pane's tab list, since it has no drop-position gesture).
 
 **Pane-emptying behavior:** if the source pane's last tab is moved out:
+
 - Secondary pane emptied → the split closes; the primary pane is unaffected.
 - Primary pane emptied (only possible when it had exactly one tab) → the
   secondary pane's tabs are promoted into the primary pane's (persisted,
@@ -401,6 +1357,7 @@ appeared not to work, so there was no way to close/discard the primary pane
 and promote the secondary pane to take over as sole primary.
 
 **Root causes and fixes:**
+
 - `canClose()` in `FileListView.tsx` unconditionally hid the close button
   whenever only one tab remained, regardless of split state. Fixed to also
   allow closing when `paneStore.state.orientation !== "single"`. Added
@@ -525,6 +1482,7 @@ machine is ready).
 All 8 planned Phase 2 sub-passes have working, committed implementations. The split-pane UX (previously flagged as unsatisfying) was substantially reworked this session per explicit user spec:
 
 Landed and considered solid:
+
 1. Settings/feature-flag scaffold (`settingsStore.ts`, `settingsStoreHelpers.ts`) — density preset + per-path view-mode persistence.
 2. Density presets (Compact/Comfortable/Spacious) wired app-wide via `data-density` + `--dpu-row-height`/font tokens.
 3. List/Tree/Icon/Grid view-mode switcher with real Icon/Grid/Tree renderers in `FileListView.tsx`.
@@ -560,7 +1518,6 @@ See `docs/renderings/README.md` for the full exploration log, decision record, a
 
 ### Panel-Docking Hardening (prior workstream, completed before the re-skin)
 
-
 - Added a shared `dragState` module (`src/mainview/state/dragState.ts`) so panel headers, bottom-dock tabs, and ActivityBar icons are all consistent drag sources for redocking.
 - Fixed a real bug in `WorkspaceShell.tsx`: hidden/collapsed dock regions previously rendered no dropzone element at all, making it impossible to drag a module back into a closed dock. Dropzones are now always mounted, with a slim animated drop-hint sliver shown while dragging.
 - Made panel headers and individual bottom-dock tabs directly draggable (previously only ActivityBar icons could initiate a redock).
@@ -569,9 +1526,12 @@ See `docs/renderings/README.md` for the full exploration log, decision record, a
 - Added 30 new unit tests in `tests/unit/panelStoreHelpers.test.ts` covering moveModule, toggleModule, openModule, setActiveDockModule, and stored-state merging/self-healing. (Note: `docs/ROADMAP.md`'s Testing Evidence table previously claimed pre-existing panelStore coverage that did not actually exist — this is now real.)
 - Verified: `bun run test:ts` (95/95 passing) and `bun run build` both pass with no regressions.
 
-## Summary
+## Historical MVP1 Snapshot
 
-Tycho is still in MVP1. Stage 1 shell foundation is implemented and stabilized. Stage 2 tree UI is fully wired to real filesystem data with full keyboard navigation. Stage 3 is **complete**: File list with sorting, filtering, tabs, breadcrumb navigation with truncation/tooltips, directory tab management with consistency hardening, and file operation context menus + keyboard clipboard actions all delivered. Stage 4 is **complete**: panel persistence, workspace/tab persistence, per-tab view state persistence, snapshot migration, named workspace profile persistence, and user-facing profile save/load/delete UI are implemented and covered by tests.
+The entries below record work completed during April and May 2026. They are
+retained as implementation history, not current project status. MVP1 is now
+complete and MVP2 is active; use the status summary at the top of this document
+for the authoritative current milestone.
 
 ## Completed in Latest Pass (April 23, 2026)
 

@@ -1,17 +1,22 @@
 # Tycho GitLab CI/CD pipeline
 #
-# Self-hosted, home-lab GitLab instance (gitlab.cosmiklab.com). All jobs are
-# manual for now (`when: manual`) while the pipeline is being validated — see
-# docs/CI_CD_PIPELINE.md for the full write-up and docs/GITLAB_SETUP.md for
-# runner registration (including the not-yet-created Windows 11 runner).
+# Self-hosted, home-lab GitLab instance (gitlab.cosmiklab.com). Frontend tests
+# and the Linux build run automatically; the Windows build remains manual until
+# its runner is available. See docs/CI_CD_PIPELINE.md for the full write-up and
+# docs/GITLAB_SETUP.md for runner registration.
 #
 # Stages:
 #   test  - fast frontend sanity check (typecheck + vitest unit tests)
 #   build - native desktop builds, gated behind the test stage passing
 #
 # Platforms covered "for now" (per project scope): Arch Linux (AppImage) and
-# Windows 11 (MSI + NSIS installer). macOS and automatic triggers are
-# intentionally out of scope until requested.
+# Windows 11 (MSI + NSIS installer). macOS is intentionally out of scope until
+# requested.
+include:
+  - component: $CI_SERVER_FQDN/components/gitversion/ultimate-auto-semversioning@2.0.1
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/SAST-IaC.gitlab-ci.yml
 
 stages:
   - test
@@ -46,9 +51,11 @@ test:frontend:
 build:linux:
   stage: build
   image: archlinux:latest
-  when: manual
+  when: on_success
   needs:
-    - test:frontend
+    - job: get_unique_semversion
+      artifacts: true
+    - job: test:frontend
   variables:
     # Pinned to fixed, known paths instead of relying on $HOME. On this
     # runner's Kubernetes pods, $HOME is not reliably the same value across
@@ -84,14 +91,15 @@ build:linux:
     - export PATH="$BUN_INSTALL/bin:$PATH"
   script:
     - bun install --frozen-lockfile
+    - 'test -n "$GitVersion_SemVer" || { echo "GitVersion_SemVer is missing" >&2; exit 1; }'
     # `--bundles appimage` restricts the bundler to AppImage only. The
     # default tauri.conf.json "targets": "all" would also try deb/rpm, which
     # need dpkg-deb/rpmbuild that aren't present (or meaningful) on Arch.
     # NO_STRIP=true matches the existing `tauri:arch` package.json script —
     # stripping the binary on Arch has previously caused issues locally.
-    - NO_STRIP=true bun run tauri build --bundles appimage --verbose
+    - 'NO_STRIP=true bun run tauri build --bundles appimage --config "{\"version\":\"$GitVersion_SemVer\"}" --verbose'
   artifacts:
-    name: "tycho-linux-appimage-$CI_COMMIT_SHORT_SHA"
+    name: "tycho-linux-appimage-$GitVersion_SemVer"
     paths:
       - src-tauri/target/release/bundle/appimage/*.AppImage
     expire_in: "2 weeks"
@@ -108,7 +116,9 @@ build:windows:
   tags: [windows]
   when: manual
   needs:
-    - test:frontend
+    - job: get_unique_semversion
+      artifacts: true
+    - job: test:frontend
   before_script:
     # Assumes a Windows 11 GitLab Runner (shell executor, PowerShell) that
     # does not exist yet — see docs/GITLAB_SETUP.md for one-time setup.
@@ -119,9 +129,11 @@ build:windows:
     - $env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\.bun\bin;$env:Path"
   script:
     - bun install --frozen-lockfile
-    - bun run build:tauri
+    - if ([string]::IsNullOrWhiteSpace($env:GitVersion_SemVer)) { throw "GitVersion_SemVer is missing" }
+    - $tauriConfig = @{ version = $env:GitVersion_SemVer } | ConvertTo-Json -Compress
+    - bun run tauri build --config $tauriConfig
   artifacts:
-    name: "tycho-windows-$CI_COMMIT_SHORT_SHA"
+    name: "tycho-windows-$GitVersion_SemVer"
     paths:
       - src-tauri/target/release/bundle/msi/*.msi
       - src-tauri/target/release/bundle/nsis/*.exe

@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tycho Lister Concept B — Section Led</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <style>
+      .lister {
+        grid-template-rows: 36px 34px minmax(0, 1fr) 22px;
+      }
+      .tab {
+        min-width: 150px;
+      }
+      .tab.active {
+        background: #16191d;
+      }
+      .tab.active::before {
+        content: "";
+        align-self: stretch;
+        width: 3px;
+        margin-left: -9px;
+        background: var(--accent);
+      }
+      .tab small {
+        display: block;
+        color: var(--faint);
+        font-size: 9px;
+      }
+      .tab-label {
+        overflow: hidden;
+      }
+      .navrow {
+        background: #131518;
+      }
+      .section-heading {
+        height: 31px;
+        top: 27px;
+        background: #202329;
+        border-block: 1px solid #34383f;
+      }
+      .section-heading::before {
+        content: "";
+        width: 3px;
+        height: 15px;
+        border-radius: 2px;
+        background: var(--folder);
+      }
+      .files .section-heading::before {
+        background: var(--file);
+      }
+      .section-heading .count {
+        padding: 2px 6px;
+        border-radius: 10px;
+        background: #15171a;
+      }
+      .section-actions {
+        margin-left: auto;
+        display: flex;
+        gap: 8px;
+        color: var(--muted);
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+      .section-rule {
+        height: 3px;
+        background: linear-gradient(90deg, var(--folder), transparent 42%);
+      }
+      .files .section-rule {
+        background: linear-gradient(90deg, var(--file), transparent 42%);
+      }
+      .state-narrow .section-actions span:not(:last-child) {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="demo">
+      <header class="demo-controls">
+        <strong class="demo-title">B · Section-Led Lister</strong
+        ><button class="state-btn" data-state="default">Default</button
+        ><button class="state-btn" data-state="hidden">Hidden on</button
+        ><button class="state-btn" data-state="split">Split tabs</button
+        ><button class="state-btn" data-state="tree">Tree groups</button
+        ><button class="state-btn" data-state="narrow">Narrow</button
+        ><span class="demo-note"
+          >Content structure is the primary control surface</span
+        >
+      </header>
+      <section class="app-shell">
+        <div class="titlebar">
+          <span class="brand">Tycho</span>
+          <div class="menus">
+            <span>File</span><span>Edit</span><span>Selection</span
+            ><span>View</span><span>Go</span>
+          </div>
+          <div class="window-actions">▭ ▢ ×</div>
+        </div>
+        <div class="main-toolbar">
+          <div class="toolbar-actions">
+            <button class="tool-icon">＋</button
+            ><button class="tool-icon">↻</button
+            ><button class="tool-icon">✎</button
+            ><button class="tool-icon">⌫</button>
+          </div>
+          <span style="margin-left: auto; font-size: 10px"
+            >Clean controls · content-led organization</span
+          >
+        </div>
+        <div class="workspace">
+          <nav class="activity">
+            <button class="active">▱</button><button>⌕</button><button>⑂</button
+            ><button>ⓘ</button>
+          </nav>
+          <aside class="sidebar">
+            <div class="sidebar-title">
+              <span>Explorer</span><span>•••</span>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Places</div>
+              <div class="side-row">⌂ Home</div>
+              <div class="side-row">▰ Desktop</div>
+              <div class="side-row">▰ Documents</div>
+              <div class="side-row active">▰ dev</div>
+            </div>
+            <div class="side-section">
+              <div class="side-heading">⌄ Favorites</div>
+              <div class="side-row">★ tycho-tauri</div>
+              <div class="side-row">★ Downloads</div>
+            </div>
+          </aside>
+          <div class="lister-stage">
+            <div class="lister-grid">
+              <article class="lister focused">
+                <div class="tabbar">
+                  <button class="tab">
+                    <span>▰</span
+                    ><span class="tab-label"
+                      >Downloads<small>/home/richard</small></span
+                    ><span class="close">×</span></button
+                  ><button class="tab active">
+                    <span>▰</span
+                    ><span class="tab-label"
+                      >tycho-tauri<small>/home/richard/dev</small></span
+                    ><span class="close">×</span></button
+                  ><button class="tab-add">＋</button>
+                </div>
+                <div class="navrow">
+                  <button class="nav">‹</button><button class="nav">›</button
+                  ><button class="nav">↑</button>
+                  <div class="breadcrumb">
+                    <span>home</span><span class="slash">/</span
+                    ><span>richard</span><span class="slash">/</span
+                    ><span>dev</span><span class="slash">/</span
+                    ><strong>tycho-tauri</strong>
+                  </div>
+                  <div class="segmented">
+                    <button class="segment active">▤</button
+                    ><button class="segment">⌘</button
+                    ><button class="segment">▦</button
+                    ><button class="segment">▥</button>
+                  </div>
+                  <div class="control hidden-inline active">
+                    ◉ Hidden · Ctrl+H
+                  </div>
+                  <div class="control">•••</div>
+                </div>
+                <div class="content">
+                  <div class="list-content">
+                    <div class="column-head">
+                      <div>Name ↑</div>
+                      <div>Type</div>
+                      <div>Modified</div>
+                      <div>Size</div>
+                    </div>
+                    <section class="section directories">
+                      <div class="section-rule"></div>
+                      <div class="section-heading">
+                        <span>⌄</span><span>Directories</span
+                        ><span class="count"
+                          >6<span class="hidden-inline"> / 8</span></span
+                        >
+                        <div class="section-actions">
+                          <span>Name ↑</span><span>Collapse</span
+                          ><span>•••</span>
+                        </div>
+                      </div>
+                      <div data-list-directories></div>
+                    </section>
+                    <section class="section files">
+                      <div class="section-rule"></div>
+                      <div class="section-heading">
+                        <span>⌄</span><span>Files</span
+                        ><span class="count"
+                          >8<span class="hidden-inline"> / 10</span></span
+                        >
+                        <div class="section-actions">
+                          <span>Name ↑</span><span>Collapse</span
+                          ><span>•••</span>
+                        </div>
+                      </div>
+                      <div data-list-files></div>
+                    </section>
+                  </div>
+                  <div class="tree-content" data-tree-fixture></div>
+                </div>
+                <footer class="lister-footer">
+                  <span
+                    ><span class="state-label"></span> · Directories 6 · Files
+                    8</span
+                  ><span class="hidden-inline footer-accent"
+                    >4 hidden shown</span
+                  ><span>2 selected</span>
+                </footer>
+              </article>
+              <div class="splitter"></div>
+              <article class="lister secondary-lister">
+                <div class="tabbar">
+                  <button class="tab active">
+                    <span>▰</span
+                    ><span class="tab-label"
+                      >Downloads<small>/home/richard</small></span
+                    ><span class="close">×</span>
+                  </button>
+                </div>
+                <div class="navrow">
+                  <button class="nav">‹</button><button class="nav">›</button>
+                  <div class="breadcrumb">
+                    <span>home</span><span class="slash">/</span
+                    ><strong>Downloads</strong>
+                  </div>
+                  <div class="control">▦ Grid</div>
+                  <div class="control">Modified ↓</div>
+                </div>
+                <div class="content" data-list-fixture></div>
+                <footer class="lister-footer">
+                  <span>7 directories · 13 files</span
+                  ><span>Grid · Modified ↓</span>
+                </footer>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="statusbar">
+          <div class="status-left">
+            <span>▰ 14 visible</span><span>Sections</span><span>Name ↑</span>
+          </div>
+          <div class="status-right"><span>Idle</span><span>main</span></div>
+        </div>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        const d = document.querySelector("[data-list-directories]"),
+          f = document.querySelector("[data-list-files]");
+        d.innerHTML = directories.map((e, i) => entryRow(e, true, i)).join("");
+        f.innerHTML = files.map((e, i) => entryRow(e, false, i)).join("");
+      });
+    </script>
+  </body>
+</html>

@@ -2,17 +2,271 @@
  * Type definitions for Tauri backend responses
  */
 
+import type {
+  SemanticColorTokens,
+  ThemeAppearance,
+  ThemeDefinition,
+} from "../mainview/utils/themeHelpers";
+
+export type PlatformThemeSource = "omarchy";
+
+export interface PlatformThemeSummary {
+  source: PlatformThemeSource;
+  available: boolean;
+  activeThemeName: string | null;
+}
+
+export interface PlatformThemeResult {
+  source: PlatformThemeSource;
+  activeThemeName: string;
+  appearance: ThemeAppearance;
+  colors: SemanticColorTokens;
+}
+
+export interface PlatformThemeChangedEvent {
+  result: PlatformThemeResult | null;
+  error: string | null;
+}
+
+export interface InstalledThemePack {
+  definition: ThemeDefinition;
+}
+
+/** A theme contributed by an installed extension. Mirrors the Rust serde shape. */
+export interface ContributedIconTheme {
+  id: string;
+  label: string;
+  /** Path to the `*icon-theme.json`, relative to the extension directory. */
+  path: string;
+}
+
+export interface ContributedColorTheme {
+  label: string;
+  uiTheme: string;
+  path: string;
+}
+
+export interface ExtensionContributions {
+  iconThemes: ContributedIconTheme[];
+  productIconThemes: ContributedIconTheme[];
+  themes: ContributedColorTheme[];
+}
+
+/**
+ * An extension installed into the offline store (`list_extensions`).
+ * Only declarative contributions are surfaced; `hasMain` flags that the
+ * extension ships code, which Tycho never executes in MVP1/MVP2.
+ */
+export interface InstalledExtension {
+  /** `<publisher>.<name>-<version>`; also the on-disk directory name. */
+  id: string;
+  publisher: string;
+  name: string;
+  version: string;
+  displayName: string | null;
+  description: string | null;
+  /** Absolute path to the installed extension directory (for asset URLs). */
+  location: string;
+  hasMain: boolean;
+  contributes: ExtensionContributions;
+}
+
+/** A theme extension returned by the opt-in Open VSX registry search. */
+export interface OpenVsxExtension {
+  namespace: string;
+  name: string;
+  version: string;
+  category: string;
+  displayName: string;
+  description: string | null;
+  license: string | null;
+  downloadCount: number | null;
+}
+
+export interface OpenVsxSearchPage {
+  extensions: OpenVsxExtension[];
+  total: number;
+}
+
+/** Availability of the isolated Windows Shell action-provider sidecar. */
+export type WindowsShellDiagnosticCode =
+  | "unsupportedPlatform"
+  | "stateUnavailable"
+  | "circuitOpen"
+  | "startup";
+
+export interface WindowsShellProviderDiagnostic {
+  code: WindowsShellDiagnosticCode;
+  message: string;
+}
+
+export interface WindowsShellProviderStatus {
+  available: boolean;
+  message: string | null;
+  diagnostic: WindowsShellProviderDiagnostic | null;
+}
+
+export interface WindowsShellMenuResult {
+  outcome: "invoked" | "cancelled" | "tychoCommand" | "unavailable";
+  message: string | null;
+  tychoCommandId: string | null;
+}
+
+/** Read-only snapshot of simple top-level entries from the Windows Shell menu. */
+export interface WindowsShellMenuItemDescriptor {
+  title: string;
+  enabled: boolean;
+  checked: boolean;
+  invocationToken?: string;
+}
+
+export interface WindowsShellMenuDescription {
+  items: WindowsShellMenuItemDescriptor[];
+  requiresNativeFallback: boolean;
+}
+
+export interface LinuxActionProviderStatus {
+  available: boolean;
+  message: string | null;
+}
+
+export interface LinuxActionDescriptor {
+  providerId: string;
+  title: string;
+  enabled: boolean;
+  invocationToken: string;
+}
+
+export interface LinuxActionDescription {
+  actions: LinuxActionDescriptor[];
+}
+
+export interface LinuxActionInvocationResult {
+  outcome: "invoked" | "failed" | "unavailable";
+  message: string | null;
+}
+
+export interface KdeServiceMenuSource {
+  id: string;
+  name: string;
+  source: "user" | "system";
+}
+
+export interface KdeServiceMenuInventory {
+  available: boolean;
+  sources: KdeServiceMenuSource[];
+  message: string | null;
+}
+
 export interface FileEntry {
   name: string;
   path: string;
   isDirectory: boolean;
+  /** True when the platform's file-listing policy treats this entry as hidden. */
+  hidden: boolean;
   size: number;
   modified: number; // Unix timestamp in seconds
+  /** Unix timestamp (seconds); 0 when the platform/filesystem can't report it. */
+  created: number;
+  /** Unix timestamp (seconds); 0 when the platform/filesystem can't report it. */
+  accessed: number;
+  /** True when the OS reports the entry as read-only. */
+  readonly: boolean;
+  /** Native display attributes, such as Unix `-rw-r--r--`. */
+  attributes?: string;
+  /** Original absolute path when this is a virtual Trash entry. */
+  originalPath?: string | null;
+  /** Opaque OS identifier for restoring this exact Trash entry. */
+  trashId?: string | null;
+  /** True when the entry belongs to the virtual Trash listing. */
+  isTrashed?: boolean;
 }
 
 export interface DirectoryListing {
   path: string;
   entries: FileEntry[];
+}
+
+export type SidebarLocationKind =
+  | "place"
+  | "device"
+  | "network"
+  | "cloud"
+  | "library"
+  | "wsl";
+
+export interface SidebarLocation {
+  id: string;
+  label: string;
+  path: string;
+  uri: string | null;
+  icon: string;
+  kind: SidebarLocationKind;
+  removable: boolean;
+  readOnly: boolean;
+  /** Total capacity in bytes, when the platform reports it (drive roots). */
+  totalBytes: number | null;
+  /** Free capacity in bytes, when the platform reports it (drive roots). */
+  freeBytes: number | null;
+  /** Backing target (UNC path for a mapped drive, source folder for a library). */
+  target: string | null;
+}
+
+/**
+ * Who supplies a section's `items`. `platform` sections arrive fully populated
+ * from Rust; `workspace` sections are declared by the platform (id, label,
+ * position) but filled in by the frontend from workspace state.
+ */
+export type SectionSource = "platform" | "workspace";
+
+export interface SidebarSection {
+  id: string;
+  label: string;
+  source: SectionSource;
+  /** Drop the section entirely instead of rendering an empty-state row. */
+  hideWhenEmpty: boolean;
+  items: SidebarLocation[];
+}
+
+/**
+ * Platform-owned explorer sidebar catalog. Which sections exist, their labels,
+ * and their order are decided per platform in Rust — the frontend renders
+ * whatever it is handed and never assumes a given section is present.
+ */
+export interface SidebarLocationsSnapshot {
+  platform: string;
+  sections: SidebarSection[];
+  warning: string | null;
+}
+
+/** Outcome returned after a platform-native external file drag begins or completes. */
+export interface ExternalFileDragResult {
+  outcome: "started" | "dropped" | "cancelled" | "unsupported";
+  message: string | null;
+}
+
+export interface OpenWithApplication {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface OpenWithOptions {
+  supported: boolean;
+  applications: OpenWithApplication[];
+}
+
+/**
+ * Result of the `compute_path_metadata` command backing the Metadata/
+ * Properties panel (§6): recursive size + item counts for a folder (or a
+ * single file's own size when the path isn't a directory). Cancellable via
+ * `cancel_path_metadata` using the same `requestId`.
+ */
+export interface FolderSummary {
+  totalSize: number;
+  fileCount: number;
+  dirCount: number;
+  cancelled: boolean;
 }
 
 /**
@@ -23,7 +277,9 @@ export interface DirectoryListing {
  */
 export type FilePreview =
   | { kind: "text"; content: string; truncated: boolean }
+  | { kind: "markdown"; content: string; truncated: boolean }
   | { kind: "image"; dataUrl: string }
+  | { kind: "media"; dataUrl: string; mediaKind: "audio" | "video" }
   | { kind: "unsupported"; reason: string };
 
 export interface DirTreeNode {
@@ -34,6 +290,8 @@ export interface DirTreeNode {
   children?: DirTreeNode[];
 }
 
+export type ConflictPolicy = "autoRename" | "overwrite" | "skip";
+
 export type FileOperationRequest =
   | {
       kind: "rename";
@@ -42,6 +300,10 @@ export type FileOperationRequest =
     }
   | {
       kind: "delete";
+      path: string;
+    }
+  | {
+      kind: "permanentDelete";
       path: string;
     }
   | {
@@ -58,19 +320,68 @@ export type FileOperationRequest =
       kind: "copy";
       sourcePath: string;
       targetDirectory: string;
+      conflictPolicy?: ConflictPolicy;
     }
   | {
       kind: "cut";
       sourcePath: string;
       targetDirectory: string;
+      conflictPolicy?: ConflictPolicy;
     };
 
 export interface FileOperationResponse {
   success: boolean;
+  /** True when a `skip` conflict policy caused a deliberate no-op. */
+  skipped: boolean;
   operation: string;
   sourcePath: string | null;
   targetPath: string | null;
   error: string | null;
+}
+
+/** Archive commands are intentionally separate from undo-aware file operations. */
+export type ArchiveConflictPolicy = "keepBoth" | "replace" | "skip";
+
+export type ArchiveOperationRequest =
+  | {
+      kind: "extractHere";
+      archivePath: string;
+      conflictPolicy: ArchiveConflictPolicy;
+    }
+  | { kind: "extractToFolder"; archivePath: string }
+  | {
+      kind: "extractToDirectory";
+      archivePath: string;
+      destinationDirectory: string;
+      conflictPolicy: ArchiveConflictPolicy;
+    }
+  | {
+      kind: "compressToZip";
+      sourcePaths: string[];
+      destinationDirectory: string;
+    };
+
+export interface ArchiveOperationResponse {
+  operation:
+    | "extractHere"
+    | "extractToFolder"
+    | "extractToDirectory"
+    | "compressToZip";
+  targetPath: string;
+  entryCount: number;
+  cancelled: boolean;
+}
+
+export interface ArchiveOperationProgress {
+  requestId: string;
+  operation: ArchiveOperationResponse["operation"];
+  completedEntries: number;
+  totalEntries: number | null;
+  processedBytes: number;
+}
+
+export interface ArchiveConflictInspection {
+  conflictNames: string[];
 }
 
 /**

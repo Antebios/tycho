@@ -1,5 +1,8 @@
 import { paneStore } from "./paneStore";
-import { fileListStore, fileListActions } from "./fileListStore";
+import {
+  activeFileListPresentation,
+  fileListActions,
+} from "./fileListStore";
 
 /**
  * Shared "which pane's quick filter should the Search panel/toolbar act
@@ -18,8 +21,8 @@ export function isSecondaryFilterFocused(): boolean {
 
 export function activeFilterText(): string {
   return isSecondaryFilterFocused()
-    ? paneStore.getSecondaryController().state.filterText
-    : fileListStore.filterText;
+    ? paneStore.getSecondaryController().activePresentation().filterText
+    : activeFileListPresentation().filterText;
 }
 
 export function setActiveFilterText(value: string): void {

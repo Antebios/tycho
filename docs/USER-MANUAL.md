@@ -122,7 +122,7 @@ hidden, and most can be rearranged.
 | Region | What it holds |
 | --- | --- |
 | **Title bar** | Window controls, menu bar, and the active profile switcher |
-| **Activity bar** | Icons that switch which module is showing in a side bar |
+| **Activity bar** | Icons that show a module in its dock; select an active icon again to hide its panel |
 | **Primary side bar** | Explorer sections — Home, Favorites, Tree, Recent |
 | **Center** | The file lister (or two of them in split view) |
 | **Secondary side bar** | A second dock for modules such as metadata or preview |

@@ -4,6 +4,7 @@ import {
   type ModuleId,
   type ModuleDock,
 } from "../state/panelStore";
+import { modulePanelId } from "../state/panelStoreHelpers";
 import { dragState } from "../state/dragState";
 import { settingsStore } from "../state/settingsStore";
 import { settingsDialogState } from "../state/settingsDialogState";
@@ -63,7 +64,11 @@ export function ActivityBar(): JSX.Element {
 
     const isActive = () => {
       const dock = panelStore.state.moduleDock[moduleId];
-      return panelStore.state.activeByDock[dock] === moduleId;
+      const panelId = modulePanelId(dock);
+      return (
+        panelStore.state.activeByDock[dock] === moduleId &&
+        panelStore.state.panels[panelId].visible
+      );
     };
 
     return (

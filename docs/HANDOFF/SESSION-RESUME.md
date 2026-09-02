@@ -17,6 +17,17 @@ automatic upload are excluded. **Settings → Diagnostics** displays the policy
 and opens the native folder without reading its contents. Preserve this
 data-minimization boundary when adding diagnostic events; see ADR-020.
 
+**Visible-directory refresh (September 2):** a separate post-MVP2 enhancement
+now watches the physical directories displayed in the primary and visible
+secondary file listers. Native, non-recursive `notify` events are debounced and
+invalidate matching panes, which reload through the existing listing command
+with stale-response guards. It covers terminal and all other external process
+changes without parsing commands. Focused Rust/frontend tests and TypeScript
+pass. The deterministic Edge test is present but blocked locally by the absent
+Microsoft Edge executable; native Linux, Windows, and macOS acceptance remains
+to be recorded. Preserve manual Refresh and the separation from MVP3's future
+plugin-facing filesystem hooks; see ADR-021.
+
 **MVP1 is complete.** Its shell, tree, file-list, tabs, operations,
 persistence, and workspace profiles are delivered. **MVP2: Base File Manager
 Hardening is complete.** All eleven MVP2 phases are complete.

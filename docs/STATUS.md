@@ -1,5 +1,20 @@
 # Tycho Status
 
+- Visible-directory automatic refresh (September 2, 2026): implemented as a
+  standalone post-MVP2 file-lister enhancement. Rust now reconciles
+  deduplicated, non-recursive `notify` watches for the physical directories
+  displayed in the primary and visible secondary panes. Debounced
+  create/modify/rename/remove invalidations reload matching pane controllers;
+  access events are ignored and request generations reject stale listing
+  responses. Terminal, editor, Git, script, and other external changes share
+  the same path. Trash, libraries, inactive tabs, recursive subtree updates,
+  and terminal `cd` synchronization remain excluded; manual Refresh is the
+  fallback. Focused validation passes: five Rust watcher tests, seven frontend
+  coordinator tests, TypeScript, and diagnostics. The deterministic Edge E2E
+  case is implemented but cannot run on the current Linux host because the
+  configured Microsoft Edge executable is unavailable. Native Linux, Windows,
+  and macOS smoke acceptance remains open.
+
 - Local production diagnostics (September 1, 2026): implemented as a
   post-MVP2 hardening slice. The Rust-owned Tauri logger persists only
   allowlisted warning/error event codes to the OS-standard application log

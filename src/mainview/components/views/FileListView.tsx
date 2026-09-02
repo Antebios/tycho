@@ -74,6 +74,16 @@ import { activityHistoryStore } from "../../state/activityHistoryStore";
 import { toastStore } from "../../state/toastStore";
 import { paneCommandHandlers } from "../../state/paneCommandHandlers";
 import { panelStore } from "../../state/panelStore";
+import {
+  getVisibleDirectoryWatchPaths,
+  listenToDirectoryChanges,
+  syncVisibleDirectoryWatches,
+} from "../../state/directoryWatcherStore";
+import {
+  beginDirectoryLoad,
+  invalidateDirectoryLoad,
+  isCurrentDirectoryLoad,
+} from "../../state/directoryLoadCoordinator";
 import { isTauriRuntime } from "../../utils/tauri";
 import {
   buildChildPath,
@@ -287,6 +297,9 @@ export function FileListView(): JSX.Element {
 
   let copyStateTimeout: number | undefined;
   let operationFeedbackTimeout: number | undefined;
+  let disposeDirectoryChanges: (() => void) | null = null;
+  let directoryWatcherDisposed = false;
+  let directoryWatcherWarningVisible = false;
 
   onCleanup(() => {
     cancelProviderRequest?.();
@@ -297,6 +310,9 @@ export function FileListView(): JSX.Element {
     if (operationFeedbackTimeout !== undefined) {
       window.clearTimeout(operationFeedbackTimeout);
     }
+    directoryWatcherDisposed = true;
+    disposeDirectoryChanges?.();
+    void syncVisibleDirectoryWatches([]).catch(() => undefined);
   });
 
 
@@ -762,6 +778,7 @@ export function FileListView(): JSX.Element {
   };
 
   const loadDirectoryEntries = (path: string) => {
+    const generation = beginDirectoryLoad(fileListActions);
     if (!isTauriRuntime()) {
       fileListActions.setEntries([]);
       return Promise.resolve();
@@ -774,19 +791,76 @@ export function FileListView(): JSX.Element {
     // been moved or deleted).
     const libraryId = parseLibraryVirtualPath(path);
     if (libraryId) {
-      const library = findLibraryById(workspaceStore.state.libraries, libraryId);
+      const library = findLibraryById(
+        workspaceStore.state.libraries,
+        libraryId,
+      );
       return invoke<DirectoryListing>("list_paths", {
         paths: library?.members ?? [],
       })
-        .then((result) => fileListActions.setEntries(result.entries))
-        .catch((err) => fileListActions.setError(String(err)));
+        .then((result) => {
+          if (
+            isCurrentDirectoryLoad(fileListActions, generation) &&
+            explorerStore.state.selectedPath === path
+          ) {
+            fileListActions.setEntries(result.entries);
+          }
+        })
+        .catch((err) => {
+          if (
+            isCurrentDirectoryLoad(fileListActions, generation) &&
+            explorerStore.state.selectedPath === path
+          ) {
+            fileListActions.setError(String(err));
+          }
+        });
     }
 
-    const command = path === VIRTUAL_TRASH_PATH ? "list_trash" : "list_directory";
+    const command =
+      path === VIRTUAL_TRASH_PATH ? "list_trash" : "list_directory";
     const args = path === VIRTUAL_TRASH_PATH ? undefined : { path };
     return invoke<DirectoryListing>(command, args)
-      .then((result) => fileListActions.setEntries(result.entries))
-      .catch((err) => fileListActions.setError(String(err)));
+      .then((result) => {
+        if (
+          isCurrentDirectoryLoad(fileListActions, generation) &&
+          explorerStore.state.selectedPath === path
+        ) {
+          fileListActions.setEntries(result.entries);
+        }
+      })
+      .catch((err) => {
+        if (
+          isCurrentDirectoryLoad(fileListActions, generation) &&
+          explorerStore.state.selectedPath === path
+        ) {
+          fileListActions.setError(String(err));
+        }
+      });
+  };
+
+  const loadSecondaryDirectoryEntries = (path: string) => {
+    const secondary = paneStore.getSecondaryController();
+    const generation = beginDirectoryLoad(secondary.actions);
+    secondary.actions.setLoading(true);
+    return invoke<DirectoryListing>("list_directory", { path })
+      .then((result) => {
+        if (
+          isCurrentDirectoryLoad(secondary.actions, generation) &&
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.secondaryPath === path
+        ) {
+          secondary.actions.setEntries(result.entries);
+        }
+      })
+      .catch((error) => {
+        if (
+          isCurrentDirectoryLoad(secondary.actions, generation) &&
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.secondaryPath === path
+        ) {
+          secondary.actions.setError(String(error));
+        }
+      });
   };
 
   const refreshActiveDirectory = () => {
@@ -796,16 +870,63 @@ export function FileListView(): JSX.Element {
 
     const secondaryPath = paneStore.state.secondaryPath;
     if (paneStore.state.orientation !== "single" && secondaryPath) {
-      const secondary = paneStore.getSecondaryController();
-      secondary.actions.setLoading(true);
-      requests.push(
-        invoke<DirectoryListing>("list_directory", { path: secondaryPath })
-          .then((result) => secondary.actions.setEntries(result.entries))
-          .catch((error) => secondary.actions.setError(String(error))),
-      );
+      requests.push(loadSecondaryDirectoryEntries(secondaryPath));
     }
     return Promise.all(requests).then(() => undefined);
   };
+
+  const showDirectoryWatcherWarning = () => {
+    if (directoryWatcherWarningVisible) return;
+    directoryWatcherWarningVisible = true;
+    toastStore.show({
+      message:
+        "Automatic folder refresh is unavailable. Use Refresh to update the file list.",
+      variant: "error",
+    });
+  };
+
+  onMount(() => {
+    void listenToDirectoryChanges(({ paths }) => {
+      const primaryPath = explorerStore.state.selectedPath;
+      if (primaryPath && paths.includes(primaryPath)) {
+        void loadDirectoryEntries(primaryPath);
+      }
+
+      const secondaryPath = paneStore.state.secondaryPath;
+      if (
+        paneStore.state.orientation !== "single" &&
+        secondaryPath &&
+        paths.includes(secondaryPath)
+      ) {
+        void loadSecondaryDirectoryEntries(secondaryPath);
+      }
+    })
+      .then((dispose) => {
+        if (directoryWatcherDisposed) {
+          dispose();
+        } else {
+          disposeDirectoryChanges = dispose;
+        }
+      })
+      .catch(showDirectoryWatcherWarning);
+  });
+
+  createEffect(() => {
+    const paths = getVisibleDirectoryWatchPaths({
+      primaryPath: explorerStore.state.selectedPath,
+      secondaryPath: paneStore.state.secondaryPath,
+      splitVisible: paneStore.state.orientation !== "single",
+    });
+    void syncVisibleDirectoryWatches(paths)
+      .then((result) => {
+        if (result.unavailablePaths.length > 0) {
+          showDirectoryWatcherWarning();
+        } else {
+          directoryWatcherWarningVisible = false;
+        }
+      })
+      .catch(showDirectoryWatcherWarning);
+  });
 
   const restoreTrashEntry = async (entry: FileEntry) => {
     if (!entry.isTrashed || !entry.trashId) return;
@@ -3043,6 +3164,7 @@ export function FileListView(): JSX.Element {
   createEffect(() => {
     const path = explorerStore.state.selectedPath;
     if (!path || !isTauriRuntime()) {
+      invalidateDirectoryLoad(fileListActions);
       fileListActions.setEntries([]);
       return;
     }

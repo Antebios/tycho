@@ -18,6 +18,7 @@ async function installMockTauri(page: Page) {
   await page.addInitScript(() => {
     const fs = new Map<string, Array<FsEntry>>();
     const eventHandlers = new Map<string, { eventId: number; handlerId: number }>();
+    const watchedPaths = new Set<string>();
     const pendingArchives = new Map<string, (cancelled: boolean) => void>();
     const archiveInvocations: any[] = [];
     let callbackId = 1;
@@ -149,6 +150,18 @@ async function installMockTauri(page: Page) {
       };
     };
 
+    const emitDirectoryChanged = (path: string) => {
+      if (!watchedPaths.has(path)) return;
+      const registration = eventHandlers.get("directory-changed");
+      if (!registration) return;
+      const callback = (window as any)[`_${registration.handlerId}`];
+      callback?.({
+        event: "directory-changed",
+        id: registration.eventId,
+        payload: { paths: [path] },
+      });
+    };
+
     const invoke = async (cmd: string, args?: any) => {
       if (cmd === "plugin:event|listen") {
         const id = eventId++;
@@ -247,6 +260,12 @@ async function installMockTauri(page: Page) {
       if (cmd === "read_dir_tree") {
         const rootPath = args?.rootPath ?? "/";
         return buildDirTree(rootPath);
+      }
+
+      if (cmd === "sync_directory_watches") {
+        watchedPaths.clear();
+        for (const path of args?.paths ?? []) watchedPaths.add(path);
+        return { unavailablePaths: [] };
       }
 
       if (cmd === "list_directory") {
@@ -469,6 +488,26 @@ async function installMockTauri(page: Page) {
       fs.set("/chosen", []);
     };
     (window as any).__archiveInvocations = archiveInvocations;
+    (window as any).__externalCreate = (directory: string, entry: FsEntry) => {
+      const path = normalize(directory);
+      fs.set(path, [...(fs.get(path) ?? []), entry]);
+      if (entry.isDirectory) ensureDir(join(path, entry.name));
+      emitDirectoryChanged(directory);
+    };
+    (window as any).__externalRename = (path: string, name: string) => {
+      const normalizedPath = normalize(path);
+      const parent = getParent(normalizedPath);
+      if (!parent) throw new Error("Cannot rename root");
+      const entry = findEntry(normalizedPath);
+      if (!entry) throw new Error("not found");
+      entry.name = name;
+      emitDirectoryChanged(parent);
+    };
+    (window as any).__externalDelete = (path: string) => {
+      const parent = getParent(path);
+      removePath(path);
+      if (parent) emitDirectoryChanged(parent);
+    };
   });
 }
 
@@ -602,6 +641,29 @@ test.beforeEach(async ({ page }, testInfo) => {
       ? 1
       : 3,
   );
+});
+
+test("reflects external create, rename, and delete changes without manual refresh", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    (window as any).__externalCreate("/", {
+      name: "terminal.txt",
+      isDirectory: false,
+      size: 32,
+      modified: 10,
+    }),
+  );
+  await expect(getRowByName(page, "terminal.txt")).toBeVisible();
+
+  await page.evaluate(() =>
+    (window as any).__externalRename("/terminal.txt", "renamed.txt"),
+  );
+  await expect(getRowByName(page, "terminal.txt")).toHaveCount(0);
+  await expect(getRowByName(page, "renamed.txt")).toBeVisible();
+
+  await page.evaluate(() => (window as any).__externalDelete("/renamed.txt"));
+  await expect(getRowByName(page, "renamed.txt")).toHaveCount(0);
 });
 
 test("drags a file into a folder within the primary pane", async ({ page }) => {

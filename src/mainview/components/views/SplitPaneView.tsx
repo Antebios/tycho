@@ -2,6 +2,11 @@ import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
+import {
+  beginDirectoryLoad,
+  invalidateDirectoryLoad,
+  isCurrentDirectoryLoad,
+} from "../../state/directoryLoadCoordinator";
 import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
 import { fileDragState } from "../../state/fileDragState";
 import { typeAheadState } from "../../state/typeAheadState";
@@ -308,14 +313,29 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   };
 
   const loadDirectory = (path: string) => {
+    const generation = beginDirectoryLoad(actions);
     if (!isTauriRuntime()) {
       actions.setEntries([]);
       return;
     }
     actions.setLoading(true);
     invoke<DirectoryListing>("list_directory", { path })
-      .then((result) => actions.setEntries(result.entries))
-      .catch((err) => actions.setError(String(err)));
+      .then((result) => {
+        if (
+          isCurrentDirectoryLoad(actions, generation) &&
+          currentPath() === path
+        ) {
+          actions.setEntries(result.entries);
+        }
+      })
+      .catch((err) => {
+        if (
+          isCurrentDirectoryLoad(actions, generation) &&
+          currentPath() === path
+        ) {
+          actions.setError(String(err));
+        }
+      });
   };
 
   createEffect(() => {
@@ -326,6 +346,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     // text left over from editing a different tab.
     setPathDraft("");
     if (!path) {
+      invalidateDirectoryLoad(actions);
       actions.setEntries([]);
       return;
     }

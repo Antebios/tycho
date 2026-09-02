@@ -206,7 +206,8 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 #### Plugin Host API
 - `PluginHost` interface with methods for view/command registration
 - Plugin lifecycle hooks (activate, deactivate, dispose)
-- File system hooks (watch, read, write, onDidChange)
+- Plugin-facing file system hooks (watch, read, write, onDidChange); these are
+  separate from the app-owned visible-lister invalidation in ADR-021
 - Command bus for plugin-to-plugin communication
 - Settings/configuration API per plugin
 

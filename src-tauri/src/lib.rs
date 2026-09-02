@@ -9,6 +9,7 @@ use std::{
 use tauri::{Emitter, Manager};
 
 mod diagnostics;
+mod directory_watcher;
 mod external_drag;
 mod archive;
 mod platform_theme;
@@ -24,6 +25,7 @@ mod kde_service;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod linux_actions;
 use platform_theme::PlatformThemeWatcherState;
+use directory_watcher::DirectoryWatcherState;
 use terminal::{
     terminal_close, terminal_resize, terminal_snapshot, terminal_spawn, terminal_write,
     TerminalState,
@@ -2083,6 +2085,15 @@ fn stop_platform_theme_watcher(
 }
 
 #[tauri::command]
+fn sync_directory_watches(
+    paths: Vec<String>,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, DirectoryWatcherState>,
+) -> Result<directory_watcher::DirectoryWatchSyncResult, String> {
+    directory_watcher::sync_directory_watches(&state, app, paths)
+}
+
+#[tauri::command]
 async fn list_theme_packs(
     app: tauri::AppHandle,
 ) -> Result<Vec<platform_theme::InstalledThemePack>, String> {
@@ -2513,6 +2524,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(TerminalState::default())
         .manage(PlatformThemeWatcherState::default())
+        .manage(DirectoryWatcherState::default())
         .manage(shell_host::ShellHostState::default())
         .manage(linux_actions::LinuxActionState::default())
         .setup(|app| {
@@ -2547,6 +2559,7 @@ pub fn run() {
             read_platform_theme,
             start_platform_theme_watcher,
             stop_platform_theme_watcher,
+            sync_directory_watches,
             list_theme_packs,
             install_theme_pack,
             remove_theme_pack,

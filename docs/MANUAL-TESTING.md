@@ -148,6 +148,32 @@ layout and split view.
 - [ ] Use the Command Palette after focusing the secondary pane and confirm the
       command changes the secondary pane only.
 
+### External Filesystem Refresh
+
+Use a disposable physical directory. Keep it visible in a file lister and open
+a Tycho terminal in that directory.
+
+- [ ] Create a file and folder from the terminal and confirm both appear after
+      the short debounce without pressing Refresh.
+- [ ] Rename and delete those entries from the terminal and confirm the visible
+      list follows each change.
+- [ ] Modify a visible file and confirm its Modified value refreshes without a
+      repeating refresh/loading loop.
+- [ ] Repeat with two visible panes showing different directories; confirm only
+      the affected pane reloads.
+- [ ] Show the same directory in both panes and confirm both update after one
+      external change.
+- [ ] Switch the secondary pane back to single-pane mode, mutate its former
+      directory externally, and confirm the remaining pane is unchanged.
+- [ ] Confirm changes below a nested child directory do not refresh the parent
+      unless the parent's direct entries change.
+- [ ] Open Trash and a library and confirm they do not request native watches;
+      use `F5` to refresh them.
+- [ ] Delete or make the displayed directory unavailable, confirm Tycho remains
+      responsive, and confirm manual Refresh remains available.
+- [ ] Repeat native smoke coverage on Linux, Windows, and macOS before claiming
+      cross-platform acceptance.
+
 ### 2.1 Windows Native Context Menu
 
 Run this Windows-only check in the disposable workspace after selecting

@@ -2,6 +2,52 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-021: Visible Physical Directories Use Debounced Native Invalidation
+
+**Status:** DECIDED (post-MVP2 file-lister enhancement)
+**Date:** 2026-09-02
+**Affected Components:** Rust filesystem observation, primary and secondary
+file listers, directory loading
+
+### Context
+
+Files created, renamed, modified, or removed by Tycho's terminal or another
+process left a visible file lister stale until manual Refresh. Parsing terminal
+commands would be shell-specific, would miss editors and other applications,
+and would cross the terminal privacy boundary.
+
+### Decision
+
+Watch only physical directories currently visible in the primary and secondary
+listers. Reconcile the complete desired set atomically in Rust, canonicalize
+and deduplicate native watches, and retain frontend aliases for routing when
+symlinks or equivalent paths resolve to the same directory. Use `notify`
+non-recursively and debounce create, modify/rename, and remove events for
+250 ms. Ignore access events.
+
+Watcher events carry invalidated path aliases rather than directory contents.
+Matching panes reload through `list_directory`, with per-controller request
+generations preventing stale responses from winning. Watch failures are
+non-fatal and preserve manual Refresh. Virtual Trash and libraries, inactive
+tabs, recursive subtree changes, the Explorer tree, search indexes, and
+terminal current-directory synchronization are excluded.
+
+This app-level behavior does not implement the MVP3 extension runtime or its
+future plugin-facing filesystem watch API.
+
+### Consequences
+
+- Terminal, editor, Git, script, and other external changes converge through
+  one source-independent path.
+- At most one native watch exists per canonical visible directory, including
+  when both panes display aliases of the same directory.
+- App-owned file operations retain immediate explicit refreshes; watcher
+  events provide eventual consistency for external changes.
+- Manual Refresh remains the recovery path for unavailable or missed native
+  events.
+
+---
+
 ## ADR-020: Production Diagnostics Are Local, Bounded, and Data-Minimized
 
 **Status:** DECIDED (post-MVP2 hardening)

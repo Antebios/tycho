@@ -73,7 +73,7 @@ async fn list_directory(path: String) -> Result<Vec<FileEntry>>;
 async fn read_file(path: String) -> Result<String>;
 
 #[tauri::command]
-async fn watch_directory(path: String) -> Result<WatchHandle>;
+fn sync_directory_watches(paths: Vec<String>) -> Result<DirectoryWatchSyncResult>;
 
 #[tauri::command]
 async fn git_status(path: String) -> Result<GitStatus>;
@@ -98,6 +98,27 @@ an allowlisted event enum through `report_frontend_diagnostic`; it cannot write
 free-form log text. `get_diagnostics_info` returns display-safe retention
 metadata, and `open_logs_folder` delegates folder opening to the native opener.
 No log is uploaded automatically.
+
+### Visible Directory Watcher Boundary
+
+`src-tauri/src/directory_watcher.rs` owns native observation of the physical
+directories currently displayed by the primary and visible secondary file
+listers. The frontend atomically reconciles that complete path set through
+`sync_directory_watches`; Rust canonicalizes and deduplicates paths, retains
+the original aliases for event routing, and uses `notify` with non-recursive
+platform watchers.
+
+Create, modify/rename, and remove events are debounced for 250 ms before Rust
+emits `directory-changed`. Access events are ignored so a subsequent
+`list_directory` call cannot create a refresh loop. The event is an
+invalidation only: each matching visible pane reloads through the existing
+listing command and controller. Per-controller request generations prevent a
+late response from replacing a newer directory. Trash, libraries, inactive
+tabs, the Explorer tree, and recursive subtree changes are outside this
+boundary. Watch failures degrade to the existing manual Refresh command.
+
+This app-owned lister behavior is separate from the executable plugin-facing
+filesystem hooks planned for MVP3.
 
 ### Appearance And Theme Boundary
 
@@ -461,10 +482,15 @@ export function createTreeDnd(
    ↓
 6. Progress panel updates for each event
    ↓
-7. On completion, invoke("watch_directory") to refresh listing
+7. On completion, invoke("list_directory") to refresh affected visible listings
    ↓
 8. Directory listing reloads, UI updates
 ```
+
+External processes, including Tycho terminal sessions, follow a separate path:
+the visible-directory watcher emits a debounced invalidation and matching
+listers invoke `list_directory`. App-owned file operations keep their immediate
+post-operation refresh rather than waiting for an operating-system event.
 
 ## Executable Extension Points (MVP3+)
 

@@ -336,6 +336,15 @@ only affects Tycho's listing and never changes a file's Windows attributes.
 | New Folder | `Ctrl+Shift+N` |
 | Refresh | `F5` |
 
+Physical directories shown in the visible file listers update automatically
+when files are created, renamed, modified, or removed by another process. This
+includes commands run in Tycho's terminal, editors, Git tools, and system file
+managers. Only the displayed directory's direct entries are watched; inactive
+tabs, libraries, and Trash refresh when opened or when you press `F5`.
+
+Manual Refresh remains available if the operating system cannot watch a
+directory or an external event is missed.
+
 ### Renaming and deleting
 
 - **Rename** — `F2`
@@ -516,6 +525,12 @@ keep the empty panel open instead.
 
 The terminal uses your theme's palette, so it stays visually consistent when you
 switch themes.
+
+When a terminal command changes a directory currently displayed in a file
+lister, that visible lister updates automatically after a short debounce. The
+terminal does not have to be in the same panel or parse the command: Tycho
+observes the displayed directory itself. Changing directory with `cd` does not
+navigate or retarget a file lister.
 
 > **TODO:** Document the default shell per platform, whether new terminals
 > inherit the active directory, and how multiple terminal instances are managed.

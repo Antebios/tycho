@@ -195,6 +195,14 @@ export interface DirectoryListing {
   entries: FileEntry[];
 }
 
+export interface DirectoryChangedEvent {
+  paths: string[];
+}
+
+export interface DirectoryWatchSyncResult {
+  unavailablePaths: string[];
+}
+
 export type SidebarLocationKind =
   | "place"
   | "device"

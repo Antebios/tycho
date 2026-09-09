@@ -1,4 +1,5 @@
 import type { TreeNode } from "@tycho/solid-tree";
+import { isAncestorPath } from "@tycho/solid-tree";
 import type {
   ExplorerLocation,
   ExplorerSectionId,
@@ -74,13 +75,20 @@ export function mapDirTreeDtoToTreeNode(
   depth = 0,
   maxDepth: number = TREE_FETCH_MAX_DEPTH,
   idPrefix = "",
+  sectionId?: ExplorerSectionId,
 ): TreeNode<ExplorerNodeData> {
   const isDirectory = dto.isDirectory;
   const directoryChildren = (dto.children ?? []).filter(
     (child) => child.isDirectory,
   );
   const children = directoryChildren.map((child) =>
-    mapDirTreeDtoToTreeNode(child, depth + 1, maxDepth, idPrefix),
+    mapDirTreeDtoToTreeNode(
+      child,
+      depth + 1,
+      maxDepth,
+      idPrefix,
+      sectionId,
+    ),
   );
 
   const atFetchBoundary = isDirectory && depth >= maxDepth;
@@ -93,6 +101,7 @@ export function mapDirTreeDtoToTreeNode(
       isDirectory,
       kind: "directory",
       idPrefix,
+      sectionId,
     },
     isLeaf: !isDirectory,
     childrenLoaded: isDirectory && !atFetchBoundary,
@@ -181,6 +190,7 @@ function membersKey(members: string[] | undefined): string {
 export function mapLibraryMembersToTreeNodes(
   entries: { name: string; path: string; isDirectory: boolean }[],
   idPrefix: string,
+  sectionId?: ExplorerSectionId,
 ): TreeNode<ExplorerNodeData>[] {
   return entries
     .filter((entry) => entry.isDirectory)
@@ -192,6 +202,7 @@ export function mapLibraryMembersToTreeNodes(
         isDirectory: true,
         kind: "directory" as const,
         idPrefix,
+        sectionId,
       },
       isLeaf: false,
       childrenLoaded: false,
@@ -349,14 +360,44 @@ export function buildExplorerTree({
 export function findExplorerNodeByPath(
   root: TreeNode<ExplorerNodeData>,
   path: string,
+  sectionId?: ExplorerSectionId,
 ): TreeNode<ExplorerNodeData> | undefined {
+  const searchRoot = sectionId
+    ? root.children?.find((node) => node.id === `section:${sectionId}`)
+    : root;
+  if (!searchRoot) return undefined;
   let exact: TreeNode<ExplorerNodeData> | undefined;
   const visit = (node: TreeNode<ExplorerNodeData>) => {
     if (!exact && node.data.path === path && !node.data.disabled) exact = node;
     node.children?.forEach(visit);
   };
-  visit(root);
+  visit(searchRoot);
   return exact;
+}
+
+export function findDeepestLoadedExplorerAncestor(
+  root: TreeNode<ExplorerNodeData>,
+  path: string,
+  sectionId: ExplorerSectionId,
+): TreeNode<ExplorerNodeData> | undefined {
+  const section = root.children?.find(
+    (node) => node.id === `section:${sectionId}`,
+  );
+  if (!section) return undefined;
+
+  let best: TreeNode<ExplorerNodeData> | undefined;
+  const visit = (node: TreeNode<ExplorerNodeData>) => {
+    if (
+      node.data.path &&
+      isAncestorPath(node.data.path, path) &&
+      (!best || node.data.path.length > best.data.path.length)
+    ) {
+      best = node;
+    }
+    node.children?.forEach(visit);
+  };
+  visit(section);
+  return best;
 }
 
 /**

@@ -27,6 +27,7 @@ import {
   isVirtualPath,
 } from "../../utils/virtualLocations";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
+import { settingsStore } from "../../state/settingsStore";
 import { workspaceStore } from "../../state/workspaceStore";
 import { toastStore } from "../../state/toastStore";
 import {
@@ -40,6 +41,7 @@ import { isTauriRuntime } from "../../utils/tauri";
 import {
   buildExplorerTree,
   describeCapacity,
+  findDeepestLoadedExplorerAncestor,
   findExplorerNodeByPath,
   mapDirTreeDtoToTreeNode,
   mapLibraryMembersToTreeNodes,
@@ -49,6 +51,8 @@ import {
   type DirTreeNodeDto,
   type ExplorerNodeData,
 } from "../../utils/fileTreeViewHelpers";
+import { normalizeExplorerSourceId } from "../../utils/explorerNavigationHelpers";
+import { paneStore } from "../../state/paneStore";
 import {
   libraryMenuTargets,
   mergeLibrarySection,
@@ -121,25 +125,6 @@ const fallbackSnapshot = (): SidebarLocationsSnapshot => ({
   warning: null,
 });
 
-function deepestLoadedAncestor(
-  root: TreeNode<ExplorerNodeData>,
-  path: string,
-): TreeNode<ExplorerNodeData> | undefined {
-  let best: TreeNode<ExplorerNodeData> | undefined;
-  const visit = (node: TreeNode<ExplorerNodeData>) => {
-    if (
-      node.data.path &&
-      isAncestorPath(node.data.path, path) &&
-      (!best || node.data.path.length > best.data.path.length)
-    ) {
-      best = node;
-    }
-    node.children?.forEach(visit);
-  };
-  visit(root);
-  return best;
-}
-
 export function FileTreeView(): JSX.Element {
   const [snapshot, setSnapshot] =
     createSignal<SidebarLocationsSnapshot>(fallbackSnapshot());
@@ -147,9 +132,8 @@ export function FileTreeView(): JSX.Element {
     buildExplorerTree({ snapshot: snapshot(), favorites: [], recent: [] }),
   );
   const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [pendingRevealPath, setPendingRevealPath] = createSignal<string | null>(
-    null,
-  );
+  const [pendingReveal, setPendingReveal] =
+    createSignal<ReturnType<typeof fileListNavigation.pending>>(null);
   const loadingNodeIds = new Set<string>();
   let locationsLoadVersion = 0;
   let removeLocationsListener: (() => void) | undefined;
@@ -168,6 +152,41 @@ export function FileTreeView(): JSX.Element {
   const quickAccessLabel = (): string =>
     snapshot().sections.find((section) => section.id === "favorites")?.label ??
     "Favorites";
+
+  const getFocusedTab = () => {
+    const tabs =
+      paneStore.state.focusedPane === "secondary"
+        ? paneStore.getSecondaryTabs()
+        : directoryTabsStore;
+    return tabs.state.tabs.find((tab) => tab.id === tabs.state.activeTabId);
+  };
+
+  const navigateFromExplorer = (
+    path: string,
+    sectionId: string | undefined,
+  ) => {
+    const explorerSourceId = normalizeExplorerSourceId(sectionId);
+    if (
+      paneStore.state.orientation !== "single" &&
+      paneStore.state.focusedPane === "secondary"
+    ) {
+      if (path === VIRTUAL_TRASH_PATH) {
+        const tabs = paneStore.getSecondaryTabs();
+        const activeTab = getFocusedTab();
+        if (activeTab) {
+          tabs.updateActiveTab(activeTab.path, {
+            recordHistory: false,
+            explorerSourceId: null,
+          });
+        }
+        explorerStore.selectSecondaryPath(path);
+      } else {
+        paneStore.navigateSecondary(path, { explorerSourceId });
+      }
+      return;
+    }
+    explorerStore.selectPath(path, { explorerSourceId });
+  };
 
   createEffect(() => {
     setRootNode((previousRoot) =>
@@ -285,6 +304,7 @@ export function FileTreeView(): JSX.Element {
             mapLibraryMembersToTreeNodes(
               listing.entries,
               node.data.idPrefix ?? node.id,
+              node.data.sectionId,
             ),
           ),
         );
@@ -308,6 +328,7 @@ export function FileTreeView(): JSX.Element {
         0,
         TREE_FETCH_MAX_DEPTH,
         node.data.idPrefix ?? node.id,
+        node.data.sectionId,
       );
       if (tree.getNodeById(node.id)?.data.path !== node.data.path) return;
       setRootNode((root) =>
@@ -351,17 +372,28 @@ export function FileTreeView(): JSX.Element {
         !node.data.disabled &&
         (node.data.kind === "location" || node.data.kind === "directory")
       ) {
-        explorerStore.selectPath(node.data.path);
+        navigateFromExplorer(node.data.path, node.data.sectionId);
       }
     },
     onActivate: (node) => {
       if (node.data.path && !node.data.disabled) {
-        explorerStore.selectPath(node.data.path);
+        navigateFromExplorer(node.data.path, node.data.sectionId);
       }
     },
     onExpand: (node) => {
       if (node.data.kind === "section" && node.data.sectionId) {
         explorerStore.setSectionCollapsed(node.data.sectionId, false);
+        if (settingsStore.state.explorerTreeFollowMode === "respect-collapse") {
+          const activeTab = getFocusedTab();
+          if (activeTab?.explorerSourceId === node.data.sectionId) {
+            fileListNavigation.request({
+              pane: paneStore.state.focusedPane,
+              tabId: activeTab.id,
+              path: activeTab.path,
+              explorerSourceId: activeTab.explorerSourceId,
+            });
+          }
+        }
       } else if (needsLazyChildrenLoad(node)) {
         void loadChildrenForNode(node);
       }
@@ -392,19 +424,38 @@ export function FileTreeView(): JSX.Element {
   });
 
   createEffect(() => {
-    const newPath = fileListNavigation.pending();
-    if (newPath) {
-      setPendingRevealPath(newPath);
+    const request = fileListNavigation.pending();
+    if (request) {
+      setPendingReveal(request);
       fileListNavigation.clear();
     }
   });
 
   createEffect(() => {
-    const newPath = pendingRevealPath();
+    const request = pendingReveal();
     const root = rootNode();
-    if (!newPath) return;
+    if (!request) return;
+    const activeTab = getFocusedTab();
+    if (
+      !request.explorerSourceId ||
+      request.pane !== paneStore.state.focusedPane ||
+      request.tabId !== activeTab?.id
+    ) {
+      setPendingReveal(null);
+      return;
+    }
+    if (
+      settingsStore.state.explorerTreeFollowMode === "respect-collapse" &&
+      explorerStore.state.collapsedSections[request.explorerSourceId]
+    ) {
+      return;
+    }
 
-    const exact = findExplorerNodeByPath(root, newPath);
+    const exact = findExplorerNodeByPath(
+      root,
+      request.path,
+      request.explorerSourceId,
+    );
     if (exact) {
       synchronizingSelection = true;
       try {
@@ -412,11 +463,19 @@ export function FileTreeView(): JSX.Element {
       } finally {
         synchronizingSelection = false;
       }
-      tree.scrollToNode(exact.id);
-      setPendingRevealPath(null);
+      if (settingsStore.state.explorerTreeScrollIntoView) {
+        tree.scrollToNode(exact.id);
+      } else {
+        tree.expandAncestors(exact.id);
+      }
+      setPendingReveal(null);
       return;
     }
-    const ancestor = deepestLoadedAncestor(root, newPath);
+    const ancestor = findDeepestLoadedExplorerAncestor(
+      root,
+      request.path,
+      request.explorerSourceId,
+    );
     if (ancestor) {
       synchronizingSelection = true;
       try {
@@ -424,7 +483,11 @@ export function FileTreeView(): JSX.Element {
       } finally {
         synchronizingSelection = false;
       }
-      tree.scrollToNode(ancestor.id);
+      if (settingsStore.state.explorerTreeScrollIntoView) {
+        tree.scrollToNode(ancestor.id);
+      } else {
+        tree.expandAncestors(ancestor.id);
+      }
       if (needsLazyChildrenLoad(ancestor)) void loadChildrenForNode(ancestor);
     }
   });
@@ -436,6 +499,7 @@ export function FileTreeView(): JSX.Element {
   type ContextMenuState = {
     path: string;
     label: string;
+    sectionId?: string;
     x: number;
     y: number;
     /** Set when the row is a user-created library. */
@@ -477,6 +541,7 @@ export function FileTreeView(): JSX.Element {
     setTreeContextMenu({
       path: node.data.path,
       label: node.data.name,
+      sectionId: node.data.sectionId,
       x: event.clientX,
       y: event.clientY,
       ...(node.data.libraryId ? { libraryId: node.data.libraryId } : {}),
@@ -606,9 +671,22 @@ export function FileTreeView(): JSX.Element {
   };
 
   const openInNewTab = (path: string) => {
-    const newTab = directoryTabsStore.openTab(path);
-    directoryTabsStore.activateTab(newTab.id);
-    fileListNavigation.navigate(path);
+    const explorerSourceId = normalizeExplorerSourceId(
+      treeContextMenu()?.sectionId,
+    );
+    if (
+      paneStore.state.orientation !== "single" &&
+      paneStore.state.focusedPane === "secondary"
+    ) {
+      const tabs = paneStore.getSecondaryTabs();
+      const newTab = tabs.openTab(path, { explorerSourceId });
+      tabs.activateTab(newTab.id);
+      paneStore.navigateSecondary(path);
+    } else {
+      const newTab = directoryTabsStore.openTab(path, { explorerSourceId });
+      directoryTabsStore.activateTab(newTab.id);
+      fileListNavigation.navigate(path);
+    }
     setTreeContextMenu(null);
   };
 

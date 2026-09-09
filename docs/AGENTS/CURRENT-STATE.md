@@ -6,6 +6,15 @@ MVP1 and MVP2 (Base File Manager Hardening) are complete. No new implementation
 milestone is selected; see `docs/ROADMAP.md` and `docs/STATUS.md` before
 starting another workstream.
 
+## Per-Tab Explorer Following (September 3, updated September 9, 2026)
+
+Directory tabs now persist one Explorer source section in workspace schema v7.
+Tree reveal is source-constrained, focused-pane aware, and never falls back to
+RECENT. Settings schema v18 owns Keep following versus Respect collapsed source
+behavior and whether followed highlights scroll into the visible tree area.
+Legacy global collapse state is versioned and resets RECENT closed once;
+subsequent manual expansion persists normally. See ADR-022.
+
 ## Declarative Theme Extensions (July 29, 2026)
 
 Phases 5 and 6 of the icon-theming handoff are implemented. The desktop app can

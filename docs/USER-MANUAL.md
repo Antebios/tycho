@@ -158,10 +158,24 @@ The primary side bar's Explorer module is split into sections:
 - **Tree** — an expandable directory tree
 - **Recent** — directories you visited recently
 
+Recent starts collapsed and continues collecting locations while you navigate.
+It stays collapsed until you open it; a duplicate Recent entry never takes
+over tree following from Places, Favorites, or another source section.
+
 ### The directory tree
 
 Click a folder to navigate to it. Click the twisty to expand or collapse without
 navigating. The tree is virtualized, so very large directories stay responsive.
+Each tab remembers which Explorer section it came from, including across
+restart and profile save/load. Explorer clicks target the currently focused
+pane in split view, and new tabs inherit their current tab's source.
+
+Under **Settings → General → Explorer navigation**, choose **Keep following**
+to reopen a collapsed source on the next navigation, or **Respect collapsed
+source** to pause visible following until you expand that section. Turn
+**Scroll highlighted directory into the visible tree area** off to keep the
+Explorer viewport stationary while Tycho continues updating the highlighted
+directory node.
 
 ### Type-ahead find
 

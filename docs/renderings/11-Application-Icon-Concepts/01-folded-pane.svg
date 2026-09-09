@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 01 - folded pane</title>
+  <desc id="desc">A dark file-manager pane with a folder tab and blue focus line.</desc>
+  <defs>
+    <linearGradient id="bg" x1="44" y1="20" x2="214" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#27313c" />
+      <stop offset="0.58" stop-color="#111821" />
+      <stop offset="1" stop-color="#080a0d" />
+    </linearGradient>
+    <linearGradient id="tab" x1="52" y1="62" x2="192" y2="142" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#efb440" />
+      <stop offset="1" stop-color="#a86f16" />
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#000000" flood-opacity="0.38" />
+    </filter>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <rect x="31" y="31" width="194" height="194" rx="30" fill="none" stroke="#3a4654" stroke-width="3" />
+  <g filter="url(#shadow)">
+    <path d="M52 82c0-9 7-16 16-16h43l18 18h59c9 0 16 7 16 16v74c0 9-7 16-16 16H68c-9 0-16-7-16-16Z" fill="#171d25" stroke="#42505f" stroke-width="6" />
+    <path d="M52 82c0-9 7-16 16-16h43l18 18h59c8 0 14 5 16 12H52Z" fill="url(#tab)" />
+    <path d="M72 116h112" stroke="#303946" stroke-width="8" stroke-linecap="round" />
+    <path d="M72 142h94" stroke="#303946" stroke-width="8" stroke-linecap="round" />
+    <path d="M72 168h56" stroke="#303946" stroke-width="8" stroke-linecap="round" />
+    <path d="M185 116v54" stroke="#4ea1ff" stroke-width="8" stroke-linecap="round" />
+  </g>
+</svg>

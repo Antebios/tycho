@@ -2,6 +2,45 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-022: Explorer Following Is Per Tab and Source-Constrained
+
+**Status:** DECIDED (post-MVP2 Explorer navigation enhancement)
+**Date:** 2026-09-03
+**Affected Components:** Explorer tree, directory tabs, split panes, workspace
+and settings persistence
+
+### Context
+
+The same directory can appear under Places, Favorites, Recent, and other
+platform sections. Path-only tree reveal selected the first duplicate and
+could reopen Recent whenever navigation added a new MRU entry.
+
+### Decision
+
+Persist one open-string `explorerSourceId` on each primary and secondary
+directory tab. Normal navigation preserves it, selecting another path-backed
+Explorer section replaces it, new tabs inherit it, and Recent or Trash clears
+it. Exact and lazy-ancestor reveal is constrained to that source branch.
+Platform-owned labels and tree nodes remain live and are not persisted.
+
+Collapse state remains global. A profile setting either reopens the source on
+the next navigation or respects manual collapse until the user expands it.
+An independent, default-on profile setting controls whether a followed
+highlight scrolls into the visible tree area. Disabling it retains source
+expansion, lazy loading, and selection while leaving the viewport stationary.
+Legacy collapse records migrate once with Recent forced closed; later explicit
+Recent expansion is preserved.
+
+### Consequences
+
+- Recent continues receiving navigation history without hijacking reveal.
+- Primary and secondary tabs follow independently across restart and profile
+  save/load.
+- Future path-backed platform sections work without a frontend allowlist;
+  only Recent and Trash are excluded.
+
+---
+
 ## ADR-021: Visible Physical Directories Use Debounced Native Invalidation
 
 **Status:** DECIDED (post-MVP2 file-lister enhancement)

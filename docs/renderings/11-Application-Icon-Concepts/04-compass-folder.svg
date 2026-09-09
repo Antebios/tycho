@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 04 - compass folder</title>
+  <desc id="desc">A folder nested inside a navigation diamond.</desc>
+  <defs>
+    <linearGradient id="bg" x1="38" y1="18" x2="222" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#28313d" />
+      <stop offset="0.6" stop-color="#111821" />
+      <stop offset="1" stop-color="#080a0d" />
+    </linearGradient>
+    <linearGradient id="folder" x1="66" y1="93" x2="190" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f0b94a" />
+      <stop offset="1" stop-color="#a97018" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <path d="M128 43 213 128 128 213 43 128Z" fill="#151b24" stroke="#4ea1ff" stroke-width="8" />
+  <path d="M128 66 190 128 128 190 66 128Z" fill="none" stroke="#394756" stroke-width="5" />
+  <path d="M74 110c0-7 6-13 13-13h31l15 14h36c7 0 13 6 13 13v42c0 7-6 13-13 13H87c-7 0-13-6-13-13Z" fill="url(#folder)" />
+  <path d="M93 132h70" stroke="#5b3f16" stroke-width="8" stroke-linecap="round" opacity="0.65" />
+  <path d="M128 96v64" stroke="#dfefff" stroke-width="7" stroke-linecap="round" opacity="0.9" />
+  <path d="M108 128h40" stroke="#dfefff" stroke-width="7" stroke-linecap="round" opacity="0.9" />
+</svg>

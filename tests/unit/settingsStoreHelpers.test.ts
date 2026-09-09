@@ -26,6 +26,8 @@ describe("createDefaultSettingsSnapshot", () => {
   it("defaults to compact density and an empty view-mode map", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
       version: SETTINGS_STATE_VERSION,
+      explorerTreeFollowMode: "keep-following",
+      explorerTreeScrollIntoView: true,
       density: "compact",
       listerControlLayout: "clean",
       listerControlVisibility: "standard",
@@ -271,6 +273,34 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.density).toBe("spacious");
   });
 
+  it("normalizes the Explorer follow mode", () => {
+    expect(
+      normalizeSettingsSnapshot({ explorerTreeFollowMode: "respect-collapse" })
+        .explorerTreeFollowMode,
+    ).toBe("respect-collapse");
+    expect(
+      normalizeSettingsSnapshot({ explorerTreeFollowMode: "invalid" })
+        .explorerTreeFollowMode,
+    ).toBe("keep-following");
+    expect(
+      normalizeSettingsSnapshot({ version: 16 }).explorerTreeFollowMode,
+    ).toBe("keep-following");
+  });
+
+  it("normalizes whether Explorer following scrolls the highlight into view", () => {
+    expect(
+      normalizeSettingsSnapshot({ explorerTreeScrollIntoView: false })
+        .explorerTreeScrollIntoView,
+    ).toBe(false);
+    expect(
+      normalizeSettingsSnapshot({ explorerTreeScrollIntoView: "no" })
+        .explorerTreeScrollIntoView,
+    ).toBe(true);
+    expect(
+      normalizeSettingsSnapshot({ version: 17 }).explorerTreeScrollIntoView,
+    ).toBe(true);
+  });
+
   it("migrates v11 snapshots with safe lister defaults", () => {
     const result = normalizeSettingsSnapshot({
       version: 11,
@@ -439,6 +469,8 @@ describe("normalizeSettingsSnapshot", () => {
 
     expect(result).toEqual({
       version: SETTINGS_STATE_VERSION,
+      explorerTreeFollowMode: "keep-following",
+      explorerTreeScrollIntoView: true,
       density: "comfortable",
       listerControlLayout: "clean",
       listerControlVisibility: "standard",

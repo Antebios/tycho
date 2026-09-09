@@ -54,6 +54,7 @@ describe("normalizeWorkspaceSnapshot", () => {
       sortAsc: false,
       filterText: "readme",
     });
+    expect(snapshot.tabs[1]?.explorerSourceId).toBeNull();
   });
 
   it("uses profile-aware seeds while migrating legacy tabs", () => {
@@ -94,6 +95,31 @@ describe("normalizeWorkspaceSnapshot", () => {
     expect(snapshot.tabs.map((tab) => tab.id)).toEqual(["left", "right"]);
     expect(snapshot.tabs[1]?.presentation.filterText).toBe("report");
     expect(snapshot.activeTabId).toBe("right");
+  });
+
+  it("normalizes persisted Explorer sources for primary and split tabs", () => {
+    const presentation = createDefaultListerPresentationState();
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: WORKSPACE_STATE_VERSION,
+      tabs: [
+        { id: "primary", path: "/docs", presentation, explorerSourceId: " places " },
+      ],
+      activeTabId: "primary",
+      split: {
+        orientation: "vertical",
+        splitRatio: 0.5,
+        focusedPane: "secondary",
+        tabs: [
+          { id: "recent", path: "/tmp", presentation, explorerSourceId: "recent" },
+          { id: "future", path: "/mnt", presentation, explorerSourceId: "volumes" },
+        ],
+        activeTabId: "future",
+      },
+    });
+
+    expect(snapshot.tabs[0]?.explorerSourceId).toBe("places");
+    expect(snapshot.split?.tabs[0]?.explorerSourceId).toBeNull();
+    expect(snapshot.split?.tabs[1]?.explorerSourceId).toBe("volumes");
   });
 
   it("migrates v5 workspaces without inventing a split", () => {

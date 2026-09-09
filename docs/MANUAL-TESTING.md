@@ -38,6 +38,26 @@ that are not backed up.
 - [ ] Give the tabs visibly different view, sort, filter, or organization state.
 - [ ] Open a split view and place one tab in each pane.
 
+## Explorer Following
+
+- [ ] Start from a folder under Places, navigate deeper in the file list, and
+      confirm the Places branch follows while RECENT receives the location but
+      remains collapsed.
+- [ ] Switch the tab's source to Favorites/Quick Access and confirm subsequent
+      navigation follows that duplicate branch instead of Places or RECENT.
+- [ ] Confirm separate tabs retain separate source sections after switching,
+      restart, and workspace profile save/load.
+- [ ] In split view, focus each pane and confirm Explorer navigation and tree
+      following target only that pane's active tab.
+- [ ] With **Keep following**, collapse the active source and navigate; confirm
+      it reopens on that navigation. With **Respect collapsed source**, confirm
+      it stays closed and following resumes after explicit expansion.
+- [ ] Disable **Scroll highlighted directory into the visible tree area**,
+      navigate far enough that the followed node is outside the viewport, and
+      confirm the highlight updates without moving the Explorer scroll position.
+- [ ] Select RECENT and Trash/Recycle Bin and confirm each clears the tab's
+      previous source rather than making that section an automatic reveal root.
+
 ## Startup Splash Screen
 
 This check opens visible native windows. Announce it before launching the app

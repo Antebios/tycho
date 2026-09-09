@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho - Repository Navigation</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <main class="demo prototype">
+      <header class="demo-controls">
+        <strong class="demo-title"
+          >Developer Workflow · Repository Navigation</strong
+        >
+        <button class="state-button" data-state="platform" aria-pressed="false">
+          Windows
+        </button>
+        <button class="state-button" data-state="hidden" aria-pressed="false">
+          Hidden items
+        </button>
+        <button
+          class="state-button"
+          data-state="selection"
+          aria-pressed="false"
+        >
+          Selection state
+        </button>
+        <button class="state-button" data-state="narrow" aria-pressed="false">
+          Narrow pane
+        </button>
+        <span class="demo-note"
+          >Clean stays clean until context changes the work.</span
+        >
+      </header>
+      <section class="app-shell" aria-label="Tycho file manager concept">
+        <header class="titlebar">
+          <strong class="brand">Tycho</strong
+          ><span class="menus">File Edit Selection View Go Terminal Help</span
+          ><span class="window-actions">- □ ×</span>
+        </header>
+        <div class="toolbar">
+          <button class="tool" title="Back">←</button
+          ><button class="tool" title="Forward">→</button
+          ><button class="tool" title="Refresh">↻</button
+          ><button class="tool" title="New tab">+</button>
+        </div>
+        <div class="workspace">
+          <nav class="activity" aria-label="Activity bar">
+            <button class="active" title="Explorer">▤</button
+            ><button title="Search">⌕</button
+            ><button title="Terminal">›_</button>
+          </nav>
+          <aside class="sidebar">
+            <h2>Explorer</h2>
+            <div class="side-group">
+              <div class="side-heading">Workspace</div>
+              <div class="side-row active">◆ tycho-tauri</div>
+              <div class="side-row">■ src</div>
+              <div class="side-row">■ src-tauri</div>
+              <div class="side-row">■ tests</div>
+            </div>
+            <div class="side-group">
+              <div class="side-heading">Pinned</div>
+              <div class="side-row">⌂ Home</div>
+              <div class="side-row">▣ Build output</div>
+            </div>
+          </aside>
+          <section class="lister" aria-label="Focused file lister">
+            <div class="tabs">
+              <button class="tab active">tycho-tauri</button
+              ><button class="tab">src</button
+              ><button class="tab">tests</button>
+            </div>
+            <div class="navrow">
+              <button class="nav" title="Back">←</button
+              ><button class="nav" title="Forward">→</button>
+              <div
+                class="breadcrumb"
+                title="Current folder"
+                data-platform-path
+              ></div>
+              <button class="capsule">List ▾</button
+              ><button class="capsule sort">Name · Sections ▾</button
+              ><button class="nav" title="More presentation options">
+                •••
+              </button>
+            </div>
+            <div class="context-strip" aria-label="Current lister context">
+              <span class="context-token" data-platform-label></span
+              ><span class="context-token accent">Build output excluded</span
+              ><span class="context-token">Columns: Source</span
+              ><span class="context-token" data-hidden-token hidden
+                >Hidden items shown</span
+              ><span class="context-summary" data-selection-summary></span>
+            </div>
+            <div class="list">
+              <div class="columns">
+                <div>Name ↑</div>
+                <div>Type</div>
+                <div>Modified</div>
+                <div>Size</div>
+                <div>Attributes</div>
+              </div>
+              <div class="section-title">
+                ⌄ Directories <span>8 visible</span>
+              </div>
+              <div data-directory-list></div>
+              <div class="section-title">⌄ Files <span>6 visible</span></div>
+              <div data-file-list></div>
+            </div>
+            <div
+              class="selection-actions"
+              data-selection-actions
+              hidden
+              aria-label="Actions for selected files"
+            >
+              <strong>3 selected</strong
+              ><button class="button" title="Copy absolute paths">
+                Copy paths</button
+              ><button
+                class="button"
+                title="Copy paths relative to this folder"
+              >
+                Copy relative</button
+              ><button class="button" title="Open archive actions">
+                Archive</button
+              ><button class="button" title="Open batch rename">Rename</button
+              ><button
+                class="button danger"
+                data-dismiss="[data-selection-actions]"
+              >
+                Clear
+              </button>
+            </div>
+          </section>
+        </div>
+        <footer class="statusbar">
+          <span>Focused: repository root</span
+          ><span>Sections · Name ascending · Compact</span>
+        </footer>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+  </body>
+</html>

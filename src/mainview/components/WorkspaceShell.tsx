@@ -197,9 +197,23 @@ export function WorkspaceShell(): JSX.Element {
           );
           if (favorite) {
             e.preventDefault();
-            const newTab = directoryTabsStore.openTab(favorite.path);
-            directoryTabsStore.activateTab(newTab.id);
-            fileListNavigation.navigate(favorite.path);
+            if (
+              paneStore.state.orientation !== "single" &&
+              paneStore.state.focusedPane === "secondary"
+            ) {
+              const tabs = paneStore.getSecondaryTabs();
+              const newTab = tabs.openTab(favorite.path, {
+                explorerSourceId: "favorites",
+              });
+              tabs.activateTab(newTab.id);
+              paneStore.navigateSecondary(favorite.path);
+            } else {
+              const newTab = directoryTabsStore.openTab(favorite.path, {
+                explorerSourceId: "favorites",
+              });
+              directoryTabsStore.activateTab(newTab.id);
+              fileListNavigation.navigate(favorite.path);
+            }
             return;
           }
         }

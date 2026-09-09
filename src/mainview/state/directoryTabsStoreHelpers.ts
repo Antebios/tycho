@@ -11,6 +11,19 @@
 
 import type { DirectoryTab } from "./directoryTabsStore";
 
+export type ExplorerSourceOverride = {
+  explorerSourceId?: string | null;
+};
+
+export function resolveExplorerSourceId(
+  currentSourceId: string | null,
+  options?: ExplorerSourceOverride,
+): string | null {
+  return options && "explorerSourceId" in options
+    ? (options.explorerSourceId ?? null)
+    : currentSourceId;
+}
+
 export type PaneEmptiedAction = "close-split" | "promote-secondary" | "none";
 
 export interface RemoveTabResult {

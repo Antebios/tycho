@@ -20,6 +20,7 @@ import type {
   ListerControlVisibility,
   ListerItemSeparation,
 } from "../utils/listerPresentationHelpers";
+import type { ExplorerTreeFollowMode } from "../utils/explorerNavigationHelpers";
 import type {
   AppearanceSettings,
   RadiusPreset,
@@ -478,6 +479,16 @@ export const settingsStore = {
 
   resetMainToolbarConfig() {
     setState({ mainToolbarConfig: createDefaultMainToolbarConfig() });
+    persist();
+  },
+
+  setExplorerTreeFollowMode(mode: ExplorerTreeFollowMode) {
+    setState({ explorerTreeFollowMode: mode });
+    persist();
+  },
+
+  setExplorerTreeScrollIntoView(enabled: boolean) {
+    setState({ explorerTreeScrollIntoView: enabled });
     persist();
   },
 

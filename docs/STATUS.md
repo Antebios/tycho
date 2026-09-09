@@ -1,5 +1,16 @@
 # Tycho Status
 
+- Per-tab Explorer following (September 3, updated September 9, 2026): implemented as a standalone
+  post-MVP2 navigation enhancement. Each primary and secondary directory tab
+  persists its originating Explorer section, and reveal is constrained to that
+  branch so duplicate RECENT entries no longer reopen RECENT. Explorer actions
+  target the focused pane; source changes, inheritance, Recent/Trash clearing,
+  workspace schema v7, Settings schema v18, and a one-time RECENT collapse
+  migration are covered. Settings offers Keep following and Respect collapsed
+  source modes plus a default-on option to scroll followed highlights into the
+  visible tree area. Validation passes: TypeScript, production build, 672
+  frontend unit tests, and the seven deterministic Favorites/Recent Edge tests.
+
 - Visible-directory automatic refresh (September 2, 2026): implemented as a
   standalone post-MVP2 file-lister enhancement. Rust now reconciles
   deduplicated, non-recursive `notify` watches for the physical directories

@@ -1,4 +1,5 @@
 import { createStore } from "solid-js/store";
+import { normalizeExplorerCollapseState } from "../utils/explorerNavigationHelpers";
 import { createSignal } from "solid-js";
 import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
 import type { PlatformLibraryItem } from "../utils/explorerLibrariesHelpers";
@@ -6,6 +7,7 @@ import { directoryTabsStore } from "./directoryTabsStore";
 import { workspaceStore } from "./workspaceStore";
 import { panelStore } from "./panelStore";
 import { VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
+import type { TabNavigationOptions } from "./directoryTabsStore";
 /**
  * Section ids are decided by the platform catalog in Rust, not by the
  * frontend — Linux ships `devices`, Windows ships `this-pc`/`cloud`/`wsl`, and
@@ -87,18 +89,12 @@ function readCollapsedSections(): Record<ExplorerSectionId, boolean> {
   }
 
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return defaultCollapsedSections();
-    }
-
-    const collapsed = defaultCollapsedSections();
-    for (const [id, value] of Object.entries(parsed)) {
-      if (typeof value === "boolean") {
-        collapsed[id] = value;
-      }
-    }
-    return collapsed;
+    const normalized = normalizeExplorerCollapseState(
+      JSON.parse(raw),
+      defaultCollapsedSections(),
+    );
+    localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(normalized));
+    return normalized.collapsed;
   } catch {
     return defaultCollapsedSections();
   }
@@ -111,7 +107,15 @@ function persistCollapsedSections(
     return;
   }
 
-  localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(collapsed));
+  localStorage.setItem(
+    SECTIONS_STORAGE_KEY,
+    JSON.stringify(
+      normalizeExplorerCollapseState(
+        { version: 1, collapsed },
+        defaultCollapsedSections(),
+      ),
+    ),
+  );
 }
 
 const [state, setState] = createStore<ExplorerState>({
@@ -132,9 +136,18 @@ export const explorerStore = {
   restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
     setState("selectedPath", snapshot.selectedPath);
   },
-  selectPath(path: string, options?: { recordHistory?: boolean }) {
+  selectPath(path: string, options?: TabNavigationOptions) {
     setState("selectedPath", path);
     if (path === VIRTUAL_TRASH_PATH) {
+      const activeTab = directoryTabsStore.state.tabs.find(
+        (tab) => tab.id === directoryTabsStore.state.activeTabId,
+      );
+      if (activeTab) {
+        directoryTabsStore.updateActiveTab(activeTab.path, {
+          recordHistory: false,
+          explorerSourceId: null,
+        });
+      }
       panelStore.setActiveView("center", "file-list");
       return;
     }
@@ -146,6 +159,21 @@ export const explorerStore = {
     // otherwise a user who wandered to a different center-panel view (e.g.
     // the "Home" gutter action) could navigate the tree with no visible
     // effect, since nothing else switches the center panel back.
+    panelStore.setActiveView("center", "file-list");
+    const activeTab = directoryTabsStore.state.tabs.find(
+      (tab) => tab.id === directoryTabsStore.state.activeTabId,
+    );
+    if (activeTab) {
+      fileListNavigation.request({
+        pane: "primary",
+        tabId: activeTab.id,
+        path: activeTab.path,
+        explorerSourceId: activeTab.explorerSourceId,
+      });
+    }
+  },
+  selectSecondaryPath(path: string) {
+    if (path !== VIRTUAL_TRASH_PATH) workspaceStore.recordRecentLocation(path);
     panelStore.setActiveView("center", "file-list");
   },
   toggleSection(sectionId: ExplorerSectionId) {
@@ -166,13 +194,23 @@ export const explorerStore = {
 // FileTreeView watches this to sync tree selection without conflating it with
 // tree-initiated or section-click-initiated path changes.
 
-const [pendingListNavigation, setPendingListNavigation] = createSignal<
-  string | null
->(null);
+export interface ExplorerRevealRequest {
+  pane: "primary" | "secondary";
+  tabId: string;
+  path: string;
+  explorerSourceId: string | null;
+}
+
+const [pendingListNavigation, setPendingListNavigation] =
+  createSignal<ExplorerRevealRequest | null>(null);
 
 export const fileListNavigation = {
-  /** Current pending path from a file-list dbl-click / Enter navigation. */
+  /** Current pending source-aware reveal for the focused directory tab. */
   pending: pendingListNavigation,
+
+  request(request: ExplorerRevealRequest) {
+    setPendingListNavigation(request);
+  },
 
   /**
    * Called by FileListView when the user navigates into a directory.
@@ -182,7 +220,6 @@ export const fileListNavigation = {
    */
   navigate(path: string, options?: { recordHistory?: boolean }) {
     explorerStore.selectPath(path, options);
-    setPendingListNavigation(path);
   },
 
   /** Called by FileTreeView after it has handled the pending navigation. */

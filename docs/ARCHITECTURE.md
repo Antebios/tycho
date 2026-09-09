@@ -209,6 +209,15 @@ App.tsx
   expand inline.
 - Node IDs are namespaced by section/location identity so one path can appear
   intentionally in Places, Favorites, and Recent without collisions.
+- Each directory tab persists the section ID from which its navigation began.
+  Lazy descendants retain that identity, and file-list navigation reveals only
+  within the active tab's source branch. Recent remains an independent MRU feed
+  and cannot capture reveal merely because it contains the same path.
+- Explorer actions target the focused primary or secondary pane. New tabs
+  inherit their source; selecting another normal section replaces it, while
+  selecting Recent or Trash clears it. The profile-owned follow mode either
+  reopens a manually collapsed source on the next navigation or pauses reveal
+  until the user expands that source.
 - The `get_sidebar_locations` IPC boundary returns
   `SidebarLocationsSnapshot { platform, sections[], warning }`. Each section
   carries `id`, `label`, `source` (`platform` | `workspace`) and
@@ -270,9 +279,10 @@ App.tsx
   Balanced prioritizes inline controls, Section Focus owns sort direction in
   its section headers, and Inspector is a collapsible sibling rail beside pane
   content.
-- Workspace schema v6 restores stable tab records and an optional normalized
-  split workspace; Settings schema v13 supplies profile-owned lister defaults
-  and split-restoration preference.
+- Workspace schema v7 restores stable tab records, per-tab Explorer source IDs,
+  and an optional normalized split workspace. Settings schema v18 supplies
+  profile-owned Explorer following and viewport-scroll behavior, lister
+  defaults, and split restoration.
 - Handles right-click context menus and keyboard commands
 - When Trash is selected, renders its virtual item listing and limits the row
   context menu to Restore rather than filesystem mutations against synthetic paths.

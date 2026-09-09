@@ -38,6 +38,15 @@ bun run build               # production web build
 bun run build:tauri         # production desktop build
 ```
 
+Application icons are generated from `src-tauri/icons/tycho-app-icon.svg` with:
+
+```bash
+bun run tauri icon src-tauri/icons/tycho-app-icon.svg --output src-tauri/icons
+```
+
+This refreshes the desktop PNG, Windows ICO/tile, and macOS ICNS assets while
+preserving the filenames referenced by Tauri config.
+
 ### Workspace Package Flow
 
 Preferred for local package development:

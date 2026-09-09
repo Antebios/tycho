@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   insertTabIntoList,
   removeTabFromList,
+  resolveExplorerSourceId,
   resolvePaneEmptiedAction,
 } from "../../src/mainview/state/directoryTabsStoreHelpers";
 import type { DirectoryTab } from "../../src/mainview/state/directoryTabsStore";
@@ -12,6 +13,7 @@ function makeTab(id: string, path = `/${id}`): DirectoryTab {
     id,
     path,
     label: id,
+    explorerSourceId: null,
     presentation: createDefaultListerPresentationState(),
     history: [path],
     historyIndex: 0,
@@ -106,5 +108,21 @@ describe("resolvePaneEmptiedAction", () => {
 
   it("returns 'promote-secondary' when the primary pane is emptied", () => {
     expect(resolvePaneEmptiedAction("primary", 0)).toBe("promote-secondary");
+  });
+});
+
+describe("resolveExplorerSourceId", () => {
+  it("preserves the current source when no override is supplied", () => {
+    expect(resolveExplorerSourceId("places")).toBe("places");
+  });
+
+  it("replaces the current source when a section is supplied", () => {
+    expect(
+      resolveExplorerSourceId("places", { explorerSourceId: "favorites" }),
+    ).toBe("favorites");
+  });
+
+  it("clears the current source when null is supplied", () => {
+    expect(resolveExplorerSourceId("places", { explorerSourceId: null })).toBeNull();
   });
 });

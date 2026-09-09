@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho - Terminal Handoff</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <link rel="stylesheet" href="terminal.css" />
+  </head>
+  <body>
+    <main class="demo prototype">
+      <header class="demo-controls">
+        <strong class="demo-title"
+          >Developer Workflow · Terminal Handoff</strong
+        >
+        <button class="state-button" data-state="platform">Windows</button>
+        <button class="state-button" data-state="hidden">Hidden items</button>
+        <button class="state-button" data-state="narrow">Narrow pane</button>
+        <button class="state-button" id="toggle-terminal" aria-pressed="false">
+          Expand terminal
+        </button>
+        <button class="state-button" id="toggle-mismatch" aria-pressed="false">
+          CWD mismatch
+        </button>
+        <span class="demo-note"
+          >Terminal state is visible; terminal contents remain private.</span
+        >
+      </header>
+      <section class="app-shell">
+        <header class="titlebar">
+          <strong class="brand">Tycho</strong
+          ><span class="menus">File Edit Selection View Go Terminal Help</span
+          ><span class="window-actions">- □ ×</span>
+        </header>
+        <div class="toolbar">
+          <button class="tool" title="Back">←</button
+          ><button class="tool" title="Refresh">↻</button
+          ><button class="tool" title="Open terminal">›_</button>
+        </div>
+        <div class="terminal-shell">
+          <div class="workspace">
+            <nav class="activity">
+              <button class="active">▤</button><button>⌕</button
+              ><button>›_</button>
+            </nav>
+            <aside class="sidebar">
+              <h2>Explorer</h2>
+              <div class="side-group">
+                <div class="side-heading">Workspace</div>
+                <div class="side-row active">◆ tycho-tauri</div>
+                <div class="side-row">■ src</div>
+                <div class="side-row">■ src-tauri</div>
+                <div class="side-row">■ tests</div>
+              </div>
+            </aside>
+            <section class="lister" aria-label="Focused file lister">
+              <div class="tabs">
+                <button class="tab active">tycho-tauri</button
+                ><button class="tab">src</button>
+              </div>
+              <div class="navrow">
+                <button class="nav">←</button><button class="nav">→</button>
+                <div class="breadcrumb" data-platform-path></div>
+                <button class="capsule">List ▾</button
+                ><button class="capsule sort">Name · Sections ▾</button>
+              </div>
+              <div class="context-strip">
+                <span class="context-token" data-platform-label></span
+                ><span class="context-token accent">Columns: Source</span
+                ><span class="context-summary">14 items · 3 hidden</span>
+              </div>
+              <div class="list">
+                <div class="columns">
+                  <div>Name ↑</div>
+                  <div>Type</div>
+                  <div>Modified</div>
+                  <div>Size</div>
+                  <div>Attributes</div>
+                </div>
+                <div class="section-title">
+                  ⌄ Directories <span>8 visible</span>
+                </div>
+                <div data-directory-list></div>
+                <div class="section-title">⌄ Files <span>6 visible</span></div>
+                <div data-file-list></div>
+              </div>
+            </section>
+          </div>
+          <div class="terminal-panel" aria-label="Expanded terminal session">
+            <p>
+              <span class="prompt">PS</span> <span data-platform-path></span
+              ><span class="prompt">&gt;</span> bun run test:ts
+            </p>
+            <p class="output">
+              Tests passed. Terminal output is not read by the lister.
+            </p>
+            <p>
+              <span class="prompt">PS</span> <span data-platform-path></span
+              ><span class="prompt">&gt;</span> _
+            </p>
+          </div>
+          <footer class="terminal-footprint">
+            <strong>Terminal 1</strong><span class="state">running</span
+            ><span class="terminal-cwd" data-terminal-cwd
+              >~/src/tycho-tauri</span
+            ><span class="handoff-warning" data-mismatch hidden
+              >Lister and terminal paths differ</span
+            >
+            <div class="terminal-actions">
+              <button
+                id="sync-terminal"
+                title="Open a user-confirmed terminal at the focused folder"
+              >
+                New here</button
+              ><button id="expand-terminal" title="Expand terminal">
+                Expand
+              </button>
+            </div>
+          </footer>
+        </div>
+        <footer class="statusbar">
+          <span>Focused: file lister</span
+          ><span>Terminal session retained while hidden</span>
+        </footer>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+    <script>
+      const pageRoot = document.documentElement;
+      const expandButton = document.querySelector("#expand-terminal");
+      const toggleButton = document.querySelector("#toggle-terminal");
+      const mismatchButton = document.querySelector("#toggle-mismatch");
+      const mismatch = document.querySelector("[data-mismatch]");
+      const terminalCwd = document.querySelector("[data-terminal-cwd]");
+      const updateTerminal = () => {
+        const expanded = pageRoot.classList.contains("terminal-expanded");
+        expandButton.textContent = expanded ? "Collapse" : "Expand";
+        toggleButton.textContent = expanded
+          ? "Collapse terminal"
+          : "Expand terminal";
+        toggleButton.setAttribute("aria-pressed", String(expanded));
+      };
+      expandButton.addEventListener("click", () => {
+        pageRoot.classList.toggle("terminal-expanded");
+        updateTerminal();
+      });
+      toggleButton.addEventListener("click", () => {
+        pageRoot.classList.toggle("terminal-expanded");
+        updateTerminal();
+      });
+      mismatchButton.addEventListener("click", () => {
+        const active = mismatch.hidden;
+        mismatch.hidden = !active;
+        mismatchButton.setAttribute("aria-pressed", String(active));
+        terminalCwd.textContent = active
+          ? "~/src/tycho-tauri/packages/solid-tree"
+          : "~/src/tycho-tauri";
+      });
+      document.querySelector("#sync-terminal").addEventListener("click", () => {
+        mismatch.hidden = true;
+        mismatchButton.setAttribute("aria-pressed", "false");
+        terminalCwd.textContent = document.querySelector(
+          "[data-platform-path]",
+        ).textContent;
+      });
+      document.addEventListener("keydown", (event) => {
+        if (
+          event.key === "Escape" &&
+          pageRoot.classList.contains("terminal-expanded")
+        ) {
+          pageRoot.classList.remove("terminal-expanded");
+          updateTerminal();
+          expandButton.focus();
+        }
+      });
+      updateTerminal();
+    </script>
+  </body>
+</html>

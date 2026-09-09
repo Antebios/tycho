@@ -6,6 +6,10 @@ import { expect, test, type Page } from "@playwright/test";
  */
 async function installMockTauri(page: Page) {
   await page.addInitScript(() => {
+    (window as any).__tychoScrollIntoViewCalls = 0;
+    Element.prototype.scrollIntoView = function () {
+      (window as any).__tychoScrollIntoViewCalls += 1;
+    };
     let trashEntries = [
       {
         name: "draft.txt",
@@ -233,10 +237,69 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
     });
     await alphaRow.click();
 
+    await expect(
+      page.locator('[data-tree-id="section:recent"]'),
+    ).toHaveAttribute("aria-expanded", "false");
     await expandSection(page, "recent");
     await expect(
       page.locator('[data-tree-id^="location:recent:"]', { hasText: "alpha" }),
     ).toBeVisible();
+  });
+
+  test("can highlight the followed directory without scrolling the Explorer tree", async ({
+    page,
+  }) => {
+    await installMockTauri(page);
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    await page.locator('.activity-btn[aria-label="Settings"]').click();
+    await page.getByText("More settings…").click();
+    const dialog = page.locator(".settings-dialog");
+    const scrollSetting = dialog.getByRole("checkbox", {
+      name: "Scroll highlighted directory into the visible tree area",
+    });
+    await expect(scrollSetting).toBeChecked();
+    await scrollSetting.uncheck();
+    await dialog.locator(".settings-dialog-close").click();
+
+    await expandHomeLocation(page);
+    await page.evaluate(() => {
+      (window as any).__tychoScrollIntoViewCalls = 0;
+    });
+    const alpha = page.locator('.file-tree [data-tree-id$=":/alpha"]');
+    await alpha.click();
+
+    await expect(alpha).toHaveAttribute("data-selected", "true");
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as any).__tychoScrollIntoViewCalls),
+      )
+      .toBe(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          JSON.parse(localStorage.getItem("tycho:settings") ?? "{}"),
+        ),
+      )
+      .toMatchObject({ explorerTreeScrollIntoView: false });
+
+    await page.locator('.activity-btn[aria-label="Settings"]').click();
+    await page.getByText("More settings…").click();
+    await scrollSetting.check();
+    await dialog.locator(".settings-dialog-close").click();
+    await page.evaluate(() => {
+      (window as any).__tychoScrollIntoViewCalls = 0;
+    });
+    const beta = page.locator('.file-tree [data-tree-id$=":/beta"]');
+    await beta.click();
+
+    await expect(beta).toHaveAttribute("data-selected", "true");
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as any).__tychoScrollIntoViewCalls),
+      )
+      .toBeGreaterThan(0);
   });
 
   test("assign a keyboard shortcut to a favorite and navigate with it", async ({

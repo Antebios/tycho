@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 06 - stack chevron</title>
+  <desc id="desc">Stacked directory layers with a forward chevron.</desc>
+  <defs>
+    <linearGradient id="bg" x1="36" y1="18" x2="220" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#28303b" />
+      <stop offset="0.7" stop-color="#10151b" />
+      <stop offset="1" stop-color="#08090c" />
+    </linearGradient>
+    <linearGradient id="front" x1="58" y1="92" x2="196" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#edb23e" />
+      <stop offset="1" stop-color="#a36b17" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <path d="M56 88h104c13 0 24 11 24 24v50c0 13-11 24-24 24H56Z" fill="#202834" opacity="0.75" />
+  <path d="M70 72h104c13 0 24 11 24 24v50c0 13-11 24-24 24H70Z" fill="#273342" opacity="0.9" />
+  <path d="M58 105c0-8 7-15 15-15h38l16 15h56c8 0 15 7 15 15v48c0 8-7 15-15 15H73c-8 0-15-7-15-15Z" fill="url(#front)" />
+  <path d="m124 119 30 25-30 25" fill="none" stroke="#122033" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M90 145h56" stroke="#122033" stroke-width="13" stroke-linecap="round" />
+  <path d="M188 84v96" stroke="#4ea1ff" stroke-width="7" stroke-linecap="round" />
+</svg>

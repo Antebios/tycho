@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho - Column Workflow</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <main class="demo prototype">
+      <header class="demo-controls">
+        <strong class="demo-title">Developer Workflow · Column Workflow</strong
+        ><button class="state-button" data-state="platform">Windows</button
+        ><button class="state-button" data-state="hidden">Hidden items</button
+        ><button class="state-button" data-state="narrow">Narrow pane</button
+        ><span class="demo-note"
+          >A compact inspector, opened on demand from existing column
+          controls.</span
+        >
+      </header>
+      <section class="app-shell">
+        <header class="titlebar">
+          <strong class="brand">Tycho</strong
+          ><span class="menus">File Edit Selection View Go Terminal Help</span
+          ><span class="window-actions">- □ ×</span>
+        </header>
+        <div class="toolbar">
+          <button class="tool" title="Back">←</button
+          ><button class="tool" title="Refresh">↻</button>
+        </div>
+        <div class="workspace">
+          <nav class="activity" aria-label="Activity bar">
+            <button class="active">▤</button><button>⌕</button
+            ><button>›_</button>
+          </nav>
+          <aside class="sidebar">
+            <h2>Explorer</h2>
+            <div class="side-group">
+              <div class="side-heading">Workspace</div>
+              <div class="side-row active">◆ tycho-tauri</div>
+              <div class="side-row">■ src</div>
+              <div class="side-row">■ tests</div>
+            </div>
+          </aside>
+          <div class="column-workspace">
+            <section
+              class="lister"
+              aria-label="File lister with source columns"
+            >
+              <div class="tabs">
+                <button class="tab active">tycho-tauri</button>
+              </div>
+              <div class="navrow">
+                <button class="nav">←</button>
+                <div class="breadcrumb" data-platform-path></div>
+                <button class="capsule">List ▾</button
+                ><button class="capsule sort">Name · Sections ▾</button>
+              </div>
+              <div class="context-strip">
+                <span class="context-token" data-platform-label></span
+                ><span class="context-token accent">Columns: Source</span
+                ><span class="context-token" data-hidden-token hidden
+                  >Hidden items shown</span
+                ><span class="context-summary">14 items · 3 hidden</span>
+              </div>
+              <div class="list">
+                <div class="columns">
+                  <div>Name ↑</div>
+                  <div>Type</div>
+                  <div>Modified</div>
+                  <div>Size</div>
+                  <div>Attributes</div>
+                </div>
+                <div class="section-title">
+                  ⌄ Directories <span>8 visible</span>
+                </div>
+                <div data-directory-list></div>
+                <div class="section-title">⌄ Files <span>6 visible</span></div>
+                <div data-file-list></div>
+              </div>
+            </section>
+            <aside class="column-inspector" aria-label="Column inspector">
+              <div class="inspector-heading">
+                <h2>Columns</h2>
+                <span>Tab only</span>
+              </div>
+              <div class="preset-list">
+                <button class="preset active">
+                  Source<small>Name · Type · Modified · Size</small></button
+                ><button class="preset">
+                  Build Output<small
+                    >Name · Modified · Size · Attributes</small
+                  ></button
+                ><button class="preset">
+                  Audit<small>Name · Created · Accessed · Attributes</small>
+                </button>
+              </div>
+              <div class="inspector-section">
+                <h3>Visible Order</h3>
+                <div class="column-list">
+                  <label class="column-row"
+                    ><span class="drag">⠿</span
+                    ><span><input type="checkbox" checked /> Name</span
+                    ><span class="width">420px</span></label
+                  ><label class="column-row"
+                    ><span class="drag">⠿</span
+                    ><span><input type="checkbox" checked /> Type</span
+                    ><span class="width">170px</span></label
+                  ><label class="column-row"
+                    ><span class="drag">⠿</span
+                    ><span><input type="checkbox" checked /> Modified</span
+                    ><span class="width">220px</span></label
+                  ><label class="column-row"
+                    ><span class="drag">⠿</span
+                    ><span><input type="checkbox" checked /> Size</span
+                    ><span class="width">110px</span></label
+                  ><label class="column-row"
+                    ><span class="drag">⠿</span
+                    ><span><input type="checkbox" /> Attributes</span
+                    ><span class="width">110px</span></label
+                  >
+                </div>
+                <div class="reserved">
+                  Reserved provider columns are shown as a future extension
+                  point; this concept does not imply Git or checksum
+                  integration.
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <footer class="statusbar">
+          <span>Focused: column inspector</span
+          ><span>Source preset · Compact</span>
+        </footer>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+  </body>
+</html>

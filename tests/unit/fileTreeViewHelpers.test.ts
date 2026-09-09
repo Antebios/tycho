@@ -3,6 +3,8 @@ import {
   mapDirTreeDtoToTreeNode,
   buildExplorerTree,
   describeCapacity,
+  findDeepestLoadedExplorerAncestor,
+  findExplorerNodeByPath,
   formatCapacity,
   mapLibraryMembersToTreeNodes,
   needsLazyChildrenLoad,
@@ -71,6 +73,18 @@ describe("fileTreeViewHelpers", () => {
       expect(node.children).toHaveLength(1);
       expect(node.children![0].id).toBe("/root/sub");
     });
+
+      it("propagates section identity through lazy directory descendants", () => {
+        const node = mapDirTreeDtoToTreeNode(
+          dto("/root", true, [dto("/root/child", true)]),
+          0,
+          4,
+          "location:places:root",
+          "places",
+        );
+        expect(node.data.sectionId).toBe("places");
+        expect(node.children?.[0].data.sectionId).toBe("places");
+      });
 
     it("marks directories above the fetch-depth boundary as fully loaded, even when empty", () => {
       const input = dto("/root", true, []); // depth 0, genuinely empty
@@ -438,6 +452,19 @@ describe("fileTreeViewHelpers", () => {
         .filter((node) => node.data.path === "/home/tester")
         .map((node) => node.id);
       expect(new Set(ids).size).toBe(3);
+      expect(
+        findExplorerNodeByPath(root, "/home/tester", "recent")?.data.sectionId,
+      ).toBe("recent");
+      expect(
+        findExplorerNodeByPath(root, "/home/tester", "places")?.data.sectionId,
+      ).toBe("places");
+      expect(
+        findDeepestLoadedExplorerAncestor(
+          root,
+          "/home/tester/project/src",
+          "favorites",
+        )?.data.sectionId,
+      ).toBe("favorites");
     });
 
     it("preserves loaded location descendants across live section rebuilds", () => {
@@ -579,13 +606,19 @@ describe("fileTreeViewHelpers", () => {
           { name: "note.txt", path: "C:/note.txt", isDirectory: false },
         ],
         "location:libraries:test123",
+        "libraries",
       );
       expect(nodes).toHaveLength(1);
       expect(nodes[0]).toMatchObject({
         id: "location:libraries:test123:C:/work",
         isLeaf: false,
         childrenLoaded: false,
-        data: { path: "C:/work", isDirectory: true, kind: "directory" },
+              data: {
+                path: "C:/work",
+                isDirectory: true,
+                kind: "directory",
+                sectionId: "libraries",
+              },
       });
     });
   });

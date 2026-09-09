@@ -1,3 +1,8 @@
+import {
+  isExplorerTreeFollowMode,
+  type ExplorerTreeFollowMode,
+} from "./explorerNavigationHelpers";
+
 export type DensityPreset = "compact" | "comfortable" | "spacious";
 export type ViewMode = "list" | "tree" | "icon" | "grid";
 
@@ -99,6 +104,9 @@ export const DEFAULT_VIEW_MODE: ViewMode = "list";
 
 export interface SettingsSnapshot {
   version: number;
+  explorerTreeFollowMode: ExplorerTreeFollowMode;
+  /** Scrolls source-following Explorer highlights into the visible tree area. */
+  explorerTreeScrollIntoView: boolean;
   density: DensityPreset;
   /** Arrangement of the shared file-lister controls; never changes tab state. */
   listerControlLayout: ListerControlLayout;
@@ -220,7 +228,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: true,
 };
 
-export const SETTINGS_STATE_VERSION = 16;
+export const SETTINGS_STATE_VERSION = 18;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -467,6 +475,8 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   const terminalProfiles = createDefaultTerminalProfiles();
   return {
     version: SETTINGS_STATE_VERSION,
+    explorerTreeFollowMode: "keep-following",
+    explorerTreeScrollIntoView: true,
     density: DEFAULT_DENSITY,
     listerControlLayout: DEFAULT_LISTER_CONTROL_LAYOUT,
     listerControlVisibility: DEFAULT_LISTER_CONTROL_VISIBILITY,
@@ -620,6 +630,15 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   const density = isDensityPreset(candidate.density)
     ? candidate.density
     : fallback.density;
+  const explorerTreeFollowMode = isExplorerTreeFollowMode(
+    candidate.explorerTreeFollowMode,
+  )
+    ? candidate.explorerTreeFollowMode
+    : fallback.explorerTreeFollowMode;
+  const explorerTreeScrollIntoView =
+    typeof candidate.explorerTreeScrollIntoView === "boolean"
+      ? candidate.explorerTreeScrollIntoView
+      : fallback.explorerTreeScrollIntoView;
   const listerControlLayout = isListerControlLayout(
     candidate.listerControlLayout,
   )
@@ -736,6 +755,8 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
 
   return {
     version: SETTINGS_STATE_VERSION,
+    explorerTreeFollowMode,
+    explorerTreeScrollIntoView,
     density,
     listerControlLayout,
     listerControlVisibility,

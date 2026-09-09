@@ -14,12 +14,15 @@ import type { ColumnKey } from "../utils/columnLayoutController";
 import {
   removeTabFromList,
   insertTabIntoList,
+  resolveExplorerSourceId,
 } from "./directoryTabsStoreHelpers";
 
 export type DirectoryTab = {
   id: string;
   path: string;
   label: string;
+  /** Explorer section whose tree this tab follows, or null for no following. */
+  explorerSourceId: string | null;
   /** Complete independent mode/sort/filter/grouping/column state. */
   presentation: ListerPresentationState;
   /**
@@ -58,12 +61,18 @@ function getPathLabel(path: string): string {
   return parts[parts.length - 1] ?? trimmed;
 }
 
-function makeTab(path: string): DirectoryTab {
+export type TabNavigationOptions = {
+  recordHistory?: boolean;
+  explorerSourceId?: string | null;
+};
+
+function makeTab(path: string, explorerSourceId: string | null): DirectoryTab {
   tabSequence += 1;
   return {
     id: `tab-${tabSequence}`,
     path,
     label: getPathLabel(path),
+    explorerSourceId,
     presentation: createDefaultListerPresentationState({
       viewMode: settingsStore.getViewModeForPath(path),
       itemSeparation: settingsStore.state.newTabItemSeparation,
@@ -80,6 +89,7 @@ function restoreTab(tab: SerializedDirectoryTab): DirectoryTab {
     id: tab.id,
     path: tab.path,
     label: getPathLabel(tab.path),
+    explorerSourceId: tab.explorerSourceId,
     presentation: normalizeListerPresentationState(tab.presentation),
     history: [tab.path],
     historyIndex: 0,
@@ -91,6 +101,7 @@ function serializeTab(tab: DirectoryTab): SerializedDirectoryTab {
     id: tab.id,
     path: tab.path,
     presentation: normalizeListerPresentationState(tab.presentation),
+    explorerSourceId: tab.explorerSourceId,
   };
 }
 
@@ -102,10 +113,10 @@ export interface DirectoryTabsController {
     activeTabId: string | null,
   ) => void;
   serializeTabs: () => SerializedDirectoryTab[];
-  openTab: (path: string) => DirectoryTab;
+  openTab: (path: string, options?: TabNavigationOptions) => DirectoryTab;
   updateActiveTab: (
     path: string,
-    options?: { recordHistory?: boolean },
+    options?: TabNavigationOptions,
   ) => void;
   ensureTab: (path: string) => void;
   activateTab: (tabId: string) => void;
@@ -206,8 +217,13 @@ export function createDirectoryTabsController(
       return state.tabs.map(serializeTab);
     },
 
-    openTab(path: string) {
-      const nextTab = makeTab(path);
+    openTab(path: string, options) {
+      const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+      const explorerSourceId = resolveExplorerSourceId(
+        activeTab?.explorerSourceId ?? null,
+        options,
+      );
+      const nextTab = makeTab(path, explorerSourceId);
       setState((prev) => ({
         tabs: [...prev.tabs, nextTab],
         activeTabId: nextTab.id,
@@ -223,12 +239,17 @@ export function createDirectoryTabsController(
      * goBack()/goForward() themselves, which have already updated history.
      * If there is no active tab, creates one.
      */
-    updateActiveTab(path: string, options?: { recordHistory?: boolean }) {
+    updateActiveTab(path: string, options?: TabNavigationOptions) {
       const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
       if (activeTab) {
-        if (activeTab.path !== path) {
+        const explorerSourceId = resolveExplorerSourceId(
+          activeTab.explorerSourceId,
+          options,
+        );
+        const sourceChanged = activeTab.explorerSourceId !== explorerSourceId;
+        if (activeTab.path !== path || sourceChanged) {
           const recordHistory = options?.recordHistory !== false;
-          if (recordHistory) {
+          if (activeTab.path !== path && recordHistory) {
             const truncated = activeTab.history.slice(
               0,
               activeTab.historyIndex + 1,
@@ -237,6 +258,7 @@ export function createDirectoryTabsController(
             setState("tabs", (tab) => tab.id === activeTab.id, {
               path,
               label: getPathLabel(path),
+              explorerSourceId,
               history: nextHistory,
               historyIndex: nextHistory.length - 1,
             });
@@ -244,6 +266,7 @@ export function createDirectoryTabsController(
             setState("tabs", (tab) => tab.id === activeTab.id, {
               path,
               label: getPathLabel(path),
+              explorerSourceId,
             });
           }
           notify();
@@ -251,7 +274,10 @@ export function createDirectoryTabsController(
         return;
       }
       // No active tab yet — create one.
-      const nextTab = makeTab(path);
+      const nextTab = makeTab(
+        path,
+        resolveExplorerSourceId(null, options),
+      );
       setState((prev) => ({
         tabs: [...prev.tabs, nextTab],
         activeTabId: nextTab.id,
@@ -272,7 +298,7 @@ export function createDirectoryTabsController(
         return;
       }
 
-      const nextTab = makeTab(path);
+      const nextTab = makeTab(path, activeTab?.explorerSourceId ?? null);
       setState((prev) => ({
         tabs: [...prev.tabs, nextTab],
         activeTabId: nextTab.id,

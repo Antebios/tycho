@@ -242,6 +242,7 @@ const SNAPSHOT = {
       id: "tab-1",
       path: "/docs",
       presentation: createDefaultListerPresentationState(),
+      explorerSourceId: null,
     },
   ],
   activeTabId: "tab-1",

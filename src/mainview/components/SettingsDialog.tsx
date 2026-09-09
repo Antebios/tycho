@@ -679,6 +679,82 @@ export function SettingsDialog(): JSX.Element | null {
             <div class="settings-dialog-content">
               <Show when={activeCategory() === "general"}>
                 <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Explorer navigation
+                  </h3>
+                  <div
+                    class="lister-layout-options"
+                    role="radiogroup"
+                    aria-label="Explorer tree following"
+                  >
+                    <For
+                      each={[
+                        {
+                          value: "keep-following" as const,
+                          label: "Keep following",
+                          description:
+                            "Reopen the tab's source section on the next navigation.",
+                        },
+                        {
+                          value: "respect-collapse" as const,
+                          label: "Respect collapsed source",
+                          description:
+                            "Pause tree following until you expand the source section.",
+                        },
+                      ]}
+                    >
+                      {(option) => (
+                        <label
+                          class="lister-layout-option"
+                          classList={{
+                            "is-selected":
+                              settingsStore.state.explorerTreeFollowMode ===
+                              option.value,
+                          }}
+                        >
+                          <input
+                            type="radio"
+                            name="explorer-tree-follow-mode"
+                            value={option.value}
+                            checked={
+                              settingsStore.state.explorerTreeFollowMode ===
+                              option.value
+                            }
+                            onChange={() =>
+                              settingsStore.setExplorerTreeFollowMode(
+                                option.value,
+                              )
+                            }
+                          />
+                          <span class="lister-layout-option-title">
+                            {option.label}
+                          </span>
+                          <span class="lister-layout-option-description">
+                            {option.description}
+                          </span>
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={
+                        settingsStore.state.explorerTreeScrollIntoView
+                      }
+                      onChange={(event) =>
+                        settingsStore.setExplorerTreeScrollIntoView(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                    <span>
+                      Scroll highlighted directory into the visible tree area
+                    </span>
+                  </label>
+                </section>
+
+                <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">Pane display</h3>
                   <div class="settings-dialog-checkbox-grid">
                     <label class="settings-dialog-checkbox">

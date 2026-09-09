@@ -13,6 +13,7 @@ import {
   normalizeListerPresentationState,
   type ListerPresentationState,
 } from "./listerPresentationHelpers";
+import { normalizeExplorerSourceId } from "./explorerNavigationHelpers";
 
 /** Legacy path-keyed state retained only as a v0-v4 migration input. */
 export interface TabViewState {
@@ -31,6 +32,7 @@ export interface SerializedDirectoryTab {
   id: string;
   path: string;
   presentation: ListerPresentationState;
+  explorerSourceId: string | null;
 }
 
 export interface SerializedSplitWorkspace {
@@ -58,7 +60,7 @@ export interface WorkspaceNormalizationOptions {
   createTabPresentation?: (path: string) => ListerPresentationState;
 }
 
-export const WORKSPACE_STATE_VERSION = 6;
+export const WORKSPACE_STATE_VERSION = 7;
 
 const MIN_SPLIT_RATIO = 0.15;
 const MAX_SPLIT_RATIO = 0.85;
@@ -165,6 +167,7 @@ function normalizeSerializedTabs(
         candidate.presentation,
         defaultPresentation(path, options),
       ),
+      explorerSourceId: normalizeExplorerSourceId(candidate.explorerSourceId),
     });
   }
   return tabs;
@@ -246,6 +249,7 @@ function normalizeLegacyTabs(
           : seed,
         seed,
       ),
+      explorerSourceId: null,
     };
   });
 }

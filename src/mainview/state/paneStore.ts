@@ -7,6 +7,7 @@ import {
   createDirectoryTabsController,
   directoryTabsStore,
   type DirectoryTabsController,
+  type TabNavigationOptions,
 } from "./directoryTabsStore";
 import { explorerStore, fileListNavigation } from "./explorerStore";
 import { resolvePaneEmptiedAction } from "./directoryTabsStoreHelpers";
@@ -112,7 +113,12 @@ function getSecondaryTabs(): DirectoryTabsController {
 function ensureSecondaryTabsSeeded(initialPath: string | null) {
   const tabs = getSecondaryTabs();
   if (tabs.state.tabs.length === 0 && initialPath) {
-    tabs.openTab(initialPath);
+    const primaryTab = directoryTabsStore.state.tabs.find(
+      (tab) => tab.id === directoryTabsStore.state.activeTabId,
+    );
+    tabs.openTab(initialPath, {
+      explorerSourceId: primaryTab?.explorerSourceId ?? null,
+    });
   }
 }
 
@@ -214,8 +220,20 @@ export const paneStore = {
    * `{ recordHistory: false }` for back/forward navigation, which has
    * already updated the active tab's history itself.
    */
-  navigateSecondary(path: string, options?: { recordHistory?: boolean }) {
+  navigateSecondary(path: string, options?: TabNavigationOptions) {
     getSecondaryTabs().updateActiveTab(path, options);
+    explorerStore.selectSecondaryPath(path);
+    const activeTab = getSecondaryTabs().state.tabs.find(
+      (tab) => tab.id === getSecondaryTabs().state.activeTabId,
+    );
+    if (activeTab) {
+      fileListNavigation.request({
+        pane: "secondary",
+        tabId: activeTab.id,
+        path: activeTab.path,
+        explorerSourceId: activeTab.explorerSourceId,
+      });
+    }
   },
 
   /**

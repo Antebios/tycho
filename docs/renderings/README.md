@@ -19,6 +19,22 @@ and side-panel behaviors explored in these references.
   explorations. Users will choose Clean, Balanced, Section Focus, or Inspector
   control layouts in Settings; every layout shares one behavior/state model.
 
+## Proposed Developer Workflow Exploration
+
+- [10-Developer-Workflow-Concepts/](10-Developer-Workflow-Concepts/) — a
+  design-only, post-ADR-018 rendering series for repository navigation, column
+  workflows, explicit split-pane transfer review, and compact terminal handoff.
+  It retains Clean as the default and does not commit Git, diff, remote, or
+  terminal-protocol capabilities.
+
+## Application Icon Exploration
+
+- [11-Application-Icon-Concepts/](11-Application-Icon-Concepts/) — a static
+  review set of application icon concepts for replacing the default Tauri
+  desktop icon, web favicon, and startup splash mark. These are source-art
+  explorations until one direction is selected and generated into platform
+  assets.
+
 ## Deferred Theme Reference
 
 - [08-Retro-Terminal/](08-Retro-Terminal/) — retained as a future selectable

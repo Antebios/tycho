@@ -21,6 +21,7 @@ import {
   explorerStore,
   fileListNavigation,
   type ExplorerLocation,
+  type ExplorerRevealRequest,
 } from "../../state/explorerStore";
 import {
   VIRTUAL_TRASH_PATH,
@@ -285,61 +286,82 @@ export function FileTreeView(): JSX.Element {
     }
   };
 
-  const loadChildrenForNode = async (node: TreeNode<ExplorerNodeData>) => {
-    if (node.data.disabled || loadingNodeIds.has(node.id)) return;
+  const loadingNodePromises = new Map<string, Promise<boolean>>();
 
-    // A library is an explicit list of paths rather than a directory, so its
-    // children come from `list_paths`. Only the folders among them are shown:
-    // the tree navigates directories, the file list shows the rest.
-    if (node.data.libraryId) {
+  const loadChildrenForNode = (
+    node: TreeNode<ExplorerNodeData>,
+  ): Promise<boolean> => {
+    const pending = loadingNodePromises.get(node.id);
+    if (pending) return pending;
+    if (node.data.disabled) return Promise.resolve(false);
+
+    const load = (async () => {
+      // A library is an explicit list of paths rather than a directory, so its
+      // children come from `list_paths`. Only the folders among them are shown:
+      // the tree navigates directories, the file list shows the rest.
+      if (node.data.libraryId) {
+        loadingNodeIds.add(node.id);
+        try {
+          const listing = await invoke<DirectoryListing>("list_paths", {
+            paths: node.data.libraryMembers ?? [],
+          });
+          setRootNode((root) =>
+            replaceNodeChildrenInTree(
+              root,
+              node.id,
+              mapLibraryMembersToTreeNodes(
+                listing.entries,
+                node.data.idPrefix ?? node.id,
+                node.data.sectionId,
+              ),
+            ),
+          );
+        } catch (error) {
+          setLoadError(String(error));
+          return false;
+        } finally {
+          loadingNodeIds.delete(node.id);
+        }
+        return true;
+      }
+
+      if (!node.data.path || isVirtualPath(node.data.path)) return false;
       loadingNodeIds.add(node.id);
       try {
-        const listing = await invoke<DirectoryListing>("list_paths", {
-          paths: node.data.libraryMembers ?? [],
+        const dto = await invoke<DirTreeNodeDto>("read_dir_tree", {
+          rootPath: node.data.path,
+          maxDepth: TREE_FETCH_MAX_DEPTH,
         });
-        setRootNode((root) =>
-          replaceNodeChildrenInTree(
-            root,
-            node.id,
-            mapLibraryMembersToTreeNodes(
-              listing.entries,
-              node.data.idPrefix ?? node.id,
-              node.data.sectionId,
-            ),
-          ),
+        const mapped = mapDirTreeDtoToTreeNode(
+          dto,
+          0,
+          TREE_FETCH_MAX_DEPTH,
+          node.data.idPrefix ?? node.id,
+          node.data.sectionId,
         );
+        if (tree.getNodeById(node.id)?.data.path !== node.data.path) {
+          return false;
+        }
+        setRootNode((root) =>
+          replaceNodeChildrenInTree(root, node.id, mapped.children ?? []),
+        );
+        setLoadError(null);
+        return true;
       } catch (error) {
         setLoadError(String(error));
+        return false;
       } finally {
         loadingNodeIds.delete(node.id);
       }
-      return;
-    }
+    })();
 
-    if (!node.data.path || isVirtualPath(node.data.path)) return;
-    loadingNodeIds.add(node.id);
-    try {
-      const dto = await invoke<DirTreeNodeDto>("read_dir_tree", {
-        rootPath: node.data.path,
-        maxDepth: TREE_FETCH_MAX_DEPTH,
-      });
-      const mapped = mapDirTreeDtoToTreeNode(
-        dto,
-        0,
-        TREE_FETCH_MAX_DEPTH,
-        node.data.idPrefix ?? node.id,
-        node.data.sectionId,
-      );
-      if (tree.getNodeById(node.id)?.data.path !== node.data.path) return;
-      setRootNode((root) =>
-        replaceNodeChildrenInTree(root, node.id, mapped.children ?? []),
-      );
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(String(error));
-    } finally {
-      loadingNodeIds.delete(node.id);
-    }
+    loadingNodePromises.set(node.id, load);
+    void load.finally(() => {
+      if (loadingNodePromises.get(node.id) === load) {
+        loadingNodePromises.delete(node.id);
+      }
+    });
+    return load;
   };
 
   // Keeps expanded libraries in sync with their membership. Declared after the
@@ -431,9 +453,68 @@ export function FileTreeView(): JSX.Element {
     }
   });
 
+  let revealRunId = 0;
+
+  const revealExplorerPath = async (
+    request: ExplorerRevealRequest,
+    runId: number,
+  ) => {
+    const requestIsCurrent = () =>
+      runId === revealRunId && pendingReveal() === request;
+
+    while (requestIsCurrent()) {
+      const root = rootNode();
+      const exact = findExplorerNodeByPath(
+        root,
+        request.path,
+        request.explorerSourceId!,
+      );
+      if (exact) {
+        synchronizingSelection = true;
+        try {
+          tree.selectNode(exact.id);
+        } finally {
+          synchronizingSelection = false;
+        }
+        tree.expandAncestors(exact.id);
+
+        if (settingsStore.state.explorerTreeScrollIntoView) {
+          for (let frame = 0; frame < 4 && requestIsCurrent(); frame += 1) {
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => resolve()),
+            );
+            const row = document.querySelector<HTMLElement>(
+              `[data-tree-id="${CSS.escape(exact.id)}"]`,
+            );
+            if (row) {
+              row.scrollIntoView({ block: "nearest" });
+              break;
+            }
+          }
+        }
+
+        if (requestIsCurrent()) setPendingReveal(null);
+        return;
+      }
+
+      const ancestor = findDeepestLoadedExplorerAncestor(
+        root,
+        request.path,
+        request.explorerSourceId!,
+      );
+      if (!ancestor || !needsLazyChildrenLoad(ancestor)) {
+        if (requestIsCurrent()) setPendingReveal(null);
+        return;
+      }
+
+      tree.expandAncestors(ancestor.id);
+      tree.expandNode(ancestor.id);
+      if (!(await loadChildrenForNode(ancestor))) return;
+    }
+  };
+
   createEffect(() => {
     const request = pendingReveal();
-    const root = rootNode();
     if (!request) return;
     const activeTab = getFocusedTab();
     if (
@@ -451,45 +532,8 @@ export function FileTreeView(): JSX.Element {
       return;
     }
 
-    const exact = findExplorerNodeByPath(
-      root,
-      request.path,
-      request.explorerSourceId,
-    );
-    if (exact) {
-      synchronizingSelection = true;
-      try {
-        tree.selectNode(exact.id);
-      } finally {
-        synchronizingSelection = false;
-      }
-      if (settingsStore.state.explorerTreeScrollIntoView) {
-        tree.scrollToNode(exact.id);
-      } else {
-        tree.expandAncestors(exact.id);
-      }
-      setPendingReveal(null);
-      return;
-    }
-    const ancestor = findDeepestLoadedExplorerAncestor(
-      root,
-      request.path,
-      request.explorerSourceId,
-    );
-    if (ancestor) {
-      synchronizingSelection = true;
-      try {
-        tree.selectNode(ancestor.id);
-      } finally {
-        synchronizingSelection = false;
-      }
-      if (settingsStore.state.explorerTreeScrollIntoView) {
-        tree.scrollToNode(ancestor.id);
-      } else {
-        tree.expandAncestors(ancestor.id);
-      }
-      if (needsLazyChildrenLoad(ancestor)) void loadChildrenForNode(ancestor);
-    }
+    const runId = ++revealRunId;
+    untrack(() => void revealExplorerPath(request, runId));
   });
 
   const keyboard = createTreeKeyboard(tree, {

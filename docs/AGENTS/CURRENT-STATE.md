@@ -12,6 +12,8 @@ Directory tabs now persist one Explorer source section in workspace schema v7.
 Tree reveal is source-constrained, focused-pane aware, and never falls back to
 RECENT. Settings schema v18 owns Keep following versus Respect collapsed source
 behavior and whether followed highlights scroll into the visible tree area.
+Deep reveal loads one missing directory level at a time and waits for the exact
+selected row to render before optional scrolling.
 Legacy global collapse state is versioned and resets RECENT closed once;
 subsequent manual expansion persists normally. See ADR-022.
 

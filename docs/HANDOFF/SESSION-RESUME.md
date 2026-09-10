@@ -22,6 +22,8 @@ its originating platform section. Source-constrained reveal prevents RECENT's
 duplicate paths from reopening it, and Explorer actions target the focused
 pane. Settings provides Keep following and Respect collapsed source modes;
 an independent option controls whether followed highlights scroll into view.
+Deep paths load one missing ancestor at a time and only scroll after the exact
+selected row renders, avoiding broad recursive drive scans.
 Workspace/settings schemas are v7/v18. Preserve the open-string section ID
 contract and exclude only `recent` and `trash`; see ADR-022.
 

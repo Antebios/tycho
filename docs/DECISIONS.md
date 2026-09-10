@@ -28,6 +28,8 @@ the next navigation or respects manual collapse until the user expands it.
 An independent, default-on profile setting controls whether a followed
 highlight scrolls into the visible tree area. Disabling it retains source
 expansion, lazy loading, and selection while leaving the viewport stationary.
+Tree reads fetch one level per request; deep reveal explicitly awaits each
+missing ancestor and defers optional scrolling until the exact row is rendered.
 Legacy collapse records migrate once with Recent forced closed; later explicit
 Recent expansion is preserved.
 

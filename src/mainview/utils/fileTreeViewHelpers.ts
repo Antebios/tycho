@@ -54,7 +54,7 @@ export type DirTreeNodeDto = {
 };
 
 /** Must match the `maxDepth` passed to the `read_dir_tree` Tauri command. */
-export const TREE_FETCH_MAX_DEPTH = 4;
+export const TREE_FETCH_MAX_DEPTH = 1;
 
 /**
  * Maps a `read_dir_tree` DTO into `@tycho/solid-tree`'s `TreeNode` shape,

@@ -16,6 +16,7 @@ type MockOptions = {
    * (`hideWhenEmpty`), which is what most of these tests assert against.
    */
   libraries?: Array<{ id: string; label: string; path: string }>;
+  deepReveal?: boolean;
 };
 
 async function installWindowsMockTauri(
@@ -24,6 +25,12 @@ async function installWindowsMockTauri(
 ) {
   await page.addInitScript((opts: MockOptions) => {
     const platformLibraries = opts.libraries ?? [];
+    (window as any).__tychoTreeFetches = [];
+    (window as any).__tychoScrolledTreeIds = [];
+    Element.prototype.scrollIntoView = function () {
+      const treeId = this.getAttribute("data-tree-id");
+      if (treeId) (window as any).__tychoScrolledTreeIds.push(treeId);
+    };
     const item = (overrides: Record<string, unknown>) => ({
       uri: null,
       icon: "folder",
@@ -168,15 +175,53 @@ async function installWindowsMockTauri(
         };
       }
       if (cmd === "read_dir_tree") {
+        const rootPath = args?.rootPath ?? "C:\\";
+        if (opts.deepReveal) {
+          (window as any).__tychoTreeFetches.push(rootPath);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          const childByPath: Record<string, { name: string; path: string }> = {
+            "C:\\": { name: "Users", path: "C:\\Users" },
+            "C:\\Users": {
+              name: "Richard.R.Nunez",
+              path: "C:\\Users\\Richard.R.Nunez",
+            },
+          };
+          const child = childByPath[rootPath];
+          return {
+            name: rootPath.split("\\").filter(Boolean).pop() ?? rootPath,
+            path: rootPath,
+            isDirectory: true,
+            children: child
+              ? [{ ...child, isDirectory: true, children: [] }]
+              : [],
+          };
+        }
         return {
           name: "root",
-          path: args?.rootPath ?? "C:\\",
+          path: rootPath,
           isDirectory: true,
           children: [],
         };
       }
       if (cmd === "list_directory") {
-        return { path: args?.path ?? "C:\\", entries: [] };
+        const path = args?.path ?? "C:\\";
+        if (opts.deepReveal) {
+          const childByPath: Record<string, { name: string; path: string }> = {
+            "C:\\": { name: "Users", path: "C:\\Users" },
+            "C:\\Users": {
+              name: "Richard.R.Nunez",
+              path: "C:\\Users\\Richard.R.Nunez",
+            },
+          };
+          const child = childByPath[path];
+          return {
+            path,
+            entries: child
+              ? [{ ...child, isDirectory: true, size: 0, modified: 1 }]
+              : [],
+          };
+        }
+        return { path, entries: [] };
       }
       if (cmd === "list_paths") {
         // Mirrors the Rust command: an explicit set of paths rendered as if it
@@ -211,6 +256,38 @@ async function expandSection(page: Page, sectionId: string) {
 }
 
 test.describe("Windows explorer sidebar", () => {
+  test("loads each missing ancestor before scrolling the deep selected directory", async ({
+    page,
+  }) => {
+    await installWindowsMockTauri(page, { deepReveal: true });
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    const drive = page.locator('[data-tree-id="location:this-pc:device:C"]');
+    await drive.click();
+    await page.locator('[data-file-entry]', { hasText: "Users" }).dblclick();
+    await page
+      .locator('[data-file-entry]', { hasText: "Richard.R.Nunez" })
+      .dblclick();
+
+    const targetPath = "C:\\Users\\Richard.R.Nunez";
+    await expect
+      .poll(() =>
+        page.locator('.file-tree [data-selected="true"]').evaluateAll(
+          (rows) => rows.map((row) => row.getAttribute("data-tree-id")),
+        ),
+      )
+      .toEqual([expect.stringContaining(targetPath)]);
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as any).__tychoScrolledTreeIds),
+      )
+      .toContainEqual(expect.stringContaining(targetPath));
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__tychoTreeFetches))
+      .toEqual(expect.arrayContaining(["C:\\", "C:\\Users"]));
+  });
+
   test("uses Windows section names instead of the Linux ones", async ({
     page,
   }) => {

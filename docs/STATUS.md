@@ -8,8 +8,12 @@
   workspace schema v7, Settings schema v18, and a one-time RECENT collapse
   migration are covered. Settings offers Keep following and Respect collapsed
   source modes plus a default-on option to scroll followed highlights into the
-  visible tree area. Validation passes: TypeScript, production build, 672
-  frontend unit tests, and the seven deterministic Favorites/Recent Edge tests.
+  visible tree area. Deep reveals fetch one directory level at a time, await
+  each missing ancestor, and scroll only after the exact selected row renders;
+  this avoids broad recursive drive scans and lost pre-render scroll requests.
+  Validation passes: TypeScript, production build, 672 frontend unit tests,
+  the seven deterministic Favorites/Recent Edge tests, and the focused deep
+  Windows-path browser regression.
 
 - Visible-directory automatic refresh (September 2, 2026): implemented as a
   standalone post-MVP2 file-lister enhancement. Rust now reconciles

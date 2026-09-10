@@ -213,6 +213,9 @@ App.tsx
   Lazy descendants retain that identity, and file-list navigation reveals only
   within the active tab's source branch. Recent remains an independent MRU feed
   and cannot capture reveal merely because it contains the same path.
+- Filesystem tree reads are bounded to one directory level. Deep reveal awaits
+  each missing ancestor in sequence, deduplicates concurrent node loads, then
+  scrolls only after the exact selected row has rendered.
 - Explorer actions target the focused primary or secondary pane. New tabs
   inherit their source; selecting another normal section replaces it, while
   selecting Recent or Trash clears it. The profile-owned follow mode either

@@ -106,6 +106,7 @@ describe("fileTreeViewHelpers", () => {
     });
 
     it("uses TREE_FETCH_MAX_DEPTH as the default boundary", () => {
+      expect(TREE_FETCH_MAX_DEPTH).toBe(1);
       const input = dto("/deep", true, []);
       const node = mapDirTreeDtoToTreeNode(input, TREE_FETCH_MAX_DEPTH);
       expect(node.childrenLoaded).toBe(false);

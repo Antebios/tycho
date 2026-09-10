@@ -96,10 +96,23 @@ async function installMockTauri(page: Page) {
           name: "root",
           path: rootPath,
           isDirectory: true,
-          children: [
-            { name: "alpha", path: "/alpha", isDirectory: true, children: [] },
-            { name: "beta", path: "/beta", isDirectory: true, children: [] },
-          ],
+          children:
+            rootPath === "/"
+              ? [
+                  {
+                    name: "alpha",
+                    path: "/alpha",
+                    isDirectory: true,
+                    children: [],
+                  },
+                  {
+                    name: "beta",
+                    path: "/beta",
+                    isDirectory: true,
+                    children: [],
+                  },
+                ]
+              : [],
         };
       }
       if (cmd === "list_directory") {

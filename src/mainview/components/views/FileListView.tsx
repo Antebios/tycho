@@ -325,6 +325,12 @@ export function FileListView(): JSX.Element {
   let conflictDialogRef: HTMLDivElement | undefined;
   let operationDialogInputRef: HTMLInputElement | undefined;
   let operationDialogConfirmRef: HTMLButtonElement | undefined;
+  const [selectionMarquee, setSelectionMarquee] = createSignal<{
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  } | null>(null);
 
   const scrollRowIntoView = (index: number) => {
     const row = tbodyRef?.querySelector<HTMLTableRowElement>(
@@ -383,6 +389,60 @@ export function FileListView(): JSX.Element {
   /** True when `index` is part of the current (possibly multi-row) selection. */
   const isRowSelected = (index: number) =>
     fileListStore.selectedIndices.includes(index);
+
+  const handleMarqueePointerDown = (event: PointerEvent) => {
+    if (
+      event.button !== 0 ||
+      (event.target as Element).closest("[data-file-entry], button, input")
+    ) {
+      return;
+    }
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const container = event.currentTarget as HTMLElement;
+    let hasMoved = false;
+    setSelectionMarquee({ startX, startY, endX: startX, endY: startY });
+
+    const updateSelection = (endX: number, endY: number) => {
+      const left = Math.min(startX, endX);
+      const right = Math.max(startX, endX);
+      const top = Math.min(startY, endY);
+      const bottom = Math.max(startY, endY);
+      const indices = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          "[data-file-entry][data-row-index]",
+        ),
+      )
+        .filter((element) => {
+          const bounds = element.getBoundingClientRect();
+          return bounds.right >= left && bounds.left <= right && bounds.bottom >= top && bounds.top <= bottom;
+        })
+        .map((element) => Number(element.dataset.rowIndex))
+        .filter(Number.isInteger);
+      fileListActions.selectEntries(indices);
+    };
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      hasMoved ||= Math.abs(moveEvent.clientX - startX) > 3 || Math.abs(moveEvent.clientY - startY) > 3;
+      setSelectionMarquee({ startX, startY, endX: moveEvent.clientX, endY: moveEvent.clientY });
+      if (hasMoved) updateSelection(moveEvent.clientX, moveEvent.clientY);
+    };
+
+    const handlePointerUp = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      setSelectionMarquee(null);
+      if (hasMoved) {
+        updateSelection(upEvent.clientX, upEvent.clientY);
+      } else {
+        fileListActions.clearSelection();
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp, { once: true });
+  };
 
   const selectionCountLabel = () => {
     const count = fileListStore.selectedIndices.length;
@@ -3188,15 +3248,38 @@ export function FileListView(): JSX.Element {
   // which calls directoryTabsStore.ensureTab whenever a path is selected.
   // There is intentionally no reactive createEffect here to avoid feedback loops.
 
+  const [isSorting, setIsSorting] = createSignal(false);
+
+  const scheduleSort = async (sort: () => void) => {
+    if (isSorting()) {
+      return;
+    }
+    setIsSorting(true);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    sort();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    setIsSorting(false);
+  };
+
+  const setSortBy = (sortBy: SortBy) => {
+    void scheduleSort(() => fileListActions.setSortBy(sortBy));
+  };
+
+  const toggleSortDirection = () => {
+    void scheduleSort(() => fileListActions.toggleSortDir());
+  };
+
   const handleSort = (column: SortBy) => {
     if (consumeSortClickSuppression()) {
       return;
     }
-    if (activeFileListPresentation().sortBy === column) {
-      fileListActions.toggleSortDir();
-    } else {
-      fileListActions.setSortBy(column);
-    }
+    void scheduleSort(() => {
+      if (activeFileListPresentation().sortBy === column) {
+        fileListActions.toggleSortDir();
+      } else {
+        fileListActions.setSortBy(column);
+      }
+    });
   };
 
   const sectionRowIndex = (sectionIndex: number, entryIndex: number) =>
@@ -3856,6 +3939,10 @@ export function FileListView(): JSX.Element {
     <div
       ref={containerRef}
       class="file-list-container"
+      classList={{
+        "is-loading": fileListStore.isLoading,
+        "is-sorting": isSorting(),
+      }}
       tabIndex={0}
       onKeyDown={handleContainerKeyDown}
       style={{
@@ -4608,8 +4695,8 @@ export function FileListView(): JSX.Element {
               visibility={settingsStore.state.listerControlVisibility}
               onActivate={() => paneStore.setFocusedPane("primary")}
               onModeChange={setActiveViewMode}
-              onSortChange={fileListActions.setSortBy}
-              onToggleSortDirection={fileListActions.toggleSortDir}
+              onSortChange={setSortBy}
+              onToggleSortDirection={toggleSortDirection}
               onItemSeparationChange={fileListActions.setItemSeparation}
               onToggleShowHidden={fileListActions.toggleShowHidden}
               onFilterChange={fileListActions.setFilterText}
@@ -4818,8 +4905,8 @@ export function FileListView(): JSX.Element {
                   visibility={settingsStore.state.listerControlVisibility}
                   onActivate={() => paneStore.setFocusedPane("primary")}
                   onModeChange={setActiveViewMode}
-                  onSortChange={fileListActions.setSortBy}
-                  onToggleSortDirection={fileListActions.toggleSortDir}
+                  onSortChange={setSortBy}
+                  onToggleSortDirection={toggleSortDirection}
                   onItemSeparationChange={fileListActions.setItemSeparation}
                   onToggleShowHidden={fileListActions.toggleShowHidden}
                   onFilterChange={fileListActions.setFilterText}
@@ -4930,6 +5017,7 @@ export function FileListView(): JSX.Element {
               <div
                 class="icon-canvas-wrap"
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
                 <For each={presentedFileListEntries().sections}>
                   {(section, sectionIndex) => (
@@ -5082,6 +5170,7 @@ export function FileListView(): JSX.Element {
               <div
                 class="grid-canvas-wrap"
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
                 <For each={presentedFileListEntries().sections}>
                   {(section, sectionIndex) => (
@@ -5248,6 +5337,7 @@ export function FileListView(): JSX.Element {
               <div
                 class="file-list-table-wrap content-tree-wrap"
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
                 <table class="file-list-table" aria-label="File tree">
                   <colgroup>
@@ -5462,6 +5552,7 @@ export function FileListView(): JSX.Element {
               <div
                 class="file-list-table-wrap"
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
                 <table class="file-list-table">
                   <colgroup>
@@ -5543,9 +5634,7 @@ export function FileListView(): JSX.Element {
                               onToggle={() =>
                                 toggleSectionCollapsed(section.kind)
                               }
-                              onToggleSortDirection={
-                                fileListActions.toggleSortDir
-                              }
+                              onToggleSortDirection={toggleSortDirection}
                             />
                           </Show>
                           <Show when={!isSectionCollapsed(section.kind)}>
@@ -5621,6 +5710,20 @@ export function FileListView(): JSX.Element {
                 ? fileDragState.current()!.entries[0].name
                 : `${fileDragState.current()!.entries.length} items`}
             </div>
+          </Show>
+          <Show when={selectionMarquee()}>
+            {(marquee) => (
+              <div
+                class="file-list-selection-marquee"
+                aria-hidden="true"
+                style={{
+                  left: `${Math.min(marquee().startX, marquee().endX)}px`,
+                  top: `${Math.min(marquee().startY, marquee().endY)}px`,
+                  width: `${Math.abs(marquee().endX - marquee().startX)}px`,
+                  height: `${Math.abs(marquee().endY - marquee().startY)}px`,
+                }}
+              />
+            )}
           </Show>
         </section>
 

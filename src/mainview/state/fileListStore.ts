@@ -54,6 +54,7 @@ export interface FileListController {
     selectEntry: (index: number | null) => void;
     toggleEntrySelection: (index: number) => void;
     selectRange: (toIndex: number) => void;
+    selectEntries: (indices: number[]) => void;
     selectAll: (count: number) => void;
     clearSelection: () => void;
     setLoading: (isLoading: boolean) => void;
@@ -162,6 +163,16 @@ export function createFileListController(
           selectedIndex: toIndex,
           selectionAnchor: anchor,
         };
+      });
+    },
+
+    selectEntries: (indices) => {
+      const selectedIndices = [...new Set(indices)].sort((left, right) => left - right);
+      const selectedIndex = selectedIndices[selectedIndices.length - 1] ?? null;
+      setState({
+        selectedIndices,
+        selectedIndex,
+        selectionAnchor: selectedIndex,
       });
     },
 

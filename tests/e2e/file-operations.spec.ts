@@ -270,6 +270,12 @@ async function installMockTauri(page: Page) {
 
       if (cmd === "list_directory") {
         const dir = normalize(args?.path ?? "/");
+        if ((window as any).__delayNextDirectoryListing) {
+          (window as any).__delayNextDirectoryListing = false;
+          await new Promise<void>((resolve) => {
+            (window as any).__resolveDirectoryListing = resolve;
+          });
+        }
         const entries = (fs.get(dir) ?? []).map((e) => mapListEntry(dir, e));
         entries.sort((a, b) => {
           if (a.isDirectory !== b.isDirectory) {
@@ -683,6 +689,24 @@ test("drags a file into a folder within the primary pane", async ({ page }) => {
   await expect(getRowByName(page, "todo.txt")).toHaveCount(0);
   await getRowByName(page, "docs").dblclick();
   await expect(getRowByName(page, "todo.txt")).toBeVisible();
+});
+
+test("shows a busy cursor while navigating into a directory", async ({ page }) => {
+  await page.evaluate(() => {
+    (window as any).__delayNextDirectoryListing = true;
+  });
+
+  await getRowByName(page, "docs").dblclick();
+
+  const primaryPane = page.locator(".file-list-container");
+  await expect(primaryPane).toHaveClass(/is-loading/);
+
+  await page.evaluate(() => {
+    (window as any).__resolveDirectoryListing();
+  });
+
+  await expect(getRowByName(page, "notes.txt")).toBeVisible();
+  await expect(primaryPane).not.toHaveClass(/is-loading/);
 });
 
 test("middle-click opens directories in a new tab in either pane", async ({
@@ -1124,6 +1148,34 @@ test("multi-select: shift range-select, ctrl toggle, and bulk delete", async ({
 
   await expect(page.locator("tbody [data-file-entry]")).toHaveCount(0);
   await expect(operationStatus(page)).toContainText("Deleted 3 items");
+});
+
+test("multi-select: dragging a selection area selects intersecting files", async ({
+  page,
+}) => {
+  const wrap = page.locator(".file-list-table-wrap");
+  const docsRow = getRowByName(page, "docs");
+  const notesRow = getRowByName(page, "notes.txt");
+  const todoRow = getRowByName(page, "todo.txt");
+  const firstRowBox = await docsRow.boundingBox();
+  const lastRowBox = await todoRow.boundingBox();
+
+  if (!firstRowBox || !lastRowBox) {
+    throw new Error("File-list rows must be visible before marquee selection");
+  }
+
+  await wrap.dispatchEvent("pointerdown", {
+    button: 0,
+    clientX: firstRowBox.x + 2,
+    clientY: firstRowBox.y - 3,
+  });
+  await page.mouse.move(lastRowBox.x + lastRowBox.width - 2, lastRowBox.y + lastRowBox.height - 2);
+  await page.mouse.up();
+
+  await expect(docsRow).toHaveClass(/selected/);
+  await expect(notesRow).toHaveClass(/selected/);
+  await expect(todoRow).toHaveClass(/selected/);
+  await expect(page.locator(".file-list-footer")).toContainText("3 selected");
 });
 
 test("MVP2 Phase 4: delete moves to trash, toast Undo restores it, Ctrl+Z redo behavior via activity history", async ({

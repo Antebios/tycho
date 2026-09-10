@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import type { JSX } from "solid-js";
 import { commandRegistry } from "../state/commandRegistry";
 import { settingsStore } from "../state/settingsStore";
@@ -9,6 +9,10 @@ import {
 } from "../utils/mainToolbarConfigHelpers";
 
 export function MainToolbar(): JSX.Element {
+  const [contextMenuPosition, setContextMenuPosition] = createSignal<{
+    x: number;
+    y: number;
+  } | null>(null);
   const items = createMemo(() => {
     const config = settingsStore.state.mainToolbarConfig;
     if (!config.enabled) return [];
@@ -36,9 +40,22 @@ export function MainToolbar(): JSX.Element {
 
   const displayMode = () => settingsStore.state.mainToolbarConfig.displayMode;
 
+  const hideToolbar = () => {
+    settingsStore.setMainToolbarEnabled(false);
+    setContextMenuPosition(null);
+  };
+
   return (
     <Show when={settingsStore.state.mainToolbarConfig.enabled}>
-      <div class="main-toolbar" role="toolbar" aria-label="Main toolbar">
+      <div
+        class="main-toolbar"
+        role="toolbar"
+        aria-label="Main toolbar"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setContextMenuPosition({ x: event.clientX, y: event.clientY });
+        }}
+      >
         {items().map(({ meta, command, enabled }) => (
           <button
             type="button"
@@ -59,6 +76,32 @@ export function MainToolbar(): JSX.Element {
           </button>
         ))}
       </div>
+      <Show when={contextMenuPosition()}>
+        {(position) => (
+          <div
+            class="context-menu-overlay"
+            onClick={() => setContextMenuPosition(null)}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <div
+              class="context-menu main-toolbar-context-menu"
+              role="menu"
+              aria-label="Main toolbar options"
+              style={{ left: `${position().x}px`, top: `${position().y}px` }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                class="context-menu-item"
+                role="menuitem"
+                onClick={hideToolbar}
+              >
+                Hide Main Toolbar
+              </button>
+            </div>
+          </div>
+        )}
+      </Show>
     </Show>
   );
 }

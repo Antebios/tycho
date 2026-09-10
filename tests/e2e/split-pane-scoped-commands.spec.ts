@@ -315,6 +315,41 @@ test("secondary pane routes batch rename and Open With through shared dialogs", 
   await expect(dialog).toContainText("Mock Editor");
 });
 
+test("secondary pane selects files by dragging a selection area", async ({ page }) => {
+  await openSplitWorkspace(page);
+
+  const secondary = page.locator('[data-pane="secondary"]');
+  const wrap = secondary.locator(".file-list-table-wrap");
+  const docs = secondaryRow(page, "docs");
+  const todo = secondaryRow(page, "todo.txt");
+  const firstRowBox = await docs.boundingBox();
+  const lastRowBox = await todo.boundingBox();
+
+  if (!firstRowBox || !lastRowBox) {
+    throw new Error("Secondary file-list rows must be visible before marquee selection");
+  }
+
+  await wrap.dispatchEvent("pointerdown", {
+    button: 0,
+    clientX: firstRowBox.x + 2,
+    clientY: firstRowBox.y - 3,
+  });
+  await page.evaluate(
+    ({ clientX, clientY }) => {
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY }));
+      window.dispatchEvent(new PointerEvent("pointerup", { clientX, clientY }));
+    },
+    {
+      clientX: lastRowBox.x + lastRowBox.width - 2,
+      clientY: lastRowBox.y + lastRowBox.height - 2,
+    },
+  );
+
+  await expect(docs).toHaveClass(/selected/);
+  await expect(secondaryRow(page, "notes.txt")).toHaveClass(/selected/);
+  await expect(todo).toHaveClass(/selected/);
+});
+
 test("secondary pane launches a selected file through its GIO Open With provider", async ({
   page,
 }) => {

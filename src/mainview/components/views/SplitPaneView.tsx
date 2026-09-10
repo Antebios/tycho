@@ -170,15 +170,38 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     setColumnOrder([...controller.activePresentation().columns]);
   });
 
+  const [isSorting, setIsSorting] = createSignal(false);
+
+  const scheduleSort = async (sort: () => void) => {
+    if (isSorting()) {
+      return;
+    }
+    setIsSorting(true);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    sort();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    setIsSorting(false);
+  };
+
+  const setSortBy = (sortBy: SortBy) => {
+    void scheduleSort(() => actions.setSortBy(sortBy));
+  };
+
+  const toggleSortDirection = () => {
+    void scheduleSort(() => actions.toggleSortDir());
+  };
+
   const handleSort = (column: SortBy) => {
     if (consumeSortClickSuppression()) {
       return;
     }
-    if (controller.activePresentation().sortBy === column) {
-      actions.toggleSortDir();
-    } else {
-      actions.setSortBy(column);
-    }
+    void scheduleSort(() => {
+      if (controller.activePresentation().sortBy === column) {
+        actions.toggleSortDir();
+      } else {
+        actions.setSortBy(column);
+      }
+    });
   };
 
   const sortArrow = (column: SortBy) =>
@@ -291,6 +314,12 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     y: number;
     directory: string;
   } | null>(null);
+  const [selectionMarquee, setSelectionMarquee] = createSignal<{
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  } | null>(null);
   const [draggingTabId, setDraggingTabId] = createSignal<string | null>(null);
   const [tabDropPreview, setTabDropPreview] =
     createSignal<ReturnType<typeof resolveTabDropPreview>>(null);
@@ -384,6 +413,60 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   const isRowSelected = (index: number) =>
     state.selectedIndices.includes(index);
+
+  const handleMarqueePointerDown = (event: PointerEvent) => {
+    if (
+      event.button !== 0 ||
+      (event.target as Element).closest("[data-file-entry], button, input")
+    ) {
+      return;
+    }
+
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const container = event.currentTarget as HTMLElement;
+    let hasMoved = false;
+    setSelectionMarquee({ startX, startY, endX: startX, endY: startY });
+
+    const updateSelection = (endX: number, endY: number) => {
+      const left = Math.min(startX, endX);
+      const right = Math.max(startX, endX);
+      const top = Math.min(startY, endY);
+      const bottom = Math.max(startY, endY);
+      const indices = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          "[data-file-entry][data-row-index]",
+        ),
+      )
+        .filter((element) => {
+          const bounds = element.getBoundingClientRect();
+          return bounds.right >= left && bounds.left <= right && bounds.bottom >= top && bounds.top <= bottom;
+        })
+        .map((element) => Number(element.dataset.rowIndex))
+        .filter(Number.isInteger);
+      actions.selectEntries(indices);
+    };
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      hasMoved ||= Math.abs(moveEvent.clientX - startX) > 3 || Math.abs(moveEvent.clientY - startY) > 3;
+      setSelectionMarquee({ startX, startY, endX: moveEvent.clientX, endY: moveEvent.clientY });
+      if (hasMoved) updateSelection(moveEvent.clientX, moveEvent.clientY);
+    };
+
+    const handlePointerUp = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      setSelectionMarquee(null);
+      if (hasMoved) {
+        updateSelection(upEvent.clientX, upEvent.clientY);
+      } else {
+        actions.clearSelection();
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp, { once: true });
+  };
 
   const beginFileDrag = (
     event: PointerEvent,
@@ -1703,6 +1786,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       }
       data-file-pane-root={currentPath()}
       classList={{
+        "is-loading": state.isLoading,
+        "is-sorting": isSorting(),
         "has-inspector-rail":
           settingsStore.state.listerControlLayout === "inspector",
         "is-focused-pane":
@@ -1865,8 +1950,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           visibility={settingsStore.state.listerControlVisibility}
           onActivate={() => paneStore.setFocusedPane("secondary")}
           onModeChange={setActiveViewMode}
-          onSortChange={actions.setSortBy}
-          onToggleSortDirection={actions.toggleSortDir}
+          onSortChange={setSortBy}
+          onToggleSortDirection={toggleSortDirection}
           onItemSeparationChange={actions.setItemSeparation}
           onToggleShowHidden={actions.toggleShowHidden}
           onFilterChange={actions.setFilterText}
@@ -1964,6 +2049,21 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         >
           {tabDragGhost()!.label}
         </div>
+      </Show>
+
+      <Show when={selectionMarquee()}>
+        {(marquee) => (
+          <div
+            class="file-list-selection-marquee"
+            aria-hidden="true"
+            style={{
+              left: `${Math.min(marquee().startX, marquee().endX)}px`,
+              top: `${Math.min(marquee().startY, marquee().endY)}px`,
+              width: `${Math.abs(marquee().endX - marquee().startX)}px`,
+              height: `${Math.abs(marquee().endY - marquee().startY)}px`,
+            }}
+          />
+        )}
       </Show>
 
       <Show when={breadcrumbSegments().length > 0}>
@@ -2084,8 +2184,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
               visibility={settingsStore.state.listerControlVisibility}
               onActivate={() => paneStore.setFocusedPane("secondary")}
               onModeChange={setActiveViewMode}
-              onSortChange={actions.setSortBy}
-              onToggleSortDirection={actions.toggleSortDir}
+              onSortChange={setSortBy}
+              onToggleSortDirection={toggleSortDirection}
               onItemSeparationChange={actions.setItemSeparation}
               onToggleShowHidden={actions.toggleShowHidden}
               onFilterChange={actions.setFilterText}
@@ -2187,7 +2287,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         }
       >
         <Show when={activeViewMode() === "icon"}>
-          <div class="icon-canvas-wrap">
+          <div class="icon-canvas-wrap" onPointerDown={handleMarqueePointerDown}>
             <For each={presentedEntries().sections}>
               {(section, sectionIndex) => (
                 <section class="lister-section-content">
@@ -2265,7 +2365,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         </Show>
 
         <Show when={activeViewMode() === "grid"}>
-          <div class="grid-canvas-wrap">
+          <div class="grid-canvas-wrap" onPointerDown={handleMarqueePointerDown}>
             <For each={presentedEntries().sections}>
               {(section, sectionIndex) => (
                 <section class="lister-section-content">
@@ -2346,7 +2446,10 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         </Show>
 
         <Show when={activeViewMode() === "tree"}>
-          <div class="file-list-table-wrap content-tree-wrap">
+          <div
+            class="file-list-table-wrap content-tree-wrap"
+            onPointerDown={handleMarqueePointerDown}
+          >
             <table class="file-list-table" aria-label="File tree">
               <colgroup>
                 <For each={columnOrder()}>
@@ -2460,7 +2563,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         </Show>
 
         <Show when={activeViewMode() === "list"}>
-          <div class="file-list-table-wrap">
+          <div class="file-list-table-wrap" onPointerDown={handleMarqueePointerDown}>
             <table class="file-list-table">
               <colgroup>
                 <For each={columnOrder()}>
@@ -2537,7 +2640,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             controller.activePresentation().sortAsc
                           }
                           onToggle={() => toggleSectionCollapsed(section.kind)}
-                          onToggleSortDirection={actions.toggleSortDir}
+                          onToggleSortDirection={toggleSortDirection}
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>

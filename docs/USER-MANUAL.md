@@ -296,6 +296,7 @@ remembered across restarts.
 | Select one | Click |
 | Add or remove one | `Ctrl`/`Cmd`+click |
 | Select a range | `Shift`+click |
+| Select nearby entries | Drag across empty space around them |
 | Select all | `Ctrl+A` |
 | Clear selection | Command Palette → **Clear Selection** |
 
@@ -579,6 +580,8 @@ This is the recommended way to reach anything that has no dedicated shortcut.
 The title-bar menu bar exposes the same command registry, so menus, the palette,
 and the toolbar can never drift apart. Choose **Help → About** to view the
 Tycho version, source commit, build time, target platform, and build profile.
+The **View** menu groups its commands into Layout, File View, Sort,
+Organization, Appearance, and Settings submenus.
 
 ### File context menus
 
@@ -622,10 +625,10 @@ and asks you to reopen the menu.
 ### Main toolbar
 
 A configurable row of command buttons. Each button's tooltip shows its label and
-keybinding.
-
-> **TODO:** Toolbar customization from Settings — adding, removing, and
-> reordering buttons — is still in progress. Document it once it lands.
+keybinding. Right-click an empty area of the toolbar and choose **Hide Main
+Toolbar**. To show it again, use **View → Layout → Toggle Main Toolbar** or
+open **Settings → Main Toolbar**, where you can also choose which commands
+appear, their order, and whether buttons include labels.
 
 ---
 

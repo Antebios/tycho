@@ -15,6 +15,17 @@
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 
+.file-list-container.is-loading,
+.file-list-container.is-sorting,
+.pane.split-pane.is-loading,
+.pane.split-pane.is-sorting,
+.file-list-container.is-loading *,
+.file-list-container.is-sorting *,
+.pane.split-pane.is-loading *,
+.pane.split-pane.is-sorting * {
+  cursor: wait !important;
+}
+
 :root {
   /*
    * Stable theme contract. Dense Power User values are the no-JavaScript
@@ -320,6 +331,14 @@ html[data-density="spacious"] {
   color: var(--dpu-text-dim);
   cursor: default;
   opacity: 0.5;
+}
+
+.file-list-selection-marquee {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  border: 1px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 /* Workspace display toolbar: shell-level chrome above both File Listers,
@@ -646,6 +665,52 @@ html[data-density="spacious"] {
   border: 1px solid var(--outline-variant, rgba(255, 255, 255, 0.12));
   border-radius: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dropdown-menu--view {
+  min-width: 180px;
+}
+
+.dropdown-menu-group {
+  position: relative;
+}
+
+.dropdown-menu-item--submenu {
+  width: 100%;
+}
+
+.dropdown-menu-submenu {
+  position: absolute;
+  top: -4px;
+  left: calc(100% + 4px);
+  z-index: 61;
+  min-width: 210px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--surface-container-high);
+  border: 1px solid var(--outline-variant, rgba(255, 255, 255, 0.12));
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dropdown-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--outline-variant, rgba(255, 255, 255, 0.12));
+}
+
+@media (max-width: 520px) {
+  .dropdown-menu-submenu {
+    position: static;
+    margin: 2px 0 4px;
+    min-width: 0;
+    max-height: min(360px, calc(100vh - 150px));
+    box-shadow: none;
+  }
 }
 
 .dropdown-menu-item {

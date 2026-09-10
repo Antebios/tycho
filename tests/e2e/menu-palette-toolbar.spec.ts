@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
-  test("View menu opens and toggling a density command closes it", async ({
+  test("View menu groups commands and toggling a density command closes it", async ({
     page,
   }) => {
     await page.goto("/");
@@ -10,11 +10,29 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.getByRole("button", { name: "View", exact: true }).click();
     const menu = page.locator('.dropdown-menu[aria-label="View menu"]');
     await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Layout" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Sort" })).toBeVisible();
+    await menu.getByRole("menuitem", { name: "Appearance" }).click();
     await expect(
-      menu.getByRole("menuitem", { name: /Density: Compact/ }),
+      menu.getByRole("menuitem", { name: "Compact" }),
     ).toBeVisible();
 
-    await menu.getByRole("menuitem", { name: /Density: Compact/ }).click();
+    await menu.getByRole("menuitem", { name: "Compact" }).click();
+    await expect(menu).toBeHidden();
+  });
+
+  test("View menu keyboard navigation opens and closes a submenu", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "View", exact: true }).click();
+
+    const menu = page.locator('.dropdown-menu[aria-label="View menu"]');
+    await page.keyboard.press("ArrowRight");
+    await expect(menu.getByRole("menu", { name: "Layout View menu" })).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(menu.getByRole("menu", { name: "Layout View menu" })).toBeHidden();
+    await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
   });
 
@@ -58,6 +76,25 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.goto("/");
     await expect(page.locator(".main-toolbar")).toBeVisible();
     await expect(page.locator(".main-toolbar-btn")).toHaveCount(9);
+  });
+
+  test("main toolbar context menu hides the toolbar", async ({ page }) => {
+    await page.goto("/");
+    const toolbar = page.locator(".main-toolbar");
+    await toolbar.click({ button: "right" });
+
+    const menu = page.getByRole("menu", { name: "Main toolbar options" });
+    await expect(menu).toBeVisible();
+    await menu.getByRole("menuitem", { name: "Hide Main Toolbar" }).click();
+    await expect(toolbar).toBeHidden();
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    const viewMenu = page.locator('.dropdown-menu[aria-label="View menu"]');
+    await viewMenu.getByRole("menuitem", { name: "Layout" }).click();
+    await viewMenu
+      .getByRole("menuitem", { name: "Toggle Main Toolbar" })
+      .click();
+    await expect(toolbar).toBeVisible();
   });
 
   test("Help menu opens the keyboard shortcut reference", async ({ page }) => {

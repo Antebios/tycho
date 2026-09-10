@@ -219,6 +219,15 @@ export function registerDefaultCommands(): void {
           : paneStore.closeSplit(),
     },
     {
+      id: "view.toggleMainToolbar",
+      label: "Toggle Main Toolbar",
+      category: "View",
+      handler: () =>
+        settingsStore.setMainToolbarEnabled(
+          !settingsStore.state.mainToolbarConfig.enabled,
+        ),
+    },
+    {
       id: "view.fileLister.list",
       label: "File Lister: List View",
       category: "View",

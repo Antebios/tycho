@@ -616,6 +616,24 @@ mod platform {
         (unsafe { GetAsyncKeyState(VK_SHIFT.0.into()) } as u16 & 0x8000) != 0
     }
 
+    fn display_menu_title(title: &str) -> String {
+        let mut display = String::with_capacity(title.len());
+        let mut characters = title.chars();
+
+        while let Some(character) = characters.next() {
+            if character == '&' {
+                if matches!(characters.clone().next(), Some('&')) {
+                    display.push('&');
+                    characters.next();
+                }
+            } else {
+                display.push(character);
+            }
+        }
+
+        display
+    }
+
     fn describe_menu_items(
         menu: windows::Win32::UI::WindowsAndMessaging::HMENU,
         context_menu: &IContextMenu,
@@ -647,7 +665,9 @@ mod platform {
                 || item.wID > ID_LAST
                 || (item.fType & (MFT_SEPARATOR | MFT_OWNERDRAW)).0 != 0;
             let length = title.iter().position(|character| *character == 0).unwrap_or(title.len());
-            let text = String::from_utf16_lossy(&title[..length]).trim().to_string();
+            let text = display_menu_title(&String::from_utf16_lossy(&title[..length]))
+                .trim()
+                .to_string();
             if unsupported || text.is_empty() {
                 requires_native_fallback = true;
                 continue;
@@ -1090,6 +1110,13 @@ mod platform {
             assert!(!is_translatable_verb("properties"));
             assert!(!is_translatable_verb("Properties"));
             assert!(is_translatable_verb("open"));
+        }
+
+        #[test]
+        fn display_menu_title_removes_accelerator_markers() {
+            assert_eq!(display_menu_title("&Open"), "Open");
+            assert_eq!(display_menu_title("Save && &Close"), "Save & Close");
+            assert_eq!(display_menu_title("Rock && Roll"), "Rock & Roll");
         }
     }
 }

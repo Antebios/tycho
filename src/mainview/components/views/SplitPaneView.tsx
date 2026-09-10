@@ -13,6 +13,8 @@ import { typeAheadState } from "../../state/typeAheadState";
 import { toastStore } from "../../state/toastStore";
 import { paneCommandHandlers } from "../../state/paneCommandHandlers";
 import { panelStore } from "../../state/panelStore";
+import { explorerStore } from "../../state/explorerStore";
+import { workspaceStore } from "../../state/workspaceStore";
 import {
   formatSize,
   formatModified,
@@ -63,6 +65,7 @@ import {
   createGeneratedExtractFolderName,
   createTychoRowActions,
 } from "../../utils/tychoActionProvider";
+import { isPathFavorited } from "../../utils/explorerFavoritesHelpers";
 import {
   getWindowsNativeTychoActions,
   getWindowsShellNativeMenuAction,
@@ -123,6 +126,10 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const controller = paneStore.getSecondaryController();
   const { state, actions, filteredAndSortedEntries, presentedEntries } = controller;
   const tabs = paneStore.getSecondaryTabs();
+
+  const quickAccessLabel = (): string =>
+    explorerStore.state.sections.find((section) => section.id === "favorites")
+      ?.label ?? "Favorites";
 
   const columnLayout = createColumnLayoutController({
     // Slightly narrower defaults than the primary pane, since a split pane
@@ -501,6 +508,11 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             state.entries.map((candidate) => candidate.name),
           ),
           canCompress: selected.length > 0 && !selected.some((candidate) => candidate.isTrashed),
+          quickAccessLabel: quickAccessLabel(),
+          isInQuickAccess: isPathFavorited(
+            workspaceStore.state.favorites,
+            entry.path,
+          ),
         }),
       );
       void getWindowsShellNativeMenuAction(
@@ -616,6 +628,11 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           state.entries.map((entry) => entry.name),
         ),
         canCompress: selected.length > 0 && !selected.some((entry) => entry.isTrashed),
+        quickAccessLabel: quickAccessLabel(),
+        isInQuickAccess: isPathFavorited(
+          workspaceStore.state.favorites,
+          current.entry.path,
+        ),
       }),
       providerResults: providerResults(),
     });
@@ -778,6 +795,11 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     switch (action.id) {
       case "tycho.open-in-new-tab":
         openEntryInNewTab(current.entry);
+        break;
+      case "tycho.add-to-quick-access":
+      case "tycho.remove-from-quick-access":
+        workspaceStore.toggleFavorite(current.entry.path, current.entry.name);
+        setTabContextMenu(null);
         break;
       case "tycho.extract-here":
         runPaneCommand((commands) => commands.extractSelectedArchive("here"));

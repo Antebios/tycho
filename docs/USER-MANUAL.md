@@ -587,8 +587,9 @@ In **Settings → Context Menu**, choose how file context menus are presented:
 - **Native** (Windows) opens the Windows Shell menu directly.
   Applicable Tycho commands, such as **Copy**, **Cut**, **Rename**, **Delete**,
   **Open in New Tab**, and **Add to Quick Access** for folders, appear above the
-  Windows-provided commands. If the isolated Windows Shell provider is
-  unavailable, Tycho opens its rendered menu instead.
+  Windows-provided commands in both the primary and secondary file-list panes.
+  If the isolated Windows Shell provider is unavailable, Tycho opens its
+  rendered menu instead.
 - **Hybrid** has the same safe translated Windows actions and complete
   **System actions...** fallback as Tycho-rendered mode.
 

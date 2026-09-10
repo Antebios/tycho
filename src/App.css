@@ -2774,9 +2774,10 @@ html[data-density="spacious"] {
   font-weight: 650;
 }
 
-.about-dialog-mark {
-  color: var(--primary);
-  font-size: 20px;
+.about-dialog-logo {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
 }
 
 .about-dialog-build-info {

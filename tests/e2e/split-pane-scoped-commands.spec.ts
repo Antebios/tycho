@@ -213,7 +213,7 @@ const paneRow = (page: Page, pane: "primary" | "secondary", name: string) =>
     .filter({ hasText: name })
     .first();
 
-const visibleMenuItem = (page: Page, label: string) =>
+const visibleMenuItem = (page: Page, label: string | RegExp) =>
   page
     .locator(".tree-context-menu:visible [role='menuitem']")
     .filter({ hasText: label })
@@ -245,6 +245,39 @@ test("secondary pane rows expose the same context menu commands as the primary p
   ]) {
     await expect(visibleMenuItem(page, label)).toBeVisible();
   }
+});
+
+test("secondary pane can add and remove a directory from Quick Access", async ({
+  page,
+}) => {
+  await openSplitWorkspace(page);
+
+  const row = secondaryRow(page, "docs");
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 640,
+    clientY: 260,
+  });
+  await visibleMenuItem(page, /Add to (?:Quick Access|Favorites)/).click();
+
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 640,
+    clientY: 260,
+  });
+  await expect(
+    visibleMenuItem(page, /Remove from (?:Quick Access|Favorites)/),
+  ).toBeVisible();
+  await visibleMenuItem(page, /Remove from (?:Quick Access|Favorites)/).click();
+
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 640,
+    clientY: 260,
+  });
+  await expect(
+    visibleMenuItem(page, /Add to (?:Quick Access|Favorites)/),
+  ).toBeVisible();
 });
 
 test("secondary pane routes batch rename and Open With through shared dialogs", async ({

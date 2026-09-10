@@ -19,8 +19,8 @@
   each missing ancestor, and scroll only after the exact selected row renders;
   this avoids broad recursive drive scans and lost pre-render scroll requests.
   A single directory can also be added to or removed from Favorites/Quick
-  Access directly from its file-lister context menu, including Windows Native
-  menu presentation.
+  Access directly from either file-lister pane's context menu, including
+  Windows Native menu presentation.
   Validation passes: TypeScript, production build, 673 frontend unit tests,
   178 Rust tests, and all 13 deterministic Windows Explorer Edge tests.
 

@@ -3,6 +3,7 @@ import type { JSX } from "solid-js";
 import { aboutDialogState } from "../state/aboutDialogState";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
 import { ProductIcon } from "./ProductIcon";
+import tychoLogo from "../../assets/logo.svg";
 
 const buildFields = [
   ["Version", __TYCHO_BUILD_INFO__.version],
@@ -67,8 +68,8 @@ export function AboutDialog(): JSX.Element {
             </button>
           </header>
           <div class="about-dialog-content">
-            <div class="about-dialog-brand" aria-hidden="true">
-              <span class="about-dialog-mark">◆</span>
+            <div class="about-dialog-brand">
+              <img class="about-dialog-logo" src={tychoLogo} alt="" />
               <span>Tycho</span>
             </div>
             <dl class="about-dialog-build-info">

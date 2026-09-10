@@ -87,6 +87,10 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
 
     const dialog = page.getByRole("dialog", { name: "About Tycho" });
     await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".about-dialog-logo")).toHaveAttribute(
+      "src",
+      /^data:image\/svg\+xml,.*Tycho%20application%20icon/,
+    );
     await expect(dialog.getByText("Tycho", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Version", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Commit", { exact: true })).toBeVisible();

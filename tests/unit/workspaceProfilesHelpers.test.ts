@@ -128,6 +128,7 @@ describe("normalizeWorkspaceProfilesState", () => {
     expect(settings?.listerControlLayout).toBe("clean");
     expect(settings?.listerControlVisibility).toBe("standard");
     expect(settings?.newTabItemSeparation).toBe("sections");
+    expect(settings?.explorerSectionConfig).toEqual({ order: [], hidden: [] });
   });
 });
 
@@ -467,6 +468,10 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     settings.listerControlLayout = "section-focus";
     settings.listerControlVisibility = "expanded";
     settings.newTabItemSeparation = "folders-first";
+    settings.explorerSectionConfig = {
+      order: ["trash", "places", "recent"],
+      hidden: ["recent"],
+    };
     const created = setProfileSettings(withAppearance, "Docs Focus", settings);
 
     const exported = serializeProfileForExport(created.profiles["Docs Focus"]!);
@@ -479,6 +484,10 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     expect(parsed?.settingsSnapshot).toEqual(
       created.profiles["Docs Focus"]?.settingsSnapshot,
     );
+    expect(parsed?.settingsSnapshot.explorerSectionConfig).toEqual({
+      order: ["trash", "places", "recent"],
+      hidden: ["recent"],
+    });
   });
 
   it("migrates an imported legacy profile into tab-owned presentation", () => {

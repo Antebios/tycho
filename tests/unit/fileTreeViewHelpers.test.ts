@@ -212,6 +212,39 @@ describe("fileTreeViewHelpers", () => {
       });
     });
 
+    it("applies profile ordering and visibility without changing platform labels", () => {
+      const root = buildExplorerTree({
+        snapshot: linuxSnapshot,
+        favorites: [],
+        recent: [],
+        explorerSectionConfig: {
+          order: ["trash", "places", "future-section"],
+          hidden: ["recent", "network"],
+        },
+      });
+
+      expect(root.children?.map((node) => [node.id, node.data.name])).toEqual([
+        ["section:trash", "Trash"],
+        ["section:places", "Places"],
+        ["section:favorites", "Favorites"],
+        ["section:devices", "Devices"],
+      ]);
+    });
+
+    it("supports an intentionally empty Explorer section list", () => {
+      const root = buildExplorerTree({
+        snapshot: linuxSnapshot,
+        favorites: [],
+        recent: [],
+        explorerSectionConfig: {
+          order: [],
+          hidden: linuxSnapshot.sections.map((section) => section.id),
+        },
+      });
+
+      expect(root.children).toEqual([]);
+    });
+
     it("labels sections from the platform catalog rather than the section id", () => {
       const root = buildExplorerTree({
         snapshot: {

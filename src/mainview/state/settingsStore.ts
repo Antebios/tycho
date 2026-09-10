@@ -21,6 +21,13 @@ import type {
   ListerItemSeparation,
 } from "../utils/listerPresentationHelpers";
 import type { ExplorerTreeFollowMode } from "../utils/explorerNavigationHelpers";
+import {
+  createDefaultExplorerSectionConfig,
+  dropExplorerSection,
+  moveExplorerSection,
+  toggleExplorerSectionHidden,
+  type ExplorerSectionDropPosition,
+} from "../utils/explorerSectionConfigHelpers";
 import type {
   AppearanceSettings,
   RadiusPreset,
@@ -514,6 +521,55 @@ export const settingsStore = {
 
   setExplorerTreeScrollIntoView(enabled: boolean) {
     setState({ explorerTreeScrollIntoView: enabled });
+    persist();
+  },
+
+  toggleExplorerSectionHidden(sectionId: string) {
+    setState({
+      explorerSectionConfig: toggleExplorerSectionHidden(
+        state.explorerSectionConfig,
+        sectionId,
+      ),
+    });
+    persist();
+  },
+
+  moveExplorerSection(
+    catalogIds: readonly string[],
+    sectionId: string,
+    direction: "up" | "down",
+  ) {
+    setState({
+      explorerSectionConfig: moveExplorerSection(
+        state.explorerSectionConfig,
+        catalogIds,
+        sectionId,
+        direction,
+      ),
+    });
+    persist();
+  },
+
+  dropExplorerSection(
+    catalogIds: readonly string[],
+    sectionId: string,
+    targetSectionId: string,
+    position: ExplorerSectionDropPosition,
+  ) {
+    setState({
+      explorerSectionConfig: dropExplorerSection(
+        state.explorerSectionConfig,
+        catalogIds,
+        sectionId,
+        targetSectionId,
+        position,
+      ),
+    });
+    persist();
+  },
+
+  resetExplorerSectionConfig() {
+    setState({ explorerSectionConfig: createDefaultExplorerSectionConfig() });
     persist();
   },
 

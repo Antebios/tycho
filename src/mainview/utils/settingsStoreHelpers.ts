@@ -2,6 +2,11 @@ import {
   isExplorerTreeFollowMode,
   type ExplorerTreeFollowMode,
 } from "./explorerNavigationHelpers";
+import {
+  createDefaultExplorerSectionConfig,
+  normalizeExplorerSectionConfig,
+  type ExplorerSectionConfig,
+} from "./explorerSectionConfigHelpers";
 
 export type DensityPreset = "compact" | "comfortable" | "spacious";
 export type ViewMode = "list" | "tree" | "icon" | "grid";
@@ -112,6 +117,8 @@ export interface SettingsSnapshot {
   explorerTreeFollowMode: ExplorerTreeFollowMode;
   /** Scrolls source-following Explorer highlights into the visible tree area. */
   explorerTreeScrollIntoView: boolean;
+  /** Profile-owned visibility and ordering overrides for platform sections. */
+  explorerSectionConfig: ExplorerSectionConfig;
   density: DensityPreset;
   /** Arrangement of the shared file-lister controls; never changes tab state. */
   listerControlLayout: ListerControlLayout;
@@ -239,7 +246,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: true,
 };
 
-export const SETTINGS_STATE_VERSION = 19;
+export const SETTINGS_STATE_VERSION = 20;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -488,6 +495,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     version: SETTINGS_STATE_VERSION,
     explorerTreeFollowMode: "keep-following",
     explorerTreeScrollIntoView: true,
+    explorerSectionConfig: createDefaultExplorerSectionConfig(),
     density: DEFAULT_DENSITY,
     listerControlLayout: DEFAULT_LISTER_CONTROL_LAYOUT,
     listerControlVisibility: DEFAULT_LISTER_CONTROL_VISIBILITY,
@@ -769,6 +777,9 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     version: SETTINGS_STATE_VERSION,
     explorerTreeFollowMode,
     explorerTreeScrollIntoView,
+    explorerSectionConfig: normalizeExplorerSectionConfig(
+      candidate.explorerSectionConfig,
+    ),
     density,
     listerControlLayout,
     listerControlVisibility,

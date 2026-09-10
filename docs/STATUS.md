@@ -1,5 +1,16 @@
 # Tycho Status
 
+- Explorer section customization (September 10, 2026): implemented as a
+  standalone post-MVP2 Explorer enhancement. Settings → Explorer can show,
+  hide, and reorder every section published by the current platform using
+  pointer dragging or accessible up/down buttons, with a platform-default
+  reset. The presentation is persisted per workspace profile in Settings
+  schema v20 while Rust retains ownership of the catalog, labels, contents,
+  and default order. Unknown cross-platform IDs are preserved and newly
+  discovered sections appear visible by default. Validation passes:
+  TypeScript, production build, 694 frontend unit tests, and the full 164-test
+  Edge suite.
+
 - Workspace display toolbar (September 9, 2026): implemented as a standalone
   post-MVP2 shell enhancement. The center panel's decorative "Workspace"
   header and the isolated Density/Split row were replaced by one configurable

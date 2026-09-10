@@ -162,6 +162,14 @@ Recent starts collapsed and continues collecting locations while you navigate.
 It stays collapsed until you open it; a duplicate Recent entry never takes
 over tree following from Places, Favorites, or another source section.
 
+Open **Settings → Explorer** to show or hide any available section and change
+their order for the active workspace profile. Drag a section by its handle or
+use its up/down buttons; hidden sections remain in the Settings list so they
+can be restored. **Reset to Defaults** shows every available section in the
+order supplied by the operating system. Hiding a section does not delete its
+contents or change open tabs, and showing it again restores its previous
+expanded or collapsed state.
+
 ### The directory tree
 
 Click a folder to navigate to it. Click the twisty to expand or collapse without
@@ -624,6 +632,7 @@ keybinding.
 ## Customizing the Layout
 
 - **Activity bar** — hide, reorder, and change the icon for each entry.
+- **Explorer** — show, hide, and reorder platform sections.
 - **Status bar** — choose which segments appear.
 - **Module docking** — move any module between the left, right, and bottom docks.
 - **Density** — Compact, Comfortable, or Spacious.

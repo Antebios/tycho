@@ -732,7 +732,7 @@ html[data-density="spacious"] {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  z-index: 70;
+  z-index: 10015;
   max-height: 240px;
   overflow-y: auto;
   margin: 0;
@@ -3600,6 +3600,81 @@ html[data-density="spacious"] {
 
 .settings-dialog-toolbar-row {
   grid-template-columns: minmax(0, 1fr) 22px 22px;
+}
+
+.settings-dialog-explorer-row {
+  position: relative;
+  grid-template-columns: 22px minmax(0, 1fr) 22px 22px;
+  padding: 5px 4px;
+}
+
+.settings-dialog-explorer-row.is-dragging {
+  opacity: 0.55;
+}
+
+.settings-dialog-explorer-row.is-drop-before::before,
+.settings-dialog-explorer-row.is-drop-after::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--primary);
+  content: "";
+}
+
+.settings-dialog-explorer-row.is-drop-before::before {
+  top: -3px;
+}
+
+.settings-dialog-explorer-row.is-drop-after::after {
+  bottom: -3px;
+}
+
+.settings-dialog-section-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  cursor: grab;
+  touch-action: none;
+}
+
+.settings-dialog-section-drag-handle:hover {
+  background: color-mix(in srgb, var(--on-surface) 8%, transparent);
+  color: var(--on-surface);
+}
+
+.settings-dialog-section-drag-handle:active {
+  cursor: grabbing;
+}
+
+.settings-dialog-section-drag-handle .tycho-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.settings-dialog-section-drag-ghost {
+  position: fixed;
+  z-index: 10030;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  max-width: 280px;
+  padding: 7px 10px;
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, black 32%, transparent);
+  font-size: 12px;
+  pointer-events: none;
 }
 
 .settings-dialog-activitybar-row .settings-dialog-checkbox {

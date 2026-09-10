@@ -176,6 +176,31 @@ test.describe("Settings navigation", () => {
 });
 
 test.describe("Appearance themes", () => {
+  test("opens Settings dropdowns above the dialog and applies a selection", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const dialog = await openAppearanceSettings(page);
+    const themeSource = dialog.getByRole("button", { name: "Theme source" });
+
+    await themeSource.click();
+    const listbox = page.getByRole("listbox", { name: "Theme source" });
+    await expect(listbox).toBeVisible();
+    await expect(listbox).toHaveCSS("z-index", "10015");
+
+    await page.getByRole("option", { name: "System", exact: true }).click();
+    await expect(themeSource).toContainText("System");
+    await expect(listbox).toBeHidden();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const stored = localStorage.getItem("tycho:settings");
+          return stored ? JSON.parse(stored).appearance?.source : null;
+        }),
+      )
+      .toBe("system");
+  });
+
   test("persists and resets Settings dialog geometry", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();

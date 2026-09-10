@@ -5,6 +5,7 @@ import {
   type SettingsCategory,
 } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
+import { explorerStore } from "../state/explorerStore";
 import { paneStore } from "../state/paneStore";
 import { appearanceStore } from "../state/appearanceStore";
 import { extensionStore } from "../state/extensionStore";
@@ -70,6 +71,10 @@ import {
   getDiagnosticsInfo,
   openLogsFolder,
 } from "../state/diagnosticsCommands";
+import {
+  resolveExplorerSectionOrder,
+  type ExplorerSectionDropPosition,
+} from "../utils/explorerSectionConfigHelpers";
 
 /**
  * Settings dialog shell for MVP2. Currently hosts the "General" category
@@ -106,6 +111,12 @@ const categories: ReadonlyArray<{
     label: "Activity Bar",
     group: "Interface",
     icon: "layout-sidebar-left",
+  },
+  {
+    id: "explorer",
+    label: "Explorer",
+    group: "Interface",
+    icon: "list-tree",
   },
   {
     id: "mainToolbar",
@@ -333,6 +344,99 @@ export function SettingsDialog(): JSX.Element | null {
   const [dragPosition, setDragPosition] = createSignal(
     settingsDialogState.dialogPosition(),
   );
+  const [draggedExplorerSectionId, setDraggedExplorerSectionId] =
+    createSignal<string | null>(null);
+  const [explorerSectionDropPreview, setExplorerSectionDropPreview] =
+    createSignal<{
+      targetId: string;
+      position: ExplorerSectionDropPosition;
+    } | null>(null);
+  const [explorerSectionDragGhost, setExplorerSectionDragGhost] = createSignal<{
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  let pendingExplorerSectionDrag:
+    | {
+        sectionId: string;
+        label: string;
+        startX: number;
+        startY: number;
+      }
+    | undefined;
+
+  const explorerSectionCatalogIds = () =>
+    explorerStore.state.sections.map((section) => section.id);
+  const orderedExplorerSections = createMemo(() => {
+    const sectionsById = new Map(
+      explorerStore.state.sections.map((section) => [section.id, section]),
+    );
+    return resolveExplorerSectionOrder(
+      settingsStore.state.explorerSectionConfig,
+      explorerSectionCatalogIds(),
+    ).flatMap((sectionId) => {
+      const section = sectionsById.get(sectionId);
+      return section ? [section] : [];
+    });
+  });
+
+  const resetExplorerSectionDrag = () => {
+    pendingExplorerSectionDrag = undefined;
+    setDraggedExplorerSectionId(null);
+    setExplorerSectionDropPreview(null);
+    setExplorerSectionDragGhost(null);
+  };
+
+  const updateExplorerSectionDropPreview = (clientX: number, clientY: number) => {
+    const sectionId = draggedExplorerSectionId();
+    const target = document
+      .elementFromPoint(clientX, clientY)
+      ?.closest<HTMLElement>("[data-explorer-section-row]");
+    const targetId = target?.dataset.explorerSectionRow;
+    if (!sectionId || !target || !targetId || targetId === sectionId) {
+      setExplorerSectionDropPreview(null);
+      return;
+    }
+    const bounds = target.getBoundingClientRect();
+    setExplorerSectionDropPreview({
+      targetId,
+      position: clientY < bounds.top + bounds.height / 2 ? "before" : "after",
+    });
+  };
+
+  const handleExplorerSectionPointerMove = (event: PointerEvent) => {
+    const pending = pendingExplorerSectionDrag;
+    if (!pending) return;
+    if (
+      !draggedExplorerSectionId() &&
+      Math.hypot(event.clientX - pending.startX, event.clientY - pending.startY) < 5
+    ) {
+      return;
+    }
+    if (!draggedExplorerSectionId()) {
+      setDraggedExplorerSectionId(pending.sectionId);
+    }
+    setExplorerSectionDragGhost({
+      label: pending.label,
+      x: event.clientX,
+      y: event.clientY,
+    });
+    updateExplorerSectionDropPreview(event.clientX, event.clientY);
+  };
+
+  const finishExplorerSectionDrag = () => {
+    const sectionId = draggedExplorerSectionId();
+    const preview = explorerSectionDropPreview();
+    if (sectionId && preview) {
+      settingsStore.dropExplorerSection(
+        explorerSectionCatalogIds(),
+        sectionId,
+        preview.targetId,
+        preview.position,
+      );
+    }
+    resetExplorerSectionDrag();
+  };
 
   const persistDialogSize = () => {
     if (!dialogRef) return;
@@ -1782,6 +1886,145 @@ export function SettingsDialog(): JSX.Element | null {
                     Reset to Defaults
                   </button>
                 </section>
+              </Show>
+
+              <Show when={activeCategory() === "explorer"}>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Explorer Sections
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    Choose which sections appear in Explorer and arrange them
+                    for this workspace profile.
+                  </p>
+                  <div class="settings-dialog-activitybar-list">
+                    <For each={orderedExplorerSections()}>
+                      {(section, index) => {
+                        const isHidden = () =>
+                          settingsStore.state.explorerSectionConfig.hidden.includes(
+                            section.id,
+                          );
+                        const preview = () => explorerSectionDropPreview();
+                        return (
+                          <div
+                            class="settings-dialog-activitybar-row settings-dialog-explorer-row"
+                            classList={{
+                              "is-dragging":
+                                draggedExplorerSectionId() === section.id,
+                              "is-drop-before":
+                                preview()?.targetId === section.id &&
+                                preview()?.position === "before",
+                              "is-drop-after":
+                                preview()?.targetId === section.id &&
+                                preview()?.position === "after",
+                            }}
+                            data-explorer-section-row={section.id}
+                          >
+                            <button
+                              type="button"
+                              class="settings-dialog-section-drag-handle"
+                              aria-label={`Drag ${section.label} to reorder`}
+                              title={`Drag ${section.label} to reorder`}
+                              onPointerDown={(event) => {
+                                pendingExplorerSectionDrag = {
+                                  sectionId: section.id,
+                                  label: section.label,
+                                  startX: event.clientX,
+                                  startY: event.clientY,
+                                };
+                                event.currentTarget.setPointerCapture(
+                                  event.pointerId,
+                                );
+                                event.preventDefault();
+                              }}
+                              onPointerMove={handleExplorerSectionPointerMove}
+                              onPointerUp={(event) => {
+                                finishExplorerSectionDrag();
+                                if (
+                                  event.currentTarget.hasPointerCapture(
+                                    event.pointerId,
+                                  )
+                                ) {
+                                  event.currentTarget.releasePointerCapture(
+                                    event.pointerId,
+                                  );
+                                }
+                              }}
+                              onPointerCancel={resetExplorerSectionDrag}
+                            >
+                              <ProductIcon icon="grabber" />
+                            </button>
+                            <label class="settings-dialog-checkbox">
+                              <input
+                                type="checkbox"
+                                checked={!isHidden()}
+                                onChange={() =>
+                                  settingsStore.toggleExplorerSectionHidden(
+                                    section.id,
+                                  )
+                                }
+                              />
+                              {section.label}
+                            </label>
+                            <button
+                              type="button"
+                              class="settings-dialog-icon-btn"
+                              disabled={index() === 0}
+                              aria-label={`Move ${section.label} up`}
+                              onClick={() =>
+                                settingsStore.moveExplorerSection(
+                                  explorerSectionCatalogIds(),
+                                  section.id,
+                                  "up",
+                                )
+                              }
+                            >
+                              <ProductIcon icon="arrow-up" />
+                            </button>
+                            <button
+                              type="button"
+                              class="settings-dialog-icon-btn"
+                              disabled={
+                                index() === orderedExplorerSections().length - 1
+                              }
+                              aria-label={`Move ${section.label} down`}
+                              onClick={() =>
+                                settingsStore.moveExplorerSection(
+                                  explorerSectionCatalogIds(),
+                                  section.id,
+                                  "down",
+                                )
+                              }
+                            >
+                              <ProductIcon icon="arrow-down" />
+                            </button>
+                          </div>
+                        );
+                      }}
+                    </For>
+                  </div>
+                  <button
+                    type="button"
+                    class="settings-popover-more"
+                    onClick={() => settingsStore.resetExplorerSectionConfig()}
+                  >
+                    Reset to Defaults
+                  </button>
+                </section>
+                <Show when={explorerSectionDragGhost()}>
+                  {(ghost) => (
+                    <div
+                      class="settings-dialog-section-drag-ghost"
+                      style={{
+                        left: `${ghost().x + 12}px`,
+                        top: `${ghost().y + 10}px`,
+                      }}
+                    >
+                      <ProductIcon icon="grabber" />
+                      <span>{ghost().label}</span>
+                    </div>
+                  )}
+                </Show>
               </Show>
 
               <Show when={activeCategory() === "mainToolbar"}>

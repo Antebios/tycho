@@ -256,6 +256,75 @@ async function expandSection(page: Page, sectionId: string) {
 }
 
 test.describe("Windows explorer sidebar", () => {
+  test("customizes and persists Explorer section visibility and order", async ({
+    page,
+  }) => {
+    await installWindowsMockTauri(page);
+    await page.goto("/");
+    await page.locator('.activity-btn[aria-label="Settings"]').click();
+    await page.getByText("More settings…").click();
+
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("button", { name: "Explorer", exact: true }).click();
+    const rows = dialog.locator("[data-explorer-section-row]");
+    await expect(rows).toHaveCount(9);
+    await expect(rows.first()).toContainText("Places");
+    await expect(rows.last()).toContainText("Recycle Bin");
+
+    const recentRow = rows.filter({ hasText: "Recent" });
+    await recentRow.getByRole("checkbox").uncheck();
+    await expect(page.locator('[data-tree-id="section:recent"]')).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: "Move This PC up" }).click();
+    await expect(rows.nth(1)).toContainText("This PC");
+    await expect(page.locator('[data-tree-id="section:this-pc"]')).toBeVisible();
+
+    const recycleHandle = dialog.getByRole("button", {
+      name: "Drag Recycle Bin to reorder",
+    });
+    const placesRow = rows.filter({ hasText: "Places" });
+    const handleBox = await recycleHandle.boundingBox();
+    const targetBox = await placesRow.boundingBox();
+    expect(handleBox).not.toBeNull();
+    expect(targetBox).not.toBeNull();
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2,
+      handleBox!.y + handleBox!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2,
+      handleBox!.y + handleBox!.height / 2 - 8,
+    );
+    await page.mouse.move(
+      targetBox!.x + targetBox!.width / 2,
+      targetBox!.y + 2,
+      { steps: 4 },
+    );
+    await page.mouse.up();
+
+    await expect(rows.first()).toContainText("Recycle Bin");
+    await expect(
+      page.locator('.file-tree [data-tree-id^="section:"]').first(),
+    ).toHaveAttribute("data-tree-id", "section:trash");
+
+    await dialog.getByRole("button", { name: "Close settings" }).click();
+    await page.reload();
+    await expect(page.locator('[data-tree-id="section:recent"]')).toHaveCount(0);
+    await expect(
+      page.locator('.file-tree [data-tree-id^="section:"]').first(),
+    ).toHaveAttribute("data-tree-id", "section:trash");
+
+    await page.locator('.activity-btn[aria-label="Settings"]').click();
+    await page.getByText("More settings…").click();
+    await dialog.getByRole("button", { name: "Explorer", exact: true }).click();
+    await dialog.getByRole("button", { name: "Reset to Defaults" }).click();
+    await expect(page.locator('[data-tree-id="section:recent"]')).toBeVisible();
+    await expect(
+      page.locator('.file-tree [data-tree-id^="section:"]').first(),
+    ).toHaveAttribute("data-tree-id", "section:places");
+  });
+
   test("toggles a listed directory in Quick Access from its context menu", async ({
     page,
   }) => {

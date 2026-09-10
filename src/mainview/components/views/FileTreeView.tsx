@@ -130,7 +130,12 @@ export function FileTreeView(): JSX.Element {
   const [snapshot, setSnapshot] =
     createSignal<SidebarLocationsSnapshot>(fallbackSnapshot());
   const [rootNode, setRootNode] = createSignal<TreeNode<ExplorerNodeData>>(
-    buildExplorerTree({ snapshot: snapshot(), favorites: [], recent: [] }),
+    buildExplorerTree({
+      snapshot: snapshot(),
+      favorites: [],
+      recent: [],
+      explorerSectionConfig: settingsStore.state.explorerSectionConfig,
+    }),
   );
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [pendingReveal, setPendingReveal] =
@@ -197,6 +202,7 @@ export function FileTreeView(): JSX.Element {
         recent: recentLocations(),
         libraries: workspaceStore.state.libraries,
         hiddenLibraryIds: workspaceStore.state.hiddenLibraryIds,
+        explorerSectionConfig: settingsStore.state.explorerSectionConfig,
         previousRoot,
       }),
     );

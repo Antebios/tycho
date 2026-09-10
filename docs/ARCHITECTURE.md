@@ -124,7 +124,7 @@ filesystem hooks planned for MVP3.
 
 The frontend `appearanceStore` resolves one source—Tycho, System, or an available native adapter—into a complete versioned semantic palette. It applies stable `--theme-*` CSS custom properties, `color-scheme`, UI/monospace fonts, and a constrained radius preset to `document.documentElement`. Components consume these semantic roles rather than theme-specific values. Dense Power User remains the safe fallback; Tycho Light and Matte Black are bundled alternatives.
 
-Workspace profiles own complete normalized settings snapshots. The global settings key is only the active-session cache, while profile create/save/load/duplicate/import/export flows carry the snapshot. Native theme packs are declarative JSON and are validated and stored atomically; they cannot execute CSS, JavaScript, shell commands, or Tauri commands. See [the canonical theming architecture](THEMING.md).
+Workspace profiles own complete normalized settings snapshots. The global settings key is only the active-session cache, while profile create/save/load/duplicate/import/export flows carry the snapshot. This includes Explorer section visibility and ordering: the setting stores open-string IDs and reconciles them against the current platform catalog, preserving unavailable IDs and appending newly discovered sections visibly in platform order. Native theme packs are declarative JSON and are validated and stored atomically; they cannot execute CSS, JavaScript, shell commands, or Tauri commands. See [the canonical theming architecture](THEMING.md).
 
 ### Declarative Extension Boundary
 
@@ -224,8 +224,10 @@ App.tsx
 - The `get_sidebar_locations` IPC boundary returns
   `SidebarLocationsSnapshot { platform, sections[], warning }`. Each section
   carries `id`, `label`, `source` (`platform` | `workspace`) and
-  `hideWhenEmpty`, so section identity, wording, and ordering are decided in
-  Rust and rendered verbatim (ADR-016). Linux ships Places/Favorites/Devices/
+  `hideWhenEmpty`, so section identity, wording, contents, and default ordering
+  are decided in Rust (ADR-016). A profile-owned presentation override may
+  hide or reorder those live sections without modifying the catalog (ADR-024).
+  Linux ships Places/Favorites/Devices/
   Network/Recent/Trash; Windows ships Places/Quick Access/This PC/Network/
   Cloud Storage/Libraries/Linux/Recent/Recycle Bin. Sections marked
   `source: "workspace"` (Favorites, Recent, Trash) are filled from frontend

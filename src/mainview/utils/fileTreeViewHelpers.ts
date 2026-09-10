@@ -9,6 +9,11 @@ import {
   mergeLibrarySection,
   type LibraryEntry,
 } from "./explorerLibrariesHelpers";
+import {
+  createDefaultExplorerSectionConfig,
+  resolveExplorerSectionOrder,
+  type ExplorerSectionConfig,
+} from "./explorerSectionConfigHelpers";
 import type {
   SidebarLocation,
   SidebarLocationsSnapshot,
@@ -250,6 +255,8 @@ export type BuildExplorerTreeInput = {
   libraries?: LibraryEntry[];
   /** Platform library ids the user removed from the sidebar. */
   hiddenLibraryIds?: string[];
+  /** Profile-owned presentation overrides for the platform catalog. */
+  explorerSectionConfig?: ExplorerSectionConfig;
   previousRoot?: TreeNode<ExplorerNodeData>;
 };
 
@@ -276,8 +283,9 @@ const EMPTY_SECTION_MESSAGES: Record<string, string> = {
 /**
  * Builds the single synthetic-root tree rendered by the explorer sidebar.
  *
- * The section list, labels and order all come from the platform catalog in
- * `snapshot.sections`; this function only substitutes items for the sections
+ * The section catalog, labels, and default order come from the platform in
+ * `snapshot.sections`; a profile may override visibility and presentation
+ * order. This function also substitutes items for the sections
  * the platform declared as workspace-owned (Favorites/Quick Access, Recent,
  * and the virtual Trash/Recycle Bin entry), overlays the user's edits onto the
  * Libraries section, and drops `hideWhenEmpty` platform sections that ended up
@@ -289,6 +297,7 @@ export function buildExplorerTree({
   recent,
   libraries = [],
   hiddenLibraryIds = [],
+  explorerSectionConfig = createDefaultExplorerSectionConfig(),
   previousRoot,
 }: BuildExplorerTreeInput): TreeNode<ExplorerNodeData> {
   const previousById = collectNodes(previousRoot);
@@ -316,7 +325,7 @@ export function buildExplorerTree({
     }
   };
 
-  const sections = snapshot.sections
+  const preparedSections = snapshot.sections
     .map((section) => ({
       ...section,
       items:
@@ -325,8 +334,22 @@ export function buildExplorerTree({
           : section.source === "workspace"
             ? workspaceItems(section)
             : section.items.map((item) => ({ ...item })),
-    }))
-    .filter((section) => !(section.hideWhenEmpty && section.items.length === 0));
+    }));
+  const sectionsById = new Map(
+    preparedSections.map((section) => [section.id, section]),
+  );
+  const hiddenSections = new Set(explorerSectionConfig.hidden);
+  const sections = resolveExplorerSectionOrder(
+    explorerSectionConfig,
+    preparedSections.map((section) => section.id),
+  )
+    .map((sectionId) => sectionsById.get(sectionId))
+    .filter(
+      (section): section is (typeof preparedSections)[number] =>
+        section !== undefined &&
+        !hiddenSections.has(section.id) &&
+        !(section.hideWhenEmpty && section.items.length === 0),
+    );
 
   return {
     id: "explorer-root",

@@ -2,6 +2,46 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-024: Explorer Section Presentation Is Profile-Owned
+
+**Status:** DECIDED (post-MVP2 Explorer customization)
+**Date:** 2026-09-10
+**Affected Components:** Explorer tree, Settings, workspace profiles
+
+### Context
+
+ADR-016 correctly makes section discovery, identity, labels, contents, and
+default order platform-owned. Users also need to remove irrelevant sections
+from their working view and arrange the remaining catalog for their workflow.
+Persisting a copied Windows or Linux catalog would make profiles brittle when
+moved between platforms or when a later release adds a section.
+
+### Decision
+
+Store an `explorerSectionConfig` in each normalized Settings snapshot with an
+ordered list of open-string section IDs and a hidden-ID list. Rust continues to
+publish the complete live catalog. The frontend places configured IDs that are
+available first, appends newly discovered IDs in platform order, and then
+filters hidden or platform-empty sections when building the tree. Unknown and
+temporarily unavailable IDs remain in the profile so cross-platform profile
+use does not discard preferences.
+
+Settings provides a dedicated Explorer category with show/hide checkboxes,
+pointer reordering, accessible up/down controls, and reset to platform
+defaults. Every section may be hidden. Visibility remains independent from the
+global collapsed-section record, so showing a section restores its previous
+expanded or collapsed state. A hidden section remains a valid per-tab source;
+source-constrained reveal simply has no visible branch to target and does not
+fall back to another duplicate path.
+
+### Consequences
+
+- Settings schema v20 carries Explorer section presentation with workspace
+  profiles; the active global Settings record remains only the session cache.
+- New platform sections appear visible by default without a frontend allowlist.
+- Renaming sections, changing their contents, custom section registration, and
+  moving collapse state into profiles remain outside this decision.
+
 ## ADR-023: Shell-Level Workspace Toolbar Owns Cross-Pane Display Controls
 
 **Status:** DECIDED (post-MVP2 shell/UX enhancement)
@@ -398,12 +438,13 @@ response caching, and pagination are deferred.
 **Affected Components:** Explorer sidebar, `sidebar_locations` Tauri module, `FileTreeView`
 
 ### Decision
-The backend, not the frontend, decides which sections the Explorer sidebar
-shows, what they are called, and in what order they appear.
+The backend, not the frontend, decides which sections are available, what they
+are called, and their default order. ADR-024 permits a profile-owned frontend
+presentation override for visibility and order without changing that catalog.
 `get_sidebar_locations` returns a `SidebarLocationsSnapshot { platform,
 sections[], warning }` where every section carries `id`, `label`, `source`
 (`platform` or `workspace`) and `hideWhenEmpty`. The frontend renders the list
-verbatim.
+after reconciling that optional presentation override.
 
 Each platform declares its own catalog:
 

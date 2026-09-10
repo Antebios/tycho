@@ -63,6 +63,7 @@ export type SettingsCategory =
   | "appearance"
   | "terminal"
   | "fileOps"
+  | "explorer"
   | "activityBar"
   | "mainToolbar"
   | "statusBar"

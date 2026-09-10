@@ -28,6 +28,10 @@ describe("createDefaultSettingsSnapshot", () => {
       version: SETTINGS_STATE_VERSION,
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
+      explorerSectionConfig: {
+        order: [],
+        hidden: [],
+      },
       density: "compact",
       listerControlLayout: "clean",
       listerControlVisibility: "standard",
@@ -155,6 +159,25 @@ describe("normalizeSettingsSnapshot", () => {
   it("rejects an invalid density and falls back to compact", () => {
     const result = normalizeSettingsSnapshot({ density: "ultra-dense" });
     expect(result.density).toBe("compact");
+  });
+
+  it("migrates older profiles and normalizes Explorer section preferences", () => {
+    expect(normalizeSettingsSnapshot({ version: 19 }).explorerSectionConfig).toEqual({
+      order: [],
+      hidden: [],
+    });
+    expect(
+      normalizeSettingsSnapshot({
+        version: 20,
+        explorerSectionConfig: {
+          order: [" recent ", "places", "recent", null],
+          hidden: ["trash", "trash", "future-section"],
+        },
+      }).explorerSectionConfig,
+    ).toEqual({
+      order: ["recent", "places"],
+      hidden: ["trash", "future-section"],
+    });
   });
 
   it("normalizes remembered Open With associations by extension", () => {
@@ -495,6 +518,10 @@ describe("normalizeSettingsSnapshot", () => {
       version: SETTINGS_STATE_VERSION,
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
+      explorerSectionConfig: {
+        order: [],
+        hidden: [],
+      },
       density: "comfortable",
       listerControlLayout: "clean",
       listerControlVisibility: "standard",

@@ -531,9 +531,12 @@ interface FSProvider {
 - Split/join large files utility (Total Commander-style)
 - Print/export directory listing to CSV/text
 - File tagging/color-labeling system independent of git status
-- Scripting/custom toolbar buttons that run user scripts (Directory
-  Opus's deepest customization layer — requires a command/plugin API,
-  so realistically MVP3+ at the earliest)
+- [Configurable Application Toolbar](PLANS/CUSTOM-APPLICATION-TOOLBAR.md):
+  Directory Opus-inspired custom buttons, dropdowns, nested menus, icons,
+  executable actions, and typed context variables. The recommended first
+  delivery is declarative and shell-free. Lua remains an unresolved, separately
+  gated automation option requiring its own security ADR and spike; future
+  MVP3 plugin commands are the preferred extensibility path once available.
 
 ---
 
@@ -542,5 +545,6 @@ interface FSProvider {
 2. MVP4 workflow interviews with power users → requirements refinement
 3. Community feedback loop → prioritize MVP5 vs deferral items
 
-**Last Updated:** April 13, 2026  
+**Last Updated:** September 10, 2026
+
 **Roadmap Maintainer:** Richard

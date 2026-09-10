@@ -187,6 +187,16 @@ Read these before a non-trivial change:
 
 ## Next Work
 
+**Unselected configurable-toolbar backlog (September 10):** A durable product
+and architecture brief now records the future Directory Opus-inspired
+application toolbar: custom buttons, dropdowns, nested menus, icon selection,
+explicit executable paths, and typed pane/selection template variables. The
+recommended first slice is declarative and launches structured argument arrays
+without an implicit shell. Lua is neither selected nor rejected; it requires a
+separate sandbox/security ADR and spike, and future MVP3 plugin commands remain
+the preferred extensibility path. This item is not the current implementation
+milestone. See [Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).
+
 **Cross-platform startup splash screen (August 17):** Implementation is ready
 for remaining macOS and Linux development/reduced-motion acceptance. Tauri now
 opens a compact, static `splashscreen` webview while the

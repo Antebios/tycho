@@ -54,7 +54,6 @@ import { typeAheadState } from "../../state/typeAheadState";
 import { SplitPaneView } from "./SplitPaneView";
 import {
   settingsStore,
-  type DensityPreset,
   type ViewMode,
 } from "../../state/settingsStore";
 import { fileOperationCommands, restoreFromTrash } from "../../state/fileOperationCommands";
@@ -4013,73 +4012,6 @@ export function FileListView(): JSX.Element {
           {tabDragGhost()!.label}
         </div>
       </Show>
-
-      <div
-        class="global-toolbar"
-        role="toolbar"
-        aria-label="Workspace display controls"
-      >
-        <div class="density-selector" role="group" aria-label="Row density">
-          <For
-            each={
-              [
-                { value: "compact", label: "Compact", short: "Cp" },
-                { value: "comfortable", label: "Comfortable", short: "Cf" },
-                { value: "spacious", label: "Spacious", short: "Sp" },
-              ] as { value: DensityPreset; label: string; short: string }[]
-            }
-          >
-            {(preset) => (
-              <button
-                type="button"
-                class="density-btn"
-                classList={{
-                  "is-active": settingsStore.state.density === preset.value,
-                }}
-                aria-pressed={settingsStore.state.density === preset.value}
-                title={`${preset.label} density`}
-                onClick={() => settingsStore.setDensity(preset.value)}
-              >
-                {preset.short}
-              </button>
-            )}
-          </For>
-        </div>
-        <div class="split-selector" role="group" aria-label="Split view">
-          <button
-            type="button"
-            class="split-btn"
-            classList={{
-              "is-active": paneStore.state.orientation === "vertical",
-            }}
-            aria-pressed={paneStore.state.orientation === "vertical"}
-            title="Split vertically"
-            onClick={() =>
-              paneStore.state.orientation === "vertical"
-                ? paneStore.closeSplit()
-                : paneStore.splitVertical(explorerStore.state.selectedPath)
-            }
-          >
-            ⬓
-          </button>
-          <button
-            type="button"
-            class="split-btn"
-            classList={{
-              "is-active": paneStore.state.orientation === "horizontal",
-            }}
-            aria-pressed={paneStore.state.orientation === "horizontal"}
-            title="Split horizontally"
-            onClick={() =>
-              paneStore.state.orientation === "horizontal"
-                ? paneStore.closeSplit()
-                : paneStore.splitHorizontal(explorerStore.state.selectedPath)
-            }
-          >
-            ▤
-          </button>
-        </div>
-      </div>
 
       <div
         ref={splitZoneRef}

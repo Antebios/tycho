@@ -322,6 +322,121 @@ html[data-density="spacious"] {
   opacity: 0.5;
 }
 
+/* Workspace display toolbar: shell-level chrome above both File Listers,
+   hosted as the center panel's header content (replaces the decorative
+   "Workspace" title). Layout/Visibility/Density mutate settingsStore
+   directly and apply to both panes immediately; New tabs only seeds tabs
+   created afterward; Split controls pane geometry. */
+.workspace-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.workspace-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.workspace-toolbar-group-label {
+  font-family: var(--font-ui);
+  font-size: var(--dpu-font-ui);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--dpu-text-dim);
+  white-space: nowrap;
+}
+
+.workspace-toolbar-select {
+  min-width: 96px;
+}
+
+.workspace-toolbar-split {
+  gap: 2px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--dpu-panel);
+}
+
+.workspace-toolbar-split-btn {
+  width: 24px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--dpu-text-faint);
+  cursor: pointer;
+}
+
+.workspace-toolbar-split-btn:hover {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+.workspace-toolbar-split-btn.is-active {
+  background: var(--primary-container);
+  color: var(--primary);
+}
+
+.workspace-toolbar-split-btn .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.workspace-toolbar-overflow {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.workspace-toolbar-overflow-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--dpu-panel);
+  color: var(--dpu-text-dim);
+  cursor: pointer;
+}
+
+.workspace-toolbar-overflow-btn:hover {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+.workspace-toolbar-overflow-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  background: var(--surface-container);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  min-width: 200px;
+}
+
+.workspace-toolbar-overflow-panel .workspace-toolbar-group {
+  width: 100%;
+  justify-content: space-between;
+}
+
 .command-palette-overlay {
   position: fixed;
   inset: 0;
@@ -2953,6 +3068,11 @@ html[data-density="spacious"] {
   color: var(--on-surface);
   cursor: pointer;
   padding: 4px 0;
+}
+
+.settings-dialog-checkbox.is-disabled {
+  color: var(--dpu-text-dim);
+  cursor: default;
 }
 
 .settings-dialog-checkbox-grid {

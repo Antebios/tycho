@@ -27,6 +27,11 @@ import {
   normalizeMainToolbarConfig,
   type MainToolbarConfig,
 } from "./mainToolbarConfigHelpers";
+import {
+  createDefaultWorkspaceToolbarConfig,
+  normalizeWorkspaceToolbarConfig,
+  type WorkspaceToolbarConfig,
+} from "./workspaceToolbarConfigHelpers";
 import type { ColumnKey } from "./columnLayoutController";
 import {
   DEFAULT_LISTER_CONTROL_LAYOUT,
@@ -193,6 +198,12 @@ export interface SettingsSnapshot {
   /** Main-toolbar visibility, command selection, ordering, and display mode. */
   mainToolbarConfig: MainToolbarConfig;
   /**
+   * Shell-level workspace display toolbar above both File Listers: Control
+   * Layout, Control Visibility, New-tab Organization, Density, and Split.
+   * Master enable plus independent group visibility; no reordering.
+   */
+  workspaceToolbarConfig: WorkspaceToolbarConfig;
+  /**
    * Individually toggleable status-bar segments (MVP2 Phase 5, §13).
    * Missing keys default to visible (see `DEFAULT_STATUS_BAR_SEGMENTS`).
    */
@@ -228,7 +239,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: true,
 };
 
-export const SETTINGS_STATE_VERSION = 18;
+export const SETTINGS_STATE_VERSION = 19;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -508,6 +519,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     activityHistoryRetention: DEFAULT_ACTIVITY_HISTORY_RETENTION,
     activityBarConfig: createDefaultActivityBarConfig(),
     mainToolbarConfig: createDefaultMainToolbarConfig(),
+    workspaceToolbarConfig: createDefaultWorkspaceToolbarConfig(),
     statusBarSegments: { ...DEFAULT_STATUS_BAR_SEGMENTS },
     fileListColumns: createDefaultFileListColumns(),
   };
@@ -782,6 +794,9 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     activityHistoryRetention,
     activityBarConfig: normalizeActivityBarConfig(candidate.activityBarConfig),
     mainToolbarConfig: normalizeMainToolbarConfig(candidate.mainToolbarConfig),
+    workspaceToolbarConfig: normalizeWorkspaceToolbarConfig(
+      candidate.workspaceToolbarConfig,
+    ),
     statusBarSegments: normalizeStatusBarSegments(candidate.statusBarSegments),
     fileListColumns: normalizeFileListColumns(candidate.fileListColumns),
   };

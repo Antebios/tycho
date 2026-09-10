@@ -1,5 +1,23 @@
 # Tycho Status
 
+- Workspace display toolbar (September 9, 2026): implemented as a standalone
+  post-MVP2 shell enhancement. The center panel's decorative "Workspace"
+  header and the isolated Density/Split row were replaced by one configurable
+  toolbar spanning both File Listers: Control Layout, Control Visibility,
+  New-tab Organization, Density, and Split. Layout, Visibility, and Density
+  apply immediately to both panes; New-tab Organization only seeds tabs
+  created afterward; each pane keeps its existing per-tab view/sort/filter/
+  column/hidden-items chrome under ADR-018. Settings → File Lister gained a
+  master enable toggle plus independent per-group visibility toggles and a
+  Reset to Defaults action; disabling the toolbar removes the header row
+  entirely instead of showing empty space. The toolbar collapses
+  lower-priority groups into an accessible overflow menu on narrow widths and
+  is persisted per workspace profile (Settings schema v19). Validation
+  passes: TypeScript, production build, 685 frontend unit tests, and the
+  full 116-test Edge suite across lister-sections, split-pane, file
+  operations, appearance, and main-toolbar specs (four visual baselines
+  intentionally refreshed for the new chrome).
+
 - About build information (September 9, 2026): the Help menu now opens an
   accessible About Tycho dialog showing the packaged version, source commit,
   build timestamp, target platform, and build profile. GitVersion CI builds

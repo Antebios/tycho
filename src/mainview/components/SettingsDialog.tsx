@@ -33,6 +33,10 @@ import {
 } from "../utils/activityBarConfigHelpers";
 import { MAIN_TOOLBAR_COMMANDS } from "../utils/mainToolbarConfigHelpers";
 import {
+  WORKSPACE_TOOLBAR_GROUPS,
+  type WorkspaceToolbarGroupId,
+} from "../utils/workspaceToolbarConfigHelpers";
+import {
   STATUS_BAR_SEGMENT_IDS,
   type TerminalProfile,
   type StatusBarSegmentId,
@@ -2019,6 +2023,69 @@ export function SettingsDialog(): JSX.Element | null {
 
               <Show when={activeCategory() === "fileLister"}>
                 <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Workspace toolbar
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    Shows Layout, Control Visibility, New tabs, Density, and
+                    Split above both File Listers. Hidden groups stay
+                    available here even while the toolbar is off.
+                  </p>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settingsStore.state.workspaceToolbarConfig.enabled}
+                      onChange={(event) =>
+                        settingsStore.setWorkspaceToolbarEnabled(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                    Show workspace toolbar
+                  </label>
+                  <div class="settings-dialog-activitybar-list">
+                    <For each={WORKSPACE_TOOLBAR_GROUPS}>
+                      {(group) => (
+                        <label
+                          class="settings-dialog-checkbox"
+                          classList={{
+                            "is-disabled":
+                              !settingsStore.state.workspaceToolbarConfig
+                                .enabled,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={
+                              !settingsStore.state.workspaceToolbarConfig
+                                .enabled
+                            }
+                            checked={
+                              !settingsStore.state.workspaceToolbarConfig.hidden.includes(
+                                group.id,
+                              )
+                            }
+                            onChange={() =>
+                              settingsStore.toggleWorkspaceToolbarGroup(
+                                group.id as WorkspaceToolbarGroupId,
+                              )
+                            }
+                          />
+                          {group.label}
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                  <button
+                    type="button"
+                    class="settings-popover-more"
+                    onClick={() => settingsStore.resetWorkspaceToolbarConfig()}
+                  >
+                    Reset to Defaults
+                  </button>
+                </section>
+
+                <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">Control layout</h3>
                   <p class="settings-dialog-hint">
                     Changes apply immediately to both panes without changing the
@@ -2231,8 +2298,9 @@ export function SettingsDialog(): JSX.Element | null {
                       <div class="lister-default-option-copy">
                         <strong>Density</strong>
                         <span>
-                          Adjusts row height, icon scale, and hit targets for
-                          new tabs without changing the layout.
+                          Adjusts row height, icon scale, and hit targets
+                          immediately across the app, without changing the
+                          layout.
                         </span>
                       </div>
                       <div

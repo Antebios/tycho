@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
 import type { JSX } from "solid-js";
+import { Portal } from "solid-js/web";
 import { moveHighlightIndex } from "../utils/dropdownMenuHelpers";
 import { ProductIcon } from "./ProductIcon";
 
@@ -33,8 +34,10 @@ interface SelectProps {
 export function Select(props: SelectProps): JSX.Element {
   const [open, setOpen] = createSignal(false);
   const [highlight, setHighlight] = createSignal<number | null>(null);
+  const [listboxStyle, setListboxStyle] = createSignal<JSX.CSSProperties>({});
   let rootRef: HTMLDivElement | undefined;
   let triggerRef: HTMLButtonElement | undefined;
+  let listboxRef: HTMLUListElement | undefined;
 
   const enabledIndexes = createMemo(() =>
     props.options
@@ -67,6 +70,18 @@ export function Select(props: SelectProps): JSX.Element {
     }
   };
 
+  const updateListboxPosition = () => {
+    const rect = triggerRef?.getBoundingClientRect();
+    if (!rect) return;
+    setListboxStyle({
+      position: "fixed",
+      top: `${rect.bottom + 4}px`,
+      left: `${rect.left}px`,
+      right: "auto",
+      width: `${rect.width}px`,
+    });
+  };
+
   const openList = (initialHighlight?: number) => {
     if (props.disabled) return;
     const enabled = enabledIndexes();
@@ -76,6 +91,7 @@ export function Select(props: SelectProps): JSX.Element {
       initialHighlight ??
         (index !== -1 && !props.options[index]?.disabled ? index : fallback),
     );
+      updateListboxPosition();
     setOpen(true);
   };
 
@@ -137,12 +153,27 @@ export function Select(props: SelectProps): JSX.Element {
 
   onMount(() => {
     const handleWindowClick = (e: MouseEvent) => {
-      if (open() && rootRef && !rootRef.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        open() &&
+        rootRef &&
+        !rootRef.contains(target) &&
+        !listboxRef?.contains(target)
+      ) {
         closeList(false);
       }
     };
+    const handleViewportChange = () => {
+      if (open()) updateListboxPosition();
+    };
     window.addEventListener("click", handleWindowClick);
-    onCleanup(() => window.removeEventListener("click", handleWindowClick));
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+    onCleanup(() => {
+      window.removeEventListener("click", handleWindowClick);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+    });
   });
 
   return (
@@ -169,42 +200,46 @@ export function Select(props: SelectProps): JSX.Element {
         <ProductIcon icon="chevron-down" class="app-select-trigger-chevron" />
       </button>
       {open() && (
-        <ul
-          class="app-select-listbox"
-          role="listbox"
-          aria-label={props.ariaLabel}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <For each={props.options}>
-            {(option, index) => (
-              <li
-                role="option"
-                aria-selected={option.value === props.value}
-                aria-disabled={option.disabled}
-                class={`app-select-option ${
-                  highlight() === index() ? "is-highlighted" : ""
-                } ${option.value === props.value ? "is-selected" : ""} ${
-                  option.disabled ? "is-disabled" : ""
-                }`}
-                onMouseEnter={() => {
-                  if (!option.disabled) setHighlight(index());
-                }}
-                onClick={(e) => {
-                  if (option.disabled) return;
-                  // Stop propagation synchronously (before closeList removes
-                  // the listbox) so a parent <label> can't re-forward the
-                  // click to the trigger and immediately reopen the popup.
-                  e.stopPropagation();
-                  e.preventDefault();
-                  props.onChange(option.value);
-                  closeList(true);
-                }}
-              >
-                {option.label}
-              </li>
-            )}
-          </For>
-        </ul>
+        <Portal>
+          <ul
+            ref={listboxRef}
+            class="app-select-listbox"
+            style={listboxStyle()}
+            role="listbox"
+            aria-label={props.ariaLabel}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <For each={props.options}>
+              {(option, index) => (
+                <li
+                  role="option"
+                  aria-selected={option.value === props.value}
+                  aria-disabled={option.disabled}
+                  class={`app-select-option ${
+                    highlight() === index() ? "is-highlighted" : ""
+                  } ${option.value === props.value ? "is-selected" : ""} ${
+                    option.disabled ? "is-disabled" : ""
+                  }`}
+                  onMouseEnter={() => {
+                    if (!option.disabled) setHighlight(index());
+                  }}
+                  onClick={(e) => {
+                    if (option.disabled) return;
+                    // Stop propagation synchronously (before closeList removes
+                    // the listbox) so a parent <label> can't re-forward the
+                    // click to the trigger and immediately reopen the popup.
+                    e.stopPropagation();
+                    e.preventDefault();
+                    props.onChange(option.value);
+                    closeList(true);
+                  }}
+                >
+                  {option.label}
+                </li>
+              )}
+            </For>
+          </ul>
+        </Portal>
       )}
     </div>
   );

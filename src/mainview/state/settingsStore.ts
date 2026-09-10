@@ -46,6 +46,11 @@ import {
   type MainToolbarCommandId,
   type MainToolbarDisplayMode,
 } from "../utils/mainToolbarConfigHelpers";
+import {
+  createDefaultWorkspaceToolbarConfig,
+  toggleWorkspaceToolbarGroup,
+  type WorkspaceToolbarGroupId,
+} from "../utils/workspaceToolbarConfigHelpers";
 import type { ColumnKey } from "../utils/columnLayoutController";
 import type { ModuleId } from "./panelStoreHelpers";
 
@@ -482,6 +487,26 @@ export const settingsStore = {
     persist();
   },
 
+  setWorkspaceToolbarEnabled(enabled: boolean) {
+    setState("workspaceToolbarConfig", "enabled", enabled);
+    persist();
+  },
+
+  toggleWorkspaceToolbarGroup(groupId: WorkspaceToolbarGroupId) {
+    setState({
+      workspaceToolbarConfig: toggleWorkspaceToolbarGroup(
+        state.workspaceToolbarConfig,
+        groupId,
+      ),
+    });
+    persist();
+  },
+
+  resetWorkspaceToolbarConfig() {
+    setState({ workspaceToolbarConfig: createDefaultWorkspaceToolbarConfig() });
+    persist();
+  },
+
   setExplorerTreeFollowMode(mode: ExplorerTreeFollowMode) {
     setState({ explorerTreeFollowMode: mode });
     persist();
@@ -544,3 +569,4 @@ export type {
   ListerControlVisibility,
   ListerItemSeparation,
 } from "../utils/listerPresentationHelpers";
+export type { WorkspaceToolbarGroupId } from "../utils/workspaceToolbarConfigHelpers";

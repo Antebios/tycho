@@ -10,6 +10,7 @@ import {
 import { ActivityBar } from "./ActivityBar";
 import { Header } from "./Header";
 import { MainToolbar } from "./MainToolbar";
+import { WorkspaceDisplayToolbar } from "./WorkspaceDisplayToolbar";
 import { ProductIcon } from "./ProductIcon";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
@@ -572,7 +573,13 @@ export function WorkspaceShell(): JSX.Element {
       </div>
 
       <div class="grid-center">
-        <Panel panel={center()}>{renderView(center().activeView)}</Panel>
+        <Panel
+          panel={center()}
+          hideHeader={!settingsStore.state.workspaceToolbarConfig.enabled}
+          headerContent={<WorkspaceDisplayToolbar />}
+        >
+          {renderView(center().activeView)}
+        </Panel>
       </div>
 
       <div

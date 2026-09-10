@@ -25,6 +25,8 @@ interface PanelProps {
   onHeaderDragStart?: (event: DragEvent, moduleId: ModuleId) => void;
   onHeaderDragEnd?: () => void;
   headerContent?: JSX.Element;
+  /** Omits the header row entirely (e.g. the center panel's workspace toolbar owns that space instead). */
+  hideHeader?: boolean;
   children: JSX.Element;
 }
 
@@ -48,6 +50,7 @@ export function Panel(props: PanelProps): JSX.Element {
     <section
       class={`panel panel-${props.panel.id} ${props.panel.collapsed ? "is-collapsed" : ""}`}
     >
+      <Show when={!props.hideHeader}>
       <header class="panel-header" onContextMenu={handleHeaderContextMenu}>
         <div
           class="panel-title-wrap"
@@ -107,6 +110,7 @@ export function Panel(props: PanelProps): JSX.Element {
           </Show>
         </div>
       </header>
+      </Show>
       <Show when={!props.panel.collapsed}>
         <div class="panel-body">{props.children}</div>
       </Show>

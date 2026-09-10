@@ -124,6 +124,10 @@ describe("createDefaultSettingsSnapshot", () => {
         ],
         hidden: [],
       },
+      workspaceToolbarConfig: {
+        enabled: true,
+        hidden: [],
+      },
       statusBarSegments: {
         selection: true,
         sortView: true,
@@ -314,6 +318,26 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.newTabItemSeparation).toBe("sections");
     expect(result.density).toBe("comfortable");
     expect(result.mainToolbarConfig.enabled).toBe(true);
+  });
+
+  it("migrates legacy snapshots missing workspaceToolbarConfig to defaults", () => {
+    const result = normalizeSettingsSnapshot({ version: 18, density: "compact" });
+    expect(result.version).toBe(SETTINGS_STATE_VERSION);
+    expect(result.workspaceToolbarConfig).toEqual({ enabled: true, hidden: [] });
+  });
+
+  it("normalizes malformed workspace toolbar config without dropping known groups", () => {
+    const result = normalizeSettingsSnapshot({
+      workspaceToolbarConfig: {
+        enabled: false,
+        hidden: ["density", "density", "not-a-group"],
+      },
+    });
+
+    expect(result.workspaceToolbarConfig).toEqual({
+      enabled: false,
+      hidden: ["density"],
+    });
   });
 
   it("normalizes malformed toolbar settings without dropping known commands", () => {
@@ -523,6 +547,7 @@ describe("normalizeSettingsSnapshot", () => {
         icons: {},
       },
       mainToolbarConfig: createDefaultSettingsSnapshot().mainToolbarConfig,
+      workspaceToolbarConfig: createDefaultSettingsSnapshot().workspaceToolbarConfig,
       statusBarSegments: {
         selection: true,
         sortView: true,

@@ -272,6 +272,29 @@ test("primary Tree groups every level without treating group rows as files", asy
   await expect(treeStatus).toHaveText("Selected documents");
 });
 
+test("workspace toolbar selects open above clipped panel content and apply changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await installMockTauri(page, "/workspace");
+  await page.goto("/");
+
+  const layoutSelect = page.getByRole("button", {
+    name: "File lister control layout",
+  });
+  await layoutSelect.click();
+
+  const balancedOption = page.getByRole("option", { name: "Balanced" });
+  await expect(balancedOption).toBeVisible();
+  await balancedOption.click();
+
+  await expect(layoutSelect).toHaveText("Balanced");
+  await expect(page.locator(".lister-chrome")).toHaveAttribute(
+    "data-lister-layout",
+    "balanced",
+  );
+});
+
 test("Settings layout cards update selected state and live chrome without changing tab presentation", async ({
   page,
 }) => {

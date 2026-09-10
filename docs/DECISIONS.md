@@ -2,6 +2,48 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-023: Shell-Level Workspace Toolbar Owns Cross-Pane Display Controls
+
+**Status:** DECIDED (post-MVP2 shell/UX enhancement)
+**Date:** 2026-09-09
+**Affected Components:** Center panel header, `WorkspaceShell`, `Panel`,
+settings persistence
+
+### Context
+
+Density and Split controls lived in an unlabeled `.global-toolbar` row inside
+the file lister, duplicated per pane region, while the center panel's header
+only showed a decorative "Workspace" title. Control Layout, Control
+Visibility, and New-tab Organization were only reachable through the full
+Settings dialog, with no quick, discoverable access above the panes they
+affect.
+
+### Decision
+
+A single `WorkspaceDisplayToolbar` renders as the center panel's header
+content, replacing the "Workspace" title, and hosts Control Layout, Control
+Visibility, New-tab Organization, Density, and Split as labeled, accessible
+controls spanning both File Listers. A `workspaceToolbarConfig` profile
+setting (master `enabled` flag plus a `hidden` group list, mirroring the main
+toolbar's config pattern) lets users disable the toolbar entirely — removing
+the header row rather than leaving empty space — or hide individual groups
+while keeping them configurable from Settings. Lower-priority groups collapse
+into an accessible overflow menu under container-width pressure. Per ADR-018,
+each pane's own view mode, sort, filter, columns, hidden-items toggle, and
+active-tab organization remain in `ListerChrome`; this ADR only relocates
+settings that already applied identically to both panes or seeded new tabs.
+
+### Consequences
+
+- One toolbar location for cross-pane display defaults instead of two
+  disconnected areas (an unlabeled per-pane row and the Settings dialog).
+- Settings schema bumped to v19 to add `workspaceToolbarConfig`; legacy
+  snapshots normalize to enabled with no hidden groups.
+- The four committed Playwright lister-layout baselines were intentionally
+  refreshed because removing the old in-pane toolbar changes captured pixels;
+  this is expected and does not indicate a `ListerChrome` regression.
+- Does not reopen or modify ADR-018's per-tab presentation contract.
+
 ## ADR-022: Explorer Following Is Per Tab and Source-Constrained
 
 **Status:** DECIDED (post-MVP2 Explorer navigation enhancement)

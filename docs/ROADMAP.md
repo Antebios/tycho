@@ -3,11 +3,11 @@
 ## Current Status (August 2026)
 
 **MVP1 and MVP2 are complete.** See `docs/STATUS.md` for the authoritative
-day-to-day status. The selected standalone post-MVP2 workstream is
-**Cross-Platform Action Providers**: type-aware Tycho actions plus
-capability-bounded Windows Shell, KDE, GNOME/GIO, and macOS Services adapters.
-Its phased plan is `docs/PLANS/ACTION-PROVIDERS.md`. It does not start the
-planned executable MVP3 plugin platform.
+day-to-day status. The standalone post-MVP2 **Saved Tab Groups** enhancement is
+implemented: named profile-scoped groups can be saved from and restored into
+either pane, with Add/Replace modes and session-only reopen history. Its
+contract is `docs/PLANS/TAB-GROUPS.md`. This does not start the planned
+executable MVP3 plugin platform.
 
 ## MVP1: Shell Foundation + File Manager Baseline ✅
 
@@ -70,7 +70,7 @@ planned executable MVP3 plugin platform.
   - deep-path truncation/tooltip accessibility polish
   - rapid tab-switch consistency hardening
   - file operations (rename, delete, copy, cut, paste, new file, new folder)
-  - tab groups for multi-directory workflows
+  - saved tab groups for multi-directory workflows (completed September 2026)
 
 **Acceptance Criteria:**
 - 📋 Navigation between tabs is instant

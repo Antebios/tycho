@@ -14,6 +14,10 @@ import {
   type ListerPresentationState,
 } from "./listerPresentationHelpers";
 import { normalizeExplorerSourceId } from "./explorerNavigationHelpers";
+import {
+  normalizeSavedTabGroups,
+  type SavedTabGroup,
+} from "./tabGroupHelpers";
 
 /** Legacy path-keyed state retained only as a v0-v4 migration input. */
 export interface TabViewState {
@@ -53,6 +57,7 @@ export interface WorkspaceSnapshot {
   libraries: LibraryEntry[];
   hiddenLibraryIds: string[];
   split: SerializedSplitWorkspace | null;
+  tabGroups: SavedTabGroup[];
 }
 
 export interface WorkspaceNormalizationOptions {
@@ -60,7 +65,7 @@ export interface WorkspaceNormalizationOptions {
   createTabPresentation?: (path: string) => ListerPresentationState;
 }
 
-export const WORKSPACE_STATE_VERSION = 7;
+export const WORKSPACE_STATE_VERSION = 8;
 
 const MIN_SPLIT_RATIO = 0.15;
 const MAX_SPLIT_RATIO = 0.85;
@@ -299,6 +304,7 @@ export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshot {
     libraries: [],
     hiddenLibraryIds: [],
     split: null,
+    tabGroups: [],
   };
 }
 
@@ -349,5 +355,6 @@ export function normalizeWorkspaceSnapshot(
       initialVersion < 6
         ? null
         : normalizeSplitWorkspace(candidate.split, tabs, options),
+    tabGroups: normalizeSavedTabGroups(candidate.tabGroups, options),
   };
 }

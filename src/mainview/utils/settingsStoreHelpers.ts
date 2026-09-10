@@ -148,6 +148,8 @@ export interface SettingsSnapshot {
    * Defaults to on (matches the pre-existing primary-pane behavior).
    */
   showPathActionButtons: boolean;
+  /** Shows the Tab actions ellipsis in both primary and secondary tab bars. */
+  showTabActionsButton: boolean;
   /**
    * Whether the "✕ Close split" button is shown on split panes. Defaults to
    * off — closing a split is available via the global split toggle buttons,
@@ -246,7 +248,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: true,
 };
 
-export const SETTINGS_STATE_VERSION = 20;
+export const SETTINGS_STATE_VERSION = 21;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -513,6 +515,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     contextMenu: createDefaultContextMenuSettings(),
     viewModeByPath: {},
     showPathActionButtons: true,
+    showTabActionsButton: true,
     showSplitCloseButton: false,
     restoreSplitWorkspace: true,
     paneFeedbackEnabled: true,
@@ -718,6 +721,10 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     typeof candidate.showPathActionButtons === "boolean"
       ? candidate.showPathActionButtons
       : fallback.showPathActionButtons;
+  const showTabActionsButton =
+    typeof candidate.showTabActionsButton === "boolean"
+      ? candidate.showTabActionsButton
+      : fallback.showTabActionsButton;
   const showSplitCloseButton =
     typeof candidate.showSplitCloseButton === "boolean"
       ? candidate.showSplitCloseButton
@@ -791,6 +798,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     contextMenu,
     viewModeByPath,
     showPathActionButtons,
+    showTabActionsButton,
     showSplitCloseButton,
     restoreSplitWorkspace,
     paneFeedbackEnabled,

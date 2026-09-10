@@ -16,6 +16,7 @@ import {
   insertTabIntoList,
   resolveExplorerSourceId,
 } from "./directoryTabsStoreHelpers";
+import type { SavedTabSnapshot } from "../utils/tabGroupHelpers";
 
 export type DirectoryTab = {
   id: string;
@@ -96,6 +97,14 @@ function restoreTab(tab: SerializedDirectoryTab): DirectoryTab {
   };
 }
 
+function restoreSavedTab(tab: SavedTabSnapshot): DirectoryTab {
+  const restored = makeTab(tab.path, tab.explorerSourceId);
+  return {
+    ...restored,
+    presentation: normalizeListerPresentationState(tab.presentation),
+  };
+}
+
 function serializeTab(tab: DirectoryTab): SerializedDirectoryTab {
   return {
     id: tab.id,
@@ -113,6 +122,14 @@ export interface DirectoryTabsController {
     activeTabId: string | null,
   ) => void;
   serializeTabs: () => SerializedDirectoryTab[];
+  appendSavedTabs: (
+    tabs: SavedTabSnapshot[],
+    activeTabIndex: number,
+  ) => DirectoryTab[];
+  replaceWithSavedTabs: (
+    tabs: SavedTabSnapshot[],
+    activeTabIndex: number,
+  ) => DirectoryTab[];
   openTab: (path: string, options?: TabNavigationOptions) => DirectoryTab;
   updateActiveTab: (
     path: string,
@@ -215,6 +232,33 @@ export function createDirectoryTabsController(
 
     serializeTabs() {
       return state.tabs.map(serializeTab);
+    },
+
+    appendSavedTabs(savedTabs, activeTabIndex) {
+      const restoredTabs = savedTabs.map(restoreSavedTab);
+      if (restoredTabs.length === 0) return [];
+      const activeTab =
+        restoredTabs[Math.min(restoredTabs.length - 1, Math.max(0, activeTabIndex))];
+      setState((previous) => ({
+        tabs: [...previous.tabs, ...restoredTabs],
+        activeTabId: activeTab?.id ?? previous.activeTabId,
+      }));
+      notify();
+      return restoredTabs;
+    },
+
+    replaceWithSavedTabs(savedTabs, activeTabIndex) {
+      const displacedTabs = [...state.tabs];
+      const restoredTabs = savedTabs.map(restoreSavedTab);
+      if (restoredTabs.length === 0) return [];
+      const activeTab =
+        restoredTabs[Math.min(restoredTabs.length - 1, Math.max(0, activeTabIndex))];
+      setState({
+        tabs: restoredTabs,
+        activeTabId: activeTab?.id ?? restoredTabs[0]?.id ?? null,
+      });
+      notify();
+      return displacedTabs;
     },
 
     openTab(path: string, options) {

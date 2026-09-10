@@ -130,6 +130,11 @@ export const settingsStore = {
     persist();
   },
 
+  setShowTabActionsButton(showTabActionsButton: boolean) {
+    setState({ showTabActionsButton });
+    persist();
+  },
+
   setContextMenuExperience(
     experience: SettingsSnapshot["contextMenu"]["experience"],
   ) {

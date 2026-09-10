@@ -16,6 +16,7 @@ import { workspaceProfileActions } from "./workspaceProfileActions";
 import { manageProfilesDialogState } from "./manageProfilesDialogState";
 import { isTauriRuntime } from "../utils/tauri";
 import { appearanceStore } from "./appearanceStore";
+import { tabGroupUiState } from "./tabGroupUiState";
 
 let registered = false;
 let profileCommandsWired = false;
@@ -36,6 +37,11 @@ export function registerDefaultCommands(): void {
   registered = true;
 
   const pane = () => paneCommandHandlers.handlers();
+  const focusedPane = () =>
+    paneStore.state.orientation !== "single" &&
+    paneStore.state.focusedPane === "secondary"
+      ? "secondary" as const
+      : "primary" as const;
 
   commandRegistry.registerAll([
     // ---- File ----
@@ -186,6 +192,35 @@ export function registerDefaultCommands(): void {
           shellArgs: profile.shellArgs,
         });
       },
+    },
+
+    // ---- Tab Groups ----
+    {
+      id: "tabs.saveGroup",
+      label: "Save Tab Group...",
+      category: "Tabs",
+      handler: () => tabGroupUiState.openDialog("save", focusedPane()),
+    },
+    {
+      id: "tabs.saveGroupAndClose",
+      label: "Save Tab Group and Close...",
+      category: "Tabs",
+      handler: () =>
+        tabGroupUiState.openDialog("save-and-close", focusedPane()),
+    },
+    {
+      id: "tabs.openGroup",
+      label: "Open Saved Tab Group...",
+      category: "Tabs",
+      when: () => workspaceStore.state.tabGroups.length > 0,
+      handler: () => tabGroupUiState.openDialog("open", focusedPane()),
+    },
+    {
+      id: "tabs.reopenClosed",
+      label: "Reopen Closed Tab",
+      category: "Tabs",
+      keybinding: "Ctrl+Shift+T",
+      handler: () => paneStore.reopenClosedTab(focusedPane()),
     },
 
     // ---- View ----

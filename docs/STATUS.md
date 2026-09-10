@@ -1,5 +1,18 @@
 # Tycho Status
 
+- Saved tab groups (September 10, 2026): implemented as a standalone post-MVP2
+  workflow enhancement. Every primary or secondary tab strip can save all of
+  its tabs as a named, profile-scoped group, optionally close the source pane,
+  and later add or replace the group in either pane. Restores always allocate
+  fresh runtime tab IDs. Session-only recently closed history retains ten tabs
+  per pane and powers `Ctrl+Shift+T`. Tab-strip right-click, command-palette,
+  Settings management, and a visible-by-default ellipsis share the same pane
+  orchestration; Settings can hide the ellipsis without removing other access.
+  Workspace schema is v8 and Settings schema is v21. Validation passes:
+  TypeScript, production build, diagnostics, 700 frontend unit tests, and the
+  focused deterministic Edge save/restore/visibility workflow. Broader Edge
+  and manual interaction acceptance remain to be recorded.
+
 - Explorer section customization (September 10, 2026): implemented as a
   standalone post-MVP2 Explorer enhancement. Settings → Explorer can show,
   hide, and reorder every section published by the current platform using

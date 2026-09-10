@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of August 31, 2026.** This document is the concise handoff for
+> **Current as of September 10, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -8,6 +8,33 @@
 
 Tycho is a cross-platform, keyboard-first file manager built with Tauri 2 and
 Rust, SolidJS, TypeScript, Vite, Bun, and Tailwind CSS.
+
+**Saved tab groups (September 10):** implementation is complete on branch
+`feature/cleanup-ux`. Workspace schema v8 persists profile-owned named groups;
+Settings schema v21 persists the visible-by-default tab-actions ellipsis.
+Groups capture all tabs in the invoking pane, including ordered paths, lister
+presentation, Explorer source, and active index. Add/Replace restores allocate
+fresh runtime IDs and target either pane; opening Secondary creates a vertical
+split. Save-and-close preserves the lone-primary invariant and existing split
+promotion rules. Recently closed history is session-only, bounded to ten per
+pane, and used by `Ctrl+Shift+T`. Shared right-click/ellipsis menus, command
+palette actions, save/open dialogs, tab context actions, and Settings → Tab
+Groups management are implemented. TypeScript, diagnostics, production build,
+and all 700 frontend unit tests pass. Focused deterministic Edge coverage
+passes for save, restore into an absent secondary pane, ellipsis visibility,
+and right-click fallback. Broader Edge and manual interaction acceptance
+remain; no headed or native UI validation was launched.
+
+Implementation ownership is concentrated in `tabGroupHelpers.ts`,
+`closedTabsHelpers.ts`, `workspaceStore.ts`, `directoryTabsStore.ts`,
+`closedTabsStore.ts`, and `paneStore.ts`; shared interaction lives in
+`TabGroupUi.tsx`, `tabGroupUiState.ts`, and `TabGroupsSettings.tsx`. The
+primary/secondary tab strips, workspace shell, Settings registration, default
+commands, and workspace/settings schema helpers contain the integration edits.
+Focused coverage is in `tabGroupHelpers.test.ts`, `tabGroupState.test.ts`, the
+workspace/settings/profile helper tests, and `tab-groups.spec.ts`. The durable
+contract and remaining acceptance scope are in
+`../PLANS/TAB-GROUPS.md` and `../MANUAL-TESTING.md`.
 
 **Local diagnostics (September 1):** a post-MVP2 hardening slice now writes
 only fixed warning/error event codes to the platform application log directory

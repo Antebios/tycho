@@ -18,6 +18,7 @@ import { AboutDialog } from "./AboutDialog";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
+import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
@@ -260,29 +261,25 @@ export function WorkspaceShell(): JSX.Element {
           const secondaryTabId = secondaryTabs.state.activeTabId;
           if (!secondaryTabId) return;
           e.preventDefault();
-          if (secondaryTabs.state.tabs.length === 1) {
-            // A secondary pane with zero tabs is meaningless, so closing the
-            // last one closes the split (mirrors the tab strip's close button).
-            paneStore.closeSplit();
-            return;
-          }
-          secondaryTabs.closeTab(secondaryTabId);
+          paneStore.closeTab("secondary", secondaryTabId);
           return;
         }
 
         const tabId = directoryTabsStore.state.activeTabId;
         if (!tabId) return;
         e.preventDefault();
-        directoryTabsStore.closeTab(tabId);
-        const nextActive = directoryTabsStore.state.tabs.find(
-          (t) => t.id === directoryTabsStore.state.activeTabId,
-        );
-        if (
-          nextActive &&
-          nextActive.path !== explorerStore.state.selectedPath
-        ) {
-          fileListNavigation.navigate(nextActive.path);
-        }
+        paneStore.closeTab("primary", tabId);
+        return;
+      }
+
+      if (key === "t" && e.shiftKey) {
+        e.preventDefault();
+        const pane =
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.focusedPane === "secondary"
+            ? "secondary"
+            : "primary";
+        paneStore.reopenClosedTab(pane);
         return;
       }
 
@@ -828,6 +825,8 @@ export function WorkspaceShell(): JSX.Element {
       </Show>
 
       <SettingsDialog />
+      <TabActionsMenu />
+      <TabGroupDialog />
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />

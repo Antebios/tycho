@@ -18,6 +18,7 @@ describe("createDefaultWorkspaceSnapshot", () => {
       libraries: [],
       hiddenLibraryIds: [],
       split: null,
+      tabGroups: [],
     });
   });
 });
@@ -132,6 +133,43 @@ describe("normalizeWorkspaceSnapshot", () => {
 
     expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
     expect(snapshot.split).toBeNull();
+    expect(snapshot.tabGroups).toEqual([]);
+  });
+
+  it("normalizes saved tab groups while migrating v7 workspaces", () => {
+    const presentation = createDefaultListerPresentationState();
+    const snapshot = normalizeWorkspaceSnapshot({
+      version: 7,
+      tabGroups: [
+        {
+          id: "project",
+          name: " Project ",
+          tabs: [
+            {
+              path: " /docs ",
+              presentation: { ...presentation, filterText: "notes" },
+              explorerSourceId: " places ",
+            },
+          ],
+          activeTabIndex: 9,
+          createdAt: "2026-09-10T12:00:00.000Z",
+          updatedAt: "2026-09-10T12:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(snapshot.version).toBe(WORKSPACE_STATE_VERSION);
+    expect(snapshot.tabGroups).toHaveLength(1);
+    expect(snapshot.tabGroups[0]).toMatchObject({
+      id: "project",
+      name: "Project",
+      activeTabIndex: 0,
+    });
+    expect(snapshot.tabGroups[0]?.tabs[0]).toMatchObject({
+      path: "/docs",
+      explorerSourceId: "places",
+      presentation: { filterText: "notes" },
+    });
   });
 
   it("normalizes split workspaces and repairs IDs across both panes", () => {

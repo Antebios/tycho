@@ -258,12 +258,27 @@ own view mode, sort, and column layout.
 | New tab at current directory | `Ctrl+T`, or the `+` in the tab strip |
 | Open a folder in a new tab | Middle-click it |
 | Close active tab | `Ctrl+W` |
+| Reopen most recently closed tab | `Ctrl+Shift+T` |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
 
 Middle-click works in every view mode and in both panes. Middle-clicking a file
 does nothing — only directories open in a new tab.
 
 Closing the last tab is handled gracefully rather than leaving an empty pane.
+
+### Saved tab groups
+
+Use the **Tab actions** ellipsis or right-click empty tab-strip space to save
+every tab in that pane as a named group. **Save Tab Group and Close** also
+closes the source tabs; a lone primary pane retains one tab because Tycho has
+no empty-pane state. Open a group into Primary or Secondary and choose **Add
+to existing tabs** or **Replace existing tabs**. Add is the default, and
+opening into Secondary creates a vertical split when needed.
+
+Manage names, contents, target panes, refresh, and deletion under **Settings →
+Tab Groups**. The same page can hide the ellipsis in both tab bars; tab-strip
+right-click and Command Palette actions remain available. Closed-tab history
+is retained only for the current session, up to ten entries per pane.
 
 ### Split view
 

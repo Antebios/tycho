@@ -58,6 +58,27 @@ that are not backed up.
 - [ ] Select RECENT and Trash/Recycle Bin and confirm each clears the tab's
       previous source rather than making that section an automatic reveal root.
 
+## Saved Tab Groups
+
+- [ ] Give two tabs distinct paths and presentation settings, save the pane as
+      a group, and confirm Settings → Tab Groups lists both paths.
+- [ ] Open the group twice with **Add** and confirm both copies work
+      independently. Open it with **Replace** and confirm displaced tabs can be
+      reopened with `Ctrl+Shift+T` in newest-first order.
+- [ ] Open a group in Secondary while unsplit and confirm a vertical split is
+      created. Repeat Add and Replace in both panes.
+- [ ] Verify Save and Close retains one tab in a lone primary pane, promotes
+      Secondary when closing Primary in a split, and closes the split when
+      invoked from Secondary.
+- [ ] Rename, refresh, inspect, remove one tab, and delete a group in Settings.
+      Confirm duplicate/blank names and removal of the final group tab fail.
+- [ ] Hide **Show Tab actions button in each tab bar**. Confirm both ellipses
+      disappear while empty-strip right-click and Command Palette access remain.
+- [ ] Confirm tab context menus offer Close, Close Others, Close to the Right,
+      and Move to Other Pane where applicable.
+- [ ] Save/load, export/import, and restart the active profile. Confirm groups
+      and ellipsis visibility persist, while recently closed history does not.
+
 ## Startup Splash Screen
 
 This check opens visible native windows. Announce it before launching the app

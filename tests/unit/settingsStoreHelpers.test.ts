@@ -74,6 +74,7 @@ describe("createDefaultSettingsSnapshot", () => {
       },
       viewModeByPath: {},
       showPathActionButtons: true,
+      showTabActionsButton: true,
       showSplitCloseButton: false,
       restoreSplitWorkspace: true,
       paneFeedbackEnabled: true,
@@ -178,6 +179,18 @@ describe("normalizeSettingsSnapshot", () => {
       order: ["recent", "places"],
       hidden: ["trash", "future-section"],
     });
+  });
+
+  it("defaults the tab actions button to visible and preserves an explicit choice", () => {
+    expect(
+      normalizeSettingsSnapshot({ version: 20 }).showTabActionsButton,
+    ).toBe(true);
+    expect(
+      normalizeSettingsSnapshot({
+        version: SETTINGS_STATE_VERSION,
+        showTabActionsButton: false,
+      }).showTabActionsButton,
+    ).toBe(false);
   });
 
   it("normalizes remembered Open With associations by extension", () => {
@@ -548,6 +561,7 @@ describe("normalizeSettingsSnapshot", () => {
         "/home/tree": "tree",
       },
       showPathActionButtons: true,
+      showTabActionsButton: true,
       showSplitCloseButton: false,
       restoreSplitWorkspace: true,
       paneFeedbackEnabled: true,

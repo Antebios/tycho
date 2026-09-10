@@ -6,6 +6,7 @@ import {
 import {
   createDirectoryTabsController,
   directoryTabsStore,
+  type DirectoryTab,
   type DirectoryTabsController,
   type TabNavigationOptions,
 } from "./directoryTabsStore";
@@ -18,6 +19,8 @@ import type {
 } from "../utils/workspaceStoreHelpers";
 import { settingsStore } from "./settingsStore";
 import { workspaceStore } from "./workspaceStore";
+import { closedTabsStore } from "./closedTabsStore";
+import type { SavedTabGroup, SavedTabSnapshot } from "../utils/tabGroupHelpers";
 
 export type PaneOrientation = "single" | "vertical" | "horizontal";
 export type FocusedPane = "primary" | "secondary";
@@ -122,6 +125,34 @@ function ensureSecondaryTabsSeeded(initialPath: string | null) {
   }
 }
 
+function getTabsForPane(pane: PaneId): DirectoryTabsController {
+  return pane === "primary" ? directoryTabsStore : getSecondaryTabs();
+}
+
+function snapshotTab(tab: DirectoryTab): SavedTabSnapshot {
+  return {
+    path: tab.path,
+    presentation: tab.presentation,
+    explorerSourceId: tab.explorerSourceId,
+  };
+}
+
+function snapshotPane(pane: PaneId): {
+  tabs: SavedTabSnapshot[];
+  activeTabIndex: number;
+} {
+  const controller = getTabsForPane(pane);
+  return {
+    tabs: controller.state.tabs.map(snapshotTab),
+    activeTabIndex: Math.max(
+      0,
+      controller.state.tabs.findIndex(
+        (tab) => tab.id === controller.state.activeTabId,
+      ),
+    ),
+  };
+}
+
 export const paneStore = {
   state,
 
@@ -130,6 +161,144 @@ export const paneStore = {
 
   /** Returns the secondary pane's independent directory-tabs controller. */
   getSecondaryTabs,
+
+  getTabsForPane,
+
+  saveTabGroup(name: string, pane: PaneId): SavedTabGroup | null {
+    const snapshot = snapshotPane(pane);
+    return workspaceStore.createTabGroup(
+      name,
+      snapshot.tabs,
+      snapshot.activeTabIndex,
+    );
+  },
+
+  refreshTabGroup(groupId: string, pane: PaneId): boolean {
+    const snapshot = snapshotPane(pane);
+    return workspaceStore.refreshTabGroup(
+      groupId,
+      snapshot.tabs,
+      snapshot.activeTabIndex,
+    );
+  },
+
+  openTabGroup(
+    groupId: string,
+    pane: PaneId,
+    mode: "add" | "replace" = "add",
+  ): boolean {
+    const group = workspaceStore.state.tabGroups.find(
+      (candidate) => candidate.id === groupId,
+    );
+    if (!group) return false;
+    if (pane === "secondary" && state.orientation === "single") {
+      paneStore.splitVertical(null);
+    }
+    const controller = getTabsForPane(pane);
+    if (mode === "replace") {
+      const displaced = controller.replaceWithSavedTabs(
+        group.tabs,
+        group.activeTabIndex,
+      );
+      closedTabsStore.record(pane, displaced.map(snapshotTab));
+    } else {
+      controller.appendSavedTabs(group.tabs, group.activeTabIndex);
+    }
+    paneStore.setFocusedPane(pane);
+    if (pane === "primary") syncPrimaryNavigation();
+    return true;
+  },
+
+  saveAndCloseTabGroup(name: string, pane: PaneId): SavedTabGroup | null {
+    const group = paneStore.saveTabGroup(name, pane);
+    if (!group) return null;
+
+    if (pane === "secondary") {
+      paneStore.closeSplit();
+      return group;
+    }
+    if (state.orientation !== "single") {
+      const secondary = getSecondaryTabs();
+      directoryTabsStore.replaceAll(
+        secondary.state.tabs,
+        secondary.state.activeTabId,
+      );
+      secondary.replaceAll([], null);
+      setState({
+        secondaryPath: null,
+        orientation: "single",
+        focusedPane: "primary",
+        splitRatio: 0.5,
+      });
+      syncPrimaryNavigation();
+      persistSplitWorkspace();
+      return group;
+    }
+
+    const activeTab = directoryTabsStore.state.tabs.find(
+      (tab) => tab.id === directoryTabsStore.state.activeTabId,
+    ) ?? directoryTabsStore.state.tabs[0];
+    if (activeTab) directoryTabsStore.replaceAll([activeTab], activeTab.id);
+    return group;
+  },
+
+  closeTab(pane: PaneId, tabId: string): boolean {
+    const controller = getTabsForPane(pane);
+    const tab = controller.state.tabs.find((candidate) => candidate.id === tabId);
+    if (!tab) return false;
+    if (pane === "primary" && state.orientation === "single" && controller.state.tabs.length === 1) {
+      return false;
+    }
+    closedTabsStore.record(pane, [snapshotTab(tab)]);
+    if (pane === "secondary" && controller.state.tabs.length === 1) {
+      paneStore.closeSplit();
+    } else if (pane === "primary" && controller.state.tabs.length === 1) {
+      paneStore.closeLastPrimaryTab(tabId);
+    } else {
+      controller.closeTab(tabId);
+      if (pane === "primary") syncPrimaryNavigation();
+    }
+    return true;
+  },
+
+  closeOtherTabs(pane: PaneId, tabId: string): boolean {
+    const controller = getTabsForPane(pane);
+    const retained = controller.state.tabs.find((tab) => tab.id === tabId);
+    if (!retained) return false;
+    const removed = controller.state.tabs.filter((tab) => tab.id !== tabId);
+    if (removed.length === 0) return false;
+    closedTabsStore.record(pane, removed.map(snapshotTab));
+    controller.replaceAll([retained], retained.id);
+    if (pane === "primary") syncPrimaryNavigation();
+    return true;
+  },
+
+  closeTabsToRight(pane: PaneId, tabId: string): boolean {
+    const controller = getTabsForPane(pane);
+    const index = controller.state.tabs.findIndex((tab) => tab.id === tabId);
+    if (index < 0 || index === controller.state.tabs.length - 1) return false;
+    const retained = controller.state.tabs.slice(0, index + 1);
+    const removed = controller.state.tabs.slice(index + 1);
+    closedTabsStore.record(pane, removed.map(snapshotTab));
+    const activeTabId = retained.some((tab) => tab.id === controller.state.activeTabId)
+      ? controller.state.activeTabId
+      : tabId;
+    controller.replaceAll(retained, activeTabId);
+    if (pane === "primary") syncPrimaryNavigation();
+    return true;
+  },
+
+  reopenClosedTab(pane: PaneId): boolean {
+    const entry = closedTabsStore.takeLatest(pane);
+    if (!entry) return false;
+    if (pane === "secondary" && state.orientation === "single") {
+      paneStore.splitVertical(null);
+    }
+    getTabsForPane(pane).appendSavedTabs([entry.tab], 0);
+    paneStore.setFocusedPane(pane);
+    if (pane === "primary") syncPrimaryNavigation();
+    return true;
+  },
 
   /** Applies global Settings column visibility/order without creating a split pane. */
   setOpenTabColumns(columns: Parameters<DirectoryTabsController["setAllTabColumns"]>[0]) {

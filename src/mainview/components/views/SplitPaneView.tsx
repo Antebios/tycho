@@ -2,6 +2,8 @@ import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
+import { tabGroupUiState } from "../../state/tabGroupUiState";
+import { TabActionsButton } from "../TabGroupUi";
 import {
   beginDirectoryLoad,
   invalidateDirectoryLoad,
@@ -1611,13 +1613,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   const handleTabClose = (tabId: string, e: MouseEvent) => {
     e.stopPropagation();
-    if (tabs.state.tabs.length === 1) {
-      // Closing the last tab in the split pane closes the split entirely —
-      // a secondary pane with zero tabs doesn't make sense.
-      paneStore.closeSplit();
-      return;
-    }
-    tabs.closeTab(tabId);
+    paneStore.closeTab("secondary", tabId);
   };
 
   const handleTabStripContextMenu = (tabId: string, e: MouseEvent) => {
@@ -1893,6 +1889,36 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             role="menuitem"
             class="tree-context-menu-item"
             onClick={() => {
+              paneStore.closeTab("secondary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeOtherTabs("secondary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close Others
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeTabsToRight("secondary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close to the Right
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
               setTabContextMenu(null);
               panelStore.setActiveDockModule(
                 panelStore.state.moduleDock.details,
@@ -1974,6 +2000,11 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           }}
           role="tablist"
           aria-label="Split pane open directories"
+          onContextMenu={(event) => {
+            if ((event.target as HTMLElement).closest(".file-list-tab")) return;
+            event.preventDefault();
+            tabGroupUiState.openMenu("secondary", event.clientX, event.clientY);
+          }}
         >
           <For each={tabs.state.tabs}>
             {(tab) => {
@@ -2034,6 +2065,9 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           >
             +
           </button>
+          <Show when={settingsStore.state.showTabActionsButton}>
+            <TabActionsButton pane="secondary" />
+          </Show>
         </div>
       </Show>
 

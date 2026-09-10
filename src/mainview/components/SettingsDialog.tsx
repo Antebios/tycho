@@ -75,6 +75,7 @@ import {
   resolveExplorerSectionOrder,
   type ExplorerSectionDropPosition,
 } from "../utils/explorerSectionConfigHelpers";
+import { TabGroupsSettings } from "./TabGroupsSettings";
 
 /**
  * Settings dialog shell for MVP2. Currently hosts the "General" category
@@ -136,6 +137,12 @@ const categories: ReadonlyArray<{
     label: "File Lister",
     group: "Interface",
     icon: "list-tree",
+  },
+  {
+    id: "tabGroups",
+    label: "Tab Groups",
+    group: "Workspace",
+    icon: "layout",
   },
   {
     id: "contextMenu",
@@ -951,6 +958,10 @@ export function SettingsDialog(): JSX.Element | null {
                     </span>
                   </div>
                 </section>
+              </Show>
+
+              <Show when={activeCategory() === "tabGroups"}>
+                <TabGroupsSettings />
               </Show>
 
               <Show when={activeCategory() === "appearance"}>

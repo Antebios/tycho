@@ -2,6 +2,39 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-025: Saved Tab Groups Are Profile-Owned Snapshots
+
+**Status:** DECIDED (post-MVP2 tab workflow enhancement)
+**Date:** 2026-09-10
+**Affected Components:** directory tabs, split panes, workspace profiles,
+Settings
+
+### Context
+
+Users need to capture a pane's multi-directory working set and reopen it later,
+including repeated restores and restores into either split pane. Persisted
+runtime tab IDs would collide, while recently closed tabs have different,
+short-lived recovery semantics.
+
+### Decision
+
+Store named tab groups in workspace schema v8 as profile-owned ordered tab
+snapshots. Persist path, lister presentation, Explorer source, and active tab
+index; exclude runtime IDs and navigation history. Every Add or Replace restore
+allocates fresh IDs. `paneStore` owns atomic restore and close invariants, while
+the workspace store mirrors only group mutations into the active profile so an
+unrelated live layout is not implicitly saved. Recently closed history remains
+session-only and bounded to ten entries per pane. Settings schema v21 owns the
+visible-by-default tab-actions ellipsis preference.
+
+### Consequences
+
+- One group may be restored repeatedly or into both panes without ID clashes.
+- Add is non-destructive; Replace records displaced tabs for session recovery.
+- A lone primary pane retains one tab; split promotion and closure reuse the
+  existing pane invariants.
+- Hiding the ellipsis cannot remove right-click, command, or Settings access.
+
 ## ADR-024: Explorer Section Presentation Is Profile-Owned
 
 **Status:** DECIDED (post-MVP2 Explorer customization)

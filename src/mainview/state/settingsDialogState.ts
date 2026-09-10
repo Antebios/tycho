@@ -69,6 +69,7 @@ export type SettingsCategory =
   | "statusBar"
   | "fileListColumns"
   | "fileLister"
+  | "tabGroups"
   | "contextMenu"
   | "extensions"
   | "diagnostics";

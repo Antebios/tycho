@@ -253,6 +253,7 @@ const SNAPSHOT = {
   libraries: [],
   hiddenLibraryIds: [],
   split: null,
+  tabGroups: [],
 };
 
 describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, export/import", () => {

@@ -48,6 +48,8 @@ import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
 import { workspaceStore } from "../../state/workspaceStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { paneStore } from "../../state/paneStore";
+import { tabGroupUiState } from "../../state/tabGroupUiState";
+import { TabActionsButton } from "../TabGroupUi";
 import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
 import { fileDragState, type FileDropTarget } from "../../state/fileDragState";
 import { typeAheadState } from "../../state/typeAheadState";
@@ -3419,33 +3421,7 @@ export function FileListView(): JSX.Element {
 
   const handleTabClose = (tabId: string, event: MouseEvent) => {
     event.stopPropagation();
-
-    // Closing the last remaining primary tab while a split is active
-    // discards the tab and promotes the secondary pane's tabs into
-    // primary, closing the split entirely.
-    if (
-      directoryTabsStore.state.tabs.length === 1 &&
-      paneStore.state.orientation !== "single"
-    ) {
-      paneStore.closeLastPrimaryTab(tabId);
-      return;
-    }
-
-    const wasActive = directoryTabsStore.state.activeTabId === tabId;
-    directoryTabsStore.closeTab(tabId);
-
-    // After close, sync explorer selection to new active tab if tab was active
-    if (wasActive) {
-      const nextActiveTab = directoryTabsStore.state.tabs.find(
-        (tab) => tab.id === directoryTabsStore.state.activeTabId,
-      );
-      if (
-        nextActiveTab &&
-        nextActiveTab.path !== explorerStore.state.selectedPath
-      ) {
-        fileListNavigation.navigate(nextActiveTab.path);
-      }
-    }
+    paneStore.closeTab("primary", tabId);
   };
 
   let dragStartX = 0;
@@ -4048,10 +4024,7 @@ export function FileListView(): JSX.Element {
       </Show>
 
       <Show
-        when={
-          tabStripContextMenu() !== null &&
-          paneStore.state.orientation !== "single"
-        }
+        when={tabStripContextMenu() !== null}
       >
         <ul
           class="tree-context-menu"
@@ -4066,10 +4039,42 @@ export function FileListView(): JSX.Element {
           <li
             role="menuitem"
             class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeTab("primary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeOtherTabs("primary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close Others
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeTabsToRight("primary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close to the Right
+          </li>
+          <Show when={paneStore.state.orientation !== "single"}>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
             onClick={() => moveTabToSecondaryPane(tabStripContextMenu()!.tabId)}
           >
             Move to Secondary Pane
           </li>
+          </Show>
         </ul>
       </Show>
 
@@ -4721,6 +4726,11 @@ export function FileListView(): JSX.Element {
               }}
               role="tablist"
               aria-label="Open directories"
+              onContextMenu={(event) => {
+                if ((event.target as HTMLElement).closest(".file-list-tab")) return;
+                event.preventDefault();
+                tabGroupUiState.openMenu("primary", event.clientX, event.clientY);
+              }}
             >
               <For each={directoryTabsStore.state.tabs}>
                 {(tab) => {
@@ -4782,6 +4792,9 @@ export function FileListView(): JSX.Element {
               >
                 +
               </button>
+              <Show when={settingsStore.state.showTabActionsButton}>
+                <TabActionsButton pane="primary" />
+              </Show>
             </div>
           </Show>
 

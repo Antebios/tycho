@@ -43,6 +43,15 @@ import {
 import { createDefaultSettingsSnapshot } from "../utils/settingsStoreHelpers";
 import { createDefaultListerPresentationState } from "../utils/listerPresentationHelpers";
 import { settingsStore } from "./settingsStore";
+import {
+  createSavedTabGroup,
+  normalizeSavedTabGroups,
+  removeSavedTab,
+  removeSavedTabGroup,
+  renameSavedTabGroup,
+  type SavedTabGroup,
+  type SavedTabSnapshot,
+} from "../utils/tabGroupHelpers";
 
 const STORAGE_KEY = "tycho:workspace-state";
 const PROFILES_STORAGE_KEY = "tycho:workspace-profiles";
@@ -145,6 +154,32 @@ function currentTimestamp(): string {
   return new Date().toISOString();
 }
 
+function createGroupId(): string {
+  return globalThis.crypto?.randomUUID?.() ??
+    `tab-group-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function setTabGroups(tabGroups: SavedTabGroup[]) {
+  const normalizedGroups = normalizeSavedTabGroups(tabGroups);
+  setState("tabGroups", normalizedGroups);
+  persist();
+
+  const activeProfileName = profilesState.activeProfileName;
+  const activeProfile = activeProfileName
+    ? profilesState.profiles[activeProfileName]
+    : undefined;
+  if (!activeProfileName || !activeProfile) return;
+  setProfilesState("profiles", activeProfileName, {
+    ...activeProfile,
+    snapshot: normalizeWorkspaceWithCurrentSettings({
+      ...activeProfile.snapshot,
+      tabGroups: normalizedGroups,
+    }),
+    updatedAt: currentTimestamp(),
+  });
+  persistProfiles();
+}
+
 export const workspaceStore = {
   state,
   profilesState,
@@ -183,6 +218,74 @@ export const workspaceStore = {
     });
     setState(normalized);
     persist();
+  },
+
+  createTabGroup(
+    name: string,
+    tabs: SavedTabSnapshot[],
+    activeTabIndex: number,
+  ): SavedTabGroup | null {
+    const timestamp = currentTimestamp();
+    const group = createSavedTabGroup(state.tabGroups, {
+      id: createGroupId(),
+      name,
+      tabs,
+      activeTabIndex,
+      timestamp,
+    });
+    if (!group) return null;
+    setTabGroups([...state.tabGroups, group]);
+    return group;
+  },
+
+  renameTabGroup(id: string, name: string): boolean {
+    const next = renameSavedTabGroup(
+      state.tabGroups,
+      id,
+      name,
+      currentTimestamp(),
+    );
+    if (!next) return false;
+    setTabGroups(next);
+    return true;
+  },
+
+  removeTabGroup(id: string) {
+    setTabGroups(removeSavedTabGroup(state.tabGroups, id));
+  },
+
+  removeTabFromGroup(groupId: string, tabIndex: number): boolean {
+    const next = removeSavedTab(
+      state.tabGroups,
+      groupId,
+      tabIndex,
+      currentTimestamp(),
+    );
+    if (!next) return false;
+    setTabGroups(next);
+    return true;
+  },
+
+  refreshTabGroup(
+    groupId: string,
+    tabs: SavedTabSnapshot[],
+    activeTabIndex: number,
+  ): boolean {
+    const normalized = normalizeSavedTabGroups([
+      {
+        ...(state.tabGroups.find((group) => group.id === groupId) ?? {}),
+        tabs,
+        activeTabIndex,
+        updatedAt: currentTimestamp(),
+      },
+    ])[0];
+    if (!normalized) return false;
+    setTabGroups(
+      state.tabGroups.map((group) =>
+        group.id === groupId ? normalized : group,
+      ),
+    );
+    return true;
   },
 
   toggleFavorite(path: string, label: string) {

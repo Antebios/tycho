@@ -2752,6 +2752,60 @@ html[data-density="spacious"] {
   resize: none;
 }
 
+.about-dialog {
+  width: min(480px, 95vw);
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  resize: none;
+}
+
+.about-dialog-content {
+  padding: 22px;
+}
+
+.about-dialog-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  color: var(--on-surface);
+  font-size: 24px;
+  font-weight: 650;
+}
+
+.about-dialog-mark {
+  color: var(--primary);
+  font-size: 20px;
+}
+
+.about-dialog-build-info {
+  margin: 0;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
+.about-dialog-build-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 34px;
+  align-items: center;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  font-size: 12px;
+}
+
+.about-dialog-build-row dt {
+  color: var(--on-surface-variant);
+}
+
+.about-dialog-build-row dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+}
+
 .keyboard-shortcuts-content {
   min-height: 0;
   overflow-y: auto;

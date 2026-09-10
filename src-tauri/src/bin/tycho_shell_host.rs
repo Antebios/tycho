@@ -27,6 +27,8 @@ struct ShellMenuItemDescriptor {
 enum TychoMenuCommand {
     Open,
     OpenInNewTab,
+    AddToQuickAccess,
+    RemoveFromQuickAccess,
     Copy,
     Cut,
     Paste,
@@ -41,6 +43,8 @@ impl TychoMenuCommand {
         match id {
             "tycho.open" => Some(Self::Open),
             "tycho.open-in-new-tab" => Some(Self::OpenInNewTab),
+            "tycho.add-to-quick-access" => Some(Self::AddToQuickAccess),
+            "tycho.remove-from-quick-access" => Some(Self::RemoveFromQuickAccess),
             "tycho.copy" => Some(Self::Copy),
             "tycho.cut" => Some(Self::Cut),
             "tycho.paste" => Some(Self::Paste),
@@ -56,6 +60,8 @@ impl TychoMenuCommand {
         match self {
             Self::Open => "tycho.open",
             Self::OpenInNewTab => "tycho.open-in-new-tab",
+            Self::AddToQuickAccess => "tycho.add-to-quick-access",
+            Self::RemoveFromQuickAccess => "tycho.remove-from-quick-access",
             Self::Copy => "tycho.copy",
             Self::Cut => "tycho.cut",
             Self::Paste => "tycho.paste",
@@ -70,6 +76,8 @@ impl TychoMenuCommand {
         match self {
             Self::Open => "Open",
             Self::OpenInNewTab => "Open in New Tab",
+            Self::AddToQuickAccess => "Add to Quick Access",
+            Self::RemoveFromQuickAccess => "Remove from Quick Access",
             Self::Copy => "Copy",
             Self::Cut => "Cut",
             Self::Paste => "Paste",
@@ -1226,10 +1234,18 @@ mod tests {
     fn tycho_menu_commands_are_allowlisted_and_bounded() {
         let commands = parse_tycho_menu_commands(&[
             "tycho.open".to_string(),
+            "tycho.add-to-quick-access".to_string(),
             "tycho.delete".to_string(),
         ])
         .expect("known commands should be accepted");
-        assert_eq!(commands, vec![TychoMenuCommand::Open, TychoMenuCommand::Delete]);
+        assert_eq!(
+            commands,
+            vec![
+                TychoMenuCommand::Open,
+                TychoMenuCommand::AddToQuickAccess,
+                TychoMenuCommand::Delete,
+            ]
+        );
         assert!(parse_tycho_menu_commands(&["tycho.unknown".to_string()]).is_err());
         assert!(parse_tycho_menu_commands(&vec!["tycho.open".to_string(); 9]).is_err());
     }

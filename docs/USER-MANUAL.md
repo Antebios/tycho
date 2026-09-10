@@ -189,6 +189,11 @@ split view you can type into whichever pane the mouse is over.
 
 ### Favorites and the Directory Hotlist
 
+Right-click a directory in the file lister and choose **Add to Favorites**
+(**Add to Quick Access** on Windows) to pin it. Right-click it again and choose
+the corresponding **Remove from** command to unpin it. These commands are
+available only for a single directory selection.
+
 Right-click a folder in the tree and choose **Assign Keyboard Shortcut…**, then
 press a letter or number. From then on, `Ctrl+Alt+<key>` opens that folder in a
 new tab from anywhere in the app. **Clear Keyboard Shortcut** removes it.
@@ -564,7 +569,8 @@ This is the recommended way to reach anything that has no dedicated shortcut.
 ### Menu bar
 
 The title-bar menu bar exposes the same command registry, so menus, the palette,
-and the toolbar can never drift apart.
+and the toolbar can never drift apart. Choose **Help → About** to view the
+Tycho version, source commit, build time, target platform, and build profile.
 
 ### File context menus
 
@@ -580,9 +586,9 @@ In **Settings → Context Menu**, choose how file context menus are presented:
   that cannot be represented safely in Tycho's menu, such as **Properties**.
 - **Native** (Windows) opens the Windows Shell menu directly.
   Applicable Tycho commands, such as **Copy**, **Cut**, **Rename**, **Delete**,
-  and **Open in New Tab** for folders, appear above the Windows-provided
-  commands. If the isolated Windows Shell provider is unavailable, Tycho opens
-  its rendered menu instead.
+  **Open in New Tab**, and **Add to Quick Access** for folders, appear above the
+  Windows-provided commands. If the isolated Windows Shell provider is
+  unavailable, Tycho opens its rendered menu instead.
 - **Hybrid** has the same safe translated Windows actions and complete
   **System actions...** fallback as Tycho-rendered mode.
 

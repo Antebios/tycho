@@ -256,6 +256,33 @@ async function expandSection(page: Page, sectionId: string) {
 }
 
 test.describe("Windows explorer sidebar", () => {
+  test("toggles a listed directory in Quick Access from its context menu", async ({
+    page,
+  }) => {
+    await installWindowsMockTauri(page, { deepReveal: true });
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    await page.locator('[data-tree-id="location:this-pc:device:C"]').click();
+    const users = page.locator('[data-file-entry]', { hasText: "Users" });
+    await users.click({ button: "right" });
+    await page
+      .getByRole("menuitem", { name: "Add to Quick Access", exact: true })
+      .click();
+
+    const pinnedUsers = page.locator(
+      '[data-tree-id^="location:favorites:"]',
+      { hasText: "Users" },
+    );
+    await expect(pinnedUsers).toBeVisible();
+
+    await users.click({ button: "right" });
+    await page
+      .getByRole("menuitem", { name: "Remove from Quick Access", exact: true })
+      .click();
+    await expect(pinnedUsers).toHaveCount(0);
+  });
+
   test("loads each missing ancestor before scrolling the deep selected directory", async ({
     page,
   }) => {

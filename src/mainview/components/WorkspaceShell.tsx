@@ -13,6 +13,7 @@ import { MainToolbar } from "./MainToolbar";
 import { ProductIcon } from "./ProductIcon";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
+import { AboutDialog } from "./AboutDialog";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
@@ -824,6 +825,7 @@ export function WorkspaceShell(): JSX.Element {
       <ToastContainer />
       <CommandPalette />
       <KeyboardShortcutsDialog />
+      <AboutDialog />
     </main>
   );
 }

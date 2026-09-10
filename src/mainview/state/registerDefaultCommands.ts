@@ -8,6 +8,7 @@ import { settingsStore } from "./settingsStore";
 import { settingsDialogState } from "./settingsDialogState";
 import { commandPaletteState } from "./commandPaletteState";
 import { keyboardShortcutsDialogState } from "./keyboardShortcutsDialogState";
+import { aboutDialogState } from "./aboutDialogState";
 import { terminalStore } from "./terminalStore";
 import { activityHistoryStore } from "./activityHistoryStore";
 import { workspaceStore } from "./workspaceStore";
@@ -393,6 +394,12 @@ export function registerDefaultCommands(): void {
       label: "Keyboard Shortcuts",
       category: "Help",
       handler: () => keyboardShortcutsDialogState.open(),
+    },
+    {
+      id: "help.about",
+      label: "About",
+      category: "Help",
+      handler: () => aboutDialogState.open(),
     },
 
     // ---- Workspace Profiles (§4) ----

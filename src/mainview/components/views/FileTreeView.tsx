@@ -249,7 +249,9 @@ export function FileTreeView(): JSX.Element {
   const refreshLocations = async () => {
     const version = ++locationsLoadVersion;
     if (!isTauriRuntime()) {
-      setSnapshot(fallbackSnapshot());
+      const fallback = fallbackSnapshot();
+      setSnapshot(fallback);
+      explorerStore.setSections(fallback.sections);
       return;
     }
     try {
@@ -258,6 +260,7 @@ export function FileTreeView(): JSX.Element {
       );
       if (version !== locationsLoadVersion) return;
       setSnapshot(result);
+      explorerStore.setSections(result.sections);
       setLoadError(result.warning);
 
       const selectedPath = explorerStore.state.selectedPath;
@@ -281,8 +284,10 @@ export function FileTreeView(): JSX.Element {
       }
     } catch (error) {
       if (version !== locationsLoadVersion) return;
+      const fallback = fallbackSnapshot();
       setLoadError(String(error));
-      setSnapshot(fallbackSnapshot());
+      setSnapshot(fallback);
+      explorerStore.setSections(fallback.sections);
     }
   };
 

@@ -1,13 +1,45 @@
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
+const packageVersion = (
+  JSON.parse(
+    readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+  ) as { version: string }
+).version;
+
+function resolveCommit(): string {
+  const environmentCommit =
+    process.env.GitVersion_ShortSha ?? process.env.CI_COMMIT_SHORT_SHA;
+  if (environmentCommit) return environmentCommit;
+
+  try {
+    return execFileSync("git", ["rev-parse", "--short=12", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return "Unavailable";
+  }
+}
+
 // https://vite.dev/config/
-export default defineConfig(async () => ({
+export default defineConfig(async ({ mode }) => ({
   plugins: [tailwindcss(), solid()],
+
+  define: {
+    __TYCHO_BUILD_INFO__: JSON.stringify({
+      version: process.env.GitVersion_SemVer ?? packageVersion,
+      commit: resolveCommit(),
+      builtAt: new Date().toISOString(),
+      target: `${process.env.TAURI_ENV_PLATFORM ?? process.platform}-${process.env.TAURI_ENV_ARCH ?? process.arch}`,
+      profile: mode,
+    }),
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

@@ -51,6 +51,39 @@ describe("createTychoRowActions", () => {
       .toBe(false);
   });
 
+  it("offers a named Quick Access toggle only for one directory", () => {
+    const singleDirectory = createTychoRowActions({
+      selectionCount: 1,
+      isDirectory: true,
+      isTrashed: false,
+      canPaste: false,
+      quickAccessLabel: "Quick Access",
+    });
+    expect(singleDirectory.find((action) => action.id === "tycho.add-to-quick-access"))
+      .toMatchObject({ title: "Add to Quick Access" });
+
+    const pinnedDirectory = createTychoRowActions({
+      selectionCount: 1,
+      isDirectory: true,
+      isTrashed: false,
+      canPaste: false,
+      quickAccessLabel: "Quick Access",
+      isInQuickAccess: true,
+    });
+    expect(pinnedDirectory.find((action) => action.id === "tycho.remove-from-quick-access"))
+      .toMatchObject({ title: "Remove from Quick Access" });
+
+    const multipleDirectories = createTychoRowActions({
+      selectionCount: 2,
+      isDirectory: true,
+      isTrashed: false,
+      canPaste: false,
+      quickAccessLabel: "Quick Access",
+    });
+    expect(multipleDirectories.some((action) => action.id.endsWith("quick-access")))
+      .toBe(false);
+  });
+
   it("limits Trash rows to Restore", () => {
     expect(
       createTychoRowActions({

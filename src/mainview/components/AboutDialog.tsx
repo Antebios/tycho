@@ -1,0 +1,87 @@
+import { Show, onCleanup, onMount } from "solid-js";
+import type { JSX } from "solid-js";
+import { aboutDialogState } from "../state/aboutDialogState";
+import { trapModalFocus } from "../utils/modalFocusHelpers";
+import { ProductIcon } from "./ProductIcon";
+
+const buildFields = [
+  ["Version", __TYCHO_BUILD_INFO__.version],
+  ["Commit", __TYCHO_BUILD_INFO__.commit],
+  ["Built", new Date(__TYCHO_BUILD_INFO__.builtAt).toLocaleString()],
+  ["Target", __TYCHO_BUILD_INFO__.target],
+  ["Profile", __TYCHO_BUILD_INFO__.profile],
+] as const;
+
+export function AboutDialog(): JSX.Element {
+  let closeButton: HTMLButtonElement | undefined;
+  let dialogRef: HTMLDivElement | undefined;
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      aboutDialogState.close();
+    }
+  };
+
+  onMount(() => {
+    window.addEventListener("keydown", handleKeyDown);
+    onCleanup(() => window.removeEventListener("keydown", handleKeyDown));
+  });
+
+  return (
+    <Show when={aboutDialogState.isOpen()}>
+      <div
+        class="settings-dialog-overlay"
+        onClick={(event) => {
+          if (event.currentTarget === event.target) {
+            aboutDialogState.close();
+          }
+        }}
+      >
+        <div
+          ref={(element) => {
+            dialogRef = element;
+          }}
+          class="settings-dialog about-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="about-dialog-title"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => trapModalFocus(event, dialogRef)}
+        >
+          <header class="settings-dialog-header">
+            <h2 id="about-dialog-title" class="settings-dialog-title">
+              About Tycho
+            </h2>
+            <button
+              ref={(element) => {
+                closeButton = element;
+                queueMicrotask(() => closeButton?.focus());
+              }}
+              class="settings-dialog-close"
+              type="button"
+              aria-label="Close About Tycho"
+              onClick={() => aboutDialogState.close()}
+            >
+              <ProductIcon icon="close" />
+            </button>
+          </header>
+          <div class="about-dialog-content">
+            <div class="about-dialog-brand" aria-hidden="true">
+              <span class="about-dialog-mark">◆</span>
+              <span>Tycho</span>
+            </div>
+            <dl class="about-dialog-build-info">
+              {buildFields.map(([label, value]) => (
+                <div class="about-dialog-build-row">
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </div>
+    </Show>
+  );
+}

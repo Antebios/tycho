@@ -38,6 +38,7 @@ import {
   mergeLibrarySection,
   type LibraryMenuTarget,
 } from "../../utils/explorerLibrariesHelpers";
+import { isPathFavorited } from "../../utils/explorerFavoritesHelpers";
 import { FileIcon } from "../FileIcon";
 import { ProductIcon } from "../ProductIcon";
 import { ActionMenu } from "../ActionMenu";
@@ -1425,6 +1426,10 @@ export function FileListView(): JSX.Element {
   const [clipboardOperation, setClipboardOperation] =
     createSignal<ClipboardOperation | null>(null);
 
+  const quickAccessLabel = (): string =>
+    explorerStore.state.sections.find((section) => section.id === "favorites")
+      ?.label ?? "Favorites";
+
   const restorePrimaryPaneFocus = () => {
     paneStore.setFocusedPane("primary");
     queueMicrotask(() => containerRef?.focus({ preventScroll: true }));
@@ -1484,6 +1489,11 @@ export function FileListView(): JSX.Element {
             fileListStore.entries.map((candidate) => candidate.name),
           ),
           canCompress: selected.length > 0 && !selected.some((candidate) => candidate.isTrashed),
+          quickAccessLabel: quickAccessLabel(),
+          isInQuickAccess: isPathFavorited(
+            workspaceStore.state.favorites,
+            entry.path,
+          ),
         }),
       );
       void getWindowsShellNativeMenuAction(
@@ -3537,6 +3547,11 @@ export function FileListView(): JSX.Element {
           fileListStore.entries.map((entry) => entry.name),
         ),
         canCompress: selected.length > 0 && !selected.some((entry) => entry.isTrashed),
+        quickAccessLabel: quickAccessLabel(),
+        isInQuickAccess: isPathFavorited(
+          workspaceStore.state.favorites,
+          current.entry.path,
+        ),
       }),
       providerResults: providerResults(),
     });
@@ -3701,6 +3716,11 @@ export function FileListView(): JSX.Element {
         break;
       case "tycho.open-in-new-tab":
         openRowInNewTab(current.entry.path);
+        break;
+      case "tycho.add-to-quick-access":
+      case "tycho.remove-from-quick-access":
+        workspaceStore.toggleFavorite(current.entry.path, current.entry.name);
+        dismissContextMenus();
         break;
       case "tycho.extract-here":
         void extractSelectedArchiveCommand("here");

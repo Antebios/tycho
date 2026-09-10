@@ -77,6 +77,27 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("Help menu opens build information in the About dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Help", exact: true }).click();
+    await page.getByRole("menuitem", { name: "About", exact: true }).click();
+
+    const dialog = page.getByRole("dialog", { name: "About Tycho" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Tycho", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Version", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Commit", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Built", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Target", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Profile", { exact: true })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
   test("main toolbar configuration persists for the active profile", async ({
     page,
   }) => {

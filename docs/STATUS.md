@@ -1,5 +1,12 @@
 # Tycho Status
 
+- About build information (September 9, 2026): the Help menu now opens an
+  accessible About Tycho dialog showing the packaged version, source commit,
+  build timestamp, target platform, and build profile. GitVersion CI builds
+  use their generated SemVer and short commit while local builds use package
+  and repository fallbacks. Validation passes: TypeScript, production build,
+  673 frontend unit tests, and all seven menu/palette Edge tests.
+
 - Per-tab Explorer following (September 3, updated September 9, 2026): implemented as a standalone
   post-MVP2 navigation enhancement. Each primary and secondary directory tab
   persists its originating Explorer section, and reveal is constrained to that
@@ -11,9 +18,11 @@
   visible tree area. Deep reveals fetch one directory level at a time, await
   each missing ancestor, and scroll only after the exact selected row renders;
   this avoids broad recursive drive scans and lost pre-render scroll requests.
-  Validation passes: TypeScript, production build, 672 frontend unit tests,
-  the seven deterministic Favorites/Recent Edge tests, and the focused deep
-  Windows-path browser regression.
+  A single directory can also be added to or removed from Favorites/Quick
+  Access directly from its file-lister context menu, including Windows Native
+  menu presentation.
+  Validation passes: TypeScript, production build, 673 frontend unit tests,
+  178 Rust tests, and all 13 deterministic Windows Explorer Edge tests.
 
 - Visible-directory automatic refresh (September 2, 2026): implemented as a
   standalone post-MVP2 file-lister enhancement. Rust now reconciles

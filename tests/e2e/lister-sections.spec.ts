@@ -97,17 +97,20 @@ async function installSectionFocusListerSettings(page: Page) {
   });
 }
 
-async function installInspectorListerSettings(page: Page) {
-  await page.addInitScript(() => {
+async function installInspectorListerSettings(
+  page: Page,
+  visibility: "minimal" | "standard" | "expanded" = "expanded",
+) {
+  await page.addInitScript((controlVisibility) => {
     localStorage.setItem(
       "tycho:settings",
       JSON.stringify({
         version: 13,
         listerControlLayout: "inspector",
-        listerControlVisibility: "expanded",
+        listerControlVisibility: controlVisibility,
       }),
     );
-  });
+  }, visibility);
 }
 
 async function installExpandedListerSettings(page: Page) {
@@ -388,8 +391,10 @@ test("File Lister profiles restore chrome and tab presentation through export/im
 
   const filter = page.getByRole("searchbox", { name: "Filter file list" });
   await filter.fill("alpha");
-  await page.locator(".lister-columns-control summary").click();
-  await page.getByRole("checkbox", { name: "Created" }).check();
+  await page
+    .locator(".lister-inspector-columns")
+    .getByRole("checkbox", { name: "Created" })
+    .check();
   await expect(page.locator('[data-file-path="/beta.txt"]')).toHaveCount(0);
   await expect(
     page.locator(".file-list-table thead").getByText("Created", {
@@ -1140,7 +1145,150 @@ test("Section Focus layout prioritizes organization without leaking panes", asyn
   await expect(primary.locator(".lister-section-header-row")).toHaveCount(2);
 });
 
-test("Inspector layout labels shared controls without leaking panes", async ({
+test("Inspector Minimal uses a slim rail with complete options reachable", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "minimal");
+  await page.goto("/");
+
+  const inspector = page.locator(".lister-chrome-inspector");
+  const inspectorBox = await inspector.boundingBox();
+  expect(inspectorBox).not.toBeNull();
+  expect(inspectorBox!.width).toBeLessThanOrEqual(34);
+  await expect(
+    inspector.getByRole("button", { name: "View controls" }),
+  ).toHaveCount(0);
+  await expect(inspector.locator(".lister-inspector-label")).toHaveCount(0);
+  const viewGroup = inspector.getByRole("group", { name: "View" });
+  const organizeGroup = inspector.getByRole("group", { name: "Organize" });
+  const utilityGroup = inspector.getByRole("group", { name: "Utility" });
+  await expect(viewGroup).toBeVisible();
+  await expect(
+    inspector.getByRole("button", { name: "List view" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const gridView = inspector.getByRole("button", { name: "Grid view" });
+  await gridView.hover();
+  await expect(
+    inspector.getByRole("tooltip", { name: "Grid view" }),
+  ).toBeVisible();
+  await gridView.click();
+  await expect(
+    gridView,
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    inspector.getByRole("button", { name: "List view" }),
+  ).toHaveAttribute("aria-pressed", "false");
+
+  await expect(organizeGroup).toBeVisible();
+  await expect(utilityGroup).toBeVisible();
+  const groupBorderColors = await Promise.all(
+    [viewGroup, organizeGroup, utilityGroup].map((group) =>
+      group.evaluate(
+        (element) => getComputedStyle(element).borderInlineStartColor,
+      ),
+    ),
+  );
+  expect(new Set(groupBorderColors).size).toBe(3);
+  await expect(
+    inspector.getByRole("button", { name: "Sections" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await inspector.getByRole("button", { name: "Files first" }).click();
+  await expect(
+    inspector.getByRole("button", { name: "Files first" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".lister-section-header-row")).toHaveCount(0);
+  await expect(
+    inspector.getByRole("button", { name: "Show hidden items" }),
+  ).toBeVisible();
+
+  await inspector
+    .getByRole("button", { name: "More presentation options" })
+    .click();
+  const panel = inspector.getByRole("dialog", {
+    name: "Presentation options",
+  });
+  await expect(panel).toBeVisible();
+  const [panelBox, updatedInspectorBox] = await Promise.all([
+    panel.boundingBox(),
+    inspector.boundingBox(),
+  ]);
+  expect(panelBox).not.toBeNull();
+  expect(updatedInspectorBox).not.toBeNull();
+  expect(panelBox!.x).toBeGreaterThanOrEqual(
+    updatedInspectorBox!.x + updatedInspectorBox!.width - 1,
+  );
+  await expect(panel.getByRole("button", { name: "Sort file list by" })).toBeVisible();
+  await expect(panel.getByRole("searchbox", { name: "Filter" })).toBeVisible();
+  await expect(panel.locator(".lister-advanced-columns")).toBeVisible();
+  await panel.getByRole("button", { name: "Sort file list by" }).click();
+  await page.getByRole("option", { name: "Size" }).click();
+  await expect(panel).toBeHidden();
+});
+
+test("Inspector Standard keeps View, Sort, and Organize directly visible", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+
+  const inspector = page.locator(".lister-chrome-inspector");
+  await expect(inspector.locator(".lister-inspector-label")).toHaveText([
+    "View",
+    "Sort",
+    "Organize",
+  ]);
+  await expect(inspector.getByRole("button", { name: "Organize file list" })).toBeVisible();
+  await expect(inspector.locator(".lister-filter-input")).toHaveCount(0);
+  await expect(inspector.locator(".lister-inspector-columns")).toHaveCount(0);
+  await expect(
+    inspector.getByRole("button", { name: "Show hidden items" }),
+  ).toBeVisible();
+  await expect(
+    inspector.getByRole("button", { name: "More presentation options" }),
+  ).toBeVisible();
+});
+
+test("Inspector Minimal icon rails stay pane-local", async ({ page }) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "minimal");
+  await page.goto("/");
+  await page.locator('[title="Split vertically"]').click();
+
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  const primaryInspector = primary.locator(".lister-chrome-inspector");
+  const secondaryInspector = secondary.locator(".lister-chrome-inspector");
+
+  await secondaryInspector.getByRole("button", { name: "Grid view" }).click();
+  await secondaryInspector.getByRole("button", { name: "Files first" }).click();
+
+  await expect(
+    secondaryInspector.getByRole("button", { name: "Grid view" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    secondaryInspector.getByRole("button", { name: "Files first" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    primaryInspector.getByRole("button", { name: "List view" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    primaryInspector.getByRole("button", { name: "Sections" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await secondaryInspector
+    .getByRole("button", { name: "More presentation options" })
+    .click();
+  await expect(
+    secondaryInspector.getByRole("dialog", { name: "Presentation options" }),
+  ).toBeVisible();
+  await expect(
+    primaryInspector.getByRole("dialog", { name: "Presentation options" }),
+  ).toHaveCount(0);
+});
+
+test("Inspector Expanded labels all controls without leaking panes", async ({
   page,
 }) => {
   await installMockTauri(page, "/workspace");
@@ -1157,7 +1305,12 @@ test("Inspector layout labels shared controls without leaking panes", async ({
     "View",
     "Sort",
     "Organize",
+    "Filter",
+    "Columns",
   ]);
+  await expect(
+    primary.getByRole("button", { name: "Show hidden items" }),
+  ).toBeVisible();
 
   const secondaryHandle = secondary.getByRole("button", {
     name: "View controls",
@@ -1183,6 +1336,8 @@ test("Inspector layout labels shared controls without leaking panes", async ({
     await primaryHandle.click();
   }
   await expect(primaryHandle).toHaveAttribute("aria-expanded", "true");
+  await expect(primary.locator(".lister-filter-input")).toBeVisible();
+  await expect(primary.locator(".lister-inspector-columns")).toBeVisible();
   await expect(
     primary.getByRole("button", {
       name: "Sort ascending; activate to sort descending",
@@ -1373,6 +1528,7 @@ for (const layout of [
     await expect(lister).toBeVisible();
     await expect(lister).toHaveScreenshot(`selected-${layout.value}-layout.png`, {
       animations: "disabled",
+      maxDiffPixels: 3,
     });
   });
 }

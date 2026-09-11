@@ -515,6 +515,9 @@ export function WorkspaceShell(): JSX.Element {
     "--left-width": `${closedDockSize(leftClosed(), left().size)}px`,
     "--right-width": `${closedDockSize(rightClosed(), right().size)}px`,
     "--bottom-height": `${closedDockSize(bottomClosed(), bottom().size)}px`,
+    "--main-toolbar-height": settingsStore.state.mainToolbarConfig.enabled
+      ? "32px"
+      : "0px",
   });
 
   return (

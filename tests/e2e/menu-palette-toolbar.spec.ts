@@ -81,12 +81,17 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   test("main toolbar context menu hides the toolbar", async ({ page }) => {
     await page.goto("/");
     const toolbar = page.locator(".main-toolbar");
+    const workspaceContent = page.locator(".grid-center");
+    const visibleContentTop = (await workspaceContent.boundingBox())!.y;
     await toolbar.click({ button: "right" });
 
     const menu = page.getByRole("menu", { name: "Main toolbar options" });
     await expect(menu).toBeVisible();
     await menu.getByRole("menuitem", { name: "Hide Main Toolbar" }).click();
     await expect(toolbar).toBeHidden();
+    await expect.poll(async () => (await workspaceContent.boundingBox())!.y).toBe(
+      visibleContentTop - 32,
+    );
 
     await page.getByRole("button", { name: "View", exact: true }).click();
     const viewMenu = page.locator('.dropdown-menu[aria-label="View menu"]');
@@ -95,6 +100,26 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       .getByRole("menuitem", { name: "Toggle Main Toolbar" })
       .click();
     await expect(toolbar).toBeVisible();
+    await expect.poll(async () => (await workspaceContent.boundingBox())!.y).toBe(
+      visibleContentTop,
+    );
+  });
+
+  test("main toolbar context menu opens Main Toolbar settings", async ({ page }) => {
+    await page.goto("/");
+    await page.locator(".main-toolbar").click({ button: "right" });
+
+    const menu = page.getByRole("menu", { name: "Main toolbar options" });
+    await menu
+      .getByRole("menuitem", { name: "Customize Main Toolbar…" })
+      .click();
+
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toBeVisible();
+    await expect(
+      settings.getByRole("heading", { name: "Main Toolbar" }),
+    ).toBeVisible();
+    await expect(menu).toBeHidden();
   });
 
   test("Help menu opens the keyboard shortcut reference", async ({ page }) => {
@@ -161,7 +186,28 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(settings.getByRole("treeitem", { name: /New menu/ })).toBeVisible();
     await addToolbar.getByRole("button", { name: "Button", exact: true }).click();
     await expect(settings.getByRole("treeitem", { name: /New action/ })).toBeVisible();
+    await expect(settings.getByText("Item ID", { exact: true })).toHaveCount(0);
     await settings.getByLabel("Label").fill("Open active path");
+    const iconTrigger = settings.getByRole("button", {
+      name: "Choose product icon",
+    });
+    await iconTrigger.click();
+    const iconPicker = page.getByRole("dialog", { name: "Choose product icon" });
+    const iconSearch = iconPicker.getByRole("searchbox", {
+      name: "Search product icons",
+    });
+    await expect(iconSearch).toBeFocused();
+    await iconSearch.fill("terminal-power");
+    await iconPicker.getByRole("button", { name: "terminal-powershell" }).click();
+    await expect(iconTrigger).toContainText("terminal-powershell");
+
+    await iconTrigger.click();
+    await iconPicker.getByRole("searchbox", { name: "Search product icons" }).fill("not-an-icon");
+    await expect(iconPicker.getByText("No matching icons")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(iconPicker).toBeHidden();
+    await expect(iconTrigger).toBeFocused();
+
     await settings.getByLabel("Toolbar action target").click();
     await page.getByRole("option", { name: "Executable" }).click();
     await expect(settings.getByText("Choose at least one platform executable.")).toBeVisible();
@@ -183,7 +229,29 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
 
     await settings.getByLabel("Close settings").click();
 
-    await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(9);
+    const labeledButtons = page.locator(
+      ".main-toolbar > .main-toolbar-btn-with-label",
+    );
+    await expect(labeledButtons).toHaveCount(10);
+    const toolbarGeometry = await labeledButtons.evaluateAll((buttons) =>
+      buttons.map((button, index) => {
+        const bounds = button.getBoundingClientRect();
+        const labelBounds = button
+          .querySelector(".main-toolbar-btn-label")
+          ?.getBoundingClientRect();
+        const nextBounds = buttons[index + 1]?.getBoundingClientRect();
+        return {
+          width: bounds.width,
+          labelContained:
+            !labelBounds ||
+            (labelBounds.left >= bounds.left && labelBounds.right <= bounds.right),
+          overlapsNext: Boolean(nextBounds && bounds.right > nextBounds.left),
+        };
+      }),
+    );
+    expect(toolbarGeometry.every(({ width }) => width > 26)).toBe(true);
+    expect(toolbarGeometry.every(({ labelContained }) => labelContained)).toBe(true);
+    expect(toolbarGeometry.some(({ overlapsNext }) => overlapsNext)).toBe(false);
 
     await page.reload();
     const persistedToolbar = await page.evaluate(() => {
@@ -194,11 +262,150 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     expect(persistedToolbar.displayMode).toBe("iconAndLabel");
     expect(persistedToolbar.items.at(-1).children[0]).toMatchObject({
       label: "Open active path",
+      icon: "terminal-powershell",
       action: {
         kind: "executable",
         executables: { windows: "C:\\Tools\\open.exe" },
         arguments: ["${activePath}"],
       },
     });
+  });
+
+  test("custom toolbar menus support nested keyboard navigation and command routing", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("tycho:settings", JSON.stringify({
+        version: 21,
+        mainToolbarConfig: {
+        schemaVersion: 1,
+        enabled: true,
+        displayMode: "iconAndLabel",
+        items: [
+          {
+            kind: "menu",
+            id: "tools",
+            label: "Tools",
+            icon: "tools",
+            enabled: true,
+            children: [
+              {
+                kind: "button",
+                id: "tools.refresh",
+                label: "Refresh here",
+                icon: "refresh",
+                enabled: true,
+                action: { kind: "tychoCommand", commandId: "file.refresh" },
+              },
+              { kind: "separator", id: "tools.separator" },
+              {
+                kind: "menu",
+                id: "tools.more",
+                label: "More",
+                icon: null,
+                enabled: true,
+                children: [
+                  {
+                    kind: "button",
+                    id: "tools.new-folder",
+                    label: "Create folder",
+                    icon: "new-folder",
+                    enabled: true,
+                    action: { kind: "tychoCommand", commandId: "file.newFolder" },
+                  },
+                ],
+              },
+              {
+                kind: "button",
+                id: "tools.executable",
+                label: "External tool",
+                icon: null,
+                enabled: true,
+                action: {
+                  kind: "executable",
+                  executables: { windows: "C:\\Tools\\tool.exe" },
+                  arguments: [],
+                  workingDirectory: null,
+                },
+              },
+            ],
+          },
+        ],
+        },
+      }));
+    });
+    await page.goto("/");
+
+    const trigger = page.getByRole("button", { name: "Tools", exact: true });
+    await trigger.click();
+    const toolsMenu = page.getByRole("menu", { name: "Tools menu" });
+    await expect(toolsMenu).toBeVisible();
+    await expect(toolsMenu.getByRole("separator")).toHaveCount(1);
+    const unavailable = toolsMenu.getByRole("menuitem", { name: "External tool" });
+    await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    await expect(unavailable).toHaveAttribute("title", /Phase 3/);
+
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    const moreMenu = page.getByRole("menu", { name: "More menu" });
+    await expect(moreMenu).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(moreMenu).toBeHidden();
+    await expect(toolsMenu.getByRole("menuitem", { name: "More" })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await moreMenu.getByRole("menuitem", { name: "Create folder" }).click();
+    await expect(page.locator(".file-list-operation-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await trigger.click();
+    await page.keyboard.press("Escape");
+    await expect(toolsMenu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("narrow main toolbar moves later items into accessible overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 520, height: 720 });
+    await page.addInitScript(() => {
+      localStorage.setItem("tycho:settings", JSON.stringify({
+        version: 21,
+        mainToolbarConfig: {
+        schemaVersion: 1,
+        enabled: true,
+        displayMode: "iconAndLabel",
+        items: Array.from({ length: 12 }, (_, index) => ({
+          kind: "button",
+          id: `overflow.${index}`,
+          label: `Toolbar action ${index + 1}`,
+          icon: "refresh",
+          enabled: true,
+          action: { kind: "tychoCommand", commandId: "view.toggleSplit" },
+        })),
+        },
+      }));
+    });
+    await page.goto("/");
+
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const overflow = toolbar.getByRole("button", { name: "More toolbar items" });
+    await expect(overflow).toBeVisible();
+    expect(
+      await toolbar.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+
+    const firstAction = toolbar.getByRole("button", { name: "Toolbar action 1" });
+    await expect(firstAction).toBeEnabled();
+    await firstAction.focus();
+    await expect(firstAction).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(overflow).toBeFocused();
+    await overflow.click();
+    const menu = page.getByRole("menu", { name: "More toolbar items" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Toolbar action 12" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(overflow).toBeFocused();
   });
 });

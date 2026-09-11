@@ -203,13 +203,15 @@ templates without executing them. ADR-027 selects one migrated application
 toolbar, Rust-owned structured process execution, bounded output, and local
 non-exportable executable trust. The standalone test-only process probe verifies
 direct argv/cwd fidelity and bounded child kill/reap behavior, completing Phase 0.
-Phase 1 is complete. The frontend now migrates legacy toolbar settings into the
+Phases 1 and 2 are complete. The frontend now migrates legacy toolbar settings into the
 profile-owned schema-v1 tree and provides immutable recursive edits plus a
 draft-based Settings editor for structure, icons, typed actions, executable
 paths, arguments, working directory, validation/preview, duplicate,
-import/export, and reset. The existing toolbar intentionally renders only
-top-level Tycho commands. Next begin Phase 2 recursive menu and overflow
-rendering; do not add privileged APIs or production executable launch. Open VSX
+import/export, and reset. The toolbar now renders recursive menus, submenus,
+separators, and measured overflow with keyboard/focus accessibility and central
+Tycho command routing. Next begin Phase 3 native executable actions; keep process
+execution and template expansion Rust-owned, and do not add plugin or privileged
+Lua APIs. Open VSX
 executable support remains a curated compatibility lane. See
 [MVP3](../MVP3/README.md) and
 [Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).

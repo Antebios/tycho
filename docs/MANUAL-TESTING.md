@@ -153,8 +153,24 @@ tab's presentation state.
 
 - [ ] Select **Inspector** and confirm a vertical rail appears beside the file
       list rather than above it.
-- [ ] Expand the rail and confirm the View, Sort, and Organize labels and
-      controls are visible.
+- [ ] Select **Minimal** visibility and confirm Inspector becomes a slim tool
+      rail containing List, Tree, Icon, Grid, Sections, Folders First, Mixed,
+      Files First, hidden-item, and **More presentation options** icons in that
+      order.
+- [ ] Confirm distinct side rules separate the View, Organize, and utility
+      groups, and every icon shows its label reliably on hover and keyboard
+      focus.
+- [ ] Activate each View and Organize icon and confirm its pressed state and
+      the owning pane's content update without changing the other pane.
+- [ ] Open **More presentation options** from Minimal and confirm View, Sort,
+      Organize, hidden items, Filter, and Columns remain reachable without the
+      panel being clipped by the gutter.
+- [ ] Select **Standard** and confirm View, Sort, and Organize are grouped and
+      directly visible while Filter and Columns remain in More options.
+- [ ] Select **Expanded** and confirm View, Sort, Organize, Filter, and Columns
+      are directly visible in distinct sections.
+- [ ] Reduce the window height and confirm the section body scrolls while the
+      hidden-item state and More options footer remain visible.
 - [ ] Collapse and reopen the rail without shifting or covering file content.
 - [ ] Narrow the window and confirm the compact rail handle remains visible and
       usable.

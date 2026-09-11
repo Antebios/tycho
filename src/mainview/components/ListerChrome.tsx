@@ -25,12 +25,17 @@ import {
   COLUMN_LABELS,
   type ColumnKey,
 } from "../utils/columnLayoutController";
+import type { ProductIconId } from "../utils/productIconIds";
 
-const VIEW_MODES: ReadonlyArray<{ value: ViewMode; label: string }> = [
-  { value: "list", label: "List" },
-  { value: "tree", label: "Tree" },
-  { value: "icon", label: "Icon" },
-  { value: "grid", label: "Grid" },
+const VIEW_MODES: ReadonlyArray<{
+  value: ViewMode;
+  label: string;
+  icon: ProductIconId;
+}> = [
+  { value: "list", label: "List", icon: "list-flat" },
+  { value: "tree", label: "Tree", icon: "list-tree" },
+  { value: "icon", label: "Icon", icon: "preview" },
+  { value: "grid", label: "Grid", icon: "layout" },
 ];
 
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
@@ -43,11 +48,15 @@ const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: "attributes", label: "Attributes" },
 ];
 
-const ORGANIZATION_OPTIONS: { value: ListerItemSeparation; label: string }[] = [
-  { value: "sections", label: "Sections" },
-  { value: "folders-first", label: "Folders first" },
-  { value: "mixed", label: "Mixed" },
-  { value: "files-first", label: "Files first" },
+const ORGANIZATION_OPTIONS: {
+  value: ListerItemSeparation;
+  label: string;
+  icon: ProductIconId;
+}[] = [
+  { value: "sections", label: "Sections", icon: "list-selection" },
+  { value: "folders-first", label: "Folders first", icon: "folder" },
+  { value: "mixed", label: "Mixed", icon: "list-unordered" },
+  { value: "files-first", label: "Files first", icon: "files" },
 ];
 
 type ListerPresentationControlsProps = {
@@ -228,7 +237,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
       data-lister-control-visibility={props.visibility}
       onClick={(event) => event.stopPropagation()}
     >
-      {isInspector() && (
+      <Show when={isInspector() && props.visibility !== "minimal"}>
         <button
           type="button"
           ref={inspectorHandleRef}
@@ -243,29 +252,13 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
           <span>View controls</span>
           <ProductIcon icon="chevron-left" />
         </button>
-      )}
-      <Show when={isInspector() && compact() && !inspectorExpanded()}>
-        <button
-          type="button"
-          class="lister-hidden-items-toggle"
-          aria-label={
-            props.showHidden ? "Hide hidden items" : "Show hidden items"
-          }
-          aria-pressed={props.showHidden}
-          title={props.showHidden ? "Hide hidden items" : "Show hidden items"}
-          onClick={() => {
-            props.onActivate();
-            props.onToggleShowHidden();
-          }}
-        >
-          <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
-        </button>
       </Show>
       <div
         id={isInspector() ? inspectorControlsId : undefined}
         class="lister-chrome-controls"
       >
-        {props.visibility === "minimal" && (
+        <div class="lister-chrome-body">
+        {props.visibility === "minimal" && !isInspector() && (
           <span
             class="lister-presentation-summary"
             aria-label={`Current view ${activeModeLabel()}, sorted by ${activeSortLabel()} ${
@@ -376,12 +369,12 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
             </Show>
           </>
         )}
-        {isInspector() && showExpandedControls() && (
+        {isInspector() && showCommonControls() && (
           <span class="lister-inspector-label">Organize</span>
         )}
         {props.layout !== "clean" &&
           !isSectionFocus() &&
-          showExpandedControls() && (
+          (showExpandedControls() || (isInspector() && showCommonControls())) && (
             <Select
               class="lister-organization-select"
               ariaLabel="Organize file list"
@@ -391,22 +384,63 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
             />
           )}
         {!isClean() && !isSectionFocus() && showExpandedControls() && (
-          <input
-            type="search"
-            class="lister-filter-input"
-            aria-label="Filter file list"
-            value={props.filterText}
-            placeholder="Filter"
-            onInput={(event) => {
-              props.onActivate();
-              props.onFilterChange(event.currentTarget.value);
-            }}
-          />
+          <>
+            {isInspector() && (
+              <label
+                class="lister-inspector-label"
+                for={`${inspectorControlsId}-inline-filter`}
+              >
+                Filter
+              </label>
+            )}
+            <input
+              id={
+                isInspector()
+                  ? `${inspectorControlsId}-inline-filter`
+                  : undefined
+              }
+              type="search"
+              class="lister-filter-input"
+              aria-label="Filter file list"
+              value={props.filterText}
+              placeholder={isInspector() ? "Filter current tab" : "Filter"}
+              onInput={(event) => {
+                props.onActivate();
+                props.onFilterChange(event.currentTarget.value);
+              }}
+            />
+          </>
         )}
         {!isClean() && !isSectionFocus() && showExpandedControls() && (
-          <details class="lister-columns-control">
-            <summary>Columns</summary>
-            <div class="lister-columns-panel">
+          <Show
+            when={isInspector()}
+            fallback={
+              <details class="lister-columns-control">
+                <summary>Columns</summary>
+                <div class="lister-columns-panel">
+                  <For each={ALL_COLUMN_KEYS}>
+                    {(column) => (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={props.columns.includes(column)}
+                          onChange={() => {
+                            props.onActivate();
+                            props.onColumnsChange(
+                              toggleFileListColumn(props.columns, column),
+                            );
+                          }}
+                        />
+                        {COLUMN_LABELS[column]}
+                      </label>
+                    )}
+                  </For>
+                </div>
+              </details>
+            }
+          >
+            <span class="lister-inspector-label">Columns</span>
+            <div class="lister-inspector-columns">
               <For each={ALL_COLUMN_KEYS}>
                 {(column) => (
                   <label>
@@ -425,53 +459,141 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                 )}
               </For>
             </div>
-          </details>
+          </Show>
         )}
-        <Show when={!isInspector()}>
-          <button
-            type="button"
-            class="lister-hidden-items-toggle"
-            aria-label={
-              props.showHidden ? "Hide hidden items" : "Show hidden items"
-            }
-            aria-pressed={props.showHidden}
-            title={props.showHidden ? "Hide hidden items" : "Show hidden items"}
-            onClick={() => {
-              props.onActivate();
-              props.onToggleShowHidden();
-            }}
-          >
-            <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
-          </button>
-        </Show>
-        <div class="lister-advanced-panel-wrap" ref={advancedPanelRef}>
-          <button
-            type="button"
-            class="lister-advanced-panel-trigger"
-            aria-label="More presentation options"
-            aria-haspopup="dialog"
-            aria-expanded={advancedPanelOpen()}
-            title="More presentation options"
-            onClick={(event) => {
-              event.stopPropagation();
-              props.onActivate();
-              if (advancedPanelOpen()) {
-                closeAdvancedPanel();
-              } else {
-                openAdvancedPanel(event.currentTarget);
-              }
-            }}
-          >
-            <ProductIcon icon="ellipsis" />
-          </button>
-          {advancedPanelOpen() && (
+        </div>
+        <div
+          class="lister-chrome-actions"
+          classList={{ "lister-inspector-footer": isInspector() }}
+        >
+          <Show when={isInspector() && props.visibility === "minimal"}>
             <div
-              ref={advancedDialogRef}
-              class="lister-advanced-panel"
-              role="dialog"
-              aria-label="Presentation options"
-              onClick={(event) => event.stopPropagation()}
+              class="lister-minimal-toggle-group"
+              role="group"
+              aria-label="View"
             >
+              <For each={VIEW_MODES}>
+                {(mode) => (
+                  <button
+                    type="button"
+                    class="lister-minimal-toggle"
+                    aria-label={`${mode.label} view`}
+                    aria-pressed={props.activeMode === mode.value}
+                    onClick={() => {
+                      props.onActivate();
+                      handleModeChange(mode.value);
+                    }}
+                  >
+                    <ProductIcon icon={mode.icon} />
+                    <span class="lister-minimal-tooltip" role="tooltip">
+                      {mode.label} view
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+            <div
+              class="lister-minimal-toggle-group"
+              role="group"
+              aria-label="Organize"
+            >
+              <For each={ORGANIZATION_OPTIONS}>
+                {(option) => (
+                  <button
+                    type="button"
+                    class="lister-minimal-toggle"
+                    aria-label={option.label}
+                    aria-pressed={props.itemSeparation === option.value}
+                    onClick={() => handleOrganizationChange(option.value)}
+                  >
+                    <ProductIcon icon={option.icon} />
+                    <span class="lister-minimal-tooltip" role="tooltip">
+                      {option.label}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+          <div
+            class="lister-utility-group"
+            role="group"
+            aria-label="Utility"
+          >
+            <button
+              type="button"
+              class="lister-hidden-items-toggle"
+              aria-label={
+                props.showHidden ? "Hide hidden items" : "Show hidden items"
+              }
+              aria-pressed={props.showHidden}
+              title={
+                isInspector() && props.visibility === "minimal"
+                  ? undefined
+                  : props.showHidden
+                    ? "Hide hidden items"
+                    : "Show hidden items"
+              }
+              onClick={() => {
+                props.onActivate();
+                props.onToggleShowHidden();
+              }}
+            >
+              <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
+              <Show when={isInspector() && props.visibility === "minimal"}>
+                <span class="lister-minimal-tooltip" role="tooltip">
+                  {props.showHidden ? "Hide hidden items" : "Show hidden items"}
+                </span>
+              </Show>
+              <Show
+                when={
+                  isInspector() &&
+                  props.visibility !== "minimal" &&
+                  inspectorExpanded()
+                }
+              >
+                <span>
+                  {props.showHidden ? "Hidden items shown" : "Hidden items hidden"}
+                </span>
+              </Show>
+            </button>
+            <div class="lister-advanced-panel-wrap" ref={advancedPanelRef}>
+              <button
+                type="button"
+                class="lister-advanced-panel-trigger"
+                aria-label="More presentation options"
+                aria-haspopup="dialog"
+                aria-expanded={advancedPanelOpen()}
+                title={
+                  isInspector() && props.visibility === "minimal"
+                    ? undefined
+                    : "More presentation options"
+                }
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onActivate();
+                  if (advancedPanelOpen()) {
+                    closeAdvancedPanel();
+                  } else {
+                    openAdvancedPanel(event.currentTarget);
+                  }
+                }}
+              >
+                <ProductIcon icon="ellipsis" />
+                <Show when={isInspector() && props.visibility === "minimal"}>
+                  <span class="lister-minimal-tooltip" role="tooltip">
+                    More presentation options
+                  </span>
+                </Show>
+              </button>
+            {advancedPanelOpen() && (
+              <div
+                ref={advancedDialogRef}
+                class="lister-advanced-panel"
+                role="dialog"
+                aria-label="Presentation options"
+                onClick={(event) => event.stopPropagation()}
+              >
               <div class="lister-advanced-panel-group">
                 <span class="lister-advanced-panel-label">View</span>
                 <ListerPresentationControls
@@ -581,10 +703,12 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   </For>
                 </div>
               </div>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }

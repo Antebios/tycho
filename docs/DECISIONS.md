@@ -513,7 +513,12 @@ active tab shows hidden items. Every layout reaches the same complete
 advanced-options body. Clean opens it from either capsule, Balanced keeps
 common controls inline, Section Focus gives its section headers a shared
 sort-direction action, and Inspector also exposes expanded controls directly
-in a sibling rail beside the pane content.
+in a sibling rail beside the pane content. Inspector Minimal uses a slim tool
+rail with direct View and Organize icon toggles followed by hidden-item and
+complete-options access instead of reserving an empty labelled surface.
+Standard directly groups View, Sort, and Organize. Expanded adds Filter and
+Columns in a sectioned, scrolling body, while the hidden-item state and
+complete-options action remain pinned in the footer.
 
 `listerControlLayout` and `listerControlVisibility` are profile settings.
 Control visibility (`minimal`, `standard`, `expanded`) is independent from

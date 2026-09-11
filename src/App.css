@@ -239,7 +239,7 @@ html[data-density="spacious"] {
     "activity bottom bottom bottom"
     "status status status status";
   grid-template-columns: 48px var(--left-width) 1fr var(--right-width);
-  grid-template-rows: var(--dpu-menu-height) 32px 1fr var(--bottom-height) 22px;
+  grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) 22px;
   height: 100%;
   width: 100%;
   overflow: hidden;
@@ -278,6 +278,7 @@ html[data-density="spacious"] {
 
 .main-toolbar {
   grid-area: toolbar;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -285,10 +286,11 @@ html[data-density="spacious"] {
   border-bottom: 1px solid var(--outline);
   background: var(--surface-container);
   min-width: 0;
-  overflow-x: auto;
+  overflow: hidden;
 }
 
-.main-toolbar-btn {
+.main-toolbar-btn,
+.main-toolbar-measure-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -302,7 +304,8 @@ html[data-density="spacious"] {
   flex-shrink: 0;
 }
 
-.main-toolbar-btn-with-label {
+.main-toolbar-btn-with-label,
+.main-toolbar-measure-btn-with-label {
   gap: 6px;
   width: auto;
   padding: 0 8px;
@@ -313,7 +316,8 @@ html[data-density="spacious"] {
   font-size: 12px;
 }
 
-.main-toolbar-btn .tycho-icon {
+.main-toolbar-btn .tycho-icon,
+.main-toolbar-measure-btn .tycho-icon {
   width: 16px;
   height: 16px;
 }
@@ -331,6 +335,124 @@ html[data-density="spacious"] {
   color: var(--dpu-text-dim);
   cursor: default;
   opacity: 0.5;
+}
+
+.main-toolbar-menu-trigger > .tycho-icon:last-child:not(:first-child) {
+  width: 12px;
+  height: 12px;
+}
+
+.main-toolbar-separator {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  flex: 0 0 1px;
+  background: var(--outline);
+}
+
+.main-toolbar-overflow-btn {
+  margin-left: auto;
+}
+
+.main-toolbar-measure {
+  position: fixed;
+  left: -10000px;
+  top: -10000px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.main-toolbar-menu {
+  position: fixed;
+  z-index: 240;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 8px));
+  max-height: min(320px, calc(100vh - 8px));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  background: var(--surface-container);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.main-toolbar-menu-entry {
+  position: relative;
+}
+
+.main-toolbar-menu-item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 7px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.main-toolbar-menu-item:hover,
+.main-toolbar-menu-item:focus-visible,
+.main-toolbar-menu-item.is-expanded {
+  outline: none;
+  background: var(--surface-container-high);
+}
+
+.main-toolbar-menu-item[aria-disabled="true"] {
+  color: var(--dpu-text-dim);
+  cursor: default;
+  opacity: 0.65;
+}
+
+.main-toolbar-menu-item-icon,
+.main-toolbar-menu-item > .tycho-icon:last-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.main-toolbar-menu-item-icon .tycho-icon,
+.main-toolbar-menu-item > .tycho-icon:last-child {
+  width: 14px;
+  height: 14px;
+}
+
+.main-toolbar-menu-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.main-toolbar-menu-item-key {
+  color: var(--dpu-text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.main-toolbar-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--outline);
+}
+
+.main-toolbar-menu-empty {
+  padding: 7px 9px;
+  color: var(--dpu-text-dim);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .file-list-selection-marquee {
@@ -2615,7 +2737,7 @@ html[data-density="spacious"] {
       "activity bottom"
       "status status";
     grid-template-columns: 48px 1fr;
-    grid-template-rows: var(--dpu-menu-height) 32px 1fr var(--bottom-height) 22px;
+    grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) 22px;
   }
 
   .grid-left,
@@ -3888,11 +4010,146 @@ html[data-density="spacious"] {
   min-height: 24px;
 }
 
-.settings-toolbar-icon-preview,
 .settings-toolbar-preview,
 .settings-toolbar-error {
   color: var(--on-surface-variant);
   font-size: 11px;
+}
+
+.settings-product-icon-trigger {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 4px;
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  cursor: pointer;
+  text-align: left;
+}
+
+.settings-product-icon-trigger:hover,
+.settings-product-icon-trigger[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: var(--surface-container);
+}
+
+.settings-product-icon-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-product-icon-trigger .tycho-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.settings-product-icon-trigger > .tycho-icon:last-child {
+  width: 12px;
+  height: 12px;
+}
+
+.settings-product-icon-popover {
+  position: fixed;
+  z-index: 10030;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  max-height: min(360px, calc(100vh - 16px));
+  padding: 8px;
+  border: 1px solid var(--primary);
+  border-radius: 5px;
+  background: var(--surface-container-high);
+  box-shadow: 0 8px 24px color-mix(in srgb, black 45%, transparent);
+}
+
+.settings-product-icon-search {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  font: inherit;
+}
+
+.settings-product-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  grid-auto-rows: 34px;
+  gap: 3px;
+  min-height: 68px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-product-icon-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.settings-product-icon-option:hover,
+.settings-product-icon-option:focus-visible {
+  background: var(--surface-container-highest);
+  color: var(--on-surface);
+}
+
+.settings-product-icon-option.is-selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--on-surface);
+}
+
+.settings-product-icon-option .tycho-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.settings-product-icon-empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  margin: 0;
+  color: var(--on-surface-variant);
+  text-align: center;
+}
+
+.settings-product-icon-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.settings-product-icon-clear:hover {
+  background: var(--surface-container-highest);
+  color: var(--on-surface);
+}
+
+.settings-product-icon-clear .tycho-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .settings-toolbar-executable-row {

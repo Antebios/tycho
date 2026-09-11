@@ -347,8 +347,15 @@ active workspace profile:
   space permits.
 - **Section Focus** emphasizes the Directories and Files sections while keeping
   presentation actions available through overflow in narrow panes.
-- **Inspector** presents fully labelled controls and collapses to a
-  **Presentation controls** rail when its pane is narrow.
+- **Inspector** uses a pane-local side rail. Minimal is a slim icon strip with
+  List, Tree, Icon, Grid, Sections, Folders First, Mixed, Files First, Hidden,
+  and **More presentation options** in that order. Colored side rules separate
+  View, Organize, and utility actions, and hovering or focusing an icon reveals
+  its label. Standard keeps View, Sort, and Organize directly visible;
+  Expanded adds Filter and Columns in a scrollable section body. Hidden-item
+  state and **More presentation options** remain available at the bottom.
+  Standard and Expanded collapse to a narrow **View controls** edge when the
+  pane is narrow.
 
 Control visibility (**Minimal**, **Standard**, or **Expanded**) and density are
 independent profile settings. Layout changes affect the chrome only. Each tab
@@ -640,17 +647,25 @@ and asks you to reopen the menu.
 ### Main toolbar
 
 A configurable row of command buttons. Each button's tooltip shows its label and
-keybinding. Right-click an empty area of the toolbar and choose **Hide Main
-Toolbar**. To show it again, use **View → Layout → Toggle Main Toolbar** or
-open **Settings → Main Toolbar**. The editor can add, nest, reorder, duplicate,
-and remove buttons, menus, and separators; edit labels and product-icon IDs;
-and configure Tycho-command, executable, or plugin-command targets. Executable
+keybinding. Right-click the toolbar and choose **Customize Main Toolbar…** to
+open its Settings section directly, or choose **Hide Main Toolbar**. To show it
+again, use **View → Layout → Toggle Main Toolbar** or open **Settings → Main
+Toolbar**. When hidden, the toolbar row collapses so it does not reserve empty
+workspace space. The editor can add, nest, reorder, duplicate,
+and remove buttons, menus, and separators; edit labels; and choose a product
+icon from a searchable, theme-aware picker. It can also configure Tycho-command,
+executable, or plugin-command targets. Executable
 arguments and working directories support the displayed template variables and
 are previewed without running the program. Item edits remain drafts until
 **Apply Item Changes** succeeds. The same page exports/imports schema-v1 JSON
-and resets the toolbar. Until the next rendering phase, the application toolbar
-shows only enabled top-level Tycho-command buttons; configured menus and other
-action kinds remain stored but inactive.
+and resets the toolbar. Configured menus render as keyboard-accessible nested
+dropdowns, separators divide related actions, and later items move into a
+**More toolbar items** menu when space is limited. Tycho commands retain their
+normal availability rules. Executable and plugin-command actions remain visible
+with an unavailable reason until their later runtime phases are implemented.
+Toolbar item IDs are generated automatically and remain globally unique within
+the configuration. They are internal persistence keys, so the editor does not
+show or edit them; exported schema-v1 JSON retains them.
 
 ---
 

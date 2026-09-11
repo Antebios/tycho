@@ -1,90 +1,319 @@
-import { createMemo, createSignal, Show } from "solid-js";
-import type { JSX } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  type JSX,
+} from "solid-js";
+import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
+import { settingsDialogState } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
-import { ProductIcon } from "./ProductIcon";
+import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { isProductIconId } from "../utils/productIconIds";
+import { MainToolbarMenu } from "./MainToolbarMenu";
+import { ProductIcon } from "./ProductIcon";
+
+const TOOLBAR_GAP = 4;
+const TOOLBAR_HORIZONTAL_PADDING = 16;
+const OVERFLOW_BUTTON_WIDTH = 26;
+
+function itemTitle(item: MainToolbarItem): string {
+  if (item.kind !== "button" || item.action.kind !== "tychoCommand") {
+    return item.kind === "separator" ? "" : item.label;
+  }
+  const command = commandRegistry.get(item.action.commandId);
+  if (!command) return `${item.label}: Command is unavailable.`;
+  if (command.when && !command.when()) {
+    return `${item.label}: Command is unavailable in the current context.`;
+  }
+  return command.keybinding
+    ? `${item.label} (${command.keybinding})`
+    : item.label;
+}
+
+function buttonDisabledReason(
+  item: Extract<MainToolbarItem, { kind: "button" }>,
+): string | undefined {
+  if (item.action.kind === "executable") {
+    return "Executable actions will be available in Phase 3.";
+  }
+  if (item.action.kind === "pluginCommand") {
+    return "Plugin command is unavailable until its provider is loaded.";
+  }
+  const command = commandRegistry.get(item.action.commandId);
+  if (!command) return "Command is unavailable.";
+  if (command.when && !command.when()) {
+    return "Command is unavailable in the current context.";
+  }
+  return undefined;
+}
 
 export function MainToolbar(): JSX.Element {
   const [contextMenuPosition, setContextMenuPosition] = createSignal<{
     x: number;
     y: number;
   } | null>(null);
-  const items = createMemo(() => {
-    const config = settingsStore.state.mainToolbarConfig;
-    if (!config.enabled) return [];
-    const enabledIds = new Set(commandRegistry.listEnabled().map((c) => c.id));
-    return config.items
-      .filter((item) => item.kind === "button" && item.enabled)
-      .map((item) => {
-        if (item.kind !== "button" || item.action.kind !== "tychoCommand") {
-          return null;
-        }
-        const command = commandRegistry.get(item.action.commandId);
-        return command ? { item, command } : null;
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          item: Extract<
-            (typeof config.items)[number],
-            { kind: "button" }
-          >;
-          command: NonNullable<ReturnType<typeof commandRegistry.get>>;
-        } => Boolean(item),
-      )
-      .map(({ item, command }) => ({
-        item,
-        command,
-        enabled: enabledIds.has(command.id),
-      }));
+  const [openMenuId, setOpenMenuId] = createSignal<string | null>(null);
+  const [inlineCount, setInlineCount] = createSignal(Number.POSITIVE_INFINITY);
+  let toolbarRef: HTMLDivElement | undefined;
+  let measureRef: HTMLDivElement | undefined;
+  const triggerRefs = new Map<string, HTMLButtonElement>();
+
+  const configuredItems = createMemo(() =>
+    settingsStore.state.mainToolbarConfig.enabled
+      ? settingsStore.state.mainToolbarConfig.items.filter(
+          (item) => item.kind === "separator" || item.enabled,
+        )
+      : [],
+  );
+  const inlineItems = createMemo(() =>
+    configuredItems().slice(0, inlineCount()),
+  );
+  const overflowItems = createMemo(() =>
+    configuredItems().slice(inlineCount()),
+  );
+  const activeMenuItem = createMemo(() => {
+    const id = openMenuId();
+    if (!id || id === "__overflow") return null;
+    const item = configuredItems().find((candidate) => candidate.id === id);
+    return item?.kind === "menu" ? item : null;
+  });
+  const activeMenuItems = createMemo(() =>
+    openMenuId() === "__overflow"
+      ? overflowItems()
+      : (activeMenuItem()?.children ?? []),
+  );
+  const activeMenuAnchor = () => {
+    const id = openMenuId();
+    return id ? triggerRefs.get(id) : undefined;
+  };
+  const displayMode = () =>
+    settingsStore.state.mainToolbarConfig.displayMode;
+
+  const closeMenu = (restoreFocus: boolean) => {
+    const anchor = activeMenuAnchor();
+    setOpenMenuId(null);
+    if (restoreFocus) anchor?.focus({ preventScroll: true });
+  };
+
+  const updateOverflow = () => {
+    const availableWidth = toolbarRef?.clientWidth ?? 0;
+    const widths = Array.from(measureRef?.children ?? []).map(
+      (element) => (element as HTMLElement).offsetWidth,
+    );
+    if (availableWidth <= 0 || widths.length === 0) return;
+
+    const allWidth =
+      widths.reduce((total, width) => total + width, 0) +
+      Math.max(0, widths.length - 1) * TOOLBAR_GAP +
+      TOOLBAR_HORIZONTAL_PADDING;
+    if (allWidth <= availableWidth) {
+      setInlineCount(widths.length);
+      return;
+    }
+
+    const budget = Math.max(
+      0,
+      availableWidth -
+        TOOLBAR_HORIZONTAL_PADDING -
+        OVERFLOW_BUTTON_WIDTH -
+        TOOLBAR_GAP,
+    );
+    let used = 0;
+    let count = 0;
+    for (const width of widths) {
+      const next = used + (count > 0 ? TOOLBAR_GAP : 0) + width;
+      if (next > budget) break;
+      used = next;
+      count += 1;
+    }
+    setInlineCount(count);
+    if (
+      openMenuId() &&
+      openMenuId() !== "__overflow" &&
+      !configuredItems().slice(0, count).some((item) => item.id === openMenuId())
+    ) {
+      setOpenMenuId(null);
+    }
+  };
+
+  createEffect(() => {
+    configuredItems();
+    displayMode();
+    requestAnimationFrame(updateOverflow);
   });
 
-  const displayMode = () => settingsStore.state.mainToolbarConfig.displayMode;
+  onMount(() => {
+    const resizeObserver = new ResizeObserver(updateOverflow);
+    if (toolbarRef) resizeObserver.observe(toolbarRef);
+    if (measureRef) resizeObserver.observe(measureRef);
+    updateOverflow();
+    onCleanup(() => resizeObserver.disconnect());
+  });
+
+  const executeButton = (
+    item: Extract<MainToolbarItem, { kind: "button" }>,
+  ) => {
+    if (item.action.kind === "tychoCommand") {
+      commandRegistry.execute(item.action.commandId);
+    }
+  };
+
+  const handleToolbarKeyDown = (event: KeyboardEvent) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+      return;
+    }
+    const buttons = Array.from(
+      toolbarRef?.querySelectorAll<HTMLButtonElement>(".main-toolbar-btn:not(:disabled)") ?? [],
+    );
+    if (buttons.length === 0) return;
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    let next = current;
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = buttons.length - 1;
+    else if (event.key === "ArrowRight") next = (current + 1 + buttons.length) % buttons.length;
+    else next = (current - 1 + buttons.length) % buttons.length;
+    event.preventDefault();
+    buttons[next].focus({ preventScroll: true });
+  };
+
+  const renderItem = (
+    item: MainToolbarItem,
+    measuring = false,
+  ): JSX.Element => {
+    if (item.kind === "separator") {
+      return (
+        <div
+          class="main-toolbar-separator"
+          role={measuring ? undefined : "separator"}
+        />
+      );
+    }
+    const isMenu = item.kind === "menu";
+    const disabledReason = () =>
+      item.kind === "button" ? buttonDisabledReason(item) : undefined;
+    const buttonClass = () => measuring
+      ? `main-toolbar-measure-btn${displayMode() === "iconAndLabel" ? " main-toolbar-measure-btn-with-label" : ""}`
+      : `main-toolbar-btn${isMenu ? " main-toolbar-menu-trigger" : ""}${displayMode() === "iconAndLabel" ? " main-toolbar-btn-with-label" : ""}`;
+    return (
+      <button
+        type="button"
+        class={buttonClass()}
+        title={disabledReason() ? `${item.label}: ${disabledReason()}` : itemTitle(item)}
+        aria-label={item.label}
+        aria-description={disabledReason()}
+        aria-haspopup={isMenu ? "menu" : undefined}
+        aria-expanded={isMenu ? openMenuId() === item.id : undefined}
+        disabled={Boolean(disabledReason())}
+        tabIndex={measuring ? -1 : undefined}
+        onClick={
+          measuring
+            ? undefined
+            : () => {
+                if (item.kind === "menu") {
+                  setOpenMenuId((current) =>
+                    current === item.id ? null : item.id,
+                  );
+                } else {
+                  executeButton(item);
+                }
+              }
+        }
+        ref={
+          measuring
+            ? undefined
+            : (element) => triggerRefs.set(item.id, element)
+        }
+      >
+        <Show when={item.icon}>
+          <ProductIcon
+            icon={
+              item.icon && isProductIconId(item.icon)
+                ? item.icon
+                : "question"
+            }
+          />
+        </Show>
+        <Show when={displayMode() === "iconAndLabel" || !item.icon}>
+          <span class="main-toolbar-btn-label">{item.label}</span>
+        </Show>
+        <Show when={isMenu}>
+          <ProductIcon icon="chevron-down" />
+        </Show>
+      </button>
+    );
+  };
 
   const hideToolbar = () => {
     settingsStore.setMainToolbarEnabled(false);
     setContextMenuPosition(null);
   };
 
+  const customizeToolbar = () => {
+    setContextMenuPosition(null);
+    settingsDialogState.open("mainToolbar");
+  };
+
   return (
     <Show when={settingsStore.state.mainToolbarConfig.enabled}>
       <div
+        ref={toolbarRef}
         class="main-toolbar"
         role="toolbar"
         aria-label="Main toolbar"
         onContextMenu={(event) => {
           event.preventDefault();
+          closeMenu(false);
           setContextMenuPosition({ x: event.clientX, y: event.clientY });
         }}
+        onKeyDown={handleToolbarKeyDown}
       >
-        {items().map(({ item, command, enabled }) => (
+        <For each={inlineItems()}>{(item) => renderItem(item)}</For>
+        <Show when={overflowItems().length > 0}>
           <button
             type="button"
-            class={`main-toolbar-btn${displayMode() === "iconAndLabel" ? " main-toolbar-btn-with-label" : ""}`}
-            title={
-              command.keybinding
-                ? `${command.label} (${command.keybinding})`
-                : command.label
+            ref={(element) => triggerRefs.set("__overflow", element)}
+            class="main-toolbar-btn main-toolbar-menu-trigger main-toolbar-overflow-btn"
+            title={`${overflowItems().length} more toolbar items`}
+            aria-label="More toolbar items"
+            aria-haspopup="menu"
+            aria-expanded={openMenuId() === "__overflow"}
+            onClick={() =>
+              setOpenMenuId((current) =>
+                current === "__overflow" ? null : "__overflow",
+              )
             }
-            aria-label={item.label}
-            disabled={!enabled}
-            onClick={() => commandRegistry.execute(command.id)}
           >
-            <ProductIcon
-              icon={
-                item.icon && isProductIconId(item.icon)
-                  ? item.icon
-                  : "question"
-              }
-            />
-            <Show when={displayMode() === "iconAndLabel"}>
-              <span class="main-toolbar-btn-label">{item.label}</span>
-            </Show>
+            <ProductIcon icon="ellipsis" />
           </button>
-        ))}
+        </Show>
       </div>
+      <Portal>
+        <div ref={measureRef} class="main-toolbar-measure" aria-hidden="true">
+          <For each={configuredItems()}>{(item) => renderItem(item, true)}</For>
+        </div>
+      </Portal>
+      <Show
+        when={
+          openMenuId() &&
+          activeMenuAnchor()
+        }
+      >
+        <MainToolbarMenu
+          items={activeMenuItems()}
+          anchor={activeMenuAnchor()!}
+          label={
+            openMenuId() === "__overflow"
+              ? "More toolbar items"
+              : `${activeMenuItem()?.label ?? "Toolbar"} menu`
+          }
+          onClose={closeMenu}
+        />
+      </Show>
       <Show when={contextMenuPosition()}>
         {(position) => (
           <div
@@ -99,6 +328,14 @@ export function MainToolbar(): JSX.Element {
               style={{ left: `${position().x}px`, top: `${position().y}px` }}
               onClick={(event) => event.stopPropagation()}
             >
+              <button
+                type="button"
+                class="context-menu-item"
+                role="menuitem"
+                onClick={customizeToolbar}
+              >
+                Customize Main Toolbar…
+              </button>
               <button
                 type="button"
                 class="context-menu-item"

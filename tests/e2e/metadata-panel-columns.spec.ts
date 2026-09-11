@@ -106,7 +106,7 @@ test("Attributes column renders native display attributes", async ({ page }) => 
   await dialog.getByRole("checkbox", { name: "Attributes" }).check();
   await dialog.locator(".settings-dialog-close").click({ force: true });
 
-  await page.locator(".file-list-tab-add").click();
+  await page.getByRole("button", { name: "New primary tab" }).click();
   await expect(page.locator("thead th", { hasText: "Attributes" })).toBeVisible();
   await expect(
     page

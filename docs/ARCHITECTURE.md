@@ -189,11 +189,12 @@ Phase 1 frontend now normalizes the recursive schema, migrates the former flat
 command order and visibility settings once, and persists immutable tree edits
 per workspace profile. Settings owns a draft-based recursive editor with
 validation, synthetic template preview, duplicate, import/export, and reset.
-The current toolbar renderer intentionally consumes only top-level enabled
-Tycho-command buttons until Phase 2 adds recursive menus and overflow. Rust later owns
-template expansion and direct executable-plus-argv launch; imported executable
-actions remain disabled until a local, profile-scoped approval that is never
-exported. The Phase 0 process probe is a standalone Rust test fixture outside
+The Phase 2 toolbar renderer consumes the recursive tree with app-owned menus,
+submenus, separators, keyboard/focus behavior, and measured responsive overflow.
+Tycho actions resolve through the central command registry and retain its `when`
+predicates. Rust later owns template expansion and direct executable-plus-argv
+launch; imported executable actions remain disabled until a local, profile-scoped
+approval that is never exported. The Phase 0 process probe is a standalone Rust test fixture outside
 the application targets. It verifies argument/cwd fidelity and direct-child
 kill/reap behavior without adding an IPC command, packaged binary, or runtime
 process capability.
@@ -333,8 +334,14 @@ App.tsx
 - The arrangements share `ListerChrome` and pane-local callbacks but preserve
   distinct spatial hierarchy: Clean capsules open the complete options dialog,
   Balanced prioritizes inline controls, Section Focus owns sort direction in
-  its section headers, and Inspector is a collapsible sibling rail beside pane
-  content.
+  its section headers, and Inspector is a pane-local sibling rail beside pane
+  content. Inspector Minimal is a slim tool rail with direct icon toggles for
+  List, Tree, Icon, Grid, Sections, Folders First, Mixed, and Files First,
+  followed by Hidden and complete presentation options. Standard groups View,
+  Sort, and Organize; Expanded adds Filter and Columns in a scrollable section
+  body. Hidden-item state and complete presentation options remain pinned in
+  the Standard and Expanded rail footer, while narrow panes collapse those
+  modes to the same tool-width edge until reopened.
 - Workspace schema v8 restores stable tab records, per-tab Explorer source IDs,
   an optional normalized split workspace, and profile-owned saved tab groups.
   A group stores paths, tab presentation, Explorer source, and active index but

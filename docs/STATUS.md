@@ -29,13 +29,17 @@
   profile-owned schema-v1 tree, pure immutable edits preserve its constraints,
   and Settings now provides recursive structure editing, action configuration,
   executable selection, live validation and synthetic template preview,
-  duplicate, JSON import/export, and reset. The existing toolbar renders only
-  top-level Tycho-command buttons until Phase 2. Focused validation passes 78
-  frontend model/settings/profile tests and 9 deterministic Edge workflows;
-  TypeScript, 201 Rust tests, strict Clippy, the production web build, and full
-  MSI/NSIS packaging also pass. `tycho.*` APIs, grant enforcement at privileged
-  boundaries, plugin loading, contribution brokering, recursive toolbar
-  rendering, and production process execution remain unimplemented.
+  duplicate, JSON import/export, and reset. Phase 2 is complete: the toolbar
+  renders recursive app-owned menus, separators, nested submenus, and measured
+  responsive overflow; routes Tycho actions through the central command registry;
+  preserves command predicates; and provides menu roles, disabled reasons,
+  keyboard traversal, and focus return. Focused validation passes 78 frontend
+  model/settings/profile tests and 11 deterministic Edge workflows;
+  TypeScript, all 703 frontend tests, 149 `solid-tree` tests, 201 Rust tests,
+  strict Clippy, all 172 deterministic Edge workflows, the production web build,
+  and full MSI/NSIS packaging also pass. `tycho.*` APIs, grant enforcement at privileged
+  boundaries, plugin loading, contribution brokering, and production process
+  execution remain unimplemented. Phase 3 native executable actions are next.
   Open VSX themes stay declarative-only while executable compatibility is
   separately gated.
 

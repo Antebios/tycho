@@ -11,8 +11,9 @@ import {
   type MainToolbarItem,
   type MainToolbarMenuItem,
 } from "../utils/mainToolbarConfigHelpers";
-import { isProductIconId } from "../utils/productIconIds";
+import { isProductIconId, type ProductIconId } from "../utils/productIconIds";
 import { ProductIcon } from "./ProductIcon";
+import { ProductIconPicker } from "./ProductIconPicker";
 import { Select } from "./Select";
 
 function findItem(items: MainToolbarItem[], id: string): MainToolbarItem | null {
@@ -264,12 +265,16 @@ export function MainToolbarSettings(): JSX.Element {
                     <button type="button" class="settings-dialog-icon-btn" title="Remove" aria-label="Remove selected toolbar item" onClick={() => { settingsStore.removeMainToolbarItem(item().id); setSelectedId(null); setDraftItem(null); }}><ProductIcon icon="trash" /></button>
                   </div>
                 </div>
-                <label class="settings-dialog-field"><span>Item ID</span><input value={item().id} readOnly /></label>
                 <Show when={item().kind !== "separator"}>
                   <label class="settings-dialog-checkbox"><input type="checkbox" checked={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).enabled} onChange={(event) => updateSelected((current) => current.kind === "separator" ? current : { ...current, enabled: event.currentTarget.checked })} />Enabled</label>
                   <label class="settings-dialog-field"><span>Label</span><input value={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).label} onInput={(event) => updateSelected((current) => current.kind === "separator" ? current : { ...current, label: event.currentTarget.value })} /></label>
-                  <label class="settings-dialog-field"><span>Product icon ID</span><input value={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon ?? ""} onInput={(event) => updateSelected((current) => current.kind === "separator" ? current : { ...current, icon: event.currentTarget.value || null })} /></label>
-                  <div class="settings-toolbar-icon-preview"><ProductIcon icon={isProductIconId((draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon ?? "") ? (draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon as never : "question"} /><span>Icon preview</span></div>
+                  <div class="settings-dialog-field">
+                    <span>Product icon</span>
+                    <ProductIconPicker
+                      value={isProductIconId((draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon ?? "") ? (draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon as ProductIconId : null}
+                      onChange={(icon) => updateSelected((current) => current.kind === "separator" ? current : { ...current, icon })}
+                    />
+                  </div>
                 </Show>
                 <Show when={selectedButton()}>
                   {(button) => (

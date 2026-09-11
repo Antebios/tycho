@@ -197,7 +197,7 @@ for missing commands, icons, executables, or plugins.
 | --- | --- | --- |
 | 0. Contract And Risk Spikes | ✅ Complete | Lua host, supervisor, contracts, schema/grammar, single-toolbar migration decision, process fidelity probe, and ADR-027 are complete |
 | 1. Configuration Model And Editor | ✅ Complete | Schema-v1 normalization, legacy migration, immutable tree edits, profile persistence, validation/preview, and the Settings editor pass focused unit and Edge acceptance |
-| 2. Toolbar And Menu Rendering | ⬜ Not started | Requires the normalized configuration model and broker |
+| 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
 | 3. Native Executable Actions | ⬜ Not started | Requires the process/template ADR and Rust execution contract |
 | 4. Persistence And Hardening | ⬜ Not started | Requires the configuration, rendering, and executable-action slices |
 | 5. Lua Contributions | ⬜ Not started | Requires the supervisor, broker, and capability enforcement |
@@ -229,11 +229,11 @@ recorded in `docs/STATUS.md`.
 
 ### Phase 2: Toolbar And Menu Rendering
 
-- [ ] Render custom buttons, dropdowns, submenus, separators, and responsive
+- [x] Render custom buttons, dropdowns, submenus, separators, and responsive
   overflow using app-owned components.
-- [ ] Implement complete keyboard navigation, focus return, menu roles, disabled
+- [x] Implement complete keyboard navigation, focus return, menu roles, disabled
   reasons, tooltips, and screen-reader labels.
-- [ ] Resolve Tycho commands through the central registry and preserve existing
+- [x] Resolve Tycho commands through the central registry and preserve existing
   command enablement predicates.
 
 ### Phase 3: Native Executable Actions

@@ -40,6 +40,25 @@ export interface DiagnosticsInfo {
   automaticUpload: boolean;
 }
 
+export interface ToolbarActionContext {
+  activePath: string;
+  sourcePath: string;
+  targetPath: string | null;
+  selectedPaths: string[];
+  workspaceName: string;
+  modifierKeys: string[];
+}
+
+export interface ToolbarExecutionResult {
+  outcome: "completed" | "cancelled" | "failed" | "timedOut";
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+  message: string;
+}
+
 /** A theme contributed by an installed extension. Mirrors the Rust serde shape. */
 export interface ContributedIconTheme {
   id: string;

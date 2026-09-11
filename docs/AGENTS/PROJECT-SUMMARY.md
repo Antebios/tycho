@@ -24,13 +24,13 @@ Tycho is a cross-platform file manager for power users, built around extensibili
 
 - MVP1 and MVP2 are complete. The selected MVP3 foundation uses isolated Lua
   5.4 behind Rust-owned capabilities and a normalized contribution broker; its
-  Phase 0 host proof, toolbar Phase 1 configuration/editor, and Phase 2 recursive
-  renderer are implemented.
+  Phase 0 host proof and toolbar Phases 1 through 3 are implemented, including
+  configuration, recursive rendering, and Rust-owned native executable actions.
 - MVP2 includes a delivered declarative extension workflow for color and icon
   themes: local `.vsix` import and opt-in Open VSX browsing. It does not run
   extension code and is not the MVP3 plugin runtime.
 - Keep changes incremental and reviewable
-- Continue MVP3 with Phase 3 Rust-owned native executable actions; do not expose
+- Continue MVP3 with Phase 4 toolbar persistence/cross-platform hardening; do not expose
   filesystem, process, workspace, or UI capability to Lua
 
 ## Frontend Direction

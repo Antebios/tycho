@@ -10,8 +10,10 @@ implemented. ADR-027 and the standalone test-only process probe complete Phase
 0. Toolbar Phase 1 is complete with legacy migration, immutable recursive tree
 edits, profile persistence, and a validated Settings editor. Toolbar Phase 2 is
 complete with recursive menus, central command routing, accessibility, and
-responsive overflow. The next slice is Phase 3 Rust-owned native executable
-actions, without plugin invocation or privileged Lua APIs. See `docs/ROADMAP.md`, `docs/STATUS.md`, and
+responsive overflow. Toolbar Phase 3 is complete with Rust-owned template
+expansion, local executable approval, direct contained launch, bounded output,
+timeout, cancellation, and typed outcomes. The next slice is Phase 4 persistence
+and cross-platform hardening, without plugin invocation or privileged Lua APIs. See `docs/ROADMAP.md`, `docs/STATUS.md`, and
 `docs/HANDOFF/SESSION-RESUME.md` before continuing.
 
 ## Per-Tab Explorer Following (September 3, updated September 9, 2026)

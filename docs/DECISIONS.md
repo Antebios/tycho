@@ -42,9 +42,9 @@ command line.
 The first process contract supports discard or bounded-capture output. Capture
 has fixed byte ceilings for stdout and stderr and reports truncation; it never
 buffers unbounded output. Timeout is optional and bounded when present.
-Explicit cancellation kills and reaps the directly owned child. Phase 3 must
-use platform process-group containment where descendants are part of the
-action contract; the Phase 0 proof does not claim descendant-tree termination.
+Explicit cancellation kills and reaps the contained process tree. Phase 3 uses
+a kill-on-close Windows Job Object and a Unix process group for descendant-tree
+termination.
 
 Locally created executable actions become trusted only through an explicit
 executable selection/approval flow. Imported actions are disabled until the
@@ -63,10 +63,15 @@ test proves that the owned child can be killed and reaped within a bounded
 deadline. The same harness is portable for Linux and macOS CI; full three-OS
 acceptance remains a Phase 4 requirement.
 
+Phase 3 production tests additionally exercise direct completion, bounded
+capture, cancellation, and timeout through the application runner. Frontend
+unit and Edge tests cover local approval IPC, current-platform mapping, and
+nested-menu routing. Full three-OS packaged acceptance remains a Phase 4 gate.
+
 ### Consequences
 
 - Phase 1 owns an idempotent migration from the flat toolbar configuration.
-- Phase 3 owns the production runner, typed outcomes, output ceilings, timeout,
+- Phase 3 implements the production runner, typed outcomes, output ceilings, timeout,
   cancellation registry, and platform process-group behavior.
 - Profile import/export carries action configuration but never local trust.
 - Existing command-registry enablement remains authoritative for migrated

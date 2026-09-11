@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { isProductIconId } from "../utils/productIconIds";
+import { executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
 import { ProductIcon } from "./ProductIcon";
 
 interface MainToolbarMenuProps {
@@ -11,6 +12,7 @@ interface MainToolbarMenuProps {
   label: string;
   onClose: (restoreFocus: boolean) => void;
   onBack?: () => void;
+  onInvokeExecutable: (item: Extract<MainToolbarItem, { kind: "button" }>, event?: MouseEvent) => void;
 }
 
 interface MainToolbarMenuPanelProps extends MainToolbarMenuProps {
@@ -27,7 +29,9 @@ function itemAvailability(item: MainToolbarItem): ItemAvailability {
   if (!item.enabled) return { disabled: true, reason: "Disabled in toolbar settings." };
   if (item.kind === "menu") return { disabled: false };
   if (item.action.kind === "executable") {
-    return { disabled: true, reason: "Executable actions will be available in Phase 3." };
+    return executableForCurrentPlatform(item.action.executables)
+      ? { disabled: false }
+      : { disabled: true, reason: "No executable is configured for this platform." };
   }
   if (item.action.kind === "pluginCommand") {
     return { disabled: true, reason: "Plugin command is unavailable until its provider is loaded." };
@@ -73,7 +77,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
     return focusableItems().findIndex((item) => item.id === activeId);
   };
 
-  const invoke = (item: MainToolbarItem) => {
+  const invoke = (item: MainToolbarItem, event?: MouseEvent) => {
     const availability = itemAvailability(item);
     if (availability.disabled || item.kind === "separator") return;
     if (item.kind === "menu") {
@@ -82,6 +86,8 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
     }
     if (item.action.kind === "tychoCommand" && commandRegistry.execute(item.action.commandId)) {
       props.onClose(false);
+    } else if (item.action.kind === "executable") {
+      props.onInvokeExecutable(item, event);
     }
   };
 
@@ -157,7 +163,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                   if (item.kind === "menu" && !availability().disabled) setExpandedMenuId(item.id);
                   else setExpandedMenuId(null);
                 }}
-                onClick={() => invoke(item)}
+                onClick={(event) => invoke(item, event)}
               >
                 <span class="main-toolbar-menu-item-icon" aria-hidden="true">
                   <Show when={item.icon}>
@@ -180,6 +186,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                     parentAnchor={itemRefs.get(item.id)!}
                     label={`${item.label} menu`}
                     onClose={props.onClose}
+                    onInvokeExecutable={props.onInvokeExecutable}
                     onBack={() => {
                       setExpandedMenuId(null);
                       itemRefs.get(item.id)?.focus({ preventScroll: true });

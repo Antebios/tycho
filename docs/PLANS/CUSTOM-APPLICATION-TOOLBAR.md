@@ -1,12 +1,13 @@
 # Configurable Application Toolbar
 
-> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 1 COMPLETE
+> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 3 COMPLETE
 >
 > ADR-026 selects Lua as Tycho's native customization language. The isolated
 > runtime proof, lazy supervisor, capability/contribution contract foundation,
 > toolbar schema/template grammar, and profile-owned recursive editor are
-> implemented; broker, recursive rendering, capability enforcement, and
-> user-facing script loading remain unimplemented.
+> implemented; production executable actions now use the Rust-owned template,
+> trust, and process boundary. The contribution broker, capability enforcement,
+> and user-facing script loading remain unimplemented.
 
 ## Goal
 
@@ -131,7 +132,8 @@ they introduce privacy, portability, and reproducibility concerns.
 This should reuse the action-provider principle that the webview receives
 sanitized descriptors and opaque invocation identities rather than arbitrary
 native payloads. ADR-027 owns the execution, migration, and trust contract.
-Production process execution remains a Phase 3 deliverable.
+Phase 3 implements this boundary with direct process launch, platform process
+containment, bounded capture, timeout, cancellation, and typed outcomes.
 
 ## Selected Automation Language
 
@@ -198,7 +200,7 @@ for missing commands, icons, executables, or plugins.
 | 0. Contract And Risk Spikes | ✅ Complete | Lua host, supervisor, contracts, schema/grammar, single-toolbar migration decision, process fidelity probe, and ADR-027 are complete |
 | 1. Configuration Model And Editor | ✅ Complete | Schema-v1 normalization, legacy migration, immutable tree edits, profile persistence, validation/preview, and the Settings editor pass focused unit and Edge acceptance |
 | 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
-| 3. Native Executable Actions | ⬜ Not started | Requires the process/template ADR and Rust execution contract |
+| 3. Native Executable Actions | ✅ Complete | Rust expands templates, validates paths and local approvals, selects the current-platform mapping, and owns contained direct launch, cancellation, timeout, and bounded output |
 | 4. Persistence And Hardening | ⬜ Not started | Requires the configuration, rendering, and executable-action slices |
 | 5. Lua Contributions | ⬜ Not started | Requires the supervisor, broker, and capability enforcement |
 
@@ -238,10 +240,10 @@ recorded in `docs/STATUS.md`.
 
 ### Phase 3: Native Executable Actions
 
-- [ ] Add the Rust-owned typed template engine and process runner.
-- [ ] Revalidate context and paths at invocation and implement cancellation,
+- [x] Add the Rust-owned typed template engine and process runner.
+- [x] Revalidate context and paths at invocation and implement cancellation,
   timeout, failure, and output policies.
-- [ ] Support explicit platform-specific executable mappings without rewriting a
+- [x] Support explicit platform-specific executable mappings without rewriting a
   profile when opened on another platform.
 
 ### Phase 4: Persistence And Hardening

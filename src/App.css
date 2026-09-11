@@ -4161,6 +4161,36 @@ html[data-density="spacious"] {
   min-width: 0;
 }
 
+.settings-toolbar-approval-notice {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface-container));
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.settings-toolbar-approval-notice .tycho-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--primary);
+}
+
+.settings-toolbar-approval-notice div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-toolbar-approval-notice strong {
+  color: var(--on-surface);
+}
+
 .settings-toolbar-preview {
   display: flex;
   flex-direction: column;

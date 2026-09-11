@@ -14,6 +14,7 @@ import { settingsDialogState } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { isProductIconId } from "../utils/productIconIds";
+import { executableForCurrentPlatform, executeToolbarExecutable } from "../utils/toolbarExecutableActions";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon } from "./ProductIcon";
 
@@ -39,7 +40,9 @@ function buttonDisabledReason(
   item: Extract<MainToolbarItem, { kind: "button" }>,
 ): string | undefined {
   if (item.action.kind === "executable") {
-    return "Executable actions will be available in Phase 3.";
+    return executableForCurrentPlatform(item.action.executables)
+      ? undefined
+      : "No executable is configured for this platform.";
   }
   if (item.action.kind === "pluginCommand") {
     return "Plugin command is unavailable until its provider is loaded.";
@@ -157,9 +160,12 @@ export function MainToolbar(): JSX.Element {
 
   const executeButton = (
     item: Extract<MainToolbarItem, { kind: "button" }>,
+    event?: MouseEvent,
   ) => {
     if (item.action.kind === "tychoCommand") {
       commandRegistry.execute(item.action.commandId);
+    } else if (item.action.kind === "executable") {
+      void executeToolbarExecutable(item, settingsStore.state.mainToolbarConfig, event);
     }
   };
 
@@ -213,13 +219,13 @@ export function MainToolbar(): JSX.Element {
         onClick={
           measuring
             ? undefined
-            : () => {
+            : (event) => {
                 if (item.kind === "menu") {
                   setOpenMenuId((current) =>
                     current === item.id ? null : item.id,
                   );
                 } else {
-                  executeButton(item);
+                  executeButton(item, event);
                 }
               }
         }
@@ -312,6 +318,10 @@ export function MainToolbar(): JSX.Element {
               : `${activeMenuItem()?.label ?? "Toolbar"} menu`
           }
           onClose={closeMenu}
+            onInvokeExecutable={(item, event) => {
+              void executeToolbarExecutable(item, settingsStore.state.mainToolbarConfig, event);
+              closeMenu(false);
+            }}
         />
       </Show>
       <Show when={contextMenuPosition()}>

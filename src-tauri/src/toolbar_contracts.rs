@@ -206,6 +206,103 @@ pub struct ParsedTemplate {
     pub cardinality: TemplateCardinality,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolbarActionContext {
+    pub active_path: String,
+    pub source_path: String,
+    pub target_path: Option<String>,
+    pub selected_paths: Vec<String>,
+    pub workspace_name: String,
+    pub modifier_keys: Vec<String>,
+}
+
+impl ToolbarActionContext {
+    fn scalar(&self, variable: TemplateVariable) -> Option<String> {
+        match variable {
+            TemplateVariable::ActivePath => Some(self.active_path.clone()),
+            TemplateVariable::SourcePath => Some(self.source_path.clone()),
+            TemplateVariable::TargetPath => self.target_path.clone(),
+            TemplateVariable::SelectedPath => self.selected_paths.first().cloned(),
+            TemplateVariable::SelectedName => self.selected_names().into_iter().next(),
+            TemplateVariable::SelectionCount => Some(self.selected_paths.len().to_string()),
+            TemplateVariable::WorkspaceName => Some(self.workspace_name.clone()),
+            TemplateVariable::SelectedPaths
+            | TemplateVariable::SelectedNames
+            | TemplateVariable::ModifierKeys => None,
+        }
+    }
+
+    fn list(&self, variable: TemplateVariable) -> Option<Vec<String>> {
+        match variable {
+            TemplateVariable::SelectedPaths => Some(self.selected_paths.clone()),
+            TemplateVariable::SelectedNames => Some(self.selected_names()),
+            TemplateVariable::ModifierKeys => Some(self.modifier_keys.clone()),
+            _ => None,
+        }
+    }
+
+    fn selected_names(&self) -> Vec<String> {
+        self.selected_paths
+            .iter()
+            .filter_map(|path| {
+                std::path::Path::new(path)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+            .collect()
+    }
+}
+
+pub fn expand_argument_template(
+    source: &str,
+    context: &ToolbarActionContext,
+) -> Result<Vec<String>, TemplateExpansionError> {
+    let parsed = parse_template(source).map_err(TemplateExpansionError::InvalidTemplate)?;
+    if parsed.cardinality == TemplateCardinality::List {
+        let TemplateSegment::Variable { variable, .. } = parsed
+            .segments
+            .first()
+            .expect("list templates contain one variable")
+        else {
+            unreachable!("list templates contain one variable");
+        };
+        return Ok(context.list(*variable).unwrap_or_default());
+    }
+    Ok(vec![expand_scalar_segments(&parsed.segments, context)?])
+}
+
+pub fn expand_scalar_template(
+    source: &str,
+    context: &ToolbarActionContext,
+) -> Result<String, TemplateExpansionError> {
+    let parsed = parse_template(source).map_err(TemplateExpansionError::InvalidTemplate)?;
+    if parsed.cardinality != TemplateCardinality::Scalar {
+        return Err(TemplateExpansionError::ListInScalar);
+    }
+    expand_scalar_segments(&parsed.segments, context)
+}
+
+fn expand_scalar_segments(
+    segments: &[TemplateSegment],
+    context: &ToolbarActionContext,
+) -> Result<String, TemplateExpansionError> {
+    let mut expanded = String::new();
+    for segment in segments {
+        match segment {
+            TemplateSegment::Literal(value) => expanded.push_str(value),
+            TemplateSegment::Variable { variable, fallback } => {
+                let value = context
+                    .scalar(*variable)
+                    .or_else(|| fallback.clone())
+                    .ok_or(TemplateExpansionError::MissingValue(*variable))?;
+                expanded.push_str(&value);
+            }
+        }
+    }
+    Ok(expanded)
+}
+
 pub fn parse_template(source: &str) -> Result<ParsedTemplate, TemplateError> {
     if source.len() > MAX_TEMPLATE_BYTES {
         return Err(TemplateError::TooLong);
@@ -396,6 +493,25 @@ pub enum TemplateError {
     UnknownVariable,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TemplateExpansionError {
+    InvalidTemplate(TemplateError),
+    ListInScalar,
+    MissingValue(TemplateVariable),
+}
+
+impl fmt::Display for TemplateExpansionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTemplate(error) => error.fmt(formatter),
+            Self::ListInScalar => formatter.write_str("list variables cannot be used here"),
+            Self::MissingValue(_) => {
+                formatter.write_str("a required template value is unavailable")
+            }
+        }
+    }
+}
+
 impl fmt::Display for TemplateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
@@ -535,6 +651,58 @@ mod tests {
                     fallback: Some("C:/".to_string()),
                 },
             ]
+        );
+    }
+
+    fn action_context() -> ToolbarActionContext {
+        ToolbarActionContext {
+            active_path: "C:/Work".to_string(),
+            source_path: "C:/Work".to_string(),
+            target_path: None,
+            selected_paths: vec![
+                "C:/Work/alpha one.txt".to_string(),
+                "C:/Work/beta.txt".to_string(),
+            ],
+            workspace_name: "Default".to_string(),
+            modifier_keys: vec!["shift".to_string()],
+        }
+    }
+
+    #[test]
+    fn expands_scalar_fallbacks_names_and_literal_delimiters() {
+        assert_eq!(
+            expand_argument_template(
+                "$${target}-${targetPath:-C:/Fallback}-${selectedName}-${selectionCount}",
+                &action_context(),
+            )
+            .unwrap(),
+            vec!["${target}-C:/Fallback-alpha one.txt-2"]
+        );
+    }
+
+    #[test]
+    fn expands_list_variables_to_distinct_arguments() {
+        assert_eq!(
+            expand_argument_template("${selectedPaths}", &action_context()).unwrap(),
+            vec!["C:/Work/alpha one.txt", "C:/Work/beta.txt"]
+        );
+        assert_eq!(
+            expand_argument_template("${selectedNames}", &action_context()).unwrap(),
+            vec!["alpha one.txt", "beta.txt"]
+        );
+    }
+
+    #[test]
+    fn rejects_missing_required_values_and_lists_in_working_directories() {
+        assert!(matches!(
+            expand_argument_template("${targetPath}", &action_context()),
+            Err(TemplateExpansionError::MissingValue(
+                TemplateVariable::TargetPath
+            ))
+        ));
+        assert_eq!(
+            expand_scalar_template("${selectedPaths}", &action_context()),
+            Err(TemplateExpansionError::ListInScalar)
         );
     }
 

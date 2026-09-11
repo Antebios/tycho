@@ -537,6 +537,10 @@ interface FSProvider {
 - Split/join large files utility (Total Commander-style)
 - Print/export directory listing to CSV/text
 - File tagging/color-labeling system independent of git status
+- Element color override module: future Appearance work that lets users adjust
+  colors for specific Tycho file-manager elements on top of the selected theme,
+  with per-profile persistence, reset controls, contrast safeguards, and no
+  arbitrary CSS or executable extension surface.
 - [Configurable Application Toolbar](PLANS/CUSTOM-APPLICATION-TOOLBAR.md):
   selected MVP3 proving surface for declarative configuration plus dynamic Lua
   contributions. Phase 0 has a validated isolated runtime, lazy supervisor, and
@@ -552,6 +556,6 @@ interface FSProvider {
 2. MVP4 workflow interviews with power users → requirements refinement
 3. Community feedback loop → prioritize MVP5 vs deferral items
 
-**Last Updated:** September 10, 2026
+**Last Updated:** September 11, 2026
 
 **Roadmap Maintainer:** Richard

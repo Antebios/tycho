@@ -662,7 +662,16 @@ and resets the toolbar. Configured menus render as keyboard-accessible nested
 dropdowns, separators divide related actions, and later items move into a
 **More toolbar items** menu when space is limited. Tycho commands retain their
 normal availability rules. Executable and plugin-command actions remain visible
-with an unavailable reason until their later runtime phases are implemented.
+when configured. An executable action is available only when its current-platform
+path is set and locally approved for that profile and toolbar item. Choosing a
+path with the native picker or entering it manually updates the item draft;
+the inline approval notice explains the local trust requirement. Choose
+**Apply and Approve Executable** to save it and grant local approval. Running
+actions show cancellable progress and report completion, failure, cancellation,
+or timeout. Approval stays on this
+device and is not exported or inherited by imported, duplicated, renamed, or
+deleted profiles. Plugin-command actions remain unavailable until their provider
+is loaded.
 Toolbar item IDs are generated automatically and remain globally unique within
 the configuration. They are internal persistence keys, so the editor does not
 show or edit them; exported schema-v1 JSON retains them.

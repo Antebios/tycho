@@ -37,9 +37,18 @@
   model/settings/profile tests and 11 deterministic Edge workflows;
   TypeScript, all 703 frontend tests, 149 `solid-tree` tests, 201 Rust tests,
   strict Clippy, all 172 deterministic Edge workflows, the production web build,
-  and full MSI/NSIS packaging also pass. `tycho.*` APIs, grant enforcement at privileged
-  boundaries, plugin loading, contribution brokering, and production process
-  execution remain unimplemented. Phase 3 native executable actions are next.
+  and full MSI/NSIS packaging also pass. Phase 3 is complete: Rust now resolves
+  current-platform executable mappings, canonicalizes submitted pane/selection
+  paths, expands scalar/list templates, verifies local profile/item approval,
+  and launches direct executable-plus-argv processes with bounded output,
+  timeout, cancellation, typed outcomes, and Windows Job Object or Unix process-
+  group containment. Profile import, duplication, rename, and deletion do not
+  carry executable trust. The Phase 3 baseline passes TypeScript, 706 frontend
+  tests, 149 `solid-tree` tests, 180 Rust library tests plus all integration
+  binaries, strict Clippy, 176 deterministic Edge workflows, the production web
+  build, and full MSI/NSIS packaging. `tycho.*` APIs, grant enforcement at
+  privileged boundaries, plugin loading, and contribution brokering remain
+  unimplemented. Phase 4 persistence and cross-platform hardening are next.
   Open VSX themes stay declarative-only while executable compatibility is
   separately gated.
 

@@ -1,6 +1,6 @@
 # MVP3: Lua-First Plugin Platform & Selective VSX Integration
 
-**Status:** 🚧 FOUNDATION IN PROGRESS
+**Status:** 🚧 FOUNDATION IN PROGRESS — TOOLBAR PHASE 3 COMPLETE
 **Entry Criteria:** MVP1 and MVP2 complete ✅
 **Selected Direction:** ADR-026; implementation began September 10, 2026
 
@@ -29,6 +29,12 @@ Shareable Lua runs in the separate `tycho-lua-host` process. The host has no
 ambient filesystem, process, environment, network, native-module, or Tauri IPC
 access. It requests typed operations from Rust; Rust validates both the grant
 and current invocation context before acting. There is no shell-string API.
+
+The declarative application toolbar now has its independent Phase 3 executable
+boundary. Rust validates local profile/item approval and canonical context paths,
+expands typed templates, selects an explicit current-platform executable, and
+launches it directly with contained cancellation, timeout, bounded output, and
+typed outcomes. This does not grant process access to Lua or VSIX extensions.
 
 `@codingame/monaco-vscode-api` remains a possible frontend adapter for curated
 VS Code web extensions. It is not the authority for native capabilities and

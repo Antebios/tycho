@@ -56,6 +56,9 @@ tauri-plugin-dialog = "2"
 # process. No Lua state is created inside the Tauri application process.
 mlua = { version = "0.12.1", features = ["lua54", "vendored"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # Matches Tauri's Windows projection minor version and is only linked in
 # Windows builds for the OLE CF_HDROP drag source and the explorer sidebar

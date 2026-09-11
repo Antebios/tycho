@@ -210,6 +210,8 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
 
     await settings.getByLabel("Toolbar action target").click();
     await page.getByRole("option", { name: "Executable" }).click();
+    await expect(settings.getByText("Local approval required before first run")).toBeVisible();
+    await expect(settings.getByText(/Approval is remembered for this profile/)).toBeVisible();
     await expect(settings.getByText("Choose at least one platform executable.")).toBeVisible();
     await expect(settings.getByRole("button", { name: "Apply Item Changes" })).toBeDisabled();
 
@@ -323,7 +325,11 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
                 enabled: true,
                 action: {
                   kind: "executable",
-                  executables: { windows: "C:\\Tools\\tool.exe" },
+                  executables: {
+                    windows: "C:\\Tools\\tool.exe",
+                    linux: "/usr/bin/tool",
+                    macos: "/Applications/Tool.app/Contents/MacOS/tool",
+                  },
                   arguments: [],
                   workingDirectory: null,
                 },
@@ -341,10 +347,12 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     const toolsMenu = page.getByRole("menu", { name: "Tools menu" });
     await expect(toolsMenu).toBeVisible();
     await expect(toolsMenu.getByRole("separator")).toHaveCount(1);
-    const unavailable = toolsMenu.getByRole("menuitem", { name: "External tool" });
-    await expect(unavailable).toHaveAttribute("aria-disabled", "true");
-    await expect(unavailable).toHaveAttribute("title", /Phase 3/);
+    const executable = toolsMenu.getByRole("menuitem", { name: "External tool" });
+    await expect(executable).toHaveAttribute("aria-disabled", "false");
+    await executable.click();
+    await expect(page.getByText("Executable actions are available in the desktop app.")).toBeVisible();
 
+    await trigger.click();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
     const moreMenu = page.getByRole("menu", { name: "More menu" });

@@ -4814,6 +4814,7 @@ dependencies = [
  "dirs 5.0.1",
  "gio",
  "gtk",
+ "libc",
  "log",
  "mlua",
  "notify",

@@ -18,10 +18,10 @@ signals and stores.
 MVP1 and **MVP2: Base File Manager Hardening** are complete. MVP3's Lua-first
 extension foundation is selected under ADR-026. The isolated `tycho-lua-host`
 Phase 0 proof, lazy Rust supervisor, and typed capability/contribution contract
-foundation are implemented. Toolbar schema version 1 and its typed template
-grammar are also implemented, and ADR-027 completes Phase 0's coexistence,
-process, and trust decisions. Capability enforcement, contribution broker,
-plugin loading, production process execution, and toolbar integration remain. Keep
+foundation are implemented. Toolbar Phases 1 through 3 now provide schema-v1
+configuration, recursive rendering, and Rust-owned native executable actions;
+ADR-027 owns coexistence, process, and trust decisions. Capability enforcement,
+contribution brokering, plugin loading, and Phase 4 cross-platform hardening remain. Keep
 executable-extension work inside that selected scope and do not expose
 privileged APIs before their Rust-owned boundaries exist.
 
@@ -58,8 +58,8 @@ debugging detail.
 
 ## Deferred And Future Work
 
-1. Continue the selected MVP3 Lua foundation with Phase 3 Rust-owned native
-  executable actions. Future File Lister enhancements
+1. Continue the selected MVP3 Lua foundation with Phase 4 toolbar persistence
+  and cross-platform hardening. Future File Lister enhancements
   are a separate workstream and do not reopen ADR-018.
 2. **Platform follow-up:** validate the experimental copy-only AppKit external
   drag-out bridge on a real Mac (Finder, desktop, editor, edge/Alt handoff,

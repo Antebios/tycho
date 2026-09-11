@@ -192,9 +192,12 @@ validation, synthetic template preview, duplicate, import/export, and reset.
 The Phase 2 toolbar renderer consumes the recursive tree with app-owned menus,
 submenus, separators, keyboard/focus behavior, and measured responsive overflow.
 Tycho actions resolve through the central command registry and retain its `when`
-predicates. Rust later owns template expansion and direct executable-plus-argv
-launch; imported executable actions remain disabled until a local, profile-scoped
-approval that is never exported. The Phase 0 process probe is a standalone Rust test fixture outside
+predicates. Phase 3 makes Rust the sole owner of template expansion and direct
+executable-plus-argv launch. The native boundary canonicalizes context paths,
+requires a local profile/item/executable approval, applies bounded output and
+timeout policies, and contains cancellation with a Windows Job Object or Unix
+process group. Imported, duplicated, renamed, and deleted profiles do not carry
+that local trust. The Phase 0 process probe remains a standalone Rust test fixture outside
 the application targets. It verifies argument/cwd fidelity and direct-child
 kill/reap behavior without adding an IPC command, packaged binary, or runtime
 process capability.

@@ -6,6 +6,7 @@ import { fileListActions } from "./fileListStore";
 import { paneStore } from "./paneStore";
 import { settingsStore } from "./settingsStore";
 import { workspaceStore } from "./workspaceStore";
+import { revokeToolbarExecutableApprovals } from "../utils/toolbarExecutableActions";
 
 function applyWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
   directoryTabsStore.restoreFromWorkspaceSnapshot(snapshot);
@@ -71,6 +72,7 @@ export const workspaceProfileActions = {
 
   deleteProfile(name: string) {
     const result = workspaceStore.deleteProfile(name);
+    if (result.deleted) void revokeToolbarExecutableApprovals(name);
     if (result.deleted && result.fallbackProfile) {
       workspaceProfileActions.loadProfile(result.fallbackProfile);
     }
@@ -78,11 +80,18 @@ export const workspaceProfileActions = {
   },
 
   renameProfile(oldName: string, newName: string) {
-    return workspaceStore.renameProfile(oldName, newName);
+    const profileName = workspaceStore.renameProfile(oldName, newName);
+    if (profileName) {
+      void revokeToolbarExecutableApprovals(oldName);
+      void revokeToolbarExecutableApprovals(profileName);
+    }
+    return profileName;
   },
 
   duplicateProfile(sourceName: string, newName: string) {
-    return workspaceStore.duplicateProfile(sourceName, newName);
+    const profileName = workspaceStore.duplicateProfile(sourceName, newName);
+    if (profileName) void revokeToolbarExecutableApprovals(profileName);
+    return profileName;
   },
 
   setProfileAppearance(
@@ -97,6 +106,8 @@ export const workspaceProfileActions = {
   },
 
   importProfile(json: string) {
-    return workspaceStore.importProfile(json);
+    const profileName = workspaceStore.importProfile(json);
+    if (profileName) void revokeToolbarExecutableApprovals(profileName);
+    return profileName;
   },
 };

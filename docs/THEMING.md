@@ -189,6 +189,27 @@ Add an Appearance category to the existing Settings dialog with:
 
 Register shared commands for opening Appearance settings, selecting the next theme, and refreshing the external source so menus, the command palette, and keyboard flows use the same handlers.
 
+## Future Element Color Overrides
+
+A future Appearance module should let users override colors for specific Tycho
+file-manager elements without authoring or installing a full theme pack. This is
+backlog work for a future MVP, not part of the current MVP3 Lua/plugin-runtime
+foundation.
+
+The module should layer user overrides on top of the resolved semantic palette,
+persist them per workspace profile, and expose clear reset behavior at both the
+individual element and all-overrides levels. Initial override targets should be
+limited to stable app-owned elements such as the file lister, Explorer tree,
+tabs, toolbar, status bar, dialogs, terminal, selection states, hover states,
+focus outlines, and warning/error/info affordances. It should not allow
+arbitrary CSS, remote assets, script execution, or extension-provided selectors.
+
+Acceptance for the future work should include contrast/readability validation,
+light/dark/System fallback behavior, profile import/export migration, preview
+swatches against representative file-manager states, and regression coverage
+that proves overrides survive theme switches without mutating the underlying
+theme pack.
+
 ## Implementation Phases
 
 ### Phase 1: Contract And Token Boundary

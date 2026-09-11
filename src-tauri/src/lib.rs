@@ -20,6 +20,9 @@ mod extensions;
 mod openvsx;
 mod open_with;
 mod shell_host;
+pub mod lua_host;
+pub mod plugin_contracts;
+pub mod toolbar_contracts;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod kde_service;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
@@ -2526,6 +2529,7 @@ pub fn run() {
         .manage(PlatformThemeWatcherState::default())
         .manage(DirectoryWatcherState::default())
         .manage(shell_host::ShellHostState::default())
+        .manage(lua_host::LuaHostState::default())
         .manage(linux_actions::LinuxActionState::default())
         .setup(|app| {
             diagnostics::install_panic_hook();

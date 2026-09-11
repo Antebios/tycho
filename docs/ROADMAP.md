@@ -189,22 +189,28 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 
 ---
 
-## MVP3: Plugin Platform & Selective VSX Integration
+## MVP3: Lua-First Plugin Platform & Selective VSX Integration
 
-**Status:** PLANNED
+**Status:** FOUNDATION IN PROGRESS (selected September 10, 2026)
 **Estimated Duration:** 8 weeks
 **Target Release:** Q2 2026 (June)
 
 ### Goals
-- Enable extensibility through a manifest-driven plugin API
-- Support selective VSX-compatible extensions (curated allowlist)
+- Enable native customization through a versioned Lua 5.4 API
+- Isolate shareable Lua in a supervised helper behind Rust capabilities
+- Normalize command and UI contributions across app, Lua, and compatible VSIX adapters
+- Support selective VSX-compatible web extensions through a curated allowlist
 - Deliver built-in plugins for common workflows (git, search, diff, format)
 - Maintain backward compatibility with MVP1 shell
 
 ### Scope
 
 #### Plugin Host API
-- `PluginHost` interface with methods for view/command registration
+- Rust capability kernel and normalized contribution broker
+- `tycho-lua-host` lifecycle, watchdog, restart, and revocation
+- Versioned Lua namespaces for commands, toolbar, selection, workspace, and
+  later gated filesystem/process operations
+- Compatible VSIX adapter with an explicit tested API matrix
 - Plugin lifecycle hooks (activate, deactivate, dispose)
 - Plugin-facing file system hooks (watch, read, write, onDidChange); these are
   separate from the app-owned visible-lister invalidation in ADR-021
@@ -511,8 +517,8 @@ interface FSProvider {
 | MVP | Duration | FTE | Deliverables | Status |
 |-----|----------|-----|--------------|--------|
 | MVP1 | 12 weeks | 1-2 | Shell + tree + persistence | ✅ Complete |
-| MVP2 | 8 weeks | 1-2 | Menu bar, terminal, settings, metadata, side panel, polish | 🚧 In Progress |
-| MVP3 | 8 weeks | 1-2 | Plugin host + built-in plugins | 📋 Planned |
+| MVP2 | 8 weeks | 1-2 | Menu bar, terminal, settings, metadata, side panel, polish | ✅ Complete |
+| MVP3 | 8 weeks | 1-2 | Lua-first plugin host + selective VSX adapter | 🚧 Foundation |
 | MVP4 | 10 weeks | 1-2 | Dual-pane + ops queue + search | 📋 Planned |
 | MVP5 | 8 weeks | 1-2 | Devices + remote FS | 📋 Planned |
 
@@ -532,16 +538,17 @@ interface FSProvider {
 - Print/export directory listing to CSV/text
 - File tagging/color-labeling system independent of git status
 - [Configurable Application Toolbar](PLANS/CUSTOM-APPLICATION-TOOLBAR.md):
-  Directory Opus-inspired custom buttons, dropdowns, nested menus, icons,
-  executable actions, and typed context variables. The recommended first
-  delivery is declarative and shell-free. Lua remains an unresolved, separately
-  gated automation option requiring its own security ADR and spike; future
-  MVP3 plugin commands are the preferred extensibility path once available.
+  selected MVP3 proving surface for declarative configuration plus dynamic Lua
+  contributions. Phase 0 has a validated isolated runtime, lazy supervisor, and
+  typed capability/contribution and recursive toolbar-schema foundation;
+  ADR-027 also settles single-toolbar migration, structured process ownership,
+  and executable trust. Enforcement, broker, packaging, editor, rendering, and
+  production process execution remain.
 
 ---
 
 **Next Steps:**
-1. MVP3 architectural design complete → implementation backlog
+1. Begin toolbar Phase 1 with pure schema normalization, legacy migration, and immutable tree edits
 2. MVP4 workflow interviews with power users → requirements refinement
 3. Community feedback loop → prioritize MVP5 vs deferral items
 

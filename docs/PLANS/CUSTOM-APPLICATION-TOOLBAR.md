@@ -1,22 +1,20 @@
 # Configurable Application Toolbar
 
-> **Workstream status:** UNSELECTED POST-MVP5 BACKLOG
+> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 0 COMPLETE
 >
-> This brief records a future Directory Opus-inspired customization surface.
-> It does not select an implementation milestone, add an executable runtime,
-> start MVP3, or relax Tycho's current declarative-extension security boundary.
+> ADR-026 selects Lua as Tycho's native customization language. The isolated
+> runtime proof, lazy supervisor, capability/contribution contract foundation,
+> and toolbar schema/template grammar are implemented; broker, editor,
+> capability enforcement, and user-facing script loading remain unimplemented.
 
 ## Goal
 
 Allow power users to build profile-owned application toolbars from custom
 buttons, dropdowns, nested menus, and separators. An action can invoke an
 existing Tycho command, launch an explicitly configured executable with typed
-context variables, or eventually invoke a command registered by the MVP3
-plugin host.
-
-The first recommended delivery is declarative. A general scripting language is
-not required to make useful context-aware actions and would materially expand
-the security and maintenance surface.
+context variables, or invoke a command contributed by Lua or a compatible
+extension. Non-coders retain a declarative editor; Lua is the advanced dynamic
+layer behind the same normalized contribution model.
 
 ## Product Contract
 
@@ -26,14 +24,17 @@ the security and maintenance surface.
   items and groups.
 - Item kinds are command button, dropdown, submenu, and separator.
 - Dropdowns and submenus contain the same item kinds, allowing multi-level
-  menus. Detailed design must set a practical depth limit and prevent cycles.
+  menus. Schema version 1 permits at most three menu levels and 256 total items;
+  recursive values cannot encode cycles, and validation rejects excessive depth.
 - Buttons support icon-only and icon-with-label presentation. Narrow layouts
   move lower-priority items into an accessible overflow menu rather than
   shrinking pointer targets or clipping labels.
 - Configuration is stored per workspace profile and participates in the
   existing profile export/import path.
-- The existing main toolbar remains unchanged until this workstream is selected
-  and its replacement, coexistence, and migration behavior are approved.
+- Tycho retains one application-level main toolbar. Phase 1 migrates the
+  existing flat command configuration into schema-v1 command buttons before
+  the recursive editor or renderer takes ownership; no parallel toolbar row is
+  introduced.
 
 ### Action Targets
 
@@ -43,8 +44,9 @@ A button or menu item can target one of these typed action kinds:
    registry by stable command ID.
 2. **Executable:** Launch an explicitly selected executable with a structured
    argument array and optional working-directory template.
-3. **Plugin command:** Invoke a command registered by the future MVP3 plugin
-   host. This action kind remains inactive until that host exists.
+3. **Plugin command:** Invoke a command registered through the MVP3 contribution
+  broker by Lua or a compatible extension. This remains inactive until the
+  broker and capability contracts exist.
 
 Executable configuration must use the native file picker and support
 platform-specific overrides when a profile moves between Windows, Linux, and
@@ -92,14 +94,14 @@ they introduce privacy, portability, and reproducibility concerns.
   independently and passed directly to the process API; Tycho never builds an
   implicit shell command by concatenating strings.
 - Scalar variables expand within one argument. List variables either expand to
-  one process argument per value or are rejected when embedded in surrounding
-  text; this must be explicit in the schema and editor preview.
+  one process argument per value and are rejected when embedded in surrounding
+  text.
 - Path values remain typed through expansion so Rust can validate them at the
   command boundary.
 - Missing required values disable the action with a concise reason. Optional
-  values require an explicit fallback construct rather than silently becoming
-  an empty string.
-- Literal template delimiters have a documented escape form.
+  scalar values use `${variable:-literal}` rather than silently becoming an
+  empty string; list variables do not accept scalar fallbacks.
+- `$${` emits a literal `${` delimiter.
 - The editor provides a preview using synthetic or current context and shows
   the final executable, working directory, and argument boundaries without
   running the action.
@@ -127,28 +129,28 @@ they introduce privacy, portability, and reproducibility concerns.
 
 This should reuse the action-provider principle that the webview receives
 sanitized descriptors and opaque invocation identities rather than arbitrary
-native payloads. The exact execution contract needs its own ADR before code is
-written.
+native payloads. ADR-027 owns the execution, migration, and trust contract.
+Production process execution remains a Phase 3 deliverable.
 
-## Open Decision: Lightweight Automation Language
+## Selected Automation Language
 
-The toolbar schema should leave room for a future automation action, but this
-backlog item does not select or add Lua.
+ADR-026 selects Lua 5.4 as Tycho's native customization and plugin language.
+Declarative toolbar actions and Lua contributions are complementary surfaces,
+not competing runtimes.
 
 ### Option A: Declarative Actions
 
 Tycho commands, executable actions, typed variables, conditions, and menu
 composition cover the initial product need without embedding a language.
 
-**Recommendation:** Deliver this first. It is testable, portable, and consistent
-with the existing command and action-provider boundaries.
+This remains the primary Settings experience for users who do not want to write
+code.
 
 ### Option B: Restricted Lua
 
-Lua could provide compact conditions, variable transformation, and multi-step
-automation with a smaller runtime than a JavaScript extension host. It is not
-safe merely because it is small. Selection requires a separate ADR and spike
-covering:
+Lua provides compact conditions, variable transformation, multi-step
+automation, and dynamic command/UI contributions. It runs in the isolated
+`tycho-lua-host`, never in `tycho-tauri.exe`. The implementation must cover:
 
 - sandbox implementation and escape resistance;
 - explicit capabilities for filesystem, process, clipboard, network, and UI;
@@ -159,17 +161,15 @@ covering:
 - binary/package-size impact and Windows/Linux/macOS maintenance;
 - trust prompts, import/export behavior, and review of shared toolbar configs.
 
-Lua should be selected only if it provides a clear workflow advantage that
-cannot be expressed safely through declarative actions or plugin commands.
+The initial host proof validates safe-library-only scalar evaluation, protocol
+versioning/recovery, sanitized failures, and script, request, memory, and
+instruction limits. No Tycho capability is exposed yet.
 
-### Option C: MVP3 Plugin Commands
+### Compatible Extension Commands
 
-The future plugin host can expose commands implemented through its governed
-lifecycle and capability model. The toolbar would remain declarative while
-referencing those command IDs.
-
-**Recommendation:** Design the toolbar action union for this option from the
-start. Prefer it over a second scripting runtime once the MVP3 host is mature.
+Curated compatible VSIX web extensions may publish commands through the same
+broker. They do not bypass Rust capabilities and are not preferred over Lua for
+Tycho-native automation.
 
 ## Existing Foundations
 
@@ -190,56 +190,77 @@ schema. The future model needs stable item IDs, a discriminated action union,
 recursive child normalization, cycle/depth protection, and migration behavior
 for missing commands, icons, executables, or plugins.
 
+## Delivery Status
+
+| Phase | Status | Current Evidence / Next Gate |
+| --- | --- | --- |
+| 0. Contract And Risk Spikes | ✅ Complete | Lua host, supervisor, contracts, schema/grammar, single-toolbar migration decision, process fidelity probe, and ADR-027 are complete |
+| 1. Configuration Model And Editor | ⬜ Not started | Requires the Phase 0 schema and contribution contracts |
+| 2. Toolbar And Menu Rendering | ⬜ Not started | Requires the normalized configuration model and broker |
+| 3. Native Executable Actions | ⬜ Not started | Requires the process/template ADR and Rust execution contract |
+| 4. Persistence And Hardening | ⬜ Not started | Requires the configuration, rendering, and executable-action slices |
+| 5. Lua Contributions | ⬜ Not started | Requires the supervisor, broker, and capability enforcement |
+
+Update this table and the corresponding checkboxes below in the same change
+that completes or reopens a deliverable. A phase is complete only when every
+checkbox in that phase is checked and its applicable acceptance evidence is
+recorded in `docs/STATUS.md`.
+
 ## Proposed Delivery Phases
 
 ### Phase 0: Contract And Risk Spikes
 
-- Approve toolbar coexistence/replacement behavior and menu-depth constraints.
-- Define the versioned recursive schema and typed template grammar.
-- Spike cross-platform argument fidelity and cancellation without a shell.
-- Add an ADR for executable ownership, template expansion, and trust behavior.
-- Decide whether Lua receives a separate spike; do not bundle it into the
-  declarative executor.
+- [x] Approve toolbar coexistence/replacement behavior and menu-depth constraints.
+- [x] Define the versioned recursive schema and typed template grammar.
+- [x] Spike cross-platform argument fidelity and cancellation without a shell.
+- [x] Add ADR-027 for executable ownership, template expansion, and trust behavior.
+- [x] Select Lua through ADR-026 and validate an isolated Lua 5.4 host with a
+  versioned bounded protocol, removed privileged globals, and resource limits.
+- [x] Add the Rust supervisor and typed capability/contribution contracts before
+  exposing any `tycho.*` namespace.
 
 ### Phase 1: Configuration Model And Editor
 
-- Add pure normalization, immutable tree-edit operations, and schema migration.
-- Add a Settings editor for structure, labels, icons, action targets,
+- [ ] Add pure normalization, immutable tree-edit operations, and schema migration.
+- [ ] Add a Settings editor for structure, labels, icons, action targets,
   executable selection, argument arrays, and working directory.
-- Provide preview, validation, duplicate, import/export, and reset behavior.
+- [ ] Provide preview, validation, duplicate, import/export, and reset behavior.
 
 ### Phase 2: Toolbar And Menu Rendering
 
-- Render custom buttons, dropdowns, submenus, separators, and responsive
+- [ ] Render custom buttons, dropdowns, submenus, separators, and responsive
   overflow using app-owned components.
-- Implement complete keyboard navigation, focus return, menu roles, disabled
+- [ ] Implement complete keyboard navigation, focus return, menu roles, disabled
   reasons, tooltips, and screen-reader labels.
-- Resolve Tycho commands through the central registry and preserve existing
+- [ ] Resolve Tycho commands through the central registry and preserve existing
   command enablement predicates.
 
 ### Phase 3: Native Executable Actions
 
-- Add the Rust-owned typed template engine and process runner.
-- Revalidate context and paths at invocation and implement cancellation,
+- [ ] Add the Rust-owned typed template engine and process runner.
+- [ ] Revalidate context and paths at invocation and implement cancellation,
   timeout, failure, and output policies.
-- Support explicit platform-specific executable mappings without rewriting a
+- [ ] Support explicit platform-specific executable mappings without rewriting a
   profile when opened on another platform.
 
 ### Phase 4: Persistence And Hardening
 
-- Persist configuration per profile and verify profile switching,
+- [ ] Persist configuration per profile and verify profile switching,
   export/import, restart, malformed-data recovery, and missing-target fallback.
-- Complete accessibility, narrow-layout, large-toolbar, and performance
+- [ ] Complete accessibility, narrow-layout, large-toolbar, and performance
   acceptance.
-- Validate Windows, Linux, and macOS argument/path behavior with disposable
+- [ ] Validate Windows, Linux, and macOS argument/path behavior with disposable
   helper executables.
 
-### Deferred Phase: Automation
+### Phase 5: Lua Contributions
 
-- Reassess Lua only after the declarative workflow and MVP3 command model can be
-  compared against real unmet use cases.
-- If selected, create a separate implementation plan and ADR. Do not extend the
-  declarative executor opportunistically.
+- [ ] Expose versioned `tycho.commands` and `tycho.toolbar` APIs through the broker.
+- [ ] Keep `visible(context)` and `enabled(context)` pure, synchronous,
+  snapshot-bound, resource-limited, and cached.
+- [ ] Add personal `init.lua` loading, packaged-plugin lifecycle, grants,
+  diagnostics, reload, and contribution revocation.
+- [ ] Add privileged namespaces incrementally only after their Rust contracts and
+  denial tests exist.
 
 ## Acceptance Outline
 
@@ -270,5 +291,7 @@ for missing commands, icons, executables, or plugins.
 - Downloading executables, scripts, or icons.
 - Extracting icons from executable files.
 - Recording keyboard/mouse macros.
-- Adding Lua, JavaScript, or another embedded scripting runtime.
-- Implementing the MVP3 plugin host as part of toolbar work.
+- In-process Lua or downloaded native Lua modules.
+- Arbitrary shell command strings, pipelines, redirects, or aliases. Lua process
+  actions use `tycho.process.run({ executable, args, cwd })` through Rust.
+- Broad or untested Open VSX runtime compatibility.

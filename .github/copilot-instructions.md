@@ -29,8 +29,9 @@ If code and docs diverge, prefer small changes and resolve the mismatch before b
 
 ## Key Reminders
 
-- MVP1 and **MVP2: Base File Manager Hardening** are complete. No new
-  implementation milestone is selected; scope the next effort from the roadmap.
+- MVP1 and **MVP2: Base File Manager Hardening** are complete. MVP3's Lua-first
+	extension foundation is selected under ADR-026; follow the current handoff
+	and capability-boundary sequence before exposing any `tycho.*` API.
 - ADR-018 File Lister delivery is complete. Treat future File Lister
   enhancements as a separate work effort with a new plan and acceptance scope.
 - Core stack: Tauri 2, Rust, SolidJS, TypeScript, Vite, Bun.

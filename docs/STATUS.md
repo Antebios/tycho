@@ -1,5 +1,36 @@
 # Tycho Status
 
+- Lua-first extension foundation (September 10, 2026): implementation has
+  started under ADR-026. The new cross-platform `tycho-lua-host` binary embeds
+  vendored Lua 5.4 outside `tycho-tauri.exe` and exposes a versioned, bounded
+  JSON-lines proof protocol. A fresh safe-library-only sandbox removes
+  filesystem, process, module, debug, and code-loading globals; request/script
+  size, memory, and instruction budgets are enforced. Seven unit tests and two
+  real-process tests pass, covering negotiation, stale sessions, malformed and
+  oversized recovery, scalar evaluation, unsupported results, dangerous
+  globals, infinite loops, memory exhaustion, sanitized errors, recovery, and
+  clean shutdown. A Rust-owned lazy supervisor now negotiates sessions, applies
+  bounded response/shutdown deadlines, sanitizes transport failures, reaps
+  failed children, and restarts a terminated helper with a fresh session. The
+  initial versioned contracts define validated plugin/contribution identities,
+  explicit capability requests/grants, and generation-owned command/toolbar
+  registrations without granting any runtime authority. Toolbar schema version
+  1 now defines recursive command, executable, plugin-command, menu, and
+  separator items with globally unique IDs, a 256-item cap, and a three-level
+  menu limit. Its typed template parser supports scalar fallbacks, escaped
+  delimiters, and whole-argument-only list expansion without executing a
+  process. Three capability/contribution contract tests, six toolbar contract
+  tests, and two supervisor process tests pass. The standalone test-only process
+  probe adds two passing integration tests for direct argv/cwd fidelity and
+  bounded child kill/reap behavior. ADR-027 selects one migrated application toolbar,
+  Rust-owned direct process execution, bounded output, and local non-exportable
+  executable trust. Phase 0 is complete and strict focused Clippy is clean.
+  This remains non-user-facing: `tycho.*` APIs, grant enforcement at privileged
+  boundaries, plugin loading, contribution brokering, packaging validation,
+  production process execution, and toolbar rendering remain unimplemented.
+  Open VSX themes stay declarative-only while executable compatibility is
+  separately gated.
+
 - Saved tab groups (September 10, 2026): implemented as a standalone post-MVP2
   workflow enhancement. Every primary or secondary tab strip can save all of
   its tabs as a named, profile-scoped group, optionally close the source pane,

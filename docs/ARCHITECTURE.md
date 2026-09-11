@@ -25,7 +25,9 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 - **Declarative Extension Store:** Validates, stages, installs, and removes
   supported VS Code-compatible color and icon theme contributions. The native
   boundary owns all extension filesystem and registry network access.
-- **Plugin Loading:** Runtime bootstrap for VSX-compatible plugin modules (MVP3+)
+- **Executable Extension Platform (MVP3+):** Rust-owned capability kernel and
+  normalized contribution broker, with an isolated Lua host and a separate
+  curated VSX web-extension compatibility adapter
 
 ### Architecture
 ```
@@ -146,6 +148,51 @@ registers validated contributions into the appearance and icon-theme stores.
 
 This is not the MVP3 plugin runtime. No extension code receives a Tycho API,
 filesystem capability, command registration, or webview.
+
+### Lua Extension Boundary
+
+ADR-026 makes Lua 5.4 Tycho's native customization language. Shareable scripts
+run in `tycho-lua-host`, a separate process using a versioned, bounded
+JSON-lines protocol. The helper starts a fresh sandbox for each current spike
+evaluation, loads only safe Lua libraries, removes code-loading and privileged
+globals, and enforces request, script, memory, and instruction limits. Stable
+errors cross the protocol; raw scripts and Lua stacks do not.
+
+The helper has no direct Tauri IPC, filesystem, process, environment, network,
+or native-module access. Future `tycho.*` APIs are typed requests to a
+Rust-owned capability kernel, which revalidates grants and current workspace
+context. Process execution is structured argv, never a shell string. Lua
+publishes command, toolbar, menu, and view metadata through a normalized broker;
+SolidJS alone owns rendering and accessible interaction.
+
+The current implementation remains a Phase 0 foundation. A Rust-owned lazy
+supervisor negotiates sessions, bounds response and shutdown waits, reaps failed
+children, and restarts the helper with a fresh session on the next operation.
+Language-neutral contracts define validated plugin/contribution identities,
+explicit capability requests and grants, and generation-owned command/toolbar
+registrations. They confer no authority by themselves: capability enforcement,
+plugin packaging, contribution brokering, and user-facing script loading remain
+unimplemented. Open VSX executable support remains a separate curated
+web-extension adapter; the existing declarative theme boundary above remains
+unchanged.
+
+The Phase 0 toolbar contract is also language-neutral. Schema version 1 models
+recursive Tycho-command, executable, plugin-command, menu, and separator items,
+with globally unique item IDs, at most 256 items, and at most three menu levels.
+Executable arguments use a parsed template grammar: scalar `${variable}` values
+may use `${variable:-literal}` fallbacks, `$${` escapes a literal delimiter, and
+list variables must occupy a complete argument. Validation performs no process
+execution and grants no capability.
+
+ADR-027 keeps this as an evolution of the single existing main toolbar. Phase 1
+migrates the flat command order and visibility settings into schema-v1 command
+buttons before the recursive model becomes authoritative. Rust later owns
+template expansion and direct executable-plus-argv launch; imported executable
+actions remain disabled until a local, profile-scoped approval that is never
+exported. The Phase 0 process probe is a standalone Rust test fixture outside
+the application targets. It verifies argument/cwd fidelity and direct-child
+kill/reap behavior without adding an IPC command, packaged binary, or runtime
+process capability.
 
 ### Action Provider Boundary
 
@@ -515,6 +562,11 @@ post-operation refresh rather than waiting for an operating-system event.
 
 ## Executable Extension Points (MVP3+)
 
+All adapters converge on one Rust-owned capability kernel and normalized
+contribution broker. App-owned, Lua, and curated compatible VSIX commands use
+stable IDs and opaque invocation identities. No adapter receives generic Tauri
+invocation or ambient native access.
+
 ### Plugin Host Interface
 ```typescript
 interface PluginHost {
@@ -534,7 +586,8 @@ interface PluginHost {
 }
 ```
 
-Plugins receive this interface at runtime and can:
+The interface above is conceptual; concrete Lua and compatible VSIX adapters
+expose only the granted subset. Plugins can:
 - Add sidebar views (e.g., Git history, search results)
 - Register commands (invoked via keyboard, menu, toolbar)
 - Listen to file system changes and update decorators
@@ -565,9 +618,10 @@ Plugins receive this interface at runtime and can:
 - All paths are validated and sandboxed in Rust
 
 ### Plugin Sandbox (MVP3+)
-- Plugins are loaded as separate modules with restricted API access
-- Plugin manifest declares required capabilities (files, commands, views)
-- Plugin lifecycle is managed; plugins cannot hold arbitrary references
+- Shareable Lua runs in `tycho-lua-host`, outside the Tauri process
+- Plugin manifests declare requested capabilities; Rust grants and enforces them
+- Compatible VSIX code is curated and limited to a tested web-extension surface
+- Plugin lifecycle revokes contributions, grants, and pending invocations
 
 ### Credential Handling
 - Credentials for SSH/SFTP stored in OS keychain (not localStorage)

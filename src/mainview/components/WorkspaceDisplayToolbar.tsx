@@ -70,8 +70,8 @@ export function WorkspaceDisplayToolbar(): JSX.Element {
   // the container is too narrow to show every enabled group inline.
   const priorityOrder: WorkspaceToolbarGroupId[] = [
     "split",
-    "controlLayout",
     "density",
+    "controlLayout",
     "controlVisibility",
     "newTabOrganization",
   ];

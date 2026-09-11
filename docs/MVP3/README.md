@@ -1,52 +1,56 @@
-# MVP3: Plugin Platform & Monaco VS Code API Integration
+# MVP3: Lua-First Plugin Platform & Selective VSX Integration
 
-**Status:** 📋 PLANNED  
-**Estimated Timeline:** 8 weeks (Q2 2026)  
-**Entry Criteria:** MVP1 complete ✅; MVP2 (Base File Manager Hardening) complete — not yet met
+**Status:** 🚧 FOUNDATION IN PROGRESS
+**Entry Criteria:** MVP1 and MVP2 complete ✅
+**Selected Direction:** ADR-026; implementation began September 10, 2026
 
 ## Goals
 
-1. **Enable extensibility** using the real VS Code Extension API (`vscode.*`) surface
-2. **Run actual VSX extensions** without building a full IDE, via `@codingame/monaco-vscode-api`
-3. **Deliver built-in plugins** for common workflows written as standard VS Code extensions
-4. **Maintain backward compatibility** with MVP1 shell
+1. Make Lua 5.4 Tycho's first-class native customization and plugin language.
+2. Keep every privileged filesystem, process, workspace, and UI operation behind
+  versioned Rust-owned capabilities.
+3. Normalize commands and UI contributions so personal Lua scripts, packaged
+  Lua plugins, app-owned features, and curated compatible VSIX extensions can
+  share the same broker.
+4. Retain Open VSX for declarative themes and add executable web extensions only
+  through a tested compatibility adapter with an explicit support matrix.
+5. Keep plugin failure and untrusted code outside the Tauri application process.
 
-## Architecture: Monaco VS Code API + Standard Extension Manifests
+## Architecture: Shared Capability Kernel With Two Adapters
 
 ### Core Approach
 
-Instead of building a custom `PluginHost` interface, Tycho adopts **`@codingame/monaco-vscode-api`** — a library that implements the full `vscode.*` Extension API on top of Monaco Editor in a browser/Tauri context. This means:
+Rust owns a versioned capability kernel and normalized command/contribution
+broker. Lua is the primary Tycho-native API. Personal `init.lua` configuration
+and packaged Lua plugins use the same API and differ only in packaging, trust,
+and granted capabilities.
 
-- Extensions export standard `activate(context: vscode.ExtensionContext)` functions
-- Extensions call real `vscode.*` APIs (`commands.registerCommand`, `window.registerTreeDataProvider`, `workspace.fs`, etc.)
-- Extensions use standard VS Code `package.json` manifests (not a custom schema)
-- Extensions written for VS Code can run inside Tycho without modification (within the supported API surface)
+Shareable Lua runs in the separate `tycho-lua-host` process. The host has no
+ambient filesystem, process, environment, network, native-module, or Tauri IPC
+access. It requests typed operations from Rust; Rust validates both the grant
+and current invocation context before acting. There is no shell-string API.
 
-This is **not** adopting Theia (Stack 3). It is a targeted library dependency that fits inside the existing Tauri + Solid + Rust architecture as a frontend npm package.
-
-```
-bun add @codingame/monaco-vscode-api
-```
+`@codingame/monaco-vscode-api` remains a possible frontend adapter for curated
+VS Code web extensions. It is not the authority for native capabilities and
+does not imply that arbitrary Open VSX packages run unmodified.
 
 ### Integration Layer
 
 ```
-Tauri Shell (Rust)
-  ↓  native IPC
-SolidJS Shell
-  ↓  initializes
-@codingame/monaco-vscode-api           ← provides vscode.* API surface
-  ↓  extension host resolves
-Extension (activate/deactivate)         ← standard VS Code extension code
-  ↓  registers
-vscode.commands / vscode.window / vscode.workspace.fs / etc.
-  ↓  bridged to
-Tauri IPC commands (for FS and OS operations)
+Rust capability kernel + contribution broker
+  ├─ app-owned commands and providers
+  ├─ versioned JSON-lines protocol → tycho-lua-host → Lua scripts/plugins
+  └─ curated compatibility bridge → supported VS Code web extensions
+                                      (future, compatibility-tested)
+                 ↓ normalized descriptors and opaque invocation identities
+SolidJS command palette / toolbar / menus / views
 ```
 
-### What vscode.* APIs Are Available
+### Candidate VS Code Compatibility Surface
 
-The `@codingame/monaco-vscode-api` library implements a large subset of the VS Code API. Key namespaces relevant to a file manager:
+The following namespaces are candidates for a curated compatibility matrix.
+Support is not committed until each namespace is bridged through Tycho's
+capability kernel and validated in the packaged Tauri application:
 
 | Namespace | Capability | Notes |
 |-----------|-----------|-------|
@@ -56,14 +60,15 @@ The `@codingame/monaco-vscode-api` library implements a large subset of the VS C
 | `vscode.workspace` | `onDidChangeTextDocument`, config, folders | Partial support |
 | `vscode.languages` | Language features, diagnostics codelens | Partial (Monaco) |
 | `vscode.scm` | Source control (stage/unstage, diffs) | Full support |
-| `vscode.extensions` | List installed extensions | Full support |
-| `vscode.env` | App name, language, clipboard | Full support |
+| `vscode.extensions` | List compatible installed extensions | Candidate |
+| `vscode.env` | App identity, language, gated clipboard | Candidate |
 
 Unsupported: debugger APIs, test explorer protocol, some language server protocol internals.
 
 ### Extension Manifest (Standard VS Code package.json)
 
-Extensions use the standard VS Code `package.json` — no custom schema.
+The VSIX compatibility lane reads standard VS Code manifests, then accepts only
+declared contribution points and runtime features in Tycho's support matrix.
 
 ```json
 {
@@ -267,6 +272,26 @@ Persists to `localStorage["tycho:plugin-settings"]` and workspace profiles.
 
 ## Plugin Loading & Lifecycle
 
+### Lua Lifecycle
+
+- A Rust-owned lazy supervisor starts and negotiates with `tycho-lua-host`,
+  applies bounded response/shutdown deadlines, reaps failures, and restarts a
+  terminated helper with a fresh session on the next operation.
+- Personal scripts and packaged plugins receive versioned API objects containing
+  only granted capabilities.
+- Contributions are metadata; Lua never mutates SolidJS UI or invokes Tauri
+  directly.
+- Dynamic `visible(context)` and `enabled(context)` predicates must be pure,
+  synchronous, snapshot-bound, resource-limited, and cached.
+- Disable, reload, failure, and shutdown revoke contributions and pending opaque
+  invocation identities before disposing the plugin session.
+
+### Compatible VSIX Lifecycle
+
+The activation model below applies only to curated web extensions that pass the
+future compatibility and security gates. Node extensions, native modules,
+arbitrary webviews, and unsupported APIs are rejected.
+
 ### Activation Events
 Extensions use standard VS Code `activationEvents` in their `package.json`:
 - `onStartupFinished` – Load after shell is ready
@@ -311,7 +336,9 @@ export function deactivate() {
 }
 ```
 
-`context.subscriptions` is the standard VS Code disposal pattern — all registered commands, watchers, and views are automatically cleaned up when the extension deactivates. This is the real `vscode.ExtensionContext`, not a custom Tycho wrapper.
+`context.subscriptions` remains the disposal pattern inside the compatibility
+adapter. Tycho's broker additionally owns contribution revocation and native
+capability enforcement.
 
 ### Deactivation
 Same triggers as VS Code:
@@ -322,40 +349,52 @@ Same triggers as VS Code:
 
 ## Acceptance Criteria
 
-- ✅ `@codingame/monaco-vscode-api` initializes correctly in Tauri webview
-- ✅ `vscode.*` API is available to extensions (commands, window, workspace.fs, scm)
-- ✅ FileSystemProvider bridge correctly routes `vscode.workspace.fs` calls to Tauri IPC
-- ✅ Standard VS Code `package.json` manifests are loaded and validated
-- ✅ 4+ built-in extensions functional (using standard `activate()` pattern)
-- ✅ Extension errors don't crash shell (isolated activation)
-- ✅ Extension loading doesn't block startup (lazy activation events)
-- ✅ File system watching works for extensions (chokidar events bridged)
-- ✅ Commands from extensions appear in command palette automatically
+### Validated Foundation
+
+- ✅ Vendored Lua 5.4 builds in the cross-platform `tycho-lua-host` binary.
+- ✅ The bounded JSON-lines protocol negotiates a version and session identity.
+- ✅ Safe scalar evaluation works while dangerous globals and code loaders are absent.
+- ✅ Script/request size, memory, and instruction limits reject hostile inputs.
+- ✅ Malformed and oversized requests do not desynchronize the protocol.
+- ✅ Lua failures return stable sanitized errors and do not terminate the host.
+- ✅ A lazy Rust supervisor provides bounded lifecycle, restart, and shutdown containment.
+- ✅ Versioned contract types define validated identities, explicit grants, and generation-owned contributions.
+- ✅ Toolbar schema version 1 and its typed template grammar validate recursive items, bounded menus, scalar fallbacks, escaping, and list-argument cardinality without execution.
+- ✅ ADR-027 selects one migrated toolbar plus Rust-owned structured execution and local, non-exportable executable trust.
+- ✅ A standalone test-only process probe preserves argument/cwd boundaries and proves bounded direct-child cancellation without a shell.
+
+### Remaining MVP3 Gates
+
+- ☐ Versioned capability grants are enforced at every privileged Rust boundary.
+- ☐ Lua commands and toolbar contributions flow through the shared broker.
+- ☐ Personal `init.lua` and packaged plugins share API behavior and diagnostics.
+- ☐ Compatible VSIX support has a documented, packaged-app-tested matrix.
+- ☐ Plugin loading is lazy and cannot block or crash the shell.
 
 ## Testing Strategy
 
 ### Unit Tests
-- Manifest schema validation: 20+ tests
-- PluginHost API: 30+ tests
-- Plugin lifecycle (activate/deactivate): 20+ tests
+- Lua protocol, sandbox, limits, capability grants, and contribution normalization
+- Manifest/schema validation for packaged Lua and compatible VSIX extensions
+- Broker registration, revocation, and lifecycle behavior
 
 ### Integration Tests
-- Load plugin → register view → view appears: ✅
-- File watcher → plugin receives events: ✅
-- Command execution → plugin handler fires: ✅
-- Plugin error → shell continues: ✅
+- Start helper → negotiate → evaluate safe Lua → clean shutdown: ✅
+- Dangerous globals, infinite loops, and memory exhaustion are contained: ✅
+- Load plugin → register command/contribution → invoke through broker
+- Terminate helper → revoke contributions → bounded restart
 
 ### Manual Tests
-- Enable/disable git plugin → sidebar updates: ✅
-- Search plugin finds files: ✅
-- Diff plugin opens side-by-side view: ✅
-- Formatter plugin works (Prettier + Black): ✅
+- Enable/disable/reload personal and packaged Lua plugins
+- Register context-aware toolbar items and nested dropdowns
+- Grant/deny filesystem and structured-process capabilities
+- Install and run one explicitly supported Open VSX web extension
 
 ## Known Risks & Mitigations
 
 ### Risk: Monaco VS Code API Surface Coverage
 **Issue:** Not every `vscode.*` API is implemented; extensions using unsupported APIs will fail at runtime  
-**Mitigation:** Document supported API surface; test built-in extensions against it; log missing APIs with clear errors
+**Mitigation:** Curate packages, reject unsupported extension kinds, publish a tested support matrix, and route native operations through the Rust capability kernel
 
 ### Risk: Tauri Webview vs Browser Engine Differences
 **Issue:** `@codingame/monaco-vscode-api` is tested in browsers; Tauri's embedded webview (WebKit/Chromium) may behave differently  
@@ -385,6 +424,8 @@ Same triggers as VS Code:
 
 ---
 
-**MVP3 is the foundation for extensibility. MVP4 and MVP5 defer to plugin authors for advanced features (terminal, remote FS, etc.).**
+**MVP3 establishes the governed extension platform. Later milestones may expose
+additional capabilities, but do not delegate core product ownership or security
+boundaries to plugins.**
 
 **Next:** [MVP4 – Advanced Workflows](../MVP4/README.md)

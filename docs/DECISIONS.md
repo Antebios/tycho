@@ -2,6 +2,163 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-027: Application Toolbar Actions Use One Migrated Surface And Rust-Owned Process Execution
+
+**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026)
+**Date:** 2026-09-10
+**Affected Components:** main toolbar, workspace profiles, template expansion,
+process execution, capability grants, imported configuration
+
+### Problem
+
+The configurable application toolbar must extend the delivered MVP2 main
+toolbar without creating two competing command rows. Executable actions also
+need portable argument behavior, cancellation, bounded output, and an explicit
+trust boundary for profile imports and Lua callers.
+
+### Decision
+
+Tycho has one application-level main toolbar. The recursive schema replaces the
+flat `MainToolbarConfig` when Phase 1 lands; it does not render a second toolbar.
+Migration preserves enabled/display settings and converts each ordered,
+non-hidden legacy command into a schema-v1 command button. Until migration is
+implemented, the existing toolbar remains authoritative. Schema version 1 is
+limited to 256 total items and three menu levels.
+
+Rust alone expands templates and starts processes. The frontend or Lua caller
+sends an action identity and a current context snapshot, never an assembled
+command line. Rust revalidates the executable, working directory, grants, and
+live selection context, then uses a direct process API with an executable plus
+argument vector. No shell, command-string parsing, alias lookup, redirection,
+or implicit `PATH` discovery is involved.
+
+Scalar `${variable}` expressions expand inside one argument and may use the
+`${variable:-literal}` fallback. List variables occupy one complete argument
+and expand to zero or more argument entries. `$${` emits a literal `${`.
+Working-directory templates must be scalar. Expansion preserves typed path
+values until native boundary validation and never reparses expanded text as a
+command line.
+
+The first process contract supports discard or bounded-capture output. Capture
+has fixed byte ceilings for stdout and stderr and reports truncation; it never
+buffers unbounded output. Timeout is optional and bounded when present.
+Explicit cancellation kills and reaps the directly owned child. Phase 3 must
+use platform process-group containment where descendants are part of the
+action contract; the Phase 0 proof does not claim descendant-tree termination.
+
+Locally created executable actions become trusted only through an explicit
+executable selection/approval flow. Imported actions are disabled until the
+user approves their resolved executable identity. Trust grants are local,
+profile-scoped, excluded from export, and revoked when the executable mapping
+or resolved identity changes. A Lua caller additionally needs its own process
+capability grant; toolbar trust never grants Lua ambient process access.
+
+### Evidence
+
+The `toolbar_process_spike` integration test compiles a standalone Rust fixture
+outside the application's Cargo binary targets and launches it without a shell.
+On Windows it preserves empty arguments, spaces, embedded quotes, trailing
+backslashes, Unicode, and the selected working directory exactly. A second
+test proves that the owned child can be killed and reaped within a bounded
+deadline. The same harness is portable for Linux and macOS CI; full three-OS
+acceptance remains a Phase 4 requirement.
+
+### Consequences
+
+- Phase 1 owns an idempotent migration from the flat toolbar configuration.
+- Phase 3 owns the production runner, typed outcomes, output ceilings, timeout,
+  cancellation registry, and platform process-group behavior.
+- Profile import/export carries action configuration but never local trust.
+- Existing command-registry enablement remains authoritative for migrated
+  Tycho-command buttons.
+
+---
+
+## ADR-026: Lua Is Tycho's Native Customization Language
+
+**Status:** DECIDED (MVP3 foundation selected September 10, 2026)
+**Date:** 2026-09-10
+**Affected Components:** plugin runtime, commands, toolbar/menu contributions,
+native capabilities, Open VSX compatibility
+
+### Problem
+
+Tycho needs a customization layer suitable for both small personal workflows
+and installable plugins. Dynamic toolbars require predicates and handlers that
+cannot be represented by static command metadata alone. At the same time,
+Open VSX is a registry of VS Code-compatible artifacts, not a runtime or a
+security boundary; many registry extensions require Node or unsupported VS
+Code APIs and cannot run safely inside Tycho's webview.
+
+### Decision
+
+Lua 5.4 is Tycho's primary native customization and plugin language. Personal
+scripts and packaged Tycho plugins share one versioned `tycho.*` API. Rust owns
+all privileged filesystem, process, Git, network, clipboard, and native UI
+operations behind explicit capabilities and typed requests.
+
+Downloaded or shareable Lua executes in a dedicated `tycho-lua-host` helper
+process. It is not loaded into `tycho-tauri.exe`. The host exposes no generic
+Tauri IPC, shell, filesystem, process, network, native-module, or environment
+access. The main process validates capability grants and current invocation
+context before performing privileged work. Runtime limits and helper
+termination contain infinite loops, memory exhaustion, malformed protocol
+traffic, and crashes.
+
+Lua toolbar and menu APIs publish normalized contribution descriptors. They do
+not mutate SolidJS UI directly. App-owned renderers retain ownership of
+accessibility, focus, overflow, menu depth, and visual behavior. Dynamic
+visibility and enablement predicates are pure, snapshot-bound, resource-limited
+functions; privileged or asynchronous APIs are unavailable while predicates
+run.
+
+API v1 exposes structured process execution with an executable, argument
+array, optional working directory, bounded output policy, timeout, and
+cancellation. It does not expose arbitrary shell command strings. A future
+shell API would require a separate high-risk capability and ADR.
+
+Open VSX remains the source for declarative VSIX themes and a future curated
+VS Code web-extension compatibility lane. `@codingame/monaco-vscode-api` is an
+adapter into Tycho's shared command, contribution, and Rust capability brokers;
+it is no longer the primary Tycho plugin API. Tycho will advertise only tested
+web-extension/API compatibility. Node and native extensions remain
+unsupported unless a later decision adds an isolated host.
+
+### Initial Delivery
+
+1. Prove a versioned, bounded JSON-lines Lua helper with dangerous standard
+  libraries absent, script-size and execution limits, and process-level
+  restart containment.
+2. Define language-neutral capability, lifecycle, command, and contribution
+  contracts shared by Lua and the future VS Code adapter.
+3. Deliver an explicitly enabled personal `init.lua` workflow with commands,
+  dynamic toolbar contributions, selection reads, notifications, and
+  structured process execution.
+4. Add manifest-based packaged Lua plugins only after the personal API and
+  permission model stabilize.
+5. Add curated executable VSIX compatibility after the shared broker and Rust
+  capability boundary are proven.
+
+### Consequences
+
+- Users can customize Tycho without writing or recompiling Rust.
+- Tycho owns and versions a product-specific Lua API, documentation, packaging
+  format, compatibility policy, and security model.
+- Lua and VS Code compatibility do not become competing UI systems: both
+  publish the same normalized contributions and commands.
+- Open VSX availability does not imply Tycho runtime compatibility.
+- The MVP2 declarative-extension boundary in ADR-017 remains in force until an
+  executable workstream passes its security gates.
+
+### Relationship To ADR-012
+
+This ADR supersedes ADR-012 only where ADR-012 makes
+`@codingame/monaco-vscode-api` the primary plugin strategy or broadly implies
+that registry extensions run unchanged. ADR-012 continues to govern the
+implementation of the curated VS Code web-extension compatibility adapter.
+
+---
+
 ## ADR-025: Saved Tab Groups Are Profile-Owned Snapshots
 
 **Status:** DECIDED (post-MVP2 tab workflow enhancement)

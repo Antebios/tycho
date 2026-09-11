@@ -1,0 +1,591 @@
+use crate::plugin_contracts::ContributionId;
+use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
+use std::{collections::BTreeSet, fmt};
+
+pub const TOOLBAR_SCHEMA_VERSION: u32 = 1;
+pub const MAX_MENU_DEPTH: usize = 3;
+pub const MAX_TOOLBAR_ITEMS: usize = 256;
+const MAX_IDENTIFIER_BYTES: usize = 128;
+const MAX_LABEL_BYTES: usize = 256;
+const MAX_PATH_BYTES: usize = 32 * 1024;
+const MAX_ARGUMENTS: usize = 128;
+const MAX_TEMPLATE_BYTES: usize = 4 * 1024;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolbarConfiguration {
+    pub schema_version: u32,
+    pub enabled: bool,
+    pub display_mode: ToolbarDisplayMode,
+    pub items: Vec<ToolbarItem>,
+}
+
+impl ToolbarConfiguration {
+    pub fn validate(&self) -> Result<(), ToolbarContractError> {
+        if self.schema_version != TOOLBAR_SCHEMA_VERSION {
+            return Err(ToolbarContractError::UnsupportedSchemaVersion);
+        }
+
+        let mut item_ids = BTreeSet::new();
+        let mut item_count = 0;
+        validate_items(&self.items, 0, &mut item_ids, &mut item_count)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolbarDisplayMode {
+    IconOnly,
+    IconAndLabel,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ToolbarItem {
+    Button {
+        id: ToolbarItemId,
+        label: String,
+        icon: Option<String>,
+        enabled: bool,
+        action: ToolbarAction,
+    },
+    Menu {
+        id: ToolbarItemId,
+        label: String,
+        icon: Option<String>,
+        enabled: bool,
+        children: Vec<ToolbarItem>,
+    },
+    Separator {
+        id: ToolbarItemId,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ToolbarAction {
+    TychoCommand {
+        command_id: String,
+    },
+    Executable {
+        executables: PlatformExecutables,
+        arguments: Vec<String>,
+        working_directory: Option<String>,
+    },
+    PluginCommand {
+        command_id: ContributionId,
+    },
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformExecutables {
+    pub windows: Option<String>,
+    pub linux: Option<String>,
+    pub macos: Option<String>,
+}
+
+impl PlatformExecutables {
+    fn validate(&self) -> Result<(), ToolbarContractError> {
+        let paths = [
+            self.windows.as_deref(),
+            self.linux.as_deref(),
+            self.macos.as_deref(),
+        ];
+        if paths.iter().all(|path| path.is_none()) {
+            return Err(ToolbarContractError::MissingExecutable);
+        }
+        if paths.iter().flatten().any(|path| {
+            path.is_empty() || path.len() > MAX_PATH_BYTES || path.chars().any(char::is_control)
+        }) {
+            return Err(ToolbarContractError::InvalidExecutable);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
+pub struct ToolbarItemId(String);
+
+impl ToolbarItemId {
+    pub fn parse(value: impl Into<String>) -> Result<Self, ToolbarContractError> {
+        let value = value.into();
+        if value.is_empty()
+            || value.len() > MAX_IDENTIFIER_BYTES
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+        {
+            return Err(ToolbarContractError::InvalidIdentifier);
+        }
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolbarItemId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Self::parse(String::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TemplateCardinality {
+    Scalar,
+    List,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TemplateVariable {
+    ActivePath,
+    SourcePath,
+    TargetPath,
+    SelectedPath,
+    SelectedPaths,
+    SelectedName,
+    SelectedNames,
+    SelectionCount,
+    WorkspaceName,
+    ModifierKeys,
+}
+
+impl TemplateVariable {
+    pub fn cardinality(self) -> TemplateCardinality {
+        match self {
+            Self::SelectedPaths | Self::SelectedNames | Self::ModifierKeys => {
+                TemplateCardinality::List
+            }
+            _ => TemplateCardinality::Scalar,
+        }
+    }
+
+    fn parse(value: &str) -> Result<Self, TemplateError> {
+        match value {
+            "activePath" => Ok(Self::ActivePath),
+            "sourcePath" => Ok(Self::SourcePath),
+            "targetPath" => Ok(Self::TargetPath),
+            "selectedPath" => Ok(Self::SelectedPath),
+            "selectedPaths" => Ok(Self::SelectedPaths),
+            "selectedName" => Ok(Self::SelectedName),
+            "selectedNames" => Ok(Self::SelectedNames),
+            "selectionCount" => Ok(Self::SelectionCount),
+            "workspaceName" => Ok(Self::WorkspaceName),
+            "modifierKeys" => Ok(Self::ModifierKeys),
+            _ => Err(TemplateError::UnknownVariable),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TemplateSegment {
+    Literal(String),
+    Variable {
+        variable: TemplateVariable,
+        fallback: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ParsedTemplate {
+    pub segments: Vec<TemplateSegment>,
+    pub cardinality: TemplateCardinality,
+}
+
+pub fn parse_template(source: &str) -> Result<ParsedTemplate, TemplateError> {
+    if source.len() > MAX_TEMPLATE_BYTES {
+        return Err(TemplateError::TooLong);
+    }
+
+    let mut segments = Vec::new();
+    let mut literal = String::new();
+    let mut cursor = 0;
+    while cursor < source.len() {
+        let remaining = &source[cursor..];
+        if remaining.starts_with("$${") {
+            literal.push_str("${");
+            cursor += 3;
+            continue;
+        }
+        if let Some(expression_source) = remaining.strip_prefix("${") {
+            push_literal(&mut segments, &mut literal);
+            let closing = expression_source
+                .find('}')
+                .ok_or(TemplateError::UnclosedVariable)?;
+            let expression = &expression_source[..closing];
+            let (name, fallback) = match expression.split_once(":-") {
+                Some((_name, "")) => return Err(TemplateError::EmptyFallback),
+                Some((name, fallback)) => (name, Some(fallback.to_string())),
+                None => (expression, None),
+            };
+            let variable = TemplateVariable::parse(name)?;
+            if variable.cardinality() == TemplateCardinality::List && fallback.is_some() {
+                return Err(TemplateError::ListFallback);
+            }
+            segments.push(TemplateSegment::Variable { variable, fallback });
+            cursor += 2 + closing + 1;
+            continue;
+        }
+
+        let character = remaining.chars().next().expect("cursor is in bounds");
+        literal.push(character);
+        cursor += character.len_utf8();
+    }
+    push_literal(&mut segments, &mut literal);
+
+    let list_variable = segments.iter().any(|segment| {
+        matches!(
+            segment,
+            TemplateSegment::Variable { variable, .. }
+                if variable.cardinality() == TemplateCardinality::List
+        )
+    });
+    if list_variable {
+        if segments.len() != 1 {
+            return Err(TemplateError::EmbeddedList);
+        }
+        Ok(ParsedTemplate {
+            segments,
+            cardinality: TemplateCardinality::List,
+        })
+    } else {
+        Ok(ParsedTemplate {
+            segments,
+            cardinality: TemplateCardinality::Scalar,
+        })
+    }
+}
+
+fn push_literal(segments: &mut Vec<TemplateSegment>, literal: &mut String) {
+    if !literal.is_empty() {
+        segments.push(TemplateSegment::Literal(std::mem::take(literal)));
+    }
+}
+
+fn validate_items(
+    items: &[ToolbarItem],
+    menu_depth: usize,
+    item_ids: &mut BTreeSet<ToolbarItemId>,
+    item_count: &mut usize,
+) -> Result<(), ToolbarContractError> {
+    for item in items {
+        *item_count += 1;
+        if *item_count > MAX_TOOLBAR_ITEMS {
+            return Err(ToolbarContractError::TooManyItems);
+        }
+        let id = match item {
+            ToolbarItem::Button { id, .. }
+            | ToolbarItem::Menu { id, .. }
+            | ToolbarItem::Separator { id } => id,
+        };
+        if !item_ids.insert(id.clone()) {
+            return Err(ToolbarContractError::DuplicateItemId);
+        }
+
+        match item {
+            ToolbarItem::Button {
+                label,
+                icon,
+                action,
+                ..
+            } => {
+                validate_label(label)?;
+                validate_icon(icon.as_deref())?;
+                validate_action(action)?;
+            }
+            ToolbarItem::Menu {
+                label,
+                icon,
+                children,
+                ..
+            } => {
+                validate_label(label)?;
+                validate_icon(icon.as_deref())?;
+                let child_depth = menu_depth + 1;
+                if child_depth > MAX_MENU_DEPTH {
+                    return Err(ToolbarContractError::MenuTooDeep);
+                }
+                validate_items(children, child_depth, item_ids, item_count)?;
+            }
+            ToolbarItem::Separator { .. } => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_label(label: &str) -> Result<(), ToolbarContractError> {
+    if label.is_empty() || label.len() > MAX_LABEL_BYTES || label.chars().any(char::is_control) {
+        Err(ToolbarContractError::InvalidLabel)
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_icon(icon: Option<&str>) -> Result<(), ToolbarContractError> {
+    if icon.is_some_and(|value| {
+        value.is_empty()
+            || value.len() > MAX_IDENTIFIER_BYTES
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+    }) {
+        Err(ToolbarContractError::InvalidIcon)
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_action(action: &ToolbarAction) -> Result<(), ToolbarContractError> {
+    match action {
+        ToolbarAction::TychoCommand { command_id } => {
+            if command_id.is_empty()
+                || command_id.len() > MAX_IDENTIFIER_BYTES
+                || !command_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+            {
+                return Err(ToolbarContractError::InvalidCommandId);
+            }
+        }
+        ToolbarAction::Executable {
+            executables,
+            arguments,
+            working_directory,
+        } => {
+            executables.validate()?;
+            if arguments.len() > MAX_ARGUMENTS {
+                return Err(ToolbarContractError::TooManyArguments);
+            }
+            for argument in arguments {
+                parse_template(argument).map_err(ToolbarContractError::InvalidTemplate)?;
+            }
+            if let Some(working_directory) = working_directory {
+                let parsed = parse_template(working_directory)
+                    .map_err(ToolbarContractError::InvalidTemplate)?;
+                if parsed.cardinality == TemplateCardinality::List {
+                    return Err(ToolbarContractError::ListWorkingDirectory);
+                }
+            }
+        }
+        ToolbarAction::PluginCommand { .. } => {}
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TemplateError {
+    EmptyFallback,
+    EmbeddedList,
+    ListFallback,
+    TooLong,
+    UnclosedVariable,
+    UnknownVariable,
+}
+
+impl fmt::Display for TemplateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::EmptyFallback => "template fallback must not be empty",
+            Self::EmbeddedList => "list variables must occupy a complete argument",
+            Self::ListFallback => "list variables do not support scalar fallbacks",
+            Self::TooLong => "template exceeds its length limit",
+            Self::UnclosedVariable => "template variable is not closed",
+            Self::UnknownVariable => "template variable is unknown",
+        };
+        formatter.write_str(message)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolbarContractError {
+    DuplicateItemId,
+    InvalidCommandId,
+    InvalidExecutable,
+    InvalidIcon,
+    InvalidIdentifier,
+    InvalidLabel,
+    InvalidTemplate(TemplateError),
+    ListWorkingDirectory,
+    MenuTooDeep,
+    MissingExecutable,
+    TooManyArguments,
+    TooManyItems,
+    UnsupportedSchemaVersion,
+}
+
+impl fmt::Display for ToolbarContractError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::DuplicateItemId => "toolbar item IDs must be unique",
+            Self::InvalidCommandId => "toolbar command ID is invalid",
+            Self::InvalidExecutable => "toolbar executable path is invalid",
+            Self::InvalidIcon => "toolbar icon ID is invalid",
+            Self::InvalidIdentifier => "toolbar item ID is invalid",
+            Self::InvalidLabel => "toolbar label is invalid",
+            Self::InvalidTemplate(error) => return error.fmt(formatter),
+            Self::ListWorkingDirectory => "working directory templates must be scalar",
+            Self::MenuTooDeep => "toolbar menu exceeds the nesting limit",
+            Self::MissingExecutable => "toolbar executable action has no platform target",
+            Self::TooManyArguments => "toolbar executable action has too many arguments",
+            Self::TooManyItems => "toolbar exceeds the item limit",
+            Self::UnsupportedSchemaVersion => "toolbar schema version is unsupported",
+        };
+        formatter.write_str(message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(value: &str) -> ToolbarItemId {
+        ToolbarItemId::parse(value).unwrap()
+    }
+
+    fn command_button(value: &str) -> ToolbarItem {
+        ToolbarItem::Button {
+            id: id(value),
+            label: "Copy".to_string(),
+            icon: Some("copy".to_string()),
+            enabled: true,
+            action: ToolbarAction::TychoCommand {
+                command_id: "edit.copy".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn validates_a_recursive_versioned_toolbar() {
+        let config = ToolbarConfiguration {
+            schema_version: TOOLBAR_SCHEMA_VERSION,
+            enabled: true,
+            display_mode: ToolbarDisplayMode::IconOnly,
+            items: vec![ToolbarItem::Menu {
+                id: id("files"),
+                label: "Files".to_string(),
+                icon: Some("files".to_string()),
+                enabled: true,
+                children: vec![command_button("copy")],
+            }],
+        };
+
+        assert_eq!(config.validate(), Ok(()));
+        assert_eq!(
+            serde_json::to_value(config).unwrap()["items"][0]["kind"],
+            "menu"
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_ids_and_excessive_menu_depth() {
+        let duplicate = ToolbarConfiguration {
+            schema_version: TOOLBAR_SCHEMA_VERSION,
+            enabled: true,
+            display_mode: ToolbarDisplayMode::IconOnly,
+            items: vec![command_button("copy"), command_button("copy")],
+        };
+        assert_eq!(
+            duplicate.validate(),
+            Err(ToolbarContractError::DuplicateItemId)
+        );
+
+        let mut nested = command_button("leaf");
+        for depth in (1..=MAX_MENU_DEPTH + 1).rev() {
+            nested = ToolbarItem::Menu {
+                id: id(&format!("menu-{depth}")),
+                label: format!("Menu {depth}"),
+                icon: None,
+                enabled: true,
+                children: vec![nested],
+            };
+        }
+        let too_deep = ToolbarConfiguration {
+            schema_version: TOOLBAR_SCHEMA_VERSION,
+            enabled: true,
+            display_mode: ToolbarDisplayMode::IconAndLabel,
+            items: vec![nested],
+        };
+        assert_eq!(too_deep.validate(), Err(ToolbarContractError::MenuTooDeep));
+    }
+
+    #[test]
+    fn parses_scalar_fallbacks_and_literal_delimiters() {
+        let parsed = parse_template("open-$${literal}-${targetPath:-C:/}").unwrap();
+        assert_eq!(parsed.cardinality, TemplateCardinality::Scalar);
+        assert_eq!(
+            parsed.segments,
+            vec![
+                TemplateSegment::Literal("open-${literal}-".to_string()),
+                TemplateSegment::Variable {
+                    variable: TemplateVariable::TargetPath,
+                    fallback: Some("C:/".to_string()),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn requires_list_variables_to_fill_one_argument() {
+        let list = parse_template("${selectedPaths}").unwrap();
+        assert_eq!(list.cardinality, TemplateCardinality::List);
+        assert_eq!(
+            parse_template("--input=${selectedPaths}"),
+            Err(TemplateError::EmbeddedList)
+        );
+        assert_eq!(
+            parse_template("${selectedPaths:-none}"),
+            Err(TemplateError::ListFallback)
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_and_unclosed_variables() {
+        assert_eq!(
+            parse_template("${unknown}"),
+            Err(TemplateError::UnknownVariable)
+        );
+        assert_eq!(
+            parse_template("${activePath"),
+            Err(TemplateError::UnclosedVariable)
+        );
+    }
+
+    #[test]
+    fn validates_executable_templates_without_running_them() {
+        let config = ToolbarConfiguration {
+            schema_version: TOOLBAR_SCHEMA_VERSION,
+            enabled: true,
+            display_mode: ToolbarDisplayMode::IconAndLabel,
+            items: vec![ToolbarItem::Button {
+                id: id("open-selected"),
+                label: "Open selected".to_string(),
+                icon: None,
+                enabled: true,
+                action: ToolbarAction::Executable {
+                    executables: PlatformExecutables {
+                        windows: Some("C:/Tools/example.exe".to_string()),
+                        ..PlatformExecutables::default()
+                    },
+                    arguments: vec!["${selectedPaths}".to_string()],
+                    working_directory: Some("${activePath}".to_string()),
+                },
+            }],
+        };
+
+        assert_eq!(config.validate(), Ok(()));
+    }
+}

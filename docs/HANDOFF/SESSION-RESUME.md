@@ -187,15 +187,28 @@ Read these before a non-trivial change:
 
 ## Next Work
 
-**Unselected configurable-toolbar backlog (September 10):** A durable product
-and architecture brief now records the future Directory Opus-inspired
-application toolbar: custom buttons, dropdowns, nested menus, icon selection,
-explicit executable paths, and typed pane/selection template variables. The
-recommended first slice is declarative and launches structured argument arrays
-without an implicit shell. Lua is neither selected nor rejected; it requires a
-separate sandbox/security ADR and spike, and future MVP3 plugin commands remain
-the preferred extensibility path. This item is not the current implementation
-milestone. See [Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).
+**Selected Lua-first extension foundation (September 10):** ADR-026 now makes
+Lua 5.4 Tycho's native customization/plugin language, with the configurable
+application toolbar as its first proving surface. A cross-platform
+`tycho-lua-host` Phase 0 proof builds and passes focused unit/process tests for
+version/session negotiation, safe scalar evaluation, removed privileged and
+code-loading globals, malformed/oversized protocol recovery, sanitized errors,
+and script, memory, and instruction limits. A lazy Rust supervisor now owns
+bounded lifecycle, failed-child reaping, and fresh-session restart. Versioned
+contracts define validated identities, explicit capability grants, and
+generation-owned command/toolbar registrations, but expose no `tycho.*`
+capability. Toolbar schema version 1 now validates recursive typed actions,
+globally unique IDs, a 256-item cap, three menu levels, and parsed scalar/list
+templates without executing them. ADR-027 selects one migrated application
+toolbar, Rust-owned structured process execution, bounded output, and local
+non-exportable executable trust. The standalone test-only process probe verifies
+direct argv/cwd fidelity and bounded child kill/reap behavior, completing Phase 0.
+Next begin Phase 1 with pure schema normalization, legacy migration, and
+immutable tree edits; do not add privileged APIs. Declarative toolbar editing
+remains planned for non-coders, and Open VSX executable support remains a
+curated compatibility lane. See
+[MVP3](../MVP3/README.md) and
+[Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).
 
 **Cross-platform startup splash screen (August 17):** Implementation is ready
 for remaining macOS and Linux development/reduced-motion acceptance. Tauri now

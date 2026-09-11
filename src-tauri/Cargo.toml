@@ -19,6 +19,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "tycho-shell-host"
 path = "src/bin/tycho_shell_host.rs"
 
+[[bin]]
+name = "tycho-lua-host"
+path = "src/bin/tycho_lua_host.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 # Used only by build.rs on macOS to compile the target-gated AppKit bridge.
@@ -48,6 +52,9 @@ ureq = { version = "3.1", default-features = false, features = ["rustls", "platf
 # backend and skip the bzip2/zstd/lzma/aes C dependencies.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2"
+# ADR-026 spike: vendored Lua 5.4 runs only in the isolated tycho-lua-host
+# process. No Lua state is created inside the Tauri application process.
+mlua = { version = "0.12.1", features = ["lua54", "vendored"] }
 
 [target.'cfg(windows)'.dependencies]
 # Matches Tauri's Windows projection minor version and is only linked in

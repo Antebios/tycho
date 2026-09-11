@@ -38,6 +38,14 @@ bun run build               # production web build
 bun run build:tauri         # production desktop build
 ```
 
+The MVP3 Phase 0 process-fidelity probe is a standalone test fixture rather
+than an application binary target, so Tauri never packages it. Run its portable
+integration harness with:
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --test toolbar_process_spike
+```
+
 Application icons are generated from `src-tauri/icons/tycho-app-icon.svg` with:
 
 ```bash
@@ -107,11 +115,18 @@ Preferred:
 
 Preferred:
 
-- `@codingame/monaco-vscode-api` for VS Code API compatibility
+- Lua 5.4 through `mlua` for Tycho-native customization, subject to the
+	isolated-helper sandbox and resource-limit gates in ADR-026
+- `@codingame/monaco-vscode-api` for curated VS Code web-extension
+	compatibility
+- one Rust-owned capability kernel and normalized contribution model shared by
+	both runtime adapters
 
 Not preferred for MVP3 unless explicitly requested:
 
-- Designing a custom plugin host API from scratch
+- loading downloaded Lua into `tycho-tauri.exe`
+- exposing generic Tauri invocation or shell-command strings to plugins
+- claiming compatibility with untested Open VSX, Node, or native extensions
 
 ## Dependency Policy
 
@@ -189,8 +204,9 @@ The matrix below defines default package decisions by category.
 
 | Category | Preferred | Allowed | Avoid |
 |---|---|---|---|
-| Extension API compatibility | `@codingame/monaco-vscode-api` | curated compatibility shims around supported APIs | custom plugin host redesign as primary path |
-| Extension packaging | standard VS Code extension `package.json` model | internal allowlist/curation tooling | ad-hoc plugin manifest formats by default |
+| Tycho-native plugin runtime | isolated Lua 5.4 helper through `mlua` after security spike | none | in-process downloaded scripts, LuaJIT, native Lua modules |
+| Extension API compatibility | `@codingame/monaco-vscode-api` | curated compatibility shims around supported APIs | broad untested Open VSX compatibility claims |
+| Extension packaging | versioned Tycho manifest for Lua; standard VS Code manifest for VSIX | internal allowlist/curation tooling | presenting Lua plugins as VS Code extensions |
 
 ### Quality And Tooling
 

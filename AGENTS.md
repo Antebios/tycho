@@ -15,11 +15,15 @@ Vite, Bun, and Tailwind CSS for the desktop UI. Keep native capability behind
 small, typed Tauri IPC boundaries; keep frontend state in explicit Solid
 signals and stores.
 
-MVP1 and **MVP2: Base File Manager Hardening** are complete. No new
-implementation milestone is selected. The shell, filesystem tree, file lister,
-tabs, file operations, persistence, named workspace profiles, batch rename,
-Open With, and final accessibility/polish work are delivered. Do not start MVP3
-executable plugin-platform work unless the task explicitly requires it.
+MVP1 and **MVP2: Base File Manager Hardening** are complete. MVP3's Lua-first
+extension foundation is selected under ADR-026. The isolated `tycho-lua-host`
+Phase 0 proof, lazy Rust supervisor, and typed capability/contribution contract
+foundation are implemented. Toolbar schema version 1 and its typed template
+grammar are also implemented, and ADR-027 completes Phase 0's coexistence,
+process, and trust decisions. Capability enforcement, contribution broker,
+plugin loading, production process execution, and toolbar integration remain. Keep
+executable-extension work inside that selected scope and do not expose
+privileged APIs before their Rust-owned boundaries exist.
 
 ## Work Completed Recently
 
@@ -53,8 +57,9 @@ debugging detail.
 
 ## Deferred And Future Work
 
-1. Select and scope the next implementation effort from the roadmap. Future
-  File Lister enhancements are a separate workstream and do not reopen ADR-018.
+1. Continue the selected MVP3 Lua foundation with toolbar Phase 1 normalization,
+  legacy migration, and immutable tree edits. Future File Lister enhancements
+  are a separate workstream and do not reopen ADR-018.
 2. **Platform follow-up:** validate the experimental copy-only AppKit external
   drag-out bridge on a real Mac (Finder, desktop, editor, edge/Alt handoff,
   multi-file drag, and cancellation) before describing it as supported.

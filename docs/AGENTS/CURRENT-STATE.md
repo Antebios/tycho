@@ -2,9 +2,14 @@
 
 ## MVP1 Reality
 
-MVP1 and MVP2 (Base File Manager Hardening) are complete. No new implementation
-milestone is selected; see `docs/ROADMAP.md` and `docs/STATUS.md` before
-starting another workstream.
+MVP1 and MVP2 (Base File Manager Hardening) are complete. MVP3's Lua-first
+extension foundation is selected under ADR-026. The isolated helper proof is
+implemented with a lazy Rust supervisor and typed capability/contribution
+contracts. Toolbar schema version 1 and its typed template grammar are also
+implemented. ADR-027 and the standalone test-only process probe complete Phase
+0. The next slice is toolbar Phase 1 normalization, legacy migration, and
+immutable tree edits. See `docs/ROADMAP.md`, `docs/STATUS.md`, and
+`docs/HANDOFF/SESSION-RESUME.md` before continuing.
 
 ## Per-Tab Explorer Following (September 3, updated September 9, 2026)
 

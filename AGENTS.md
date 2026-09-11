@@ -57,8 +57,8 @@ debugging detail.
 
 ## Deferred And Future Work
 
-1. Continue the selected MVP3 Lua foundation with toolbar Phase 1 normalization,
-  legacy migration, and immutable tree edits. Future File Lister enhancements
+1. Continue the selected MVP3 Lua foundation with toolbar Phase 2 recursive menu
+  and overflow rendering. Future File Lister enhancements
   are a separate workstream and do not reopen ADR-018.
 2. **Platform follow-up:** validate the experimental copy-only AppKit external
   drag-out bridge on a real Mac (Finder, desktop, editor, edge/Alt handoff,

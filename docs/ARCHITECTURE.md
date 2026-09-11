@@ -165,7 +165,7 @@ context. Process execution is structured argv, never a shell string. Lua
 publishes command, toolbar, menu, and view metadata through a normalized broker;
 SolidJS alone owns rendering and accessible interaction.
 
-The current implementation remains a Phase 0 foundation. A Rust-owned lazy
+The native extension implementation remains a Phase 0 foundation. A Rust-owned lazy
 supervisor negotiates sessions, bounds response and shutdown waits, reaps failed
 children, and restarts the helper with a fresh session on the next operation.
 Language-neutral contracts define validated plugin/contribution identities,
@@ -184,9 +184,13 @@ may use `${variable:-literal}` fallbacks, `$${` escapes a literal delimiter, and
 list variables must occupy a complete argument. Validation performs no process
 execution and grants no capability.
 
-ADR-027 keeps this as an evolution of the single existing main toolbar. Phase 1
-migrates the flat command order and visibility settings into schema-v1 command
-buttons before the recursive model becomes authoritative. Rust later owns
+ADR-027 keeps this as an evolution of the single existing main toolbar. The
+Phase 1 frontend now normalizes the recursive schema, migrates the former flat
+command order and visibility settings once, and persists immutable tree edits
+per workspace profile. Settings owns a draft-based recursive editor with
+validation, synthetic template preview, duplicate, import/export, and reset.
+The current toolbar renderer intentionally consumes only top-level enabled
+Tycho-command buttons until Phase 2 adds recursive menus and overflow. Rust later owns
 template expansion and direct executable-plus-argv launch; imported executable
 actions remain disabled until a local, profile-scoped approval that is never
 exported. The Phase 0 process probe is a standalone Rust test fixture outside

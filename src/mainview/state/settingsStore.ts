@@ -47,11 +47,16 @@ import {
   moveFileListColumn,
 } from "../utils/fileListColumnsHelpers";
 import {
+  addMainToolbarItem,
   createDefaultMainToolbarConfig,
-  moveMainToolbarCommand,
-  toggleMainToolbarCommand,
-  type MainToolbarCommandId,
+  duplicateMainToolbarItem,
+  moveMainToolbarItem,
+  normalizeMainToolbarConfig,
+  removeMainToolbarItem,
+  updateMainToolbarItem,
+  type MainToolbarConfig,
   type MainToolbarDisplayMode,
+  type MainToolbarItem,
 } from "../utils/mainToolbarConfigHelpers";
 import {
   createDefaultWorkspaceToolbarConfig,
@@ -470,25 +475,58 @@ export const settingsStore = {
     persist();
   },
 
-  toggleMainToolbarCommand(commandId: MainToolbarCommandId) {
+  setMainToolbarConfig(config: MainToolbarConfig) {
+    setState({ mainToolbarConfig: normalizeMainToolbarConfig(config) });
+    persist();
+  },
+
+  addMainToolbarItem(parentId: string | null, item: MainToolbarItem) {
     setState({
-      mainToolbarConfig: toggleMainToolbarCommand(
+      mainToolbarConfig: addMainToolbarItem(state.mainToolbarConfig, parentId, item),
+    });
+    persist();
+  },
+
+  updateMainToolbarItem(
+    itemId: string,
+    updater: (item: MainToolbarItem) => MainToolbarItem,
+  ) {
+    setState({
+      mainToolbarConfig: updateMainToolbarItem(
         state.mainToolbarConfig,
-        commandId,
+        itemId,
+        updater,
       ),
     });
     persist();
   },
 
-  moveMainToolbarCommand(
-    commandId: MainToolbarCommandId,
-    direction: "up" | "down",
-  ) {
+  moveMainToolbarItem(itemId: string, direction: "up" | "down") {
     setState({
-      mainToolbarConfig: moveMainToolbarCommand(
+      mainToolbarConfig: moveMainToolbarItem(
         state.mainToolbarConfig,
-        commandId,
+        itemId,
         direction,
+      ),
+    });
+    persist();
+  },
+
+  duplicateMainToolbarItem(itemId: string) {
+    setState({
+      mainToolbarConfig: duplicateMainToolbarItem(
+        state.mainToolbarConfig,
+        itemId,
+      ),
+    });
+    persist();
+  },
+
+  removeMainToolbarItem(itemId: string) {
+    setState({
+      mainToolbarConfig: removeMainToolbarItem(
+        state.mainToolbarConfig,
+        itemId,
       ),
     });
     persist();

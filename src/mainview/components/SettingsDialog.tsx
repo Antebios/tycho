@@ -32,7 +32,6 @@ import {
   ACTIVITY_BAR_MODULE_META,
   resolveActivityBarIcon,
 } from "../utils/activityBarConfigHelpers";
-import { MAIN_TOOLBAR_COMMANDS } from "../utils/mainToolbarConfigHelpers";
 import {
   WORKSPACE_TOOLBAR_GROUPS,
   type WorkspaceToolbarGroupId,
@@ -76,6 +75,7 @@ import {
   type ExplorerSectionDropPosition,
 } from "../utils/explorerSectionConfigHelpers";
 import { TabGroupsSettings } from "./TabGroupsSettings";
+import { MainToolbarSettings } from "./MainToolbarSettings";
 
 /**
  * Settings dialog shell for MVP2. Currently hosts the "General" category
@@ -2039,112 +2039,7 @@ export function SettingsDialog(): JSX.Element | null {
               </Show>
 
               <Show when={activeCategory() === "mainToolbar"}>
-                <section class="settings-dialog-section">
-                  <h3 class="settings-dialog-section-title">Main Toolbar</h3>
-                  <p class="settings-dialog-hint">
-                    Choose which common commands appear below the menu bar and
-                    arrange them for your workflow. These preferences belong to
-                    the active workspace profile.
-                  </p>
-                  <label class="settings-dialog-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={settingsStore.state.mainToolbarConfig.enabled}
-                      onChange={(event) =>
-                        settingsStore.setMainToolbarEnabled(
-                          event.currentTarget.checked,
-                        )
-                      }
-                    />
-                    Show main toolbar
-                  </label>
-                  <label class="settings-dialog-field">
-                    <span>Button display</span>
-                    <Select
-                      ariaLabel="Main toolbar button display"
-                      value={settingsStore.state.mainToolbarConfig.displayMode}
-                      options={[
-                        { value: "icon-only", label: "Icons only" },
-                        { value: "icon-label", label: "Icons and labels" },
-                      ]}
-                      onChange={(value) =>
-                        settingsStore.setMainToolbarDisplayMode(
-                          value === "icon-label" ? "icon-label" : "icon-only",
-                        )
-                      }
-                    />
-                  </label>
-                  <div class="settings-dialog-activitybar-list">
-                    <For each={settingsStore.state.mainToolbarConfig.order}>
-                      {(commandId, index) => {
-                        const meta = MAIN_TOOLBAR_COMMANDS.find(
-                          (command) => command.id === commandId,
-                        );
-                        if (!meta) return null;
-                        const isHidden = () =>
-                          settingsStore.state.mainToolbarConfig.hidden.includes(
-                            commandId,
-                          );
-                        return (
-                          <div class="settings-dialog-activitybar-row settings-dialog-toolbar-row">
-                            <label class="settings-dialog-checkbox">
-                              <input
-                                type="checkbox"
-                                checked={!isHidden()}
-                                onChange={() =>
-                                  settingsStore.toggleMainToolbarCommand(
-                                    commandId,
-                                  )
-                                }
-                              />
-                              {meta.label}
-                            </label>
-                            <button
-                              type="button"
-                              class="settings-dialog-icon-btn"
-                              disabled={index() === 0}
-                              aria-label={`Move ${meta.label} up`}
-                              onClick={() =>
-                                settingsStore.moveMainToolbarCommand(
-                                  commandId,
-                                  "up",
-                                )
-                              }
-                            >
-                              <ProductIcon icon="arrow-up" />
-                            </button>
-                            <button
-                              type="button"
-                              class="settings-dialog-icon-btn"
-                              disabled={
-                                index() ===
-                                settingsStore.state.mainToolbarConfig.order
-                                  .length -
-                                  1
-                              }
-                              aria-label={`Move ${meta.label} down`}
-                              onClick={() =>
-                                settingsStore.moveMainToolbarCommand(
-                                  commandId,
-                                  "down",
-                                )
-                              }
-                            >
-                              <ProductIcon icon="arrow-down" />
-                            </button>
-                          </div>
-                        );
-                      }}
-                    </For>
-                  </div>
-                  <button
-                    type="button"
-                    class="settings-popover-more"
-                    onClick={() => settingsStore.resetMainToolbarConfig()}
-                  >
-                    Reset to Defaults
-                  </button>
-                </section>
+                <MainToolbarSettings />
               </Show>
 
               <Show when={activeCategory() === "statusBar"}>

@@ -139,7 +139,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog).toBeHidden();
   });
 
-  test("main toolbar configuration persists for the active profile", async ({
+  test("main toolbar editor validates and persists a schema-version 1 tree", async ({
     page,
   }) => {
     await page.goto("/");
@@ -152,22 +152,53 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
     await settings.getByRole("button", { name: "Main Toolbar" }).click();
+
     await settings.getByLabel("Main toolbar button display").click();
     await page.getByRole("option", { name: "Icons and labels" }).click();
-    await settings
-      .getByRole("checkbox", { name: "Delete", exact: true })
-      .setChecked(false);
+
+    const addToolbar = settings.getByRole("toolbar", { name: "Add toolbar item" });
+    await addToolbar.getByRole("button", { name: "Menu", exact: true }).click();
+    await expect(settings.getByRole("treeitem", { name: /New menu/ })).toBeVisible();
+    await addToolbar.getByRole("button", { name: "Button", exact: true }).click();
+    await expect(settings.getByRole("treeitem", { name: /New action/ })).toBeVisible();
+    await settings.getByLabel("Label").fill("Open active path");
+    await settings.getByLabel("Toolbar action target").click();
+    await page.getByRole("option", { name: "Executable" }).click();
+    await expect(settings.getByText("Choose at least one platform executable.")).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Apply Item Changes" })).toBeDisabled();
+
+    await settings.getByRole("textbox", { name: "Windows executable" }).fill("C:\\Tools\\open.exe");
+    await settings.getByLabel("Arguments, one per line").fill("${activePath");
+    await expect(settings.getByText("Argument 1: Template variable is not closed.")).toBeVisible();
+    await settings.getByLabel("Arguments, one per line").fill("${activePath}");
+    await settings.getByRole("button", { name: "Apply Item Changes" }).click();
+
+    await settings.getByRole("button", { name: "Export", exact: true }).click();
+    const exported = settings.getByLabel("Toolbar configuration JSON");
+    await expect(exported).toHaveValue(/"schemaVersion": 1/);
+    await expect(exported).toHaveValue(/"label": "Open active path"/);
+    await exported.fill('{"schemaVersion":1,"enabled":true,"displayMode":"iconOnly","items":[{"kind":"button","id":"broken","label":"","icon":null,"enabled":true,"action":{"kind":"tychoCommand","commandId":"file.refresh"}}]}');
+    await settings.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(settings.getByText("Import contains invalid or unsupported toolbar fields.")).toBeVisible();
+
     await settings.getByLabel("Close settings").click();
 
-    await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
-    await expect(
-      page.getByRole("button", { name: "Delete", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(9);
 
     await page.reload();
-    await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
-    await expect(
-      page.getByRole("button", { name: "Delete", exact: true }),
-    ).toHaveCount(0);
+    const persistedToolbar = await page.evaluate(() => {
+      const settings = JSON.parse(localStorage.getItem("tycho:settings") ?? "{}");
+      return settings.mainToolbarConfig;
+    });
+    expect(persistedToolbar.schemaVersion).toBe(1);
+    expect(persistedToolbar.displayMode).toBe("iconAndLabel");
+    expect(persistedToolbar.items.at(-1).children[0]).toMatchObject({
+      label: "Open active path",
+      action: {
+        kind: "executable",
+        executables: { windows: "C:\\Tools\\open.exe" },
+        arguments: ["${activePath}"],
+      },
+    });
   });
 });

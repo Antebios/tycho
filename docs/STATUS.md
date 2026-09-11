@@ -25,9 +25,17 @@
   bounded child kill/reap behavior. ADR-027 selects one migrated application toolbar,
   Rust-owned direct process execution, bounded output, and local non-exportable
   executable trust. Phase 0 is complete and strict focused Clippy is clean.
-  This remains non-user-facing: `tycho.*` APIs, grant enforcement at privileged
-  boundaries, plugin loading, contribution brokering, packaging validation,
-  production process execution, and toolbar rendering remain unimplemented.
+  Phase 1 is also complete: legacy flat settings migrate once into the
+  profile-owned schema-v1 tree, pure immutable edits preserve its constraints,
+  and Settings now provides recursive structure editing, action configuration,
+  executable selection, live validation and synthetic template preview,
+  duplicate, JSON import/export, and reset. The existing toolbar renders only
+  top-level Tycho-command buttons until Phase 2. Focused validation passes 78
+  frontend model/settings/profile tests and 9 deterministic Edge workflows;
+  TypeScript, 201 Rust tests, strict Clippy, the production web build, and full
+  MSI/NSIS packaging also pass. `tycho.*` APIs, grant enforcement at privileged
+  boundaries, plugin loading, contribution brokering, recursive toolbar
+  rendering, and production process execution remain unimplemented.
   Open VSX themes stay declarative-only while executable compatibility is
   separately gated.
 

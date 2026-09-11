@@ -642,8 +642,15 @@ and asks you to reopen the menu.
 A configurable row of command buttons. Each button's tooltip shows its label and
 keybinding. Right-click an empty area of the toolbar and choose **Hide Main
 Toolbar**. To show it again, use **View → Layout → Toggle Main Toolbar** or
-open **Settings → Main Toolbar**, where you can also choose which commands
-appear, their order, and whether buttons include labels.
+open **Settings → Main Toolbar**. The editor can add, nest, reorder, duplicate,
+and remove buttons, menus, and separators; edit labels and product-icon IDs;
+and configure Tycho-command, executable, or plugin-command targets. Executable
+arguments and working directories support the displayed template variables and
+are previewed without running the program. Item edits remain drafts until
+**Apply Item Changes** succeeds. The same page exports/imports schema-v1 JSON
+and resets the toolbar. Until the next rendering phase, the application toolbar
+shows only enabled top-level Tycho-command buttons; configured menus and other
+action kinds remain stored but inactive.
 
 ---
 

@@ -1,11 +1,12 @@
 # Configurable Application Toolbar
 
-> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 0 COMPLETE
+> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 1 COMPLETE
 >
 > ADR-026 selects Lua as Tycho's native customization language. The isolated
 > runtime proof, lazy supervisor, capability/contribution contract foundation,
-> and toolbar schema/template grammar are implemented; broker, editor,
-> capability enforcement, and user-facing script loading remain unimplemented.
+> toolbar schema/template grammar, and profile-owned recursive editor are
+> implemented; broker, recursive rendering, capability enforcement, and
+> user-facing script loading remain unimplemented.
 
 ## Goal
 
@@ -195,7 +196,7 @@ for missing commands, icons, executables, or plugins.
 | Phase | Status | Current Evidence / Next Gate |
 | --- | --- | --- |
 | 0. Contract And Risk Spikes | ✅ Complete | Lua host, supervisor, contracts, schema/grammar, single-toolbar migration decision, process fidelity probe, and ADR-027 are complete |
-| 1. Configuration Model And Editor | ⬜ Not started | Requires the Phase 0 schema and contribution contracts |
+| 1. Configuration Model And Editor | ✅ Complete | Schema-v1 normalization, legacy migration, immutable tree edits, profile persistence, validation/preview, and the Settings editor pass focused unit and Edge acceptance |
 | 2. Toolbar And Menu Rendering | ⬜ Not started | Requires the normalized configuration model and broker |
 | 3. Native Executable Actions | ⬜ Not started | Requires the process/template ADR and Rust execution contract |
 | 4. Persistence And Hardening | ⬜ Not started | Requires the configuration, rendering, and executable-action slices |
@@ -221,10 +222,10 @@ recorded in `docs/STATUS.md`.
 
 ### Phase 1: Configuration Model And Editor
 
-- [ ] Add pure normalization, immutable tree-edit operations, and schema migration.
-- [ ] Add a Settings editor for structure, labels, icons, action targets,
+- [x] Add pure normalization, immutable tree-edit operations, and schema migration.
+- [x] Add a Settings editor for structure, labels, icons, action targets,
   executable selection, argument arrays, and working directory.
-- [ ] Provide preview, validation, duplicate, import/export, and reset behavior.
+- [x] Provide preview, validation, duplicate, import/export, and reset behavior.
 
 ### Phase 2: Toolbar And Menu Rendering
 

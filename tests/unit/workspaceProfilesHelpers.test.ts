@@ -473,6 +473,31 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
       order: ["trash", "places", "recent"],
       hidden: ["recent"],
     };
+    settings.mainToolbarConfig = {
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconAndLabel",
+      items: [{
+        kind: "menu",
+        id: "custom.tools",
+        label: "Tools",
+        icon: "tools",
+        enabled: true,
+        children: [{
+          kind: "button",
+          id: "custom.tools.open",
+          label: "Open",
+          icon: "go-to-file",
+          enabled: true,
+          action: {
+            kind: "executable",
+            executables: { windows: "C:\\Tools\\open.exe" },
+            arguments: ["${activePath}"],
+            workingDirectory: "${sourcePath}",
+          },
+        }],
+      }],
+    };
     const created = setProfileSettings(withAppearance, "Docs Focus", settings);
 
     const exported = serializeProfileForExport(created.profiles["Docs Focus"]!);
@@ -489,6 +514,9 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
       order: ["trash", "places", "recent"],
       hidden: ["recent"],
     });
+    expect(parsed?.settingsSnapshot.mainToolbarConfig).toEqual(
+      settings.mainToolbarConfig,
+    );
   });
 
   it("migrates an imported legacy profile into tab-owned presentation", () => {

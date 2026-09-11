@@ -204,7 +204,7 @@ export interface SettingsSnapshot {
    * hide/unhide, reorder, and icon override.
    */
   activityBarConfig: ActivityBarConfig;
-  /** Main-toolbar visibility, command selection, ordering, and display mode. */
+  /** Profile-owned schema-v1 toolbar tree, actions, visibility, and display mode. */
   mainToolbarConfig: MainToolbarConfig;
   /**
    * Shell-level workspace display toolbar above both File Listers: Control

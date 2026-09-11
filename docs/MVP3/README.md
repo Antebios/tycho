@@ -360,6 +360,7 @@ Same triggers as VS Code:
 - ✅ A lazy Rust supervisor provides bounded lifecycle, restart, and shutdown containment.
 - ✅ Versioned contract types define validated identities, explicit grants, and generation-owned contributions.
 - ✅ Toolbar schema version 1 and its typed template grammar validate recursive items, bounded menus, scalar fallbacks, escaping, and list-argument cardinality without execution.
+- ✅ The frontend migrates legacy flat toolbar settings into schema version 1, persists the recursive tree per profile, and provides immutable editing, validation, synthetic preview, duplicate, import/export, and reset workflows.
 - ✅ ADR-027 selects one migrated toolbar plus Rust-owned structured execution and local, non-exportable executable trust.
 - ✅ A standalone test-only process probe preserves argument/cwd boundaries and proves bounded direct-child cancellation without a shell.
 

@@ -3792,6 +3792,160 @@ html[data-density="spacious"] {
   grid-template-columns: minmax(0, 1fr) 22px 22px;
 }
 
+.settings-toolbar-general,
+.settings-toolbar-actions,
+.settings-toolbar-inspector-heading,
+.settings-toolbar-icon-preview,
+.settings-toolbar-executable-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-toolbar-general {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.settings-toolbar-general .settings-dialog-field {
+  min-width: 180px;
+}
+
+.settings-toolbar-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(280px, 1.1fr);
+  gap: 14px;
+  margin-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  padding: 12px 0;
+}
+
+.settings-toolbar-actions {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.settings-toolbar-actions .settings-dialog-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.settings-toolbar-actions .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.settings-toolbar-tree {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-toolbar-tree-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 22px 22px;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 25%, transparent);
+  cursor: pointer;
+}
+
+.settings-toolbar-tree-row:hover,
+.settings-toolbar-tree-row.is-selected {
+  background: color-mix(in srgb, var(--on-surface) 7%, transparent);
+}
+
+.settings-toolbar-tree-row.is-selected {
+  box-shadow: inset 2px 0 var(--primary);
+}
+
+.settings-toolbar-tree-kind {
+  color: var(--on-surface-variant);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.settings-toolbar-tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.settings-toolbar-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  border-left: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  padding-left: 14px;
+}
+
+.settings-toolbar-inspector-heading {
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.settings-toolbar-icon-preview,
+.settings-toolbar-preview,
+.settings-toolbar-error {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.settings-toolbar-executable-row {
+  align-items: end;
+}
+
+.settings-toolbar-executable-row .settings-dialog-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-toolbar-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+}
+
+.settings-toolbar-preview code {
+  overflow-wrap: anywhere;
+  color: var(--on-surface);
+}
+
+.settings-toolbar-error {
+  margin: 0;
+  color: var(--dpu-red);
+}
+
+.settings-toolbar-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.settings-toolbar-transfer textarea {
+  min-height: 112px;
+  font-family: var(--font-mono);
+}
+
+@container (max-width: 620px) {
+  .settings-toolbar-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-toolbar-inspector {
+    border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+    border-left: none;
+    padding-top: 12px;
+    padding-left: 0;
+  }
+}
+
 .settings-dialog-explorer-row {
   position: relative;
   grid-template-columns: 22px minmax(0, 1fr) 22px 22px;

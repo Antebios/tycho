@@ -1,22 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
+  addMainToolbarItem,
   createDefaultMainToolbarConfig,
-  moveMainToolbarCommand,
+  duplicateMainToolbarItem,
+  isValidMainToolbarConfig,
+  moveMainToolbarItem,
   normalizeMainToolbarConfig,
-  toggleMainToolbarCommand,
-  visibleMainToolbarCommands,
+  removeMainToolbarItem,
+  updateMainToolbarItem,
+  validateMainToolbarConfig,
 } from "../../src/mainview/utils/mainToolbarConfigHelpers";
 
 describe("mainToolbarConfigHelpers", () => {
   it("uses every supported command in the default visible order", () => {
     const config = createDefaultMainToolbarConfig();
 
+    expect(config.schemaVersion).toBe(1);
     expect(config.enabled).toBe(true);
-    expect(config.displayMode).toBe("icon-only");
-    expect(visibleMainToolbarCommands(config)).toEqual(config.order);
+    expect(config.displayMode).toBe("iconOnly");
+    expect(config.items.map((item) => item.kind)).toEqual(
+      Array(config.items.length).fill("button"),
+    );
   });
 
-  it("normalizes malformed configs while retaining every known command", () => {
+  it("migrates the legacy flat config once without restoring hidden commands", () => {
     const normalized = normalizeMainToolbarConfig({
       enabled: false,
       displayMode: "icon-label",
@@ -24,32 +31,188 @@ describe("mainToolbarConfigHelpers", () => {
       hidden: ["edit.delete", "bad", "edit.delete"],
     });
 
-    expect(normalized).toMatchObject({
-      enabled: false,
-      displayMode: "icon-label",
-      hidden: ["edit.delete"],
+    expect(normalized.schemaVersion).toBe(1);
+    expect(normalized.displayMode).toBe("iconAndLabel");
+    expect(normalized.items[0]).toMatchObject({
+      kind: "button",
+      label: "Copy",
+      action: { kind: "tychoCommand", commandId: "edit.copy" },
     });
-    expect(normalized.order.slice(0, 2)).toEqual(["edit.copy", "file.newFile"]);
-    expect(normalized.order).toHaveLength(
-      createDefaultMainToolbarConfig().order.length,
-    );
+    expect(
+      normalized.items.some(
+        (item) =>
+          item.kind === "button" &&
+          item.action.kind === "tychoCommand" &&
+          item.action.commandId === "edit.delete",
+      ),
+    ).toBe(false);
+    expect(normalizeMainToolbarConfig(normalized)).toEqual(normalized);
   });
 
-  it("hides and restores commands without losing their place", () => {
-    const initial = createDefaultMainToolbarConfig();
-    const hidden = toggleMainToolbarCommand(initial, "edit.delete");
+  it("normalizes recursive schema values and drops invalid branches", () => {
+    const normalized = normalizeMainToolbarConfig({
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconAndLabel",
+      items: [
+        {
+          kind: "menu",
+          id: "tools",
+          label: "Tools",
+          icon: "tools",
+          enabled: true,
+          children: [
+            {
+              kind: "separator",
+              id: "tools.separator",
+            },
+            {
+              kind: "button",
+              id: "tools.plugin",
+              label: "Plugin action",
+              icon: null,
+              enabled: false,
+              action: {
+                kind: "pluginCommand",
+                commandId: "sample.format",
+              },
+            },
+          ],
+        },
+        { kind: "separator", id: "tools.separator" },
+      ],
+    });
 
-    expect(visibleMainToolbarCommands(hidden)).not.toContain("edit.delete");
-    expect(toggleMainToolbarCommand(hidden, "edit.delete").order).toEqual(
-      initial.order,
-    );
+    expect(normalized.items).toHaveLength(1);
+    expect(normalized.items[0]).toMatchObject({
+      kind: "menu",
+      children: [{ kind: "separator" }, { kind: "button", enabled: false }],
+    });
+    expect(validateMainToolbarConfig(normalized)).toEqual([]);
   });
 
-  it("moves commands within bounds", () => {
-    const initial = createDefaultMainToolbarConfig();
-    const moved = moveMainToolbarCommand(initial, "file.newFolder", "up");
+  it("validates exact imported structure independent of property order", () => {
+    const config = createDefaultMainToolbarConfig();
+    const reordered = {
+      items: config.items,
+      displayMode: config.displayMode,
+      enabled: config.enabled,
+      schemaVersion: config.schemaVersion,
+    };
 
-    expect(moved.order.slice(0, 2)).toEqual(["file.newFolder", "file.newFile"]);
-    expect(moveMainToolbarCommand(initial, "file.newFile", "up")).toBe(initial);
+    expect(isValidMainToolbarConfig(reordered)).toBe(true);
+    expect(isValidMainToolbarConfig({ ...reordered, unsupported: true })).toBe(false);
+  });
+
+  it("adds, updates, moves, duplicates, and removes nested items immutably", () => {
+    const initial = createDefaultMainToolbarConfig();
+    const withMenu = addMainToolbarItem(initial, null, {
+      kind: "menu",
+      id: "custom",
+      label: "Custom",
+      icon: "tools",
+      enabled: true,
+      children: [],
+    });
+    const withChild = addMainToolbarItem(withMenu, "custom", {
+      kind: "separator",
+      id: "custom.separator",
+    });
+    const updated = updateMainToolbarItem(withChild, "custom", (item) =>
+      item.kind === "menu" ? { ...item, label: "Utilities" } : item,
+    );
+    const duplicated = duplicateMainToolbarItem(updated, "custom");
+    const duplicate = duplicated.items.at(-1);
+
+    expect(initial.items).toHaveLength(9);
+    expect(updated.items.at(-1)).toMatchObject({
+      kind: "menu",
+      label: "Utilities",
+      children: [{ id: "custom.separator" }],
+    });
+    expect(duplicate).toMatchObject({ kind: "menu", label: "Utilities copy" });
+    expect(duplicate?.id).not.toBe("custom");
+    expect(
+      duplicate?.kind === "menu" ? duplicate.children[0].id : undefined,
+    ).not.toBe("custom.separator");
+
+    const moved = moveMainToolbarItem(duplicated, duplicate!.id, "up");
+    expect(moved.items.at(-2)?.id).toBe(duplicate!.id);
+    expect(removeMainToolbarItem(moved, "custom").items).toHaveLength(10);
+  });
+
+  it("rejects additions beyond three menu levels", () => {
+    const config = normalizeMainToolbarConfig({
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconOnly",
+      items: [
+        {
+          kind: "menu",
+          id: "one",
+          label: "One",
+          icon: null,
+          enabled: true,
+          children: [
+            {
+              kind: "menu",
+              id: "two",
+              label: "Two",
+              icon: null,
+              enabled: true,
+              children: [
+                {
+                  kind: "menu",
+                  id: "three",
+                  label: "Three",
+                  icon: null,
+                  enabled: true,
+                  children: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const unchanged = addMainToolbarItem(config, "three", {
+      kind: "separator",
+      id: "too.deep",
+    });
+
+    expect(unchanged).toBe(config);
+    expect(validateMainToolbarConfig(config)).toEqual([]);
+  });
+
+  it("reports invalid executable templates without mutating the configuration", () => {
+    const initial = createDefaultMainToolbarConfig();
+    const invalidItem = {
+      kind: "button",
+      id: "run.tool",
+      label: "Run tool",
+      icon: "tools",
+      enabled: true,
+      action: {
+        kind: "executable",
+        executables: { windows: "C:\\Tools\\tool.exe" },
+        arguments: ["prefix-${selectedPaths}"],
+        workingDirectory: "${selectedPaths}",
+      },
+    } as const;
+    const config = {
+      ...initial,
+      items: [...initial.items, invalidItem],
+    };
+
+    expect(validateMainToolbarConfig(config)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ itemId: "run.tool", field: "arguments" }),
+        expect.objectContaining({
+          itemId: "run.tool",
+          field: "workingDirectory",
+        }),
+      ]),
+    );
+    expect(addMainToolbarItem(initial, null, invalidItem)).toBe(initial);
   });
 });

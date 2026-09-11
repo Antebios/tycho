@@ -1,14 +1,20 @@
 import type { ProductIconId } from "./productIconIds";
 
+export const MAIN_TOOLBAR_SCHEMA_VERSION = 1 as const;
+export const MAX_MAIN_TOOLBAR_ITEMS = 256;
+export const MAX_MAIN_TOOLBAR_MENU_DEPTH = 3;
+const IDENTIFIER_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+const TEMPLATE_VARIABLES = new Map<string, "scalar" | "list">([
+  ["activePath", "scalar"], ["sourcePath", "scalar"],
+  ["targetPath", "scalar"], ["selectedPath", "scalar"],
+  ["selectedPaths", "list"], ["selectedName", "scalar"],
+  ["selectedNames", "list"], ["selectionCount", "scalar"],
+  ["workspaceName", "scalar"], ["modifierKeys", "list"],
+]);
+
 export type MainToolbarCommandId =
-  | "file.newFile"
-  | "file.newFolder"
-  | "file.refresh"
-  | "edit.rename"
-  | "edit.delete"
-  | "edit.copy"
-  | "edit.cut"
-  | "edit.paste"
+  | "file.newFile" | "file.newFolder" | "file.refresh" | "edit.rename"
+  | "edit.delete" | "edit.copy" | "edit.cut" | "edit.paste"
   | "view.toggleSplit";
 
 export interface MainToolbarCommandMeta {
@@ -29,39 +35,74 @@ export const MAIN_TOOLBAR_COMMANDS = [
   { id: "view.toggleSplit", label: "Toggle Split", icon: "split-vertical" },
 ] as const satisfies readonly MainToolbarCommandMeta[];
 
-export type MainToolbarDisplayMode = "icon-only" | "icon-label";
-
+export type MainToolbarDisplayMode = "iconOnly" | "iconAndLabel";
+export interface MainToolbarPlatformExecutables {
+  windows?: string;
+  linux?: string;
+  macos?: string;
+}
+export type MainToolbarAction =
+  | { kind: "tychoCommand"; commandId: string }
+  | { kind: "executable"; executables: MainToolbarPlatformExecutables; arguments: string[]; workingDirectory: string | null }
+  | { kind: "pluginCommand"; commandId: string };
+export interface MainToolbarButtonItem {
+  kind: "button";
+  id: string;
+  label: string;
+  icon: string | null;
+  enabled: boolean;
+  action: MainToolbarAction;
+}
+export interface MainToolbarMenuItem {
+  kind: "menu";
+  id: string;
+  label: string;
+  icon: string | null;
+  enabled: boolean;
+  children: MainToolbarItem[];
+}
+export interface MainToolbarSeparatorItem { kind: "separator"; id: string }
+export type MainToolbarItem = MainToolbarButtonItem | MainToolbarMenuItem | MainToolbarSeparatorItem;
 export interface MainToolbarConfig {
+  schemaVersion: typeof MAIN_TOOLBAR_SCHEMA_VERSION;
   enabled: boolean;
   displayMode: MainToolbarDisplayMode;
-  /** Full ordering, including hidden commands, so a re-enabled control returns in place. */
-  order: MainToolbarCommandId[];
-  hidden: MainToolbarCommandId[];
+  items: MainToolbarItem[];
+}
+export interface MainToolbarValidationIssue {
+  itemId: string | null;
+  field: string;
+  message: string;
+}
+
+function commandItem(command: MainToolbarCommandMeta): MainToolbarButtonItem {
+  return {
+    kind: "button", id: `command.${command.id}`, label: command.label,
+    icon: command.icon, enabled: true,
+    action: { kind: "tychoCommand", commandId: command.id },
+  };
 }
 
 export function createDefaultMainToolbarConfig(): MainToolbarConfig {
   return {
+    schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
     enabled: true,
-    displayMode: "icon-only",
-    order: MAIN_TOOLBAR_COMMANDS.map((command) => command.id),
-    hidden: [],
+    displayMode: "iconOnly",
+    items: MAIN_TOOLBAR_COMMANDS.map(commandItem),
   };
 }
 
-function isMainToolbarCommandId(value: unknown): value is MainToolbarCommandId {
-  return (
-    typeof value === "string" &&
-    MAIN_TOOLBAR_COMMANDS.some((command) => command.id === value)
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-export function normalizeMainToolbarConfig(value: unknown): MainToolbarConfig {
-  const fallback = createDefaultMainToolbarConfig();
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return fallback;
-  }
+function isMainToolbarCommandId(value: unknown): value is MainToolbarCommandId {
+  return typeof value === "string" && MAIN_TOOLBAR_COMMANDS.some((command) => command.id === value);
+}
 
-  const candidate = value as Partial<MainToolbarConfig>;
+function migrateLegacyMainToolbarConfig(candidate: Record<string, unknown>): MainToolbarConfig {
+  const fallback = createDefaultMainToolbarConfig();
+  const hidden = new Set(Array.isArray(candidate.hidden) ? candidate.hidden.filter(isMainToolbarCommandId) : []);
   const seen = new Set<MainToolbarCommandId>();
   const order: MainToolbarCommandId[] = [];
   if (Array.isArray(candidate.order)) {
@@ -72,61 +113,298 @@ export function normalizeMainToolbarConfig(value: unknown): MainToolbarConfig {
       }
     }
   }
-  for (const command of MAIN_TOOLBAR_COMMANDS) {
-    if (!seen.has(command.id)) order.push(command.id);
-  }
+  for (const command of MAIN_TOOLBAR_COMMANDS) if (!seen.has(command.id)) order.push(command.id);
+  return {
+    schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
+    enabled: typeof candidate.enabled === "boolean" ? candidate.enabled : fallback.enabled,
+    displayMode: candidate.displayMode === "icon-label" ? "iconAndLabel" : "iconOnly",
+    items: order.filter((id) => !hidden.has(id)).map((id) => commandItem(MAIN_TOOLBAR_COMMANDS.find((command) => command.id === id)!)),
+  };
+}
 
-  const hidden = Array.isArray(candidate.hidden)
-    ? [...new Set(candidate.hidden.filter(isMainToolbarCommandId))]
+function normalizeIcon(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null;
+  return typeof value === "string" && IDENTIFIER_PATTERN.test(value) ? value : undefined;
+}
+
+function normalizeAction(value: unknown): MainToolbarAction | null {
+  if (!isRecord(value) || typeof value.kind !== "string") return null;
+  if (value.kind === "tychoCommand" || value.kind === "pluginCommand") {
+    return typeof value.commandId === "string" && IDENTIFIER_PATTERN.test(value.commandId)
+      ? { kind: value.kind, commandId: value.commandId }
+      : null;
+  }
+  if (value.kind !== "executable" || !isRecord(value.executables)) return null;
+  const executables: MainToolbarPlatformExecutables = {};
+  for (const platform of ["windows", "linux", "macos"] as const) {
+    const path = value.executables[platform];
+    if (typeof path === "string" && path.length > 0 && path.length <= 32 * 1024 && !/\p{Cc}/u.test(path)) executables[platform] = path;
+  }
+  if (Object.keys(executables).length === 0) return null;
+  const argumentsValue = Array.isArray(value.arguments)
+    ? value.arguments.filter((argument): argument is string => typeof argument === "string" && argument.length <= 4 * 1024)
     : [];
-
-  return {
-    enabled:
-      typeof candidate.enabled === "boolean"
-        ? candidate.enabled
-        : fallback.enabled,
-    displayMode:
-      candidate.displayMode === "icon-label" ||
-      candidate.displayMode === "icon-only"
-        ? candidate.displayMode
-        : fallback.displayMode,
-    order,
-    hidden,
-  };
+  if (argumentsValue.length > 128) return null;
+  const workingDirectory = value.workingDirectory === null || value.workingDirectory === undefined
+    ? null
+    : typeof value.workingDirectory === "string" && value.workingDirectory.length <= 4 * 1024
+      ? value.workingDirectory
+      : null;
+  return { kind: "executable", executables, arguments: argumentsValue, workingDirectory };
 }
 
-export function visibleMainToolbarCommands(
-  config: MainToolbarConfig,
-): MainToolbarCommandId[] {
-  const hidden = new Set(config.hidden);
-  return config.order.filter((commandId) => !hidden.has(commandId));
-}
-
-export function toggleMainToolbarCommand(
-  config: MainToolbarConfig,
-  commandId: MainToolbarCommandId,
-): MainToolbarConfig {
-  const isHidden = config.hidden.includes(commandId);
-  return {
-    ...config,
-    hidden: isHidden
-      ? config.hidden.filter((id) => id !== commandId)
-      : [...config.hidden, commandId],
-  };
-}
-
-export function moveMainToolbarCommand(
-  config: MainToolbarConfig,
-  commandId: MainToolbarCommandId,
-  direction: "up" | "down",
-): MainToolbarConfig {
-  const index = config.order.indexOf(commandId);
-  const targetIndex = direction === "up" ? index - 1 : index + 1;
-  if (index < 0 || targetIndex < 0 || targetIndex >= config.order.length) {
-    return config;
+function normalizeItems(values: unknown[], menuDepth: number, seenIds: Set<string>, count: { value: number }): MainToolbarItem[] {
+  const items: MainToolbarItem[] = [];
+  for (const value of values) {
+    if (count.value >= MAX_MAIN_TOOLBAR_ITEMS || !isRecord(value)) break;
+    const id = value.id;
+    if (typeof id !== "string" || !IDENTIFIER_PATTERN.test(id) || seenIds.has(id)) continue;
+    if (value.kind === "separator") {
+      seenIds.add(id); count.value += 1; items.push({ kind: "separator", id }); continue;
+    }
+    const icon = normalizeIcon(value.icon);
+    if ((value.kind !== "button" && value.kind !== "menu") || typeof value.label !== "string" || value.label.length === 0 || value.label.length > 256 || /\p{Cc}/u.test(value.label) || icon === undefined) continue;
+    if (value.kind === "button") {
+      const action = normalizeAction(value.action);
+      if (!action) continue;
+      seenIds.add(id); count.value += 1;
+      items.push({ kind: "button", id, label: value.label, icon, enabled: value.enabled !== false, action });
+      continue;
+    }
+    if (menuDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH || !Array.isArray(value.children)) continue;
+    seenIds.add(id); count.value += 1;
+    items.push({ kind: "menu", id, label: value.label, icon, enabled: value.enabled !== false, children: normalizeItems(value.children, menuDepth + 1, seenIds, count) });
   }
+  return items;
+}
 
-  const order = [...config.order];
-  [order[index], order[targetIndex]] = [order[targetIndex], order[index]];
-  return { ...config, order };
+export function normalizeMainToolbarConfig(value: unknown): MainToolbarConfig {
+  if (!isRecord(value)) return createDefaultMainToolbarConfig();
+  if (value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION) return migrateLegacyMainToolbarConfig(value);
+  return {
+    schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
+    enabled: typeof value.enabled === "boolean" ? value.enabled : true,
+    displayMode: value.displayMode === "iconAndLabel" ? "iconAndLabel" : "iconOnly",
+    items: Array.isArray(value.items) ? normalizeItems(value.items, 0, new Set(), { value: 0 }) : [],
+  };
+}
+
+function hasExactStructure(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((value, index) => hasExactStructure(value, right[index]));
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && hasExactStructure(left[key], right[key]));
+}
+
+export function isValidMainToolbarConfig(value: unknown): value is MainToolbarConfig {
+  if (!isRecord(value) || value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION) return false;
+  const normalized = normalizeMainToolbarConfig(value);
+  return hasExactStructure(value, normalized) && validateMainToolbarConfig(normalized).length === 0;
+}
+
+function mapItems(items: MainToolbarItem[], itemId: string, mapper: (item: MainToolbarItem) => MainToolbarItem | null): { items: MainToolbarItem[]; changed: boolean } {
+  let changed = false;
+  const next: MainToolbarItem[] = [];
+  for (const item of items) {
+    if (item.id === itemId) {
+      const mapped = mapper(item);
+      if (mapped) next.push(mapped);
+      changed = true;
+    } else if (item.kind === "menu") {
+      const nested = mapItems(item.children, itemId, mapper);
+      next.push(nested.changed ? { ...item, children: nested.items } : item);
+      changed ||= nested.changed;
+    } else next.push(item);
+  }
+  return { items: changed ? next : items, changed };
+}
+
+export function updateMainToolbarItem(config: MainToolbarConfig, itemId: string, updater: (item: MainToolbarItem) => MainToolbarItem): MainToolbarConfig {
+  const result = mapItems(config.items, itemId, updater);
+  if (!result.changed) return config;
+  const candidate = { ...config, items: result.items };
+  return validateMainToolbarConfig(candidate).length === 0 ? candidate : config;
+}
+
+export function removeMainToolbarItem(config: MainToolbarConfig, itemId: string): MainToolbarConfig {
+  const result = mapItems(config.items, itemId, () => null);
+  return result.changed ? { ...config, items: result.items } : config;
+}
+
+function findItemDepth(items: MainToolbarItem[], itemId: string, depth = 0): number | null {
+  for (const item of items) {
+    if (item.id === itemId) return depth;
+    if (item.kind === "menu") {
+      const nested = findItemDepth(item.children, itemId, depth + 1);
+      if (nested !== null) return nested;
+    }
+  }
+  return null;
+}
+
+export function addMainToolbarItem(config: MainToolbarConfig, parentId: string | null, item: MainToolbarItem): MainToolbarConfig {
+  const parentDepth = parentId === null ? -1 : findItemDepth(config.items, parentId);
+  if (parentId !== null && (parentDepth === null || parentDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH - 1)) return config;
+  const rawItems = parentId === null
+    ? [...config.items, item]
+    : mapItems(config.items, parentId, (parent) => parent.kind === "menu" ? { ...parent, children: [...parent.children, item] } : parent).items;
+  const candidate = normalizeMainToolbarConfig({ ...config, items: rawItems });
+  return validateMainToolbarConfig(candidate).length === 0 && JSON.stringify(candidate.items) !== JSON.stringify(config.items) ? candidate : config;
+}
+
+function moveInTree(items: MainToolbarItem[], itemId: string, direction: "up" | "down"): { items: MainToolbarItem[]; changed: boolean } {
+  const index = items.findIndex((item) => item.id === itemId);
+  if (index >= 0) {
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= items.length) return { items, changed: false };
+    const next = [...items]; [next[index], next[target]] = [next[target], next[index]];
+    return { items: next, changed: true };
+  }
+  for (let cursor = 0; cursor < items.length; cursor += 1) {
+    const item = items[cursor];
+    if (item.kind !== "menu") continue;
+    const nested = moveInTree(item.children, itemId, direction);
+    if (nested.changed) {
+      const next = [...items]; next[cursor] = { ...item, children: nested.items };
+      return { items: next, changed: true };
+    }
+  }
+  return { items, changed: false };
+}
+
+export function moveMainToolbarItem(config: MainToolbarConfig, itemId: string, direction: "up" | "down"): MainToolbarConfig {
+  const result = moveInTree(config.items, itemId, direction);
+  return result.changed ? { ...config, items: result.items } : config;
+}
+
+function collectIds(items: MainToolbarItem[], ids = new Set<string>()): Set<string> {
+  for (const item of items) {
+    ids.add(item.id);
+    if (item.kind === "menu") collectIds(item.children, ids);
+  }
+  return ids;
+}
+
+function uniqueId(base: string, ids: Set<string>): string {
+  let suffix = 2;
+  let candidate = `${base}.copy`;
+  while (ids.has(candidate)) candidate = `${base}.copy${suffix++}`;
+  ids.add(candidate);
+  return candidate;
+}
+
+function cloneWithUniqueIds(item: MainToolbarItem, ids: Set<string>, root = true): MainToolbarItem {
+  const id = uniqueId(item.id, ids);
+  if (item.kind === "separator") return { ...item, id };
+  if (item.kind === "button") return { ...item, id, label: root ? `${item.label} copy` : item.label };
+  return { ...item, id, label: root ? `${item.label} copy` : item.label, children: item.children.map((child) => cloneWithUniqueIds(child, ids, false)) };
+}
+
+export function duplicateMainToolbarItem(config: MainToolbarConfig, itemId: string): MainToolbarConfig {
+  const ids = collectIds(config.items);
+  function duplicateIn(items: MainToolbarItem[]): MainToolbarItem[] | null {
+    const index = items.findIndex((item) => item.id === itemId);
+    if (index >= 0) {
+      const next = [...items]; next.splice(index + 1, 0, cloneWithUniqueIds(items[index], ids)); return next;
+    }
+    for (let cursor = 0; cursor < items.length; cursor += 1) {
+      const item = items[cursor];
+      if (item.kind !== "menu") continue;
+      const children = duplicateIn(item.children);
+      if (children) { const next = [...items]; next[cursor] = { ...item, children }; return next; }
+    }
+    return null;
+  }
+  const items = duplicateIn(config.items);
+  if (!items) return config;
+  const candidate = { ...config, items };
+  return validateMainToolbarConfig(candidate).length === 0 ? candidate : config;
+}
+
+function validateTemplate(source: string): { message: string | null; list: boolean } {
+  if (source.length > 4 * 1024) return { message: "Template exceeds 4096 characters.", list: false };
+  const segments: Array<"literal" | "scalar" | "list"> = [];
+  let cursor = 0;
+  let literal = false;
+  while (cursor < source.length) {
+    if (source.startsWith("$${", cursor)) { literal = true; cursor += 3; continue; }
+    if (source.startsWith("${", cursor)) {
+      if (literal) { segments.push("literal"); literal = false; }
+      const closing = source.indexOf("}", cursor + 2);
+      if (closing < 0) return { message: "Template variable is not closed.", list: false };
+      const expression = source.slice(cursor + 2, closing);
+      const separator = expression.indexOf(":-");
+      const name = separator < 0 ? expression : expression.slice(0, separator);
+      const fallback = separator < 0 ? undefined : expression.slice(separator + 2);
+      const cardinality = TEMPLATE_VARIABLES.get(name);
+      if (!cardinality) return { message: `Unknown template variable: ${name}.`, list: false };
+      if (fallback === "") return { message: "Template fallback must not be empty.", list: false };
+      if (cardinality === "list" && fallback !== undefined) return { message: "List variables do not support fallbacks.", list: true };
+      segments.push(cardinality); cursor = closing + 1; continue;
+    }
+    literal = true; cursor += 1;
+  }
+  if (literal) segments.push("literal");
+  const list = segments.includes("list");
+  return { message: list && segments.length !== 1 ? "List variables must occupy a complete argument." : null, list };
+}
+
+export function validateMainToolbarConfig(config: MainToolbarConfig): MainToolbarValidationIssue[] {
+  const issues: MainToolbarValidationIssue[] = [];
+  const ids = new Set<string>();
+  let count = 0;
+  function issue(itemId: string | null, field: string, message: string) { issues.push({ itemId, field, message }); }
+  function validateItems(items: MainToolbarItem[], menuDepth: number) {
+    for (const item of items) {
+      count += 1;
+      if (count > MAX_MAIN_TOOLBAR_ITEMS) { issue(null, "items", "Toolbar cannot contain more than 256 items."); return; }
+      if (!IDENTIFIER_PATTERN.test(item.id) || ids.has(item.id)) issue(item.id, "id", "Item IDs must be valid and globally unique.");
+      ids.add(item.id);
+      if (item.kind === "separator") continue;
+      if (!item.label || item.label.length > 256 || /\p{Cc}/u.test(item.label)) issue(item.id, "label", "Label must be 1-256 characters without control characters.");
+      if (item.icon !== null && !IDENTIFIER_PATTERN.test(item.icon)) issue(item.id, "icon", "Icon must be a supported identifier.");
+      if (item.kind === "menu") {
+        if (menuDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH) issue(item.id, "children", "Menus cannot exceed three levels.");
+        else validateItems(item.children, menuDepth + 1);
+        continue;
+      }
+      if (item.action.kind !== "executable") {
+        if (!IDENTIFIER_PATTERN.test(item.action.commandId)) issue(item.id, "action", "Action command ID is invalid.");
+        continue;
+      }
+      if (Object.values(item.action.executables).every((path) => !path)) issue(item.id, "executables", "Choose at least one platform executable.");
+      item.action.arguments.forEach((argument, index) => {
+        const result = validateTemplate(argument);
+        if (result.message) issue(item.id, "arguments", `Argument ${index + 1}: ${result.message}`);
+      });
+      if (item.action.workingDirectory !== null) {
+        const result = validateTemplate(item.action.workingDirectory);
+        if (result.message || result.list) issue(item.id, "workingDirectory", result.message ?? "Working directory templates must be scalar.");
+      }
+    }
+  }
+  validateItems(config.items, 0);
+  return issues;
+}
+
+export function previewMainToolbarTemplate(source: string): string {
+  const samples: Record<string, string> = {
+    activePath: "C:\\Workspace", sourcePath: "C:\\Workspace", targetPath: "D:\\Target",
+    selectedPath: "C:\\Workspace\\example.txt", selectedPaths: "C:\\Workspace\\example.txt, C:\\Workspace\\notes.md",
+    selectedName: "example.txt", selectedNames: "example.txt, notes.md", selectionCount: "2",
+    workspaceName: "Current workspace", modifierKeys: "Ctrl, Shift",
+  };
+  return source
+    .replace(/\$\$\{/g, "\u0000")
+    .replace(
+      /\$\{([A-Za-z]+)(?::-[^}]*)?\}/g,
+      (match: string, name: string) => samples[name] ?? match,
+    )
+    .replace(/\u0000/g, "${");
 }

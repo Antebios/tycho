@@ -114,20 +114,20 @@ describe("createDefaultSettingsSnapshot", () => {
         icons: {},
       },
       mainToolbarConfig: {
+        schemaVersion: 1,
         enabled: true,
-        displayMode: "icon-only",
-        order: [
-          "file.newFile",
-          "file.newFolder",
-          "file.refresh",
-          "edit.rename",
-          "edit.delete",
-          "edit.copy",
-          "edit.cut",
-          "edit.paste",
-          "view.toggleSplit",
+        displayMode: "iconOnly",
+        items: [
+          expect.objectContaining({ id: "command.file.newFile" }),
+          expect.objectContaining({ id: "command.file.newFolder" }),
+          expect.objectContaining({ id: "command.file.refresh" }),
+          expect.objectContaining({ id: "command.edit.rename" }),
+          expect.objectContaining({ id: "command.edit.delete" }),
+          expect.objectContaining({ id: "command.edit.copy" }),
+          expect.objectContaining({ id: "command.edit.cut" }),
+          expect.objectContaining({ id: "command.edit.paste" }),
+          expect.objectContaining({ id: "command.view.toggleSplit" }),
         ],
-        hidden: [],
       },
       workspaceToolbarConfig: {
         enabled: true,
@@ -376,7 +376,7 @@ describe("normalizeSettingsSnapshot", () => {
     });
   });
 
-  it("normalizes malformed toolbar settings without dropping known commands", () => {
+  it("migrates malformed legacy toolbar settings into schema version 1", () => {
     const result = normalizeSettingsSnapshot({
       mainToolbarConfig: {
         enabled: false,
@@ -387,20 +387,19 @@ describe("normalizeSettingsSnapshot", () => {
     });
 
     expect(result.mainToolbarConfig).toEqual({
+      schemaVersion: 1,
       enabled: false,
-      displayMode: "icon-label",
-      order: [
-        "edit.copy",
-        "file.newFile",
-        "file.newFolder",
-        "file.refresh",
-        "edit.rename",
-        "edit.delete",
-        "edit.cut",
-        "edit.paste",
-        "view.toggleSplit",
+      displayMode: "iconAndLabel",
+      items: [
+        expect.objectContaining({ id: "command.edit.copy" }),
+        expect.objectContaining({ id: "command.file.newFile" }),
+        expect.objectContaining({ id: "command.file.newFolder" }),
+        expect.objectContaining({ id: "command.file.refresh" }),
+        expect.objectContaining({ id: "command.edit.rename" }),
+        expect.objectContaining({ id: "command.edit.cut" }),
+        expect.objectContaining({ id: "command.edit.paste" }),
+        expect.objectContaining({ id: "command.view.toggleSplit" }),
       ],
-      hidden: ["edit.delete"],
     });
   });
 

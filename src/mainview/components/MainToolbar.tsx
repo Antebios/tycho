@@ -3,10 +3,7 @@ import type { JSX } from "solid-js";
 import { commandRegistry } from "../state/commandRegistry";
 import { settingsStore } from "../state/settingsStore";
 import { ProductIcon } from "./ProductIcon";
-import {
-  MAIN_TOOLBAR_COMMANDS,
-  visibleMainToolbarCommands,
-} from "../utils/mainToolbarConfigHelpers";
+import { isProductIconId } from "../utils/productIconIds";
 
 export function MainToolbar(): JSX.Element {
   const [contextMenuPosition, setContextMenuPosition] = createSignal<{
@@ -17,22 +14,28 @@ export function MainToolbar(): JSX.Element {
     const config = settingsStore.state.mainToolbarConfig;
     if (!config.enabled) return [];
     const enabledIds = new Set(commandRegistry.listEnabled().map((c) => c.id));
-    return visibleMainToolbarCommands(config)
-      .map((id) => {
-        const meta = MAIN_TOOLBAR_COMMANDS.find((command) => command.id === id);
-        const command = commandRegistry.get(id);
-        return meta && command ? { meta, command } : null;
+    return config.items
+      .filter((item) => item.kind === "button" && item.enabled)
+      .map((item) => {
+        if (item.kind !== "button" || item.action.kind !== "tychoCommand") {
+          return null;
+        }
+        const command = commandRegistry.get(item.action.commandId);
+        return command ? { item, command } : null;
       })
       .filter(
         (
           item,
         ): item is {
-          meta: (typeof MAIN_TOOLBAR_COMMANDS)[number];
+          item: Extract<
+            (typeof config.items)[number],
+            { kind: "button" }
+          >;
           command: NonNullable<ReturnType<typeof commandRegistry.get>>;
         } => Boolean(item),
       )
-      .map(({ meta, command }) => ({
-        meta,
+      .map(({ item, command }) => ({
+        item,
         command,
         enabled: enabledIds.has(command.id),
       }));
@@ -56,22 +59,28 @@ export function MainToolbar(): JSX.Element {
           setContextMenuPosition({ x: event.clientX, y: event.clientY });
         }}
       >
-        {items().map(({ meta, command, enabled }) => (
+        {items().map(({ item, command, enabled }) => (
           <button
             type="button"
-            class={`main-toolbar-btn${displayMode() === "icon-label" ? " main-toolbar-btn-with-label" : ""}`}
+            class={`main-toolbar-btn${displayMode() === "iconAndLabel" ? " main-toolbar-btn-with-label" : ""}`}
             title={
               command.keybinding
                 ? `${command.label} (${command.keybinding})`
                 : command.label
             }
-            aria-label={command.label}
+            aria-label={item.label}
             disabled={!enabled}
             onClick={() => commandRegistry.execute(command.id)}
           >
-            <ProductIcon icon={meta.icon} />
-            <Show when={displayMode() === "icon-label"}>
-              <span class="main-toolbar-btn-label">{command.label}</span>
+            <ProductIcon
+              icon={
+                item.icon && isProductIconId(item.icon)
+                  ? item.icon
+                  : "question"
+              }
+            />
+            <Show when={displayMode() === "iconAndLabel"}>
+              <span class="main-toolbar-btn-label">{item.label}</span>
             </Show>
           </button>
         ))}

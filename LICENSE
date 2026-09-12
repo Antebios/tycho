@@ -1,0 +1,16 @@
+PolyForm Noncommercial License 1.0.0
+
+Copyright (c) 2026 Richard Nunez
+
+Tycho application code is intended to be distributed under the PolyForm
+Noncommercial License 1.0.0.
+
+The authoritative license text is published by the PolyForm Project at:
+https://polyformproject.org/licenses/noncommercial/1.0.0/
+
+This repository copy is a license reference pending inclusion of the official
+license text. Do not publish a release or accept external contributions until
+the complete official license text has been restored here and reviewed.
+
+The @tycho/solid-tree package is a separate MIT-licensed work. Its license is
+in packages/solid-tree/LICENSE.

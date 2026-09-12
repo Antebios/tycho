@@ -159,6 +159,10 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog.getByText("Built", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Target", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Profile", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("License", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText("PolyForm Noncommercial 1.0.0", { exact: true }),
+    ).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

@@ -3,6 +3,7 @@ name = "tycho-tauri"
 version = "0.1.0"
 description = "A Tauri App"
 authors = ["you"]
+license-file = "../LICENSE"
 edition = "2021"
 default-run = "tycho-tauri"
 

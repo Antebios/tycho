@@ -1,8 +1,65 @@
 # Tycho Session Resume Guide
 
-> **Current as of September 10, 2026.** This document is the concise handoff for
+> **Current as of September 11, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
+
+## Portable Resume Checkpoint
+
+- Branch: `feature/cleanup-ux`
+- Phase 3 implementation commit: `af968cc7bc868df29f692900e68c333494b944e3`
+  (`feat(toolbar): implement executable actions with platform-specific support`)
+- Remote state at handoff: `origin/feature/cleanup-ux` points to that commit and
+  the working tree was clean before this documentation update.
+- Resume target: **MVP3 configurable application toolbar Phase 4 — Persistence
+  And Hardening**. Do not begin Lua contributions or expose a `tycho.*` API.
+
+On another computer, restore the checkpoint with:
+
+```bash
+git fetch origin
+git switch feature/cleanup-ux
+git pull --ff-only origin feature/cleanup-ux
+git rev-parse HEAD
+bun install
+```
+
+Verify that `HEAD` includes the checkpoint above or a descendant, then read this guide and
+[Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).
+Do not restore documents retired by the August documentation consolidation.
+
+Phase 3 is complete. Executable toolbar actions use direct executable-plus-argv
+launch through Rust, never a shell. Settings shows an inline **Local approval
+required before first run** notice and the primary action reads **Apply and
+Approve Executable**. Approval is local to the profile, item, and canonical
+executable identity; it is not exported and does not survive profile import,
+duplication, rename, or deletion. The UI intentionally does not claim persisted
+approval state because there is no native approval-status query.
+
+The completed Phase 3 baseline is TypeScript, 706 frontend tests, 149
+`solid-tree` tests, 180 Rust library tests plus all integration binaries,
+strict Clippy, 176 deterministic Edge workflows, the production web build,
+and full MSI/NSIS packaging. The final approval-guidance refinement separately
+passed typecheck, the 12-test toolbar Edge suite, diagnostics, production build,
+and `git diff --check`.
+
+The Phase 4 implementation order is:
+
+1. Audit and test persistence across restart, profile switching, export/import,
+   malformed schema-v1 data, and missing command/executable/plugin targets.
+2. Harden keyboard/screen-reader behavior, narrow layouts, the 256-item limit,
+   three-level menus, overflow, and large-toolbar responsiveness/performance.
+3. Run disposable helper-executable argument/path/working-directory,
+   timeout/cancellation, and containment acceptance on Windows, Linux, and
+   macOS. Record platform evidence separately; do not infer three-platform
+   acceptance from unit tests.
+
+Start with persistence helpers and focused tests before changing production
+behavior. Keep local executable trust outside exported profiles, preserve
+unknown cross-platform executable mappings, and retain Rust ownership of path
+canonicalization, template expansion, process launch, cancellation, and output
+bounds. The detailed checklist and acceptance contract live in the toolbar
+plan; ADR-027 remains authoritative for trust and execution decisions.
 
 ## Current Project State
 
@@ -187,7 +244,7 @@ Read these before a non-trivial change:
 
 ## Next Work
 
-**Selected Lua-first extension foundation (September 10):** ADR-026 now makes
+**Selected Lua-first extension foundation (September 11):** ADR-026 now makes
 Lua 5.4 Tycho's native customization/plugin language, with the configurable
 application toolbar as its first proving surface. A cross-platform
 `tycho-lua-host` Phase 0 proof builds and passes focused unit/process tests for
@@ -212,8 +269,8 @@ separators, and measured overflow with keyboard/focus accessibility and central
 Tycho command routing. Native executable actions now use local non-exportable
 approval, current-platform mappings, Rust-owned template expansion/path validation,
 direct process launch, bounded output, timeout, cancellation, and typed outcomes.
-Next begin Phase 4 persistence and cross-platform hardening; do not add plugin or
-privileged Lua APIs. Open VSX
+Next execute the Phase 4 sequence in the portable checkpoint above; do not add
+plugin or privileged Lua APIs. Open VSX
 executable support remains a curated compatibility lane. See
 [MVP3](../MVP3/README.md) and
 [Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).

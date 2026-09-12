@@ -255,6 +255,47 @@ recorded in `docs/STATUS.md`.
 - [ ] Validate Windows, Linux, and macOS argument/path behavior with disposable
   helper executables.
 
+#### Phase 4 Entry Sequence
+
+Use this order so persistence defects are isolated before platform acceptance:
+
+1. Extend pure helper coverage for schema-v1 restore and profile transitions.
+  Verify restart, active-profile switching, export/import, malformed recursive
+  input, unknown command/plugin targets, and missing current-platform
+  executables. Imported or copied configuration must never carry local
+  executable approval.
+2. Add deterministic browser coverage for the same user-visible transitions.
+  Preserve unknown executable mappings for other platforms while presenting a
+  clear unavailable state for the current platform.
+3. Exercise keyboard and assistive-technology behavior at every supported menu
+  depth, then test narrow widths, measured overflow, the 256-item boundary,
+  and representative large configurations without changing pointer-target
+  dimensions or moving an open menu.
+4. Build disposable helper executables for each OS and record native packaged
+  evidence for spaces, Unicode, empty arguments, embedded quotes, trailing
+  separators, list expansion, working directories, timeout, cancellation,
+  descendant containment, and bounded/truncated output.
+5. Update this checklist, `docs/STATUS.md`, and
+  `docs/HANDOFF/SESSION-RESUME.md` only after all applicable automated and
+  platform-specific evidence is recorded. Keep an unavailable platform open
+  rather than marking the phase complete by inference.
+
+Recommended first validation after each narrow change:
+
+```bash
+bun run typecheck
+bun run test:ts
+bunx playwright test tests/e2e/menu-palette-toolbar.spec.ts --project=edge
+cargo test --manifest-path src-tauri/Cargo.toml toolbar
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+bun run build
+git diff --check
+```
+
+Native UI acceptance requires the advance-notice protocol in
+`docs/AGENTS/CODING-GUARDRAILS.md`; routine persistence and rendering checks
+should remain headless.
+
 ### Phase 5: Lua Contributions
 
 - [ ] Expose versioned `tycho.commands` and `tycho.toolbar` APIs through the broker.

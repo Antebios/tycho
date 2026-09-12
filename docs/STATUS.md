@@ -43,7 +43,10 @@
   and launches direct executable-plus-argv processes with bounded output,
   timeout, cancellation, typed outcomes, and Windows Job Object or Unix process-
   group containment. Profile import, duplication, rename, and deletion do not
-  carry executable trust. The Phase 3 baseline passes TypeScript, 706 frontend
+  carry executable trust. Settings makes the consent step explicit with an
+  inline local-approval notice and an **Apply and Approve Executable** primary
+  action; approval is remembered only for that profile, toolbar item, and
+  canonical executable identity. The Phase 3 baseline passes TypeScript, 706 frontend
   tests, 149 `solid-tree` tests, 180 Rust library tests plus all integration
   binaries, strict Clippy, 176 deterministic Edge workflows, the production web
   build, and full MSI/NSIS packaging. `tycho.*` APIs, grant enforcement at

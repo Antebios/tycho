@@ -1,7 +1,6 @@
 # Tycho Agent Entry
 
-> **Session briefing — last reviewed August 12, 2026.** The latest work is a
-> documentation consolidation that is still uncommitted. Inspect `git status`
+> **Session briefing — last reviewed September 11, 2026.** Inspect `git status`
 > and preserve the existing working tree before editing or restoring docs.
 > This file is a concise entry point, not a competing source of truth; confirm
 > current details in [docs/STATUS.md](docs/STATUS.md) and

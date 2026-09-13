@@ -16,6 +16,7 @@ fn terminate_process(process_id: u32) {
         .expect("kill should run");
 
     assert!(status.success(), "helper termination should succeed");
+    std::thread::sleep(std::time::Duration::from_millis(50));
 }
 
 #[test]

@@ -49,11 +49,21 @@
   canonical executable identity. The Phase 3 baseline passes TypeScript, 706 frontend
   tests, 149 `solid-tree` tests, 180 Rust library tests plus all integration
   binaries, strict Clippy, 176 deterministic Edge workflows, the production web
-  build, and full MSI/NSIS packaging. `tycho.*` APIs, grant enforcement at
-  privileged boundaries, plugin loading, and contribution brokering remain
-  unimplemented. Phase 4 persistence and cross-platform hardening are next.
-  Open VSX themes stay declarative-only while executable compatibility is
-  separately gated.
+  build, and full MSI/NSIS packaging. Phase 4 persistence and hardening is in
+  progress: schema-v1 restart restoration, profile isolation/switching,
+  export/import normalization, malformed-data recovery, imported approval
+  stripping, and the visible missing current-platform executable fallback now
+  have unit or deterministic Edge coverage. Nested keyboard traversal, focus
+  return, narrow measured overflow, and 256-item containment/final-item access
+  are also covered. The focused Phase 4 slice passed 9 helper tests, 14 Edge
+  workflows, and the 2-test portable direct-process harness on Linux. The
+  assistive-technology matrix, representative large-toolbar performance
+  evidence, and recorded disposable-helper evidence on Windows and macOS remain
+  open. **Phase 4 must not be marked complete until the native helper matrix
+  has passed and been recorded on both Windows and macOS.** `tycho.*` APIs, grant enforcement
+  at privileged boundaries, plugin loading, and contribution brokering remain
+  unimplemented. Open VSX themes stay declarative-only while executable
+  compatibility is separately gated.
 
 - Saved tab groups (September 10, 2026): implemented as a standalone post-MVP2
   workflow enhancement. Every primary or secondary tab strip can save all of

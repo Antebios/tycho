@@ -69,6 +69,61 @@ test("switcher starts with Default, and creating one from current state activate
   await expect(profileSwitcherBtn(page)).toHaveAttribute("title", "Work");
 });
 
+test("switching profiles restores each profile's main toolbar configuration", async ({
+  page,
+}) => {
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const profilesDialog = page.locator(".manage-profiles-dialog");
+  await profilesDialog.locator(".manage-profiles-new-input").fill("Toolbar Work");
+  await profilesDialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+  await profilesDialog.locator(".settings-dialog-close").click();
+
+  await page
+    .getByRole("navigation", { name: "Activity" })
+    .getByRole("button", { name: "Settings", exact: true })
+    .click();
+  await page.getByRole("button", { name: "More settings…", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Main Toolbar" }).click();
+  await settings.getByLabel("Main toolbar button display").click();
+  await page.getByRole("option", { name: "Icons and labels" }).click();
+  await settings.getByLabel("Close settings").click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(9);
+
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+  await profilesDialog.locator(".manage-profiles-new-input").fill("Toolbar Empty");
+  await profilesDialog
+    .getByRole("button", { name: "New Empty Profile" })
+    .click();
+  await profileRow(profilesDialog, "Toolbar Empty")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(0);
+
+  await profileRow(profilesDialog, "Toolbar Work")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(9);
+
+  await profileRow(profilesDialog, "Toolbar Empty")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(0);
+});
+
 test("rename and duplicate a profile from the Manage Profiles view", async ({
   page,
 }) => {

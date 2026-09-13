@@ -91,6 +91,72 @@ describe("mainToolbarConfigHelpers", () => {
     expect(validateMainToolbarConfig(normalized)).toEqual([]);
   });
 
+  it("recovers malformed recursive data while preserving portable unknown targets", () => {
+    const normalized = normalizeMainToolbarConfig({
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconOnly",
+      items: [
+        {
+          kind: "button",
+          id: "future.command",
+          label: "Future command",
+          icon: "tools",
+          enabled: true,
+          action: { kind: "tychoCommand", commandId: "future.extension.command" },
+        },
+        {
+          kind: "button",
+          id: "portable.executable",
+          label: "Portable executable",
+          icon: null,
+          enabled: true,
+          action: {
+            kind: "executable",
+            executables: {
+              windows: "C:\\Tools\\portable.exe",
+              linux: "/opt/portable/tool",
+              macos: "/Applications/Portable.app/Contents/MacOS/portable",
+            },
+            arguments: ["${activePath}"],
+            workingDirectory: null,
+          },
+        },
+        {
+          kind: "menu",
+          id: "broken.menu",
+          label: "Broken",
+          icon: null,
+          enabled: true,
+          children: [
+            { kind: "button", id: "broken.child", label: "", icon: null, enabled: true },
+          ],
+        },
+      ],
+    });
+
+    expect(normalized.items).toHaveLength(3);
+    expect(normalized.items[0]).toMatchObject({
+      id: "future.command",
+      action: { kind: "tychoCommand", commandId: "future.extension.command" },
+    });
+    expect(normalized.items[1]).toMatchObject({
+      id: "portable.executable",
+      action: {
+        executables: {
+          windows: "C:\\Tools\\portable.exe",
+          linux: "/opt/portable/tool",
+          macos: "/Applications/Portable.app/Contents/MacOS/portable",
+        },
+      },
+    });
+    expect(normalized.items[2]).toMatchObject({
+      id: "broken.menu",
+      children: [],
+    });
+    expect(validateMainToolbarConfig(normalized)).toEqual([]);
+  });
+
   it("validates exact imported structure independent of property order", () => {
     const config = createDefaultMainToolbarConfig();
     const reordered = {
@@ -182,6 +248,26 @@ describe("mainToolbarConfigHelpers", () => {
 
     expect(unchanged).toBe(config);
     expect(validateMainToolbarConfig(config)).toEqual([]);
+  });
+
+  it("keeps the first 256 valid items and drops additional imported items", () => {
+    const normalized = normalizeMainToolbarConfig({
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconOnly",
+      items: Array.from({ length: 257 }, (_, index) => ({
+        kind: "button",
+        id: `item.${index}`,
+        label: `Item ${index}`,
+        icon: "refresh",
+        enabled: true,
+        action: { kind: "tychoCommand", commandId: "file.refresh" },
+      })),
+    });
+
+    expect(normalized.items).toHaveLength(256);
+    expect(normalized.items.at(-1)).toMatchObject({ id: "item.255" });
+    expect(validateMainToolbarConfig(normalized)).toEqual([]);
   });
 
   it("reports invalid executable templates without mutating the configuration", () => {

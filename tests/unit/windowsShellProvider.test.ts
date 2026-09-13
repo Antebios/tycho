@@ -41,7 +41,12 @@ function setTauriRuntime(enabled: boolean) {
 
 describe("windowsShellProvider", () => {
   it("keeps path-free tracing disabled unless a development session opts in", () => {
-    localStorage.removeItem("tycho.windowsShellTrace");
+    if (
+      typeof localStorage !== "undefined" &&
+      typeof localStorage.removeItem === "function"
+    ) {
+      localStorage.removeItem("tycho.windowsShellTrace");
+    }
     expect(
       createWindowsShellTrace(
         { shift: true, pointerDownShift: true, clickShift: false },

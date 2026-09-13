@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of September 11, 2026.** This document is the concise handoff for
+> **Current as of September 13, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -11,8 +11,9 @@
   (`feat(toolbar): implement executable actions with platform-specific support`)
 - Remote state at handoff: `origin/feature/cleanup-ux` points to that commit and
   the working tree was clean before this documentation update.
-- Resume target: **MVP3 configurable application toolbar Phase 4 — Persistence
-  And Hardening**. Do not begin Lua contributions or expose a `tycho.*` API.
+- Resume target: **continue MVP3 configurable application toolbar Phase 4 —
+  Persistence And Hardening**. Do not begin Lua contributions or expose a
+  `tycho.*` API.
 
 On another computer, restore the checkpoint with:
 
@@ -43,16 +44,24 @@ and full MSI/NSIS packaging. The final approval-guidance refinement separately
 passed typecheck, the 12-test toolbar Edge suite, diagnostics, production build,
 and `git diff --check`.
 
-The Phase 4 implementation order is:
+Phase 4 is in progress, not complete. The new pure/helper and deterministic
+Edge coverage verifies schema-v1 restart persistence, profile isolation and
+switching, profile export/import normalization, malformed recursive data,
+approval stripping, visible unavailable feedback for a missing current-platform
+executable, nested keyboard traversal/focus return, narrow measured overflow,
+and 256-item containment/final-item access. The focused Phase 4 slice passed
+9 helper tests, 14 Edge workflows, and the 2-test portable direct-process
+harness on Linux.
 
-1. Audit and test persistence across restart, profile switching, export/import,
-   malformed schema-v1 data, and missing command/executable/plugin targets.
-2. Harden keyboard/screen-reader behavior, narrow layouts, the 256-item limit,
-   three-level menus, overflow, and large-toolbar responsiveness/performance.
-3. Run disposable helper-executable argument/path/working-directory,
+Remaining Phase 4 work is:
+
+1. Complete the screen-reader and representative large-toolbar
+  responsiveness/performance acceptance.
+2. Run disposable helper-executable argument/path/working-directory,
    timeout/cancellation, and containment acceptance on Windows, Linux, and
    macOS. Record platform evidence separately; do not infer three-platform
-   acceptance from unit tests.
+  acceptance from unit tests. **Do not mark Phase 4 complete until passing
+  Windows and macOS native-helper results are recorded.**
 
 Start with persistence helpers and focused tests before changing production
 behavior. Keep local executable trust outside exported profiles, preserve

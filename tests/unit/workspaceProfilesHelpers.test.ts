@@ -438,6 +438,65 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     ).toBe("mixed");
   });
 
+  it("keeps toolbar settings isolated when switching between persisted profiles", () => {
+    const workSettings = createDefaultSettingsSnapshot();
+    workSettings.mainToolbarConfig = {
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconAndLabel",
+      items: [{
+        kind: "button",
+        id: "work.refresh",
+        label: "Refresh work",
+        icon: "refresh",
+        enabled: true,
+        action: { kind: "tychoCommand", commandId: "file.refresh" },
+      }],
+    };
+    const personalSettings = createDefaultSettingsSnapshot();
+    personalSettings.mainToolbarConfig = {
+      schemaVersion: 1,
+      enabled: false,
+      displayMode: "iconOnly",
+      items: [{
+        kind: "button",
+        id: "personal.plugin",
+        label: "Personal plugin",
+        icon: "tools",
+        enabled: true,
+        action: { kind: "pluginCommand", commandId: "example.personal" },
+      }],
+    };
+    const profiles = setActiveProfileName(
+      upsertWorkspaceProfile(
+        upsertWorkspaceProfile(
+          createDefaultWorkspaceProfilesState(),
+          "Work",
+          SNAPSHOT,
+          "2026-09-12T00:00:00.000Z",
+          undefined,
+          workSettings,
+        ),
+        "Personal",
+        SNAPSHOT,
+        "2026-09-12T00:00:00.000Z",
+        undefined,
+        personalSettings,
+      ),
+      "Work",
+    );
+
+    const personal = setActiveProfileName(profiles, "Personal");
+    const restored = setActiveProfileName(personal, "Work");
+
+    expect(personal.profiles.Personal?.settingsSnapshot.mainToolbarConfig).toEqual(
+      personalSettings.mainToolbarConfig,
+    );
+    expect(restored.profiles.Work?.settingsSnapshot.mainToolbarConfig).toEqual(
+      workSettings.mainToolbarConfig,
+    );
+  });
+
   it("duplicateWorkspaceProfile fails if the source is missing or target already exists", () => {
     const created = upsertWorkspaceProfile(
       createDefaultWorkspaceProfilesState(),
@@ -517,6 +576,48 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     expect(parsed?.settingsSnapshot.mainToolbarConfig).toEqual(
       settings.mainToolbarConfig,
     );
+  });
+
+  it("normalizes imported toolbar data without retaining untrusted approval fields", () => {
+    const parsed = parseImportedProfile(JSON.stringify({
+      name: "Imported toolbar",
+      snapshot: SNAPSHOT,
+      settingsSnapshot: {
+        ...createDefaultSettingsSnapshot(),
+        mainToolbarConfig: {
+          schemaVersion: 1,
+          enabled: true,
+          displayMode: "iconOnly",
+          approval: { executable: "/usr/bin/untrusted" },
+          items: [{
+            kind: "button",
+            id: "portable.tool",
+            label: "Portable tool",
+            icon: "tools",
+            enabled: true,
+            action: {
+              kind: "executable",
+              executables: { windows: "C:\\Tools\\tool.exe", linux: "/usr/bin/tool" },
+              arguments: [],
+              workingDirectory: null,
+              approval: true,
+            },
+          }],
+        },
+      },
+    }));
+
+    const toolbar = parsed?.settingsSnapshot.mainToolbarConfig;
+    expect(toolbar).toMatchObject({
+      schemaVersion: 1,
+      items: [{
+        id: "portable.tool",
+        action: {
+          executables: { windows: "C:\\Tools\\tool.exe", linux: "/usr/bin/tool" },
+        },
+      }],
+    });
+    expect(JSON.stringify(toolbar)).not.toContain("approval");
   });
 
   it("migrates an imported legacy profile into tab-owned presentation", () => {

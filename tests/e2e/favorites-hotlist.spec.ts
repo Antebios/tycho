@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 async function installMockTauri(page: Page) {
   await page.addInitScript(() => {
+    localStorage.removeItem("tycho:settings");
     (window as any).__tychoScrollIntoViewCalls = 0;
     Element.prototype.scrollIntoView = function () {
       (window as any).__tychoScrollIntoViewCalls += 1;
@@ -301,6 +302,13 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
     await page.getByText("More settings…").click();
     await scrollSetting.check();
     await dialog.locator(".settings-dialog-close").click();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          JSON.parse(localStorage.getItem("tycho:settings") ?? "{}"),
+        ),
+      )
+      .toMatchObject({ explorerTreeScrollIntoView: true });
     await page.evaluate(() => {
       (window as any).__tychoScrollIntoViewCalls = 0;
     });

@@ -1,6 +1,82 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
+  test("missing current-platform executable mappings stay visible but unavailable", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("tycho:settings", JSON.stringify({
+        version: 21,
+        mainToolbarConfig: {
+          schemaVersion: 1,
+          enabled: true,
+          displayMode: "iconAndLabel",
+          items: [
+            {
+              kind: "button",
+              id: "other-platform-tool",
+              label: "Other platform tool",
+              icon: "tools",
+              enabled: true,
+              action: {
+                kind: "executable",
+                executables: {
+                  macos: "/Applications/Tool.app/Contents/MacOS/tool",
+                },
+                arguments: [],
+                workingDirectory: null,
+              },
+            },
+            {
+              kind: "menu",
+              id: "other-platform-menu",
+              label: "Other platform menu",
+              icon: "tools",
+              enabled: true,
+              children: [
+                {
+                  kind: "button",
+                  id: "nested-other-platform-tool",
+                  label: "Nested other platform tool",
+                  icon: "tools",
+                  enabled: true,
+                  action: {
+                    kind: "executable",
+                    executables: {
+                      macos: "/Applications/Tool.app/Contents/MacOS/nested-tool",
+                    },
+                    arguments: [],
+                    workingDirectory: null,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }));
+    });
+    await page.goto("/");
+
+    const toolbarButton = page.getByRole("button", {
+      name: "Other platform tool",
+    });
+    await expect(toolbarButton).toBeDisabled();
+    await expect(toolbarButton).toHaveAttribute(
+      "title",
+      "Other platform tool: No executable is configured for this platform.",
+    );
+
+    await page.getByRole("button", { name: "Other platform menu" }).click();
+    const nestedButton = page.getByRole("menuitem", {
+      name: "Nested other platform tool",
+    });
+    await expect(nestedButton).toHaveAttribute("aria-disabled", "true");
+    await expect(nestedButton).toHaveAttribute(
+      "title",
+      "No executable is configured for this platform.",
+    );
+  });
+
   test("View menu groups commands and toggling a density command closes it", async ({
     page,
   }) => {
@@ -419,5 +495,42 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(overflow).toBeFocused();
+  });
+
+  test("a 256-item toolbar remains contained and exposes final items through overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 520, height: 720 });
+    await page.addInitScript(() => {
+      localStorage.setItem("tycho:settings", JSON.stringify({
+        version: 21,
+        mainToolbarConfig: {
+          schemaVersion: 1,
+          enabled: true,
+          displayMode: "iconAndLabel",
+          items: Array.from({ length: 256 }, (_, index) => ({
+            kind: "button",
+            id: `maximum.${index}`,
+            label: `Maximum toolbar action ${index + 1}`,
+            icon: "refresh",
+            enabled: true,
+            action: { kind: "tychoCommand", commandId: "file.refresh" },
+          })),
+        },
+      }));
+    });
+    await page.goto("/");
+
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const overflow = toolbar.getByRole("button", { name: "More toolbar items" });
+    await expect(overflow).toBeVisible();
+    expect(
+      await toolbar.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+
+    await overflow.click();
+    await expect(
+      page.getByRole("menuitem", { name: "Maximum toolbar action 256" }),
+    ).toBeVisible();
   });
 });

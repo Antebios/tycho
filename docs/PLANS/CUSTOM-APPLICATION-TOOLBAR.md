@@ -1,6 +1,6 @@
 # Configurable Application Toolbar
 
-> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 3 COMPLETE
+> **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 4 IN PROGRESS
 >
 > ADR-026 selects Lua as Tycho's native customization language. The isolated
 > runtime proof, lazy supervisor, capability/contribution contract foundation,
@@ -201,7 +201,7 @@ for missing commands, icons, executables, or plugins.
 | 1. Configuration Model And Editor | ✅ Complete | Schema-v1 normalization, legacy migration, immutable tree edits, profile persistence, validation/preview, and the Settings editor pass focused unit and Edge acceptance |
 | 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
 | 3. Native Executable Actions | ✅ Complete | Rust expands templates, validates paths and local approvals, selects the current-platform mapping, and owns contained direct launch, cancellation, timeout, and bounded output |
-| 4. Persistence And Hardening | ⬜ Not started | Requires the configuration, rendering, and executable-action slices |
+| 4. Persistence And Hardening | 🟡 In progress | Persistence/profile regression coverage and the 256-item overflow acceptance are complete; full assistive-technology/performance acceptance and recorded Windows/macOS native helper evidence remain. Phase 4 must not be marked complete until the native helper matrix passes on Windows and macOS. |
 | 5. Lua Contributions | ⬜ Not started | Requires the supervisor, broker, and capability enforcement |
 
 Update this table and the corresponding checkboxes below in the same change
@@ -248,16 +248,34 @@ recorded in `docs/STATUS.md`.
 
 ### Phase 4: Persistence And Hardening
 
-- [ ] Persist configuration per profile and verify profile switching,
-  export/import, restart, malformed-data recovery, and missing-target fallback.
+- [x] Complete persistence acceptance. Unit and Edge coverage verifies
+  schema-v1 restart restoration, profile switching isolation, profile
+  export/import round-tripping, malformed recursive-data recovery, preservation
+  of unknown command/plugin targets and cross-platform executable mappings, and
+  removal of imported executable-approval fields. Edge coverage also verifies
+  the visible unavailable state for a missing current-platform executable mapping.
 - [ ] Complete accessibility, narrow-layout, large-toolbar, and performance
-  acceptance.
+  acceptance. Deterministic Edge coverage verifies nested keyboard traversal,
+  focus return, measured overflow at a narrow viewport, and containment plus
+  final-item access at the 256-item boundary; the assistive-technology matrix
+  and representative large-toolbar performance evidence remain.
 - [ ] Validate Windows, Linux, and macOS argument/path behavior with disposable
-  helper executables.
+  helper executables. **Phase 4 must not be marked complete until this matrix
+  has recorded passing Windows and macOS results; Linux or automated portable
+  coverage cannot substitute for either platform.**
 
 #### Phase 4 Entry Sequence
 
 Use this order so persistence defects are isolated before platform acceptance:
+
+**Recorded progress (September 13, 2026):** `mainToolbarConfigHelpers` and
+workspace-profile helper tests cover normalization, cross-profile isolation,
+profile export/import, and approval stripping. Edge coverage verifies toolbar
+restart persistence, profile switching restoration, missing current-platform
+executable feedback, nested menus, narrow overflow, and the 256-item boundary.
+The focused Phase 4 slice passed 9 helper tests, 14 Edge workflows, and the
+2-test portable direct-process harness on Linux. This is not Windows/macOS
+native acceptance or assistive-technology evidence.
 
 1. Extend pure helper coverage for schema-v1 restore and profile transitions.
   Verify restart, active-profile switching, export/import, malformed recursive

@@ -49,6 +49,8 @@ export function createWindowsShellTrace(
 ): WindowsShellTrace | null {
   if (
     !import.meta.env.DEV ||
+    typeof localStorage === "undefined" ||
+    typeof localStorage.getItem !== "function" ||
     localStorage.getItem(WINDOWS_SHELL_TRACE_STORAGE_KEY) !== "1"
   ) {
     return null;

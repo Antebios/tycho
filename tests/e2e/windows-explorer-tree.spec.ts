@@ -24,6 +24,7 @@ async function installWindowsMockTauri(
   options: MockOptions = {},
 ) {
   await page.addInitScript((opts: MockOptions) => {
+    localStorage.removeItem("tycho:settings");
     const platformLibraries = opts.libraries ?? [];
     (window as any).__tychoTreeFetches = [];
     (window as any).__tychoScrolledTreeIds = [];

@@ -11,8 +11,9 @@ https://github.com/CodinGame/monaco-vscode-api
 
 ## Licensing
 
-The Tycho application is intended to use the PolyForm Noncommercial License
-1.0.0. See [docs/LICENSING.md](docs/LICENSING.md) and [LICENSE](LICENSE).
+The Tycho desktop application is open-source software licensed under the [GNU General Public License v3.0 (GPL-3.0-only)](LICENSE).
+
+Contributors submit under the terms of the [Contributor License Agreement (CLA)](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/LICENSING.md](docs/LICENSING.md) for details.
 
 The reusable `@tycho/solid-tree` package is separately available under the MIT
 License; see [packages/solid-tree/LICENSE](packages/solid-tree/LICENSE).

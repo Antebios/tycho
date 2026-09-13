@@ -11,7 +11,7 @@ const buildFields = [
   ["Built", new Date(__TYCHO_BUILD_INFO__.builtAt).toLocaleString()],
   ["Target", __TYCHO_BUILD_INFO__.target],
   ["Profile", __TYCHO_BUILD_INFO__.profile],
-  ["License", "PolyForm Noncommercial 1.0.0"],
+  ["License", "GPL-3.0-only"],
 ] as const;
 
 export function AboutDialog(): JSX.Element {

@@ -2,8 +2,8 @@
 name = "tycho-tauri"
 version = "0.1.0"
 description = "A Tauri App"
-authors = ["you"]
-license-file = "../LICENSE"
+authors = ["Richard Nunez"]
+license = "GPL-3.0-only"
 edition = "2021"
 default-run = "tycho-tauri"
 

@@ -155,4 +155,4 @@ Build output:
 
 ## License
 
-Internal Tycho package (license to be decided before public publication).
+MIT License. See [LICENSE](LICENSE).

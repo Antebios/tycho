@@ -237,7 +237,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog.getByText("Profile", { exact: true })).toBeVisible();
     await expect(dialog.getByText("License", { exact: true })).toBeVisible();
     await expect(
-      dialog.getByText("PolyForm Noncommercial 1.0.0", { exact: true }),
+      dialog.getByText("GPL-3.0-only", { exact: true }),
     ).toBeVisible();
 
     await page.keyboard.press("Escape");

@@ -2931,7 +2931,21 @@ mod tests {
 
     impl TempDirGuard {
         fn new(prefix: &str) -> Self {
-            let mut path = std::env::temp_dir();
+            let path = std::env::temp_dir();
+            Self::create(path, prefix)
+        }
+
+        // Windows services commonly map TEMP to SystemTemp, where shell
+        // deletes are not reliably visible to the Recycle Bin enumerator.
+        // Keep the restore round-trip fixture on a normal filesystem path.
+        #[cfg(windows)]
+        fn new_for_trash(prefix: &str) -> Self {
+            let path = std::env::current_dir()
+                .expect("failed to determine the test working directory");
+            Self::create(path, prefix)
+        }
+
+        fn create(mut path: PathBuf, prefix: &str) -> Self {
             let millis = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_millis())
@@ -3269,6 +3283,9 @@ mod tests {
     // MVP2 Phase 4: delete moves to trash and can be restored.
     #[test]
     fn execute_delete_can_be_restored_from_trash() {
+        #[cfg(windows)]
+        let temp = TempDirGuard::new_for_trash("execute-delete-restore");
+        #[cfg(not(windows))]
         let temp = TempDirGuard::new("execute-delete-restore");
         let file = temp.path().join("restorable.txt");
         fs::write(&file, "keep-me").expect("failed to create file");

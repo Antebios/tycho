@@ -164,7 +164,15 @@ build:windows:
         throw "VsDevCmd.bat was not found at $vsDevCmd"
       }
 
-      $msvcEnvironment = cmd.exe /s /c `
+      $comspec = [Environment]::GetEnvironmentVariable("ComSpec", "Process")
+      if ([string]::IsNullOrWhiteSpace($comspec)) {
+        $comspec = Join-Path $env:windir "System32\cmd.exe"
+      }
+      if (!(Test-Path $comspec)) {
+        throw "Windows command interpreter was not found at $comspec"
+      }
+
+      $msvcEnvironment = & $comspec /s /c `
         "`"$vsDevCmd`" -arch=x64 -host_arch=x64 >nul && set"
       foreach ($line in $msvcEnvironment) {
         if ($line -match "^(.*?)=(.*)$") {

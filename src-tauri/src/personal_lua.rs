@@ -133,9 +133,22 @@ impl PersonalLuaState {
         })
     }
 
+    pub fn reload(
+        &self,
+        app_config_dir: &Path,
+        host: &LuaHostState,
+        broker: &ContributionBrokerState,
+    ) -> Result<PersonalLuaStatus, String> {
+        if !read_settings(app_config_dir)?.enabled {
+            return Err("Personal Lua is disabled.".to_string());
+        }
+        self.set_enabled(app_config_dir, true, host, broker)
+    }
+
     pub fn invoke(
         &self,
         contribution_id: &str,
+        context: PredicateContext,
         host: &LuaHostState,
         broker: &ContributionBrokerState,
     ) -> Result<Vec<crate::plugin_contracts::UiNotification>, String> {
@@ -168,6 +181,7 @@ impl PersonalLuaState {
             &request_id,
             registration.owner.generation,
             &registration.callback_id,
+            &context,
         )
         .map_err(|_| "Personal Lua command failed.".to_string())
     }

@@ -133,4 +133,38 @@ describe("personal Lua store", () => {
     expect(commandRegistry.get("personal.health")).toBeUndefined();
     expect(personalLuaStore.status().loaded).toBe(false);
   });
+
+  it("reloads enabled personal Lua and refreshes registered commands", async () => {
+    setTauriRuntime(true);
+    invoke
+      .mockResolvedValueOnce({ enabled: true, loaded: true, commandCount: 1 })
+      .mockResolvedValueOnce([
+        {
+          id: "personal.before-reload",
+          label: "Before reload",
+          category: null,
+          icon: null,
+          hasVisiblePredicate: false,
+          hasEnabledPredicate: false,
+        },
+      ]);
+    await personalLuaStore.initialize();
+
+    invoke
+      .mockResolvedValueOnce({ enabled: true, loaded: true, commandCount: 1 })
+      .mockResolvedValueOnce([
+        {
+          id: "personal.after-reload",
+          label: "After reload",
+          category: null,
+          icon: null,
+          hasVisiblePredicate: false,
+          hasEnabledPredicate: false,
+        },
+      ]);
+    await personalLuaStore.reload();
+
+    expect(commandRegistry.get("personal.before-reload")).toBeUndefined();
+    expect(commandRegistry.get("personal.after-reload")?.label).toBe("After reload");
+  });
 });

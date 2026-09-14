@@ -299,6 +299,7 @@ impl PackagedLuaPluginState {
             plugin_id,
             registration.owner.generation,
             &registration.callback_id,
+            None,
         )
         .map_err(|_| "Lua plugin command failed.".to_string())
     }

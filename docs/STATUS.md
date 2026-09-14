@@ -82,7 +82,10 @@
   rendered through Tycho's toast queue. It accepts only `info`, `success`,
   `warning`, or `error`, is unavailable to package manifests, and fails from
   load or predicate callbacks. No filesystem, process, network, workspace, or
-  generic IPC access is exposed. A
+  generic IPC access is exposed. Personal command callbacks also receive the
+  existing path-free `SelectionRead` snapshot only when invoked: revision,
+  selection count, focused pane, and split visibility. Package callbacks do not
+  receive it. A
   user-selected package folder is staged with only its manifest and declared
   entrypoint, rejecting symlinks, and the Settings Extensions panel lists,
   enables, reloads, and removes installed packages. Only packages enabled by a
@@ -91,7 +94,9 @@
   contributions after termination. Package settings
   updates use staged replacement, and loaded package commands are discoverable
   in the profile-owned toolbar editor. A failed package restore stays unloaded
-  without blocking healthy packages. Further privileged-boundary grants, broader toolbar
+  without blocking healthy packages. Settings now provides a separate personal
+  `init.lua` reload action that replaces the live broker generation without
+  enabling a disabled script. Further privileged-boundary grants, broader toolbar
   placement, broader helper supervision, and executable VSIX compatibility remain open. Load
   and invocation requests use unique IDs, while frontend
   initialization and command failures are contained with generic user-facing

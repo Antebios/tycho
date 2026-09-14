@@ -118,10 +118,11 @@ impl LuaHostState {
         request_id: &str,
         generation: u64,
         callback_id: &CallbackId,
+        context: &PredicateContext,
     ) -> Result<Vec<UiNotification>, LuaHostError> {
         let plugin_id = PluginId::parse("personal.init")
             .expect("personal Lua plugin ID must be valid");
-        self.invoke_plugin(request_id, &plugin_id, generation, callback_id)
+        self.invoke_plugin(request_id, &plugin_id, generation, callback_id, Some(context))
     }
 
     pub fn invoke_plugin(
@@ -130,6 +131,7 @@ impl LuaHostState {
         plugin_id: &PluginId,
         generation: u64,
         callback_id: &CallbackId,
+        context: Option<&PredicateContext>,
     ) -> Result<Vec<UiNotification>, LuaHostError> {
         let mut client = self.inner.lock_client()?;
         self.inner.ensure_started(&mut client)?;
@@ -141,6 +143,7 @@ impl LuaHostState {
             "pluginId": plugin_id,
             "generation": generation,
             "callbackId": callback_id,
+            "context": context,
         }));
         match response {
             Ok(response) => parse_invocation_response(&response, request_id),

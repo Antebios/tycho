@@ -73,6 +73,7 @@ async function syncCommands(): Promise<void> {
       handler: () => {
         void invoke("invoke_personal_lua_command", {
           contributionId: descriptor.id,
+          context: predicateContext(),
         }).catch(() => setError("Personal Lua command could not run."));
       },
     });
@@ -144,6 +145,19 @@ export const personalLuaStore = {
       setError(null);
     } catch (error) {
       setError("Personal Lua could not be updated.");
+      throw error;
+    }
+  },
+
+  async reload(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const nextStatus = await invoke<PersonalLuaStatus>("reload_personal_lua");
+      setStatus(nextStatus);
+      await syncCommands();
+      setError(null);
+    } catch (error) {
+      setError("Personal Lua could not be reloaded.");
       throw error;
     }
   },

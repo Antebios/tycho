@@ -617,6 +617,22 @@ export function SettingsDialog(): JSX.Element | null {
     }
   };
 
+  const reloadPersonalLua = async () => {
+    try {
+      await personalLuaStore.reload();
+      toastStore.show({
+        message: "Personal init.lua reloaded.",
+        variant: "success",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Personal Lua reload failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
   const installLuaPlugin = async () => {
     try {
       await packagedLuaStore.install();
@@ -1415,7 +1431,7 @@ export function SettingsDialog(): JSX.Element | null {
                         type="button"
                         class="settings-dialog-secondary-button"
                         disabled={!personalLuaStore.status().enabled}
-                        onClick={() => void setPersonalLuaEnabled(true)}
+                        onClick={() => void reloadPersonalLua()}
                       >
                         Reload
                       </button>

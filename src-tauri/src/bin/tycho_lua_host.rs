@@ -50,6 +50,7 @@ enum Request {
         plugin_id: PluginId,
         generation: u64,
         callback_id: CallbackId,
+        context: Option<PredicateContext>,
     },
     EvaluatePredicates {
         session_id: String,
@@ -124,6 +125,7 @@ struct LoadedGeneration {
     lua: Lua,
     callbacks: BTreeMap<CallbackId, RegistryKey>,
     instruction_count: Rc<Cell<u64>>,
+    allow_selection_read: bool,
     invocation_active: Rc<Cell<bool>>,
     notifications: Rc<std::cell::RefCell<Vec<UiNotification>>>,
     _registrations: Rc<std::cell::RefCell<Vec<RegisteredCallback>>>,
@@ -355,6 +357,7 @@ fn load_plugin_script(
             lua,
             callbacks: callback_keys,
             instruction_count,
+            allow_selection_read: capabilities.contains(&Capability::SelectionRead),
             invocation_active,
             notifications,
             _registrations: callbacks,
@@ -371,7 +374,12 @@ fn load_personal_script(
         PluginId::parse("personal.init").expect("valid static plugin ID"),
         generation,
         script,
-        BTreeSet::from([Capability::CommandsRegister, Capability::ToolbarRegister, Capability::UiNotify]),
+        BTreeSet::from([
+            Capability::CommandsRegister,
+            Capability::SelectionRead,
+            Capability::ToolbarRegister,
+            Capability::UiNotify,
+        ]),
     )
 }
 
@@ -379,6 +387,7 @@ fn invoke_plugin_callback(
     state: &LoadedGeneration,
     generation: u64,
     callback_id: &CallbackId,
+    context: Option<&PredicateContext>,
 ) -> Result<Vec<UiNotification>, (ErrorCode, String)> {
     if state.generation != generation {
         return Err((
@@ -401,7 +410,33 @@ fn invoke_plugin_callback(
     state.notifications.borrow_mut().clear();
     state.instruction_count.set(0);
     state.invocation_active.set(true);
-    let result = callback.call::<()>(());
+    let result = match (state.allow_selection_read, context) {
+        (true, Some(context)) => {
+            let value = state.lua.create_table().map_err(|_| {
+                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+            })?;
+            value.set("revision", context.revision).map_err(|_| {
+                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+            })?;
+            value.set("selectionCount", context.selection_count).map_err(|_| {
+                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+            })?;
+            value.set(
+                "focusedPane",
+                match context.focused_pane {
+                    tycho_tauri_lib::plugin_contracts::FocusedPane::Primary => "primary",
+                    tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary => "secondary",
+                },
+            ).map_err(|_| {
+                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+            })?;
+            value.set("splitVisible", context.split_visible).map_err(|_| {
+                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+            })?;
+            callback.call::<()>(value)
+        }
+        _ => callback.call::<()>(()),
+    };
     state.invocation_active.set(false);
     result.map_err(|_| {
         state.notifications.borrow_mut().clear();
@@ -730,6 +765,7 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
             plugin_id,
             generation,
             callback_id,
+            context,
         } => {
             if state.session_id.as_deref() != Some(session_id.as_str()) {
                 return (
@@ -750,7 +786,7 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
                         "Lua contribution callback is unavailable.".to_string(),
                     )
                 })
-                .and_then(|loaded| invoke_plugin_callback(loaded, generation, &callback_id))
+                .and_then(|loaded| invoke_plugin_callback(loaded, generation, &callback_id, context.as_ref()))
                 .map(|notifications| Response::Invoked {
                     request_id: request_id.clone(),
                     notifications,
@@ -1002,9 +1038,9 @@ mod tests {
         )
         .expect("personal command should load");
 
-        assert!(invoke_plugin_callback(&loaded, 2, &registrations[0].callback_id).is_ok());
+        assert!(invoke_plugin_callback(&loaded, 2, &registrations[0].callback_id, None).is_ok());
         assert!(matches!(
-            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id),
+            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id, None),
             Err((ErrorCode::InvocationFailed, _))
         ));
     }
@@ -1018,7 +1054,7 @@ mod tests {
         .expect("personal command should load");
 
         assert_eq!(
-            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id),
+            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id, None),
             Ok(vec![UiNotification {
                 message: "Completed.".to_string(),
                 level: NotificationLevel::Success,
@@ -1037,7 +1073,7 @@ mod tests {
         .expect("untrusted command should load without a UI namespace");
 
         assert!(matches!(
-            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id),
+            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id, None),
             Err((ErrorCode::InvocationFailed, _))
         ));
     }
@@ -1103,11 +1139,58 @@ mod tests {
                 plugin_id: alpha,
                 generation: 1,
                 callback_id,
+                context: None,
             },
             &mut state,
         );
         assert!(matches!(response, Response::Invoked { .. }));
         assert_eq!(state.loaded_generations.len(), 2);
+    }
+
+    #[test]
+    fn personal_commands_receive_only_the_selection_snapshot() {
+        let (registrations, loaded) = load_personal_script(
+            1,
+            "tycho.commands.register({ id = 'personal.selection', label = 'Selection', run = function(context) assert(context.selectionCount == 2); assert(context.focusedPane == 'secondary'); assert(context.splitVisible); assert(context.revision == 8) end })",
+        )
+        .expect("personal command should load");
+
+        assert!(invoke_plugin_callback(
+            &loaded,
+            1,
+            &registrations[0].callback_id,
+            Some(&PredicateContext {
+                revision: 8,
+                selection_count: 2,
+                focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary,
+                split_visible: true,
+            }),
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn commands_without_selection_read_do_not_receive_invocation_context() {
+        let (registrations, loaded) = load_plugin_script(
+            PluginId::parse("com.tycho.untrusted").unwrap(),
+            1,
+            "tycho.commands.register({ id = 'command.selection', label = 'Selection', run = function(context) assert(context == nil) end })",
+            BTreeSet::from([Capability::CommandsRegister]),
+        )
+        .expect("untrusted command should load");
+
+        assert!(invoke_plugin_callback(
+            &loaded,
+            1,
+            &registrations[0].callback_id,
+            Some(&PredicateContext {
+                revision: 8,
+                selection_count: 2,
+                focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary,
+                split_visible: true,
+            }),
+        )
+        .is_ok());
     }
 
     #[test]

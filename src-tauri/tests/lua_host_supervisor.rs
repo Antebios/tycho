@@ -59,7 +59,17 @@ fn supervisor_loads_personal_command_registrations() {
     assert_eq!(registrations[0].contribution_id.as_str(), "personal.hello");
     assert_eq!(registrations[0].descriptor.label, "Hello");
     supervisor
-        .invoke_personal("invoke-personal", 1, &registrations[0].callback_id)
+        .invoke_personal(
+            "invoke-personal",
+            1,
+            &registrations[0].callback_id,
+            &tycho_tauri_lib::plugin_contracts::PredicateContext {
+                revision: 1,
+                selection_count: 0,
+                focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Primary,
+                split_visible: false,
+            },
+        )
         .expect("personal command callback should invoke");
 }
 

@@ -676,7 +676,11 @@ registered command, it can show an in-app notification with
 `tycho.ui.notify(message, level?)`; notification levels are `info`, `success`,
 `warning`, and `error`. This API is limited to command invocation and does not
 allow Lua access to files, processes, the network, workspace data, or general
-native commands.
+native commands. Personal command callbacks receive only the current selection
+count, focused pane, split visibility, and a revision number; paths and selected
+file names are not provided.
+In **Settings → Extensions → Personal Lua**, use **Reload** after changing the
+enabled local script; it reloads the script without changing its enabled state.
 Toolbar item IDs are generated automatically and remain globally unique within
 the configuration. They are internal persistence keys, so the editor does not
 show or edit them; exported schema-v1 JSON retains them.

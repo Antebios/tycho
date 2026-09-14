@@ -52,7 +52,7 @@ fn personal_lua_enable_invoke_and_disable_revokes_commands() {
         .is_some());
 
     state
-        .invoke("personal.hello", &host, &broker)
+        .invoke("personal.hello", PredicateContext { revision: 1, selection_count: 0, focused_pane: FocusedPane::Primary, split_visible: false }, &host, &broker)
         .expect("registered command should invoke");
 
     let disabled = state
@@ -85,7 +85,7 @@ fn personal_lua_command_returns_a_validated_notification_effect() {
     state.set_enabled(&directory, true, &host, &broker).unwrap();
 
     assert_eq!(
-        state.invoke("personal.notify", &host, &broker).unwrap(),
+        state.invoke("personal.notify", PredicateContext { revision: 1, selection_count: 0, focused_pane: FocusedPane::Primary, split_visible: false }, &host, &broker).unwrap(),
         vec![UiNotification {
             message: "Completed.".to_string(),
             level: NotificationLevel::Success,
@@ -93,6 +93,35 @@ fn personal_lua_command_returns_a_validated_notification_effect() {
     );
 
     fs::remove_dir_all(directory).expect("fixture directory should be removed");
+}
+
+#[test]
+fn personal_lua_reload_replaces_the_live_command_generation() {
+    let directory =
+        std::env::temp_dir().join(format!("tycho-personal-reload-{}", uuid::Uuid::new_v4()));
+    let script_path = init_lua_path(&directory);
+    fs::create_dir_all(script_path.parent().expect("init.lua parent")).unwrap();
+    fs::write(
+        &script_path,
+        "tycho.commands.register({ id = 'personal.before', label = 'Before', run = function() end })",
+    )
+    .unwrap();
+    let state = PersonalLuaState::default();
+    let broker = ContributionBrokerState::default();
+    let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    state.set_enabled(&directory, true, &host, &broker).unwrap();
+
+    fs::write(
+        &script_path,
+        "tycho.commands.register({ id = 'personal.after', label = 'After', run = function() end })",
+    )
+    .unwrap();
+    let status = state.reload(&directory, &host, &broker).unwrap();
+
+    assert!(status.loaded);
+    assert!(broker.command(&ContributionId::parse("personal.before").unwrap()).is_none());
+    assert!(broker.command(&ContributionId::parse("personal.after").unwrap()).is_some());
+    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -117,7 +146,7 @@ fn personal_lua_revokes_commands_after_helper_restart() {
         .expect("personal Lua should enable");
     terminate_process(host.process_id().expect("helper process ID"));
 
-    assert!(state.invoke("personal.hello", &host, &broker).is_err());
+    assert!(state.invoke("personal.hello", PredicateContext { revision: 1, selection_count: 0, focused_pane: FocusedPane::Primary, split_visible: false }, &host, &broker).is_err());
     assert!(broker
         .command(&ContributionId::parse("personal.hello").unwrap())
         .is_none());

@@ -211,7 +211,7 @@ for missing commands, icons, executables, or plugins.
 | 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
 | 3. Native Executable Actions | ✅ Complete | Rust expands templates, validates paths and local approvals, selects the current-platform mapping, and owns contained direct launch, cancellation, timeout, and bounded output |
 | 4. Persistence And Hardening | 🟡 In progress | Persistence/profile regression coverage and the 256-item overflow acceptance are complete; full assistive-technology/performance acceptance and recorded Windows/macOS native helper evidence remain. Phase 4 must not be marked complete until the native helper matrix passes on Windows and macOS. |
-| 5. Lua Contributions | 🟡 In progress | Personal `init.lua` commands and command-linked toolbar metadata load through the isolated host into the broker, invoke through opaque callback IDs, revoke on disable, are selectable from the profile-owned toolbar editor, and support bounded cached predicates. A non-starting periodic helper-health check revokes stale personal and package providers. Strict local packaged Lua folders install through a staged copy, restore only after prior explicit enablement, can be enabled, reloaded, removed, invoked, and revoked through the same broker, and use the same fail-closed predicate cache; privileged namespaces remain open. |
+| 5. Lua Contributions | 🟡 In progress | Personal `init.lua` commands and command-linked toolbar metadata load through the isolated host into the broker, invoke through opaque callback IDs, revoke on disable, are selectable from the profile-owned toolbar editor, and support bounded cached predicates. Its explicit reload action replaces a live generation but never enables a disabled script. Personal command callbacks receive only their capability-gated, path-free selection snapshot. A non-starting periodic helper-health check revokes stale personal and package providers. Strict local packaged Lua folders install through a staged copy, restore only after prior explicit enablement, can be enabled, reloaded, removed, invoked, and revoked through the same broker, and use the same fail-closed predicate cache; only personal notification and selection-read capabilities are delivered, while further privileged namespaces remain open. |
 
 Update this table and the corresponding checkboxes below in the same change
 that completes or reopens a deliverable. A phase is complete only when every
@@ -333,11 +333,13 @@ should remain headless.
   resource-limited, and batched. The versioned snapshot includes only revision,
   selection count, focused-pane identity, and split visibility; it excludes
   filesystem paths, names, workspace data, and native handles.
-- [~] Add personal `init.lua` loading, grants, diagnostics, reload, command
+- [x] Add personal `init.lua` loading, grants, diagnostics, reload, command
   invocation, and contribution revocation. Load and invocation use unique request
   IDs, and frontend startup/invocation failures are contained with generic status;
   a bounded non-starting health check revokes stale commands from a changed or
-  terminated helper session before another command can be offered.
+  terminated helper session before another command can be offered. Reload is a
+  dedicated command that replaces the live generation and rejects disabled
+  personal Lua rather than enabling it.
 - [x] Add a strict local packaged Lua lifecycle foundation. API-v1 manifests
   must match their local package directory, use a safe relative `.lua`
   entrypoint, and request only command/toolbar registration. Explicit local
@@ -350,8 +352,9 @@ should remain headless.
   updates use staged settings replacement. Failed package restores stay
   unloaded without blocking healthy packages. Loaded package commands are
   selectable in the profile-owned toolbar editor.
-- [ ] Add privileged namespaces incrementally only after their Rust contracts and
-  denial tests exist.
+- [~] Add privileged namespaces incrementally only after their Rust contracts and
+  denial tests exist. Personal Lua supports invocation-only `UiNotify` and the
+  path-free `SelectionRead` snapshot; package manifests cannot request either.
 
 ## Acceptance Outline
 

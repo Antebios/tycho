@@ -98,7 +98,12 @@ level?)` only while a registered command is being invoked. The helper permits a
 maximum of eight validated 512-byte single-line effects using the fixed `info`,
 `success`, `warning`, or `error` levels; Rust emits the typed event consumed by
 Tycho's toast queue. The namespace is unavailable to package manifests and fails
-from load or predicate callbacks. Broader helper supervision, further privileged
+from load or predicate callbacks. Settings exposes a dedicated reload action that
+replaces the live personal generation but rejects disabled personal Lua instead
+of enabling it. Personal command callbacks also receive the fixed path-free
+`SelectionRead` snapshot (revision, selection count, focused pane, and split
+visibility); package callbacks receive no invocation context. Broader helper
+supervision, further privileged
 namespaces, toolbar placement beyond the existing profile-owned
 editor, and broader frontend acceptance remain open; do not mark Phase 5
 complete. Loaded

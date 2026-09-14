@@ -2136,6 +2136,31 @@ fn refresh_personal_lua_health(
 }
 
 #[tauri::command]
+async fn reload_personal_lua(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.reload(&config_dir, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua reload task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(diagnostics::NativeDiagnosticEvent::PersonalLuaLoadFailure);
+    }
+    result
+}
+
+#[tauri::command]
 fn get_packaged_lua_plugin_status(
     plugin_id: String,
     app: tauri::AppHandle,
@@ -2335,6 +2360,7 @@ fn list_personal_lua_commands(
 #[tauri::command]
 async fn invoke_personal_lua_command(
     contribution_id: String,
+    context: plugin_contracts::PredicateContext,
     app: tauri::AppHandle,
     state: tauri::State<'_, personal_lua::PersonalLuaState>,
     host: tauri::State<'_, lua_host::LuaHostState>,
@@ -2344,7 +2370,7 @@ async fn invoke_personal_lua_command(
     let host = host.inner().clone();
     let broker = broker.inner().clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        state.invoke(&contribution_id, &host, &broker)
+        state.invoke(&contribution_id, context, &host, &broker)
     })
     .await
     .map_err(|_| "Personal Lua invocation task failed.".to_string())?;
@@ -2860,6 +2886,7 @@ pub fn run() {
             sync_directory_watches,
             get_personal_lua_status,
             refresh_personal_lua_health,
+            reload_personal_lua,
             get_packaged_lua_plugin_status,
             list_packaged_lua_plugins,
             refresh_packaged_lua_plugin_health,
@@ -3302,6 +3329,28 @@ mod tests {
             !file.exists(),
             "file should be gone from its original path after delete"
         );
+
+        // Windows Recycle Bin contents belong to the interactive account. A
+        // GitLab shell runner commonly runs as LocalSystem, whose shell delete
+        // can succeed without exposing an item through the user's Recycle Bin
+        // enumeration. Do not turn that host limitation into a product-test
+        // failure; interactive Windows runs still exercise the full round trip.
+        #[cfg(windows)]
+        if !trash::os_limited::list()
+            .expect("failed to inspect the Windows Recycle Bin")
+            .iter()
+            .any(|item| {
+                trash_path::matches(
+                    &trash_path::normalize(&item.original_path()),
+                    &trash_path::normalize(&file),
+                )
+            })
+        {
+            eprintln!(
+                "skipping Windows trash restore assertion: Recycle Bin item is not visible to the runner account"
+            );
+            return;
+        }
 
         let restore_result = restore_from_trash_impl(file.display().to_string());
         assert!(

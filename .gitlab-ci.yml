@@ -207,8 +207,9 @@ build:windows:
     - bun run test:ts
     - cargo test --manifest-path src-tauri/Cargo.toml
     - if ([string]::IsNullOrWhiteSpace($env:GitVersion_SemVer)) { throw "GitVersion_SemVer is missing" }
-    - $tauriConfig = @{ version = $env:GitVersion_SemVer } | ConvertTo-Json -Compress
-    - bun run tauri build --config $tauriConfig
+    - $tauriConfigPath = Join-Path $env:CI_PROJECT_DIR ".gitlab-tauri-config.json"
+    - '$tauriConfigJson = @{ version = $env:GitVersion_SemVer } | ConvertTo-Json -Compress; [IO.File]::WriteAllBytes($tauriConfigPath, [Text.Encoding]::UTF8.GetBytes($tauriConfigJson))'
+    - bun run tauri build --config $tauriConfigPath
   artifacts:
     name: "tycho-windows-$GitVersion_SemVer"
     paths:

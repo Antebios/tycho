@@ -152,9 +152,10 @@ registered, this job:
 1. Installs `rustup` (MSVC host triple) and Bun if not already present on the
    runner (idempotent — skips if already installed, so the runner can be
    pre-provisioned to skip this every run).
-2. Runs `bun install --frozen-lockfile`, verifies `GitVersion_SemVer`, and
-   passes that version to `bun run tauri build` through a PowerShell-generated
-   Tauri config override. The resulting installer works on Windows 10 and 11
+2. Runs `bun install --frozen-lockfile`, verifies `GitVersion_SemVer`, writes
+  that version to a temporary JSON Tauri config override, and passes the file
+  to `bun run tauri build`. Using a file avoids PowerShell/GitLab quoting
+  changes to the JSON. The resulting installer works on Windows 10 and 11
    alike, since Tauri doesn't version-gate the bundle by Windows release.
 3. Artifacts: `src-tauri/target/release/bundle/msi/*.msi` and
    `src-tauri/target/release/bundle/nsis/*.exe`, with the GitVersion SemVer in

@@ -207,6 +207,9 @@ build:windows:
     - bun run test:ts
     - cargo test --manifest-path src-tauri/Cargo.toml
     - if ([string]::IsNullOrWhiteSpace($env:GitVersion_SemVer)) { throw "GitVersion_SemVer is missing" }
+    - $env:LOCALAPPDATA = Join-Path $env:CI_PROJECT_DIR ".localappdata"
+    - New-Item -Path $env:LOCALAPPDATA -ItemType Directory -Force | Out-Null
+    - Write-Host "Using Tauri local app cache $env:LOCALAPPDATA"
     - $tauriConfigPath = Join-Path $env:CI_PROJECT_DIR ".gitlab-tauri-config.json"
     - '$versionMatch = [regex]::Match($env:GitVersion_SemVer, "^(\d+)\.(\d+)\.(\d+)"); if (!$versionMatch.Success) { throw "GitVersion_SemVer is not a valid SemVer: $env:GitVersion_SemVer" }; $tauriVersion = "$($versionMatch.Groups[1].Value).$($versionMatch.Groups[2].Value).$($versionMatch.Groups[3].Value)"; $tauriConfigJson = @{ version = $tauriVersion } | ConvertTo-Json -Compress; [IO.File]::WriteAllBytes($tauriConfigPath, [Text.Encoding]::UTF8.GetBytes($tauriConfigJson)); Write-Host "Using MSI-compatible Tauri version $tauriVersion (GitVersion: $env:GitVersion_SemVer)"'
     - bun run tauri build --config $tauriConfigPath

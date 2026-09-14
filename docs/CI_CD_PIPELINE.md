@@ -157,7 +157,9 @@ registered, this job:
   value to a temporary JSON Tauri config override, and passes the file to
   `bun run tauri build`. WiX rejects GitVersion branch labels such as
   `-cleanup-ux.1`; artifact names retain the complete GitVersion value. Using
-  a file also avoids PowerShell/GitLab quoting changes to the JSON. The
+  a file also avoids PowerShell/GitLab quoting changes to the JSON. The job
+  redirects `LOCALAPPDATA` to a workspace-owned directory so the downloaded
+  WiX tools are executable under service accounts such as LocalSystem. The
   resulting installer works on Windows 10 and 11
    alike, since Tauri doesn't version-gate the bundle by Windows release.
 3. Artifacts: `src-tauri/target/release/bundle/msi/*.msi` and

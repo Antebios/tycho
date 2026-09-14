@@ -209,10 +209,14 @@ build:windows:
     - if ([string]::IsNullOrWhiteSpace($env:GitVersion_SemVer)) { throw "GitVersion_SemVer is missing" }
     - $env:LOCALAPPDATA = Join-Path $env:CI_PROJECT_DIR ".localappdata"
     - New-Item -Path $env:LOCALAPPDATA -ItemType Directory -Force | Out-Null
-    - Write-Host "Using Tauri local app cache $env:LOCALAPPDATA"
+    - '$env:RUST_BACKTRACE = "1"; $env:RUST_LOG = "tauri_bundler=debug,tauri_cli=debug"; Write-Host "Runner identity:"; whoami; Write-Host "PowerShell: $($PSVersionTable.PSVersion)"; Write-Host "OS: $([Environment]::OSVersion.VersionString)"; Write-Host "Working directory: $(Get-Location)"; Write-Host "CI_PROJECT_DIR: $env:CI_PROJECT_DIR"; Write-Host "USERPROFILE: $env:USERPROFILE"; Write-Host "LOCALAPPDATA: $env:LOCALAPPDATA"; Write-Host "TEMP: $env:TEMP"; Write-Host "Path entries:"; $env:Path -split ";" | ForEach-Object { Write-Host "  $_" }'
+    - '$cacheProbe = Join-Path $env:LOCALAPPDATA "tauri"; New-Item -Path $cacheProbe -ItemType Directory -Force | Out-Null; $probeFile = Join-Path $cacheProbe ".gitlab-write-probe"; [IO.File]::WriteAllText($probeFile, "ok"); Write-Host "Cache write probe: $probeFile ($(Get-Item $probeFile).Length bytes)"; Remove-Item $probeFile -Force'
+    - 'Write-Host "Tauri cache contents before build:"; if (Test-Path $cacheProbe) { Get-ChildItem -Path $cacheProbe -Force -Recurse | Select-Object FullName,Length,Attributes | Format-Table -AutoSize | Out-String -Width 240 | Write-Host } else { Write-Host "  cache directory does not exist" }'
     - $tauriConfigPath = Join-Path $env:CI_PROJECT_DIR ".gitlab-tauri-config.json"
     - '$versionMatch = [regex]::Match($env:GitVersion_SemVer, "^(\d+)\.(\d+)\.(\d+)"); if (!$versionMatch.Success) { throw "GitVersion_SemVer is not a valid SemVer: $env:GitVersion_SemVer" }; $tauriVersion = "$($versionMatch.Groups[1].Value).$($versionMatch.Groups[2].Value).$($versionMatch.Groups[3].Value)"; $tauriConfigJson = @{ version = $tauriVersion } | ConvertTo-Json -Compress; [IO.File]::WriteAllBytes($tauriConfigPath, [Text.Encoding]::UTF8.GetBytes($tauriConfigJson)); Write-Host "Using MSI-compatible Tauri version $tauriVersion (GitVersion: $env:GitVersion_SemVer)"'
-    - bun run tauri build --config $tauriConfigPath
+    - 'Write-Host "Tauri config:"; Get-Content -Path $tauriConfigPath -Raw | Write-Host; Write-Host "Tool locations:"; Get-Command bun,rustc,cargo,cl,link | Select-Object Name,Source,Version | Format-Table -AutoSize | Out-String | Write-Host'
+    - bun run tauri build --config $tauriConfigPath --verbose
+    - 'Write-Host "Tauri cache contents after build:"; if (Test-Path $cacheProbe) { Get-ChildItem -Path $cacheProbe -Force -Recurse | Select-Object FullName,Length,Attributes | Format-Table -AutoSize | Out-String -Width 240 | Write-Host }'
   artifacts:
     name: "tycho-windows-$GitVersion_SemVer"
     paths:

@@ -1,8 +1,8 @@
 # Tycho GitLab CI/CD pipeline
 #
 # Self-hosted, home-lab GitLab instance (gitlab.cosmiklab.com). Frontend tests
-# and the Linux build run automatically; the Windows build remains manual until
-# its runner is available. See docs/CI_CD_PIPELINE.md for the full write-up and
+# and the Windows build run automatically once their tagged runners are
+# available. See docs/CI_CD_PIPELINE.md for the full write-up and
 # docs/GITLAB_SETUP.md for runner registration.
 #
 # Stages:
@@ -114,7 +114,6 @@ build:linux:
 build:windows:
   stage: build
   tags: [windows]
-  when: manual
   needs:
     - job: get_unique_semversion
       artifacts: true

@@ -11,9 +11,9 @@
   (`feat(toolbar): implement executable actions with platform-specific support`)
 - Remote state at handoff: `origin/feature/cleanup-ux` points to that commit and
   the working tree was clean before this documentation update.
-- Resume target: **continue MVP3 configurable application toolbar Phase 4 —
-  Persistence And Hardening**. Do not begin Lua contributions or expose a
-  `tycho.*` API.
+- Resume target: **continue MVP3 configurable application toolbar Phase 5 —
+  Lua Contributions**, while preserving the open Phase 4 cross-platform and
+  assistive-technology acceptance gates.
 
 On another computer, restore the checkpoint with:
 
@@ -62,6 +62,48 @@ Remaining Phase 4 work is:
    macOS. Record platform evidence separately; do not infer three-platform
   acceptance from unit tests. **Do not mark Phase 4 complete until passing
   Windows and macOS native-helper results are recorded.**
+
+**Phase 5 personal Lua foundation (September 13, 2026):** The isolated helper
+now loads a generation-owned `init.lua` sandbox after explicit local enablement,
+accepts only validated `tycho.commands.register` registrations and
+command-linked `tycho.toolbar.register` metadata, retains callbacks inside the
+helper, and invokes them through opaque callback IDs. Rust validates and brokers
+the registrations, exposes sanitized command descriptors to the frontend
+registry, and revokes contributions on disable or successful empty reload.
+Enablement is stored only under the app config `lua` directory, never in a
+workspace profile or profile export, using a staged temporary-file replacement.
+Focused helper, protocol, supervisor,
+broker, lifecycle, frontend failure-containment, and TypeScript checks pass.
+Load and invocation requests use unique IDs; a bounded non-starting periodic
+health check detects a helper crash and revokes stale personal and package
+commands before they can run. Broader helper supervision remains open.
+Command `visible(context)` and `enabled(context)` callbacks now evaluate in a
+bounded helper batch against only revision, selection count, focused-pane ID,
+and split visibility. Their frontend cache is synchronous and fails closed while
+the matching snapshot is pending; callback IDs, paths, names, workspace data,
+and native handles never cross into the cache. The shared helper now keeps
+plugin-ID-keyed sandboxes and requires that ID for callback invocation and
+predicate evaluation. A strict local package manifest foundation validates API
+v1, identity, safe `.lua` entrypoints, and only command/toolbar registration
+requests. Explicit local enablement persists outside profiles and invokes or
+revokes brokered package commands through that manifest identity; it neither
+executes VSIX content nor grants privileged APIs. Users can install a package
+  folder through a staged manifest/entrypoint-only copy that rejects symlinks,
+then list, enable, reload, or remove it in Settings. Only explicitly enabled
+packages restore into a fresh runtime; package settings use staged replacement,
+and loaded package commands are discoverable in the profile-owned toolbar
+editor. A failed package restore stays unloaded without blocking healthy
+packages. Personal `init.lua` additionally exposes `tycho.ui.notify(message,
+level?)` only while a registered command is being invoked. The helper permits a
+maximum of eight validated 512-byte single-line effects using the fixed `info`,
+`success`, `warning`, or `error` levels; Rust emits the typed event consumed by
+Tycho's toast queue. The namespace is unavailable to package manifests and fails
+from load or predicate callbacks. Broader helper supervision, further privileged
+namespaces, toolbar placement beyond the existing profile-owned
+editor, and broader frontend acceptance remain open; do not mark Phase 5
+complete. Loaded
+personal commands are selectable in that editor while unknown raw plugin IDs
+remain portable.
 
 Start with persistence helpers and focused tests before changing production
 behavior. Keep local executable trust outside exported profiles, preserve

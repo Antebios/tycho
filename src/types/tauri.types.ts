@@ -59,6 +59,39 @@ export interface ToolbarExecutionResult {
   message: string;
 }
 
+export interface PersonalLuaStatus {
+  enabled: boolean;
+  loaded: boolean;
+  commandCount: number;
+}
+
+export interface PersonalLuaCommandDescriptor {
+  id: string;
+  label: string;
+  category: string | null;
+  icon: string | null;
+  hasVisiblePredicate: boolean;
+  hasEnabledPredicate: boolean;
+}
+
+export interface PersonalLuaPredicateContext {
+  revision: number;
+  selectionCount: number;
+  focusedPane: "primary" | "secondary";
+  splitVisible: boolean;
+}
+
+export interface PersonalLuaPredicateState {
+  id: string;
+  visible: boolean;
+  enabled: boolean;
+}
+
+export interface PersonalLuaNotificationEvent {
+  message: string;
+  level: "info" | "success" | "warning" | "error";
+}
+
 /** A theme contributed by an installed extension. Mirrors the Rust serde shape. */
 export interface ContributedIconTheme {
   id: string;
@@ -278,6 +311,13 @@ export interface SidebarLocationsSnapshot {
 export interface ExternalFileDragResult {
   outcome: "started" | "dropped" | "cancelled" | "unsupported";
   message: string | null;
+}
+
+export interface PackagedLuaPluginStatus {
+  id: string;
+  enabled: boolean;
+  loaded: boolean;
+  commandCount: number;
 }
 
 export interface OpenWithApplication {

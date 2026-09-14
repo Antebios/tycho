@@ -6,8 +6,16 @@
 > runtime proof, lazy supervisor, capability/contribution contract foundation,
 > toolbar schema/template grammar, and profile-owned recursive editor are
 > implemented; production executable actions now use the Rust-owned template,
-> trust, and process boundary. The contribution broker, capability enforcement,
-> and user-facing script loading remain unimplemented.
+> trust, and process boundary. Phase 5 now has a personal `init.lua` command
+> loading, invocation, revocation, and local enablement foundation. Versioned
+> `tycho.commands.register` and command-linked `tycho.toolbar.register` APIs
+> are brokered; predicates and a strict local packaged-plugin lifecycle are
+> implemented, including folder import and Settings enablement. A bounded
+> proactive helper-health check revokes stale contributions. Personal `init.lua`
+> supports the narrowly scoped invocation-only `tycho.ui.notify(message,
+> level?)` capability, which returns bounded typed effects for Rust to validate
+> and render through the app toast queue; further privileged capabilities remain
+> open.
 
 ## Goal
 
@@ -47,8 +55,9 @@ A button or menu item can target one of these typed action kinds:
 2. **Executable:** Launch an explicitly selected executable with a structured
    argument array and optional working-directory template.
 3. **Plugin command:** Invoke a command registered through the MVP3 contribution
-  broker by Lua or a compatible extension. This remains inactive until the
-  broker and capability contracts exist.
+  broker by Lua or a compatible extension. Loaded personal Lua commands are
+  selectable in the editor; unknown command IDs remain preserved for portable
+  imported configurations and stay unavailable until their provider loads.
 
 Executable configuration must use the native file picker and support
 platform-specific overrides when a profile moves between Windows, Linux, and
@@ -202,7 +211,7 @@ for missing commands, icons, executables, or plugins.
 | 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
 | 3. Native Executable Actions | ✅ Complete | Rust expands templates, validates paths and local approvals, selects the current-platform mapping, and owns contained direct launch, cancellation, timeout, and bounded output |
 | 4. Persistence And Hardening | 🟡 In progress | Persistence/profile regression coverage and the 256-item overflow acceptance are complete; full assistive-technology/performance acceptance and recorded Windows/macOS native helper evidence remain. Phase 4 must not be marked complete until the native helper matrix passes on Windows and macOS. |
-| 5. Lua Contributions | ⬜ Not started | Requires the supervisor, broker, and capability enforcement |
+| 5. Lua Contributions | 🟡 In progress | Personal `init.lua` commands and command-linked toolbar metadata load through the isolated host into the broker, invoke through opaque callback IDs, revoke on disable, are selectable from the profile-owned toolbar editor, and support bounded cached predicates. A non-starting periodic helper-health check revokes stale personal and package providers. Strict local packaged Lua folders install through a staged copy, restore only after prior explicit enablement, can be enabled, reloaded, removed, invoked, and revoked through the same broker, and use the same fail-closed predicate cache; privileged namespaces remain open. |
 
 Update this table and the corresponding checkboxes below in the same change
 that completes or reopens a deliverable. A phase is complete only when every
@@ -316,11 +325,31 @@ should remain headless.
 
 ### Phase 5: Lua Contributions
 
-- [ ] Expose versioned `tycho.commands` and `tycho.toolbar` APIs through the broker.
-- [ ] Keep `visible(context)` and `enabled(context)` pure, synchronous,
-  snapshot-bound, resource-limited, and cached.
-- [ ] Add personal `init.lua` loading, packaged-plugin lifecycle, grants,
-  diagnostics, reload, and contribution revocation.
+- [x] Expose versioned `tycho.commands.register` and constrained
+  `tycho.toolbar.register` APIs through the broker. Toolbar metadata must
+  reference a command from its own generation and cannot mutate profile layout.
+- [x] Keep `visible(context)` and `enabled(context)` externally pure,
+  synchronous through a fail-closed frontend cache, snapshot-bound,
+  resource-limited, and batched. The versioned snapshot includes only revision,
+  selection count, focused-pane identity, and split visibility; it excludes
+  filesystem paths, names, workspace data, and native handles.
+- [~] Add personal `init.lua` loading, grants, diagnostics, reload, command
+  invocation, and contribution revocation. Load and invocation use unique request
+  IDs, and frontend startup/invocation failures are contained with generic status;
+  a bounded non-starting health check revokes stale commands from a changed or
+  terminated helper session before another command can be offered.
+- [x] Add a strict local packaged Lua lifecycle foundation. API-v1 manifests
+  must match their local package directory, use a safe relative `.lua`
+  entrypoint, and request only command/toolbar registration. Explicit local
+  enablement persists outside workspace profiles, loads under the manifest
+  identity, invokes through opaque callbacks, and revokes contributions on
+  disable. A user-selected folder installs through staged copying of only the
+  manifest and declared entrypoint, rejecting symlinks; Settings lists installed
+  packages and controls enablement, reload, and removal. Only packages enabled
+  by a prior explicit local decision restore into a fresh runtime; enablement
+  updates use staged settings replacement. Failed package restores stay
+  unloaded without blocking healthy packages. Loaded package commands are
+  selectable in the profile-owned toolbar editor.
 - [ ] Add privileged namespaces incrementally only after their Rust contracts and
   denial tests exist.
 

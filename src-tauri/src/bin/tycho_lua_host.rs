@@ -1,10 +1,16 @@
-use mlua::{HookTriggers, Lua, LuaOptions, StdLib, Value, VmState};
+use mlua::{Function, HookTriggers, Lua, LuaOptions, RegistryKey, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use std::{
     cell::Cell,
+    collections::{BTreeMap, BTreeSet},
     io::{self, BufRead, Read, Write},
     rc::Rc,
+};
+use tycho_tauri_lib::plugin_contracts::{
+    CallbackId, Capability, ContributionDescriptor, ContributionId, ContributionKind,
+    ContributionOwner, ContributionRegistration, NotificationLevel, PluginId, PredicateContext,
+    UiNotification, PLUGIN_API_VERSION,
 };
 
 const PROTOCOL_VERSION: u32 = 1;
@@ -13,6 +19,7 @@ const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 const MEMORY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 const INSTRUCTION_LIMIT: u64 = 100_000;
 const HOOK_INTERVAL: u32 = 1_000;
+const MAX_NOTIFICATIONS_PER_INVOCATION: usize = 8;
 
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(
@@ -28,6 +35,29 @@ enum Request {
         session_id: String,
         request_id: String,
         script: String,
+    },
+    Load {
+        session_id: String,
+        request_id: String,
+        plugin_id: PluginId,
+        generation: u64,
+        script: String,
+        capabilities: BTreeSet<Capability>,
+    },
+    Invoke {
+        session_id: String,
+        request_id: String,
+        plugin_id: PluginId,
+        generation: u64,
+        callback_id: CallbackId,
+    },
+    EvaluatePredicates {
+        session_id: String,
+        request_id: String,
+        plugin_id: PluginId,
+        generation: u64,
+        context: PredicateContext,
+        predicates: Vec<PredicateRequest>,
     },
     Shutdown,
 }
@@ -48,6 +78,18 @@ enum Response {
         request_id: String,
         value: JsonValue,
     },
+    Loaded {
+        request_id: String,
+        registrations: Vec<ContributionRegistration>,
+    },
+    Invoked {
+        request_id: String,
+        notifications: Vec<UiNotification>,
+    },
+    PredicatesEvaluated {
+        request_id: String,
+        states: Vec<PredicateState>,
+    },
     Error {
         request_id: Option<String>,
         code: ErrorCode,
@@ -66,12 +108,43 @@ enum ErrorCode {
     ExecutionLimit,
     MemoryLimit,
     EvaluationFailed,
+    LoadFailed,
+    InvocationFailed,
     UnsupportedResult,
 }
 
 #[derive(Default)]
 struct ProtocolState {
     session_id: Option<String>,
+    loaded_generations: BTreeMap<PluginId, LoadedGeneration>,
+}
+
+struct LoadedGeneration {
+    generation: u64,
+    lua: Lua,
+    callbacks: BTreeMap<CallbackId, RegistryKey>,
+    instruction_count: Rc<Cell<u64>>,
+    invocation_active: Rc<Cell<bool>>,
+    notifications: Rc<std::cell::RefCell<Vec<UiNotification>>>,
+    _registrations: Rc<std::cell::RefCell<Vec<RegisteredCallback>>>,
+}
+
+type RegisteredCallback = (ContributionRegistration, Vec<(CallbackId, RegistryKey)>);
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct PredicateRequest {
+    contribution_id: ContributionId,
+    visible_callback_id: Option<CallbackId>,
+    enabled_callback_id: Option<CallbackId>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct PredicateState {
+    contribution_id: ContributionId,
+    visible: bool,
+    enabled: bool,
 }
 
 enum RequestLine {
@@ -117,7 +190,7 @@ fn read_request_line<R: BufRead>(reader: &mut R) -> io::Result<RequestLine> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn create_sandbox() -> Result<Lua, mlua::Error> {
+fn create_sandbox() -> Result<(Lua, Rc<Cell<u64>>), mlua::Error> {
     let libraries = StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8;
     let lua = Lua::new_with(libraries, LuaOptions::default())?;
     let globals = lua.globals();
@@ -139,11 +212,12 @@ fn create_sandbox() -> Result<Lua, mlua::Error> {
     lua.set_memory_limit(MEMORY_LIMIT_BYTES)?;
 
     let instruction_count = Rc::new(Cell::new(0_u64));
+    let hook_instruction_count = instruction_count.clone();
     lua.set_hook(
         HookTriggers::new().every_nth_instruction(HOOK_INTERVAL),
         move |_, _| {
-            let next = instruction_count.get() + u64::from(HOOK_INTERVAL);
-            instruction_count.set(next);
+            let next = hook_instruction_count.get() + u64::from(HOOK_INTERVAL);
+            hook_instruction_count.set(next);
             if next > INSTRUCTION_LIMIT {
                 return Err(mlua::Error::RuntimeError(
                     "Lua execution exceeded its instruction budget.".to_string(),
@@ -152,7 +226,7 @@ fn create_sandbox() -> Result<Lua, mlua::Error> {
             Ok(VmState::Continue)
         },
     )?;
-    Ok(lua)
+    Ok((lua, instruction_count))
 }
 
 fn value_to_json(value: Value) -> Result<JsonValue, ErrorCode> {
@@ -189,7 +263,7 @@ fn evaluate_script(script: &str) -> Result<JsonValue, (ErrorCode, String)> {
         ));
     }
 
-    let lua = create_sandbox().map_err(|error| {
+    let (lua, _) = create_sandbox().map_err(|error| {
         (
             classify_lua_error(&error),
             "The Lua sandbox could not be created.".to_string(),
@@ -216,6 +290,363 @@ fn evaluate_script(script: &str) -> Result<JsonValue, (ErrorCode, String)> {
             "Lua spike results must be nil, boolean, number, or string.".to_string(),
         )
     })
+}
+
+fn load_plugin_script(
+    plugin_id: PluginId,
+    generation: u64,
+    script: &str,
+    capabilities: BTreeSet<Capability>,
+) -> Result<(Vec<ContributionRegistration>, LoadedGeneration), (ErrorCode, String)> {
+    if generation == 0 || script.len() > MAX_SCRIPT_BYTES {
+        return Err((
+            ErrorCode::LoadFailed,
+            "Lua contribution load request is invalid.".to_string(),
+        ));
+    }
+
+    let (lua, instruction_count) = create_sandbox().map_err(|_| {
+        (
+            ErrorCode::LoadFailed,
+            "The Lua sandbox could not be created.".to_string(),
+        )
+    })?;
+    let callbacks = Rc::new(std::cell::RefCell::new(Vec::<RegisteredCallback>::new()));
+    let invocation_active = Rc::new(Cell::new(false));
+    let notifications = Rc::new(std::cell::RefCell::new(Vec::new()));
+    install_plugin_api(
+        &lua,
+        plugin_id,
+        generation,
+        capabilities.contains(&Capability::UiNotify),
+        callbacks.clone(),
+        invocation_active.clone(),
+        notifications.clone(),
+    ).map_err(|_| {
+        (
+            ErrorCode::LoadFailed,
+            "Lua contribution registration is invalid.".to_string(),
+        )
+    })?;
+    lua.load(script)
+        .set_name("personal-init.lua")
+        .exec()
+        .map_err(|_| {
+            (
+                ErrorCode::LoadFailed,
+                "Lua contribution load failed.".to_string(),
+            )
+        })?;
+
+    let registrations = callbacks
+        .borrow()
+        .iter()
+        .map(|(registration, _)| registration.clone())
+        .collect();
+    let callback_keys: BTreeMap<CallbackId, RegistryKey> = callbacks
+        .borrow_mut()
+        .drain(..)
+        .flat_map(|(_, callbacks)| callbacks)
+        .collect();
+    Ok((
+        registrations,
+        LoadedGeneration {
+            generation,
+            lua,
+            callbacks: callback_keys,
+            instruction_count,
+            invocation_active,
+            notifications,
+            _registrations: callbacks,
+        },
+    ))
+}
+
+#[cfg(test)]
+fn load_personal_script(
+    generation: u64,
+    script: &str,
+) -> Result<(Vec<ContributionRegistration>, LoadedGeneration), (ErrorCode, String)> {
+    load_plugin_script(
+        PluginId::parse("personal.init").expect("valid static plugin ID"),
+        generation,
+        script,
+        BTreeSet::from([Capability::CommandsRegister, Capability::ToolbarRegister, Capability::UiNotify]),
+    )
+}
+
+fn invoke_plugin_callback(
+    state: &LoadedGeneration,
+    generation: u64,
+    callback_id: &CallbackId,
+) -> Result<Vec<UiNotification>, (ErrorCode, String)> {
+    if state.generation != generation {
+        return Err((
+            ErrorCode::InvocationFailed,
+            "Lua contribution callback is unavailable.".to_string(),
+        ));
+    }
+    let callback_key = state.callbacks.get(callback_id).ok_or_else(|| {
+        (
+            ErrorCode::InvocationFailed,
+            "Lua contribution callback is unavailable.".to_string(),
+        )
+    })?;
+    let callback: Function = state.lua.registry_value(callback_key).map_err(|_| {
+        (
+            ErrorCode::InvocationFailed,
+            "Lua contribution callback is unavailable.".to_string(),
+        )
+    })?;
+    state.notifications.borrow_mut().clear();
+    state.instruction_count.set(0);
+    state.invocation_active.set(true);
+    let result = callback.call::<()>(());
+    state.invocation_active.set(false);
+    result.map_err(|_| {
+        state.notifications.borrow_mut().clear();
+        (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+    })?;
+    Ok(state.notifications.borrow_mut().drain(..).collect())
+}
+
+fn evaluate_predicates(
+    state: &LoadedGeneration,
+    generation: u64,
+    context: &PredicateContext,
+    predicates: Vec<PredicateRequest>,
+) -> Result<Vec<PredicateState>, (ErrorCode, String)> {
+    if state.generation != generation {
+        return Err((
+            ErrorCode::InvocationFailed,
+            "Lua contribution callbacks are unavailable.".to_string(),
+        ));
+    }
+    Ok(predicates
+        .into_iter()
+        .map(|predicate| {
+            let visible = predicate.visible_callback_id.as_ref().is_none_or(|callback_id| {
+                evaluate_predicate(state, callback_id, context)
+            });
+            let enabled = visible
+                && predicate
+                    .enabled_callback_id
+                    .as_ref()
+                    .is_none_or(|callback_id| evaluate_predicate(state, callback_id, context));
+            PredicateState {
+                contribution_id: predicate.contribution_id,
+                visible,
+                enabled,
+            }
+        })
+        .collect())
+}
+
+fn evaluate_predicate(
+    state: &LoadedGeneration,
+    callback_id: &CallbackId,
+    context: &PredicateContext,
+) -> bool {
+    let Some(callback_key) = state.callbacks.get(callback_id) else {
+        return false;
+    };
+    state.instruction_count.set(0);
+    let result = (|| -> mlua::Result<Value> {
+        let callback: Function = state.lua.registry_value(callback_key)?;
+        let value = state.lua.create_table()?;
+        value.set("revision", context.revision)?;
+        value.set("selectionCount", context.selection_count)?;
+        value.set(
+            "focusedPane",
+            match context.focused_pane {
+                tycho_tauri_lib::plugin_contracts::FocusedPane::Primary => "primary",
+                tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary => "secondary",
+            },
+        )?;
+        value.set("splitVisible", context.split_visible)?;
+        callback.call(value)
+    })();
+    matches!(result, Ok(Value::Boolean(true)))
+}
+
+fn install_plugin_api(
+    lua: &Lua,
+    plugin_id: PluginId,
+    generation: u64,
+    allow_ui_notify: bool,
+    callbacks: Rc<std::cell::RefCell<Vec<RegisteredCallback>>>,
+    invocation_active: Rc<Cell<bool>>,
+    notifications: Rc<std::cell::RefCell<Vec<UiNotification>>>,
+) -> mlua::Result<()> {
+    let callback_counter = Rc::new(Cell::new(0_u64));
+    let command_callbacks = callbacks.clone();
+    let command_counter = callback_counter.clone();
+    let command_plugin_id = plugin_id.clone();
+    let command = lua.create_function(move |lua, definition: Table| {
+        let contribution_id = ContributionId::parse(definition.get::<String>("id")?)
+            .map_err(|_| mlua::Error::RuntimeError("invalid command ID".to_string()))?;
+        let descriptor = ContributionDescriptor {
+            label: definition.get("label")?,
+            category: definition.get("category")?,
+            icon: definition.get("icon")?,
+        };
+        descriptor
+            .validate()
+            .map_err(|_| mlua::Error::RuntimeError("invalid command descriptor".to_string()))?;
+        let callback: Function = definition.get("run")?;
+        let visible: Option<Function> = definition.get("visible")?;
+        let enabled: Option<Function> = definition.get("enabled")?;
+        let mut registrations = command_callbacks.borrow_mut();
+        if registrations
+            .iter()
+            .any(|(registration, _)| registration.contribution_id == contribution_id)
+        {
+            return Err(mlua::Error::RuntimeError(
+                "duplicate command ID".to_string(),
+            ));
+        }
+        let next_callback = command_counter.get() + 1;
+        command_counter.set(next_callback);
+        let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
+            .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
+        let callback_key = lua.create_registry_value(callback)?;
+        let visible_callback_id = visible.map(|callback| {
+            let next_callback = command_counter.get() + 1;
+            command_counter.set(next_callback);
+            let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
+                .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
+            let callback_key = lua.create_registry_value(callback)?;
+            Ok::<_, mlua::Error>((callback_id, callback_key))
+        }).transpose()?;
+        let enabled_callback_id = enabled.map(|callback| {
+            let next_callback = command_counter.get() + 1;
+            command_counter.set(next_callback);
+            let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
+                .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
+            let callback_key = lua.create_registry_value(callback)?;
+            Ok::<_, mlua::Error>((callback_id, callback_key))
+        }).transpose()?;
+        registrations.push((
+            ContributionRegistration {
+                api_version: PLUGIN_API_VERSION,
+                owner: ContributionOwner {
+                    plugin_id: command_plugin_id.clone(),
+                    generation,
+                },
+                contribution_id,
+                kind: ContributionKind::Command,
+                descriptor,
+                command_id: None,
+                callback_id: callback_id.clone(),
+                visible_callback_id: visible_callback_id.as_ref().map(|(id, _)| id.clone()),
+                enabled_callback_id: enabled_callback_id.as_ref().map(|(id, _)| id.clone()),
+            },
+            std::iter::once((callback_id, callback_key))
+                .chain(visible_callback_id)
+                .chain(enabled_callback_id)
+                .collect(),
+        ));
+        Ok(())
+    })?;
+    let toolbar_callbacks = callbacks.clone();
+    let toolbar_counter = callback_counter.clone();
+    let toolbar_plugin_id = plugin_id;
+    let toolbar = lua.create_function(move |lua, definition: Table| {
+        let contribution_id = ContributionId::parse(definition.get::<String>("id")?)
+            .map_err(|_| mlua::Error::RuntimeError("invalid toolbar ID".to_string()))?;
+        let command_id = ContributionId::parse(definition.get::<String>("commandId")?)
+            .map_err(|_| mlua::Error::RuntimeError("invalid toolbar command ID".to_string()))?;
+        let descriptor = ContributionDescriptor {
+            label: definition.get("label")?,
+            category: definition.get("category")?,
+            icon: definition.get("icon")?,
+        };
+        descriptor
+            .validate()
+            .map_err(|_| mlua::Error::RuntimeError("invalid toolbar descriptor".to_string()))?;
+        let mut registrations = toolbar_callbacks.borrow_mut();
+        if registrations
+            .iter()
+            .any(|(registration, _)| registration.contribution_id == contribution_id)
+        {
+            return Err(mlua::Error::RuntimeError(
+                "duplicate contribution ID".to_string(),
+            ));
+        }
+        if !registrations.iter().any(|(registration, _)| {
+            registration.kind == ContributionKind::Command
+                && registration.contribution_id == command_id
+        }) {
+            return Err(mlua::Error::RuntimeError(
+                "toolbar command must be registered first".to_string(),
+            ));
+        }
+        let next_callback = toolbar_counter.get() + 1;
+        toolbar_counter.set(next_callback);
+        let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
+            .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
+        let callback_key = lua.create_registry_value(lua.create_function(|_, ()| Ok(()))?)?;
+        registrations.push((
+            ContributionRegistration {
+                api_version: PLUGIN_API_VERSION,
+                owner: ContributionOwner {
+                    plugin_id: toolbar_plugin_id.clone(),
+                    generation,
+                },
+                contribution_id,
+                kind: ContributionKind::Toolbar,
+                descriptor,
+                command_id: Some(command_id),
+                callback_id: callback_id.clone(),
+                visible_callback_id: None,
+                enabled_callback_id: None,
+            },
+            vec![(callback_id, callback_key)],
+        ));
+        Ok(())
+    })?;
+    let commands = lua.create_table()?;
+    commands.set("register", command.clone())?;
+    let toolbar_api = lua.create_table()?;
+    toolbar_api.set("register", toolbar)?;
+    let tycho = lua.create_table()?;
+    tycho.set("apiVersion", PLUGIN_API_VERSION)?;
+    tycho.set("commands", commands)?;
+    tycho.set("toolbar", toolbar_api)?;
+    if allow_ui_notify {
+        let ui = lua.create_table()?;
+        let notify = lua.create_function(move |_, (message, level): (String, Option<String>)| {
+            if !invocation_active.get() {
+                return Err(mlua::Error::RuntimeError(
+                    "notifications are available only while invoking a command".to_string(),
+                ));
+            }
+            let notification = UiNotification {
+                message,
+                level: match level.as_deref() {
+                    None => NotificationLevel::Info,
+                    Some(value) => NotificationLevel::parse(value).ok_or_else(|| {
+                        mlua::Error::RuntimeError("invalid notification level".to_string())
+                    })?,
+                },
+            };
+            notification.validate().map_err(|_| {
+                mlua::Error::RuntimeError("invalid notification".to_string())
+            })?;
+            let mut pending = notifications.borrow_mut();
+            if pending.len() >= MAX_NOTIFICATIONS_PER_INVOCATION {
+                return Err(mlua::Error::RuntimeError("too many notifications".to_string()));
+            }
+            pending.push(notification);
+            Ok(())
+        })?;
+        ui.set("notify", notify)?;
+        tycho.set("ui", ui)?;
+    }
+    // The singular spelling was used by the first personal-script proof.
+    // Keep it as an alias until the public API has a migration policy.
+    tycho.set("command", command)?;
+    lua.globals().set("tycho", tycho)
 }
 
 fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bool) {
@@ -252,6 +683,116 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
                 .map(|value| Response::Evaluation {
                     request_id: request_id.clone(),
                     value,
+                })
+                .unwrap_or_else(|(code, message)| Response::Error {
+                    request_id: Some(request_id),
+                    code,
+                    message,
+                });
+            (response, false)
+        }
+        Request::Load {
+            session_id,
+            request_id,
+            plugin_id,
+            generation,
+            script,
+            capabilities,
+        } => {
+            if state.session_id.as_deref() != Some(session_id.as_str()) {
+                return (
+                    Response::Error {
+                        request_id: Some(request_id),
+                        code: ErrorCode::StaleSession,
+                        message: "The Lua-host session is missing or stale.".to_string(),
+                    },
+                    false,
+                );
+            }
+            let response = load_plugin_script(plugin_id.clone(), generation, &script, capabilities)
+                .map(|(registrations, loaded_generation)| {
+                    state.loaded_generations.insert(plugin_id, loaded_generation);
+                    Response::Loaded {
+                        request_id: request_id.clone(),
+                        registrations,
+                    }
+                })
+                .unwrap_or_else(|(code, message)| Response::Error {
+                    request_id: Some(request_id),
+                    code,
+                    message,
+                });
+            (response, false)
+        }
+        Request::Invoke {
+            session_id,
+            request_id,
+            plugin_id,
+            generation,
+            callback_id,
+        } => {
+            if state.session_id.as_deref() != Some(session_id.as_str()) {
+                return (
+                    Response::Error {
+                        request_id: Some(request_id),
+                        code: ErrorCode::StaleSession,
+                        message: "The Lua-host session is missing or stale.".to_string(),
+                    },
+                    false,
+                );
+            }
+            let response = state
+                .loaded_generations
+                .get(&plugin_id)
+                .ok_or_else(|| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback is unavailable.".to_string(),
+                    )
+                })
+                .and_then(|loaded| invoke_plugin_callback(loaded, generation, &callback_id))
+                .map(|notifications| Response::Invoked {
+                    request_id: request_id.clone(),
+                    notifications,
+                })
+                .unwrap_or_else(|(code, message)| Response::Error {
+                    request_id: Some(request_id),
+                    code,
+                    message,
+                });
+            (response, false)
+        }
+        Request::EvaluatePredicates {
+            session_id,
+            request_id,
+            plugin_id,
+            generation,
+            context,
+            predicates,
+        } => {
+            if state.session_id.as_deref() != Some(session_id.as_str()) {
+                return (
+                    Response::Error {
+                        request_id: Some(request_id),
+                        code: ErrorCode::StaleSession,
+                        message: "The Lua-host session is missing or stale.".to_string(),
+                    },
+                    false,
+                );
+            }
+            let response = state
+                .loaded_generations
+                .get(&plugin_id)
+                .ok_or_else(|| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callbacks are unavailable.".to_string(),
+                    )
+                })
+                .and_then(|loaded| evaluate_predicates(loaded, generation, &context, predicates))
+                .map(|states| Response::PredicatesEvaluated {
+                    request_id: request_id.clone(),
+                    states,
                 })
                 .unwrap_or_else(|(code, message)| Response::Error {
                     request_id: Some(request_id),
@@ -390,5 +931,245 @@ mod tests {
     fn compound_results_are_rejected() {
         let result = evaluate_script("return { value = 42 }");
         assert!(matches!(result, Err((ErrorCode::UnsupportedResult, _))));
+    }
+
+    #[test]
+    fn load_retains_validated_personal_command_callbacks() {
+        let (registrations, loaded) = load_personal_script(
+            1,
+            "tycho.commands.register({ id = 'personal.hello', label = 'Hello', category = 'Personal', run = function() return 1 end })",
+        )
+        .expect("personal command should load");
+
+        assert_eq!(loaded.generation, 1);
+        assert_eq!(registrations.len(), 1);
+        assert_eq!(registrations[0].contribution_id.as_str(), "personal.hello");
+        assert_eq!(registrations[0].callback_id.as_str(), "callback.1.1");
+    }
+
+    #[test]
+    fn personal_api_exposes_versioned_command_namespace() {
+        let (registrations, _) = load_personal_script(
+            1,
+            "assert(tycho.apiVersion == 1); assert(type(tycho.commands.register) == 'function'); tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end })",
+        )
+        .expect("versioned command API should load");
+
+        assert_eq!(registrations.len(), 1);
+    }
+
+    #[test]
+    fn personal_api_registers_toolbar_for_its_command() {
+        let (registrations, _) = load_personal_script(
+            1,
+            "tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end }); tycho.toolbar.register({ id = 'personal.hello-toolbar', commandId = 'personal.hello', label = 'Hello toolbar item' })",
+        )
+        .expect("toolbar registration should load");
+
+        assert_eq!(registrations.len(), 2);
+        assert_eq!(registrations[1].kind, ContributionKind::Toolbar);
+        assert_eq!(
+            registrations[1].command_id.as_ref().unwrap().as_str(),
+            "personal.hello"
+        );
+    }
+
+    #[test]
+    fn personal_api_rejects_toolbar_without_registered_command() {
+        let result = load_personal_script(
+            1,
+            "tycho.toolbar.register({ id = 'personal.hello-toolbar', commandId = 'personal.hello', label = 'Hello toolbar item' })",
+        );
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn load_rejects_invalid_personal_command_metadata() {
+        let result = load_personal_script(
+            1,
+            "tycho.command({ id = 'personal.hello', label = 'Bad\\nlabel', run = function() end })",
+        );
+
+        assert!(matches!(result, Err((ErrorCode::LoadFailed, _))));
+    }
+
+    #[test]
+    fn invokes_only_callbacks_owned_by_the_live_generation() {
+        let (registrations, loaded) = load_personal_script(
+            2,
+            "tycho.command({ id = 'personal.hello', label = 'Hello', run = function() end })",
+        )
+        .expect("personal command should load");
+
+        assert!(invoke_plugin_callback(&loaded, 2, &registrations[0].callback_id).is_ok());
+        assert!(matches!(
+            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id),
+            Err((ErrorCode::InvocationFailed, _))
+        ));
+    }
+
+    #[test]
+    fn personal_command_returns_bounded_notification_effects() {
+        let (registrations, loaded) = load_personal_script(
+            1,
+            "tycho.commands.register({ id = 'personal.notify', label = 'Notify', run = function() tycho.ui.notify('Completed.', 'success') end })",
+        )
+        .expect("personal command should load");
+
+        assert_eq!(
+            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id),
+            Ok(vec![UiNotification {
+                message: "Completed.".to_string(),
+                level: NotificationLevel::Success,
+            }])
+        );
+    }
+
+    #[test]
+    fn notification_api_is_unavailable_without_the_explicit_grant() {
+        let (registrations, loaded) = load_plugin_script(
+            PluginId::parse("com.tycho.untrusted").unwrap(),
+            1,
+            "tycho.commands.register({ id = 'command.notify', label = 'Notify', run = function() tycho.ui.notify('Nope.') end })",
+            BTreeSet::from([Capability::CommandsRegister]),
+        )
+        .expect("untrusted command should load without a UI namespace");
+
+        assert!(matches!(
+            invoke_plugin_callback(&loaded, 1, &registrations[0].callback_id),
+            Err((ErrorCode::InvocationFailed, _))
+        ));
+    }
+
+    #[test]
+    fn predicates_cannot_enqueue_notification_effects() {
+        let (registrations, loaded) = load_personal_script(
+            1,
+            "tycho.commands.register({ id = 'personal.notify', label = 'Notify', run = function() end, visible = function() tycho.ui.notify('Nope.') return true end })",
+        )
+        .expect("personal command should load");
+        let registration = &registrations[0];
+
+        let states = evaluate_predicates(
+            &loaded,
+            1,
+            &PredicateContext {
+                revision: 1,
+                selection_count: 0,
+                focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Primary,
+                split_visible: false,
+            },
+            vec![PredicateRequest {
+                contribution_id: registration.contribution_id.clone(),
+                visible_callback_id: registration.visible_callback_id.clone(),
+                enabled_callback_id: None,
+            }],
+        )
+        .expect("predicate response should be returned");
+
+        assert!(!states[0].visible);
+        assert!(loaded.notifications.borrow().is_empty());
+    }
+
+    #[test]
+    fn loaded_plugins_keep_callback_generations_isolated() {
+        let mut state = ProtocolState {
+            session_id: Some("session".to_string()),
+            ..ProtocolState::default()
+        };
+        let alpha = PluginId::parse("com.tycho.alpha").unwrap();
+        let beta = PluginId::parse("com.tycho.beta").unwrap();
+        for plugin_id in [&alpha, &beta] {
+            let (response, _) = process_request(
+                Request::Load {
+                    session_id: "session".to_string(),
+                    request_id: format!("load-{}", plugin_id.as_str()),
+                    plugin_id: plugin_id.clone(),
+                    generation: 1,
+                    script: "tycho.command({ id = 'command.hello', label = 'Hello', run = function() end })".to_string(),
+                    capabilities: BTreeSet::from([Capability::CommandsRegister]),
+                },
+                &mut state,
+            );
+            assert!(matches!(response, Response::Loaded { .. }));
+        }
+
+        let callback_id = CallbackId::parse("callback.1.1").unwrap();
+        let (response, _) = process_request(
+            Request::Invoke {
+                session_id: "session".to_string(),
+                request_id: "invoke-alpha".to_string(),
+                plugin_id: alpha,
+                generation: 1,
+                callback_id,
+            },
+            &mut state,
+        );
+        assert!(matches!(response, Response::Invoked { .. }));
+        assert_eq!(state.loaded_generations.len(), 2);
+    }
+
+    #[test]
+    fn evaluates_command_predicates_against_the_minimal_snapshot() {
+        let (registrations, loaded) = load_personal_script(
+            2,
+            "tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end, visible = function(context) return context.selectionCount == 2 and context.focusedPane == 'secondary' and context.splitVisible and context.revision == 7 end, enabled = function(context) return context.selectionCount < 3 end })",
+        )
+        .expect("personal command should load");
+        let registration = &registrations[0];
+
+        let states = evaluate_predicates(
+            &loaded,
+            2,
+            &PredicateContext {
+                revision: 7,
+                selection_count: 2,
+                focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary,
+                split_visible: true,
+            },
+            vec![PredicateRequest {
+                contribution_id: registration.contribution_id.clone(),
+                visible_callback_id: registration.visible_callback_id.clone(),
+                enabled_callback_id: registration.enabled_callback_id.clone(),
+            }],
+        )
+        .expect("predicate callbacks should run");
+
+        assert_eq!(states, vec![PredicateState {
+            contribution_id: ContributionId::parse("personal.hello").unwrap(),
+            visible: true,
+            enabled: true,
+        }]);
+    }
+
+    #[test]
+    fn predicate_errors_and_non_boolean_results_fail_closed() {
+        let (registrations, loaded) = load_personal_script(
+            1,
+            "tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end, visible = function() return 'yes' end, enabled = function() error('no') end })",
+        )
+        .expect("personal command should load");
+        let registration = &registrations[0];
+
+        let states = evaluate_predicates(
+            &loaded,
+            1,
+            &PredicateContext {
+                revision: 1,
+                selection_count: 0,
+                focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Primary,
+                split_visible: false,
+            },
+            vec![PredicateRequest {
+                contribution_id: registration.contribution_id.clone(),
+                visible_callback_id: registration.visible_callback_id.clone(),
+                enabled_callback_id: registration.enabled_callback_id.clone(),
+            }],
+        )
+        .expect("predicate response should be returned");
+
+        assert!(!states[0].visible);
+        assert!(!states[0].enabled);
     }
 }

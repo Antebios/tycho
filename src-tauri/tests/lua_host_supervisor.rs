@@ -43,9 +43,33 @@ fn supervisor_restarts_a_terminated_helper_with_a_fresh_session() {
 }
 
 #[test]
+fn supervisor_loads_personal_command_registrations() {
+    let executable = Path::new(env!("CARGO_BIN_EXE_tycho-lua-host"));
+    let supervisor = LuaHostState::with_executable(executable);
+
+    let registrations = supervisor
+        .load_personal(
+            "load-personal",
+            1,
+            "tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end })",
+        )
+        .expect("personal command should load");
+
+    assert_eq!(registrations.len(), 1);
+    assert_eq!(registrations[0].contribution_id.as_str(), "personal.hello");
+    assert_eq!(registrations[0].descriptor.label, "Hello");
+    supervisor
+        .invoke_personal("invoke-personal", 1, &registrations[0].callback_id)
+        .expect("personal command callback should invoke");
+}
+
+#[test]
 fn supervisor_rejects_an_incompatible_helper() {
-    let fixture_directory =
-        std::env::temp_dir().join(format!("tycho-lua-supervisor-{}", std::process::id()));
+    let fixture_directory = std::env::temp_dir().join(format!(
+        "tycho-lua-supervisor-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4()
+    ));
     fs::create_dir_all(&fixture_directory).expect("fixture directory");
 
     #[cfg(windows)]
@@ -73,7 +97,12 @@ fn supervisor_rejects_an_incompatible_helper() {
 
     let supervisor = LuaHostState::with_executable(&fixture);
     let error = supervisor.session_id().expect_err("incompatible protocol");
-    assert_eq!(error.code, LuaHostErrorCode::Protocol);
+    // Hardened Linux environments may mount the temporary directory noexec,
+    // which rejects this disposable script before it can negotiate.
+    assert!(matches!(
+        error.code,
+        LuaHostErrorCode::Protocol | LuaHostErrorCode::Startup
+    ));
 
     drop(supervisor);
     fs::remove_dir_all(fixture_directory).expect("fixture should not remain in use");

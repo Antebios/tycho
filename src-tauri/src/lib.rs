@@ -9,6 +9,7 @@ use std::{
 use tauri::{Emitter, Manager};
 
 mod archive;
+pub mod contribution_broker;
 mod diagnostics;
 mod directory_watcher;
 mod extensions;
@@ -18,6 +19,8 @@ mod kde_service;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod linux_actions;
 pub mod lua_host;
+pub mod lua_plugins;
+pub mod personal_lua;
 mod open_with;
 mod openvsx;
 mod platform_theme;
@@ -2107,6 +2110,282 @@ fn sync_directory_watches(
 }
 
 #[tauri::command]
+fn get_personal_lua_status(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.status(&config_dir)
+}
+
+#[tauri::command]
+fn refresh_personal_lua_health(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.refresh_health(&config_dir, &host, &broker)
+}
+
+#[tauri::command]
+fn get_packaged_lua_plugin_status(
+    plugin_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+) -> Result<lua_plugins::PackagedLuaPluginStatus, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.status(&config_dir, &plugin_id)
+}
+
+#[tauri::command]
+fn list_packaged_lua_plugins(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginStatus>, String> {
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.list(&config_dir)
+}
+
+#[tauri::command]
+fn refresh_packaged_lua_plugin_health(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginStatus>, String> {
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.refresh_health(&config_dir, &host, &broker)
+}
+
+#[tauri::command]
+async fn restore_enabled_packaged_lua_plugins(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginStatus>, String> {
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.restore_enabled(&config_dir, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin restoration task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn install_packaged_lua_plugin(
+    source_path: String,
+    app: tauri::AppHandle,
+) -> Result<String, String> {
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        lua_plugins::install_plugin_from_folder(&config_dir, Path::new(&source_path))
+            .map(|plugin_id| plugin_id.as_str().to_string())
+    })
+    .await
+    .map_err(|_| "Lua plugin installation task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn remove_packaged_lua_plugin(
+    plugin_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<(), String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.remove(&config_dir, &plugin_id, &broker))
+        .await
+        .map_err(|_| "Lua plugin removal task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn set_packaged_lua_plugin_enabled(
+    plugin_id: String,
+    enabled: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<lua_plugins::PackagedLuaPluginStatus, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app.path().app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.set_enabled(&config_dir, plugin_id, enabled, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin lifecycle task failed.".to_string())?
+}
+
+#[tauri::command]
+fn list_packaged_lua_plugin_commands(
+    plugin_id: String,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<contribution_broker::CommandContributionDescriptor>, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    Ok(state.commands(&plugin_id, &broker))
+}
+
+#[tauri::command]
+async fn invoke_packaged_lua_plugin_command(
+    plugin_id: String,
+    contribution_id: String,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<(), String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.invoke(&plugin_id, &contribution_id, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin invocation task failed.".to_string())
+    .map(|_| ())
+}
+
+#[tauri::command]
+async fn evaluate_packaged_lua_plugin_command_predicates(
+    plugin_id: String,
+    context: plugin_contracts::PredicateContext,
+    contribution_ids: Vec<String>,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginPredicateState>, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.evaluate_predicates(&plugin_id, context, &contribution_ids, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin predicate task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn set_personal_lua_enabled(
+    enabled: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.set_enabled(&config_dir, enabled, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua lifecycle task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(diagnostics::NativeDiagnosticEvent::PersonalLuaLoadFailure);
+    }
+    result
+}
+
+#[tauri::command]
+fn list_personal_lua_commands(
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<contribution_broker::CommandContributionDescriptor>, String> {
+    state.commands(&broker)
+}
+
+#[tauri::command]
+async fn invoke_personal_lua_command(
+    contribution_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.invoke(&contribution_id, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua invocation task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::PersonalLuaInvocationFailure,
+        );
+    }
+    let notifications = result?;
+    for notification in notifications {
+        app.emit("personal-lua-notification", notification)
+            .map_err(|_| "Personal Lua notification could not be delivered.".to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn evaluate_personal_lua_command_predicates(
+    context: plugin_contracts::PredicateContext,
+    contribution_ids: Vec<String>,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<personal_lua::PersonalLuaPredicateState>, String> {
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.evaluate_predicates(context, &contribution_ids, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua predicate task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::PersonalLuaInvocationFailure,
+        );
+    }
+    result
+}
+
+#[tauri::command]
 async fn list_theme_packs(
     app: tauri::AppHandle,
 ) -> Result<Vec<platform_theme::InstalledThemePack>, String> {
@@ -2541,6 +2820,9 @@ pub fn run() {
         .manage(DirectoryWatcherState::default())
         .manage(shell_host::ShellHostState::default())
         .manage(lua_host::LuaHostState::default())
+        .manage(contribution_broker::ContributionBrokerState::default())
+        .manage(personal_lua::PersonalLuaState::default())
+        .manage(lua_plugins::PackagedLuaPluginState::default())
         .manage(toolbar_execution::ToolbarExecutionState::default())
         .manage(linux_actions::LinuxActionState::default())
         .setup(|app| {
@@ -2576,6 +2858,22 @@ pub fn run() {
             start_platform_theme_watcher,
             stop_platform_theme_watcher,
             sync_directory_watches,
+            get_personal_lua_status,
+            refresh_personal_lua_health,
+            get_packaged_lua_plugin_status,
+            list_packaged_lua_plugins,
+            refresh_packaged_lua_plugin_health,
+            restore_enabled_packaged_lua_plugins,
+            install_packaged_lua_plugin,
+            remove_packaged_lua_plugin,
+            set_personal_lua_enabled,
+            set_packaged_lua_plugin_enabled,
+            list_personal_lua_commands,
+            list_packaged_lua_plugin_commands,
+            invoke_personal_lua_command,
+            invoke_packaged_lua_plugin_command,
+            evaluate_packaged_lua_plugin_command_predicates,
+            evaluate_personal_lua_command_predicates,
             list_theme_packs,
             install_theme_pack,
             remove_theme_pack,

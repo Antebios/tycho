@@ -365,6 +365,12 @@ Same triggers as VS Code:
 - ✅ Lua failures return stable sanitized errors and do not terminate the host.
 - ✅ A lazy Rust supervisor provides bounded lifecycle, restart, and shutdown containment.
 - ✅ Versioned contract types define validated identities, explicit grants, and generation-owned contributions.
+- ✅ Personal `init.lua` command loading is explicitly enabled and local-only;
+  its validated registrations are brokered, invoked through opaque callback IDs,
+  and revoked on disable or empty reload.
+- ✅ Personal Lua exposes versioned `tycho.commands.register` plus constrained
+  `tycho.toolbar.register`; toolbar metadata references an owned command and
+  cannot modify profile-owned toolbar layout.
 - ✅ Toolbar schema version 1 and its typed template grammar validate recursive items, bounded menus, scalar fallbacks, escaping, and list-argument cardinality without execution.
 - ✅ The frontend migrates legacy flat toolbar settings into schema version 1, persists the recursive tree per profile, and provides immutable editing, validation, synthetic preview, duplicate, import/export, and reset workflows.
 - ✅ The toolbar renders recursive app-owned menus, separators, nested submenus, and measured overflow with central command routing, command predicates, keyboard traversal, disabled reasons, and focus return.
@@ -374,7 +380,10 @@ Same triggers as VS Code:
 ### Remaining MVP3 Gates
 
 - ☐ Versioned capability grants are enforced at every privileged Rust boundary.
-- ☐ Lua commands and toolbar contributions flow through the shared broker.
+- ✅ Context-aware predicates and toolbar contribution discovery are implemented
+  without giving Lua ownership of profile layout. Predicate results are cached
+  fail-closed against a path-free snapshot; broader automatic placement remains
+  profile-owned and deferred.
 - ☐ Personal `init.lua` and packaged plugins share API behavior and diagnostics.
 - ☐ Compatible VSIX support has a documented, packaged-app-tested matrix.
 - ☐ Plugin loading is lazy and cannot block or crash the shell.
@@ -389,7 +398,8 @@ Same triggers as VS Code:
 ### Integration Tests
 - Start helper → negotiate → evaluate safe Lua → clean shutdown: ✅
 - Dangerous globals, infinite loops, and memory exhaustion are contained: ✅
-- Load plugin → register command/contribution → invoke through broker
+- Personal `init.lua` → register command → invoke through broker: ✅
+- Packaged plugin → register command/contribution → invoke through broker
 - Terminate helper → revoke contributions → bounded restart
 
 ### Manual Tests

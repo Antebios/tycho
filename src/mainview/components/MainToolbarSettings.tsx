@@ -1,5 +1,7 @@
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { settingsStore } from "../state/settingsStore";
+import { personalLuaStore } from "../state/personalLuaStore";
+import { packagedLuaStore } from "../state/packagedLuaStore";
 import { isTauriRuntime } from "../utils/tauri";
 import {
   isValidMainToolbarConfig,
@@ -141,6 +143,19 @@ export function MainToolbarSettings(): JSX.Element {
     const action = selectedButton()?.action;
     return action?.kind === "pluginCommand" ? action : null;
   });
+  const pluginCommandOptions = createMemo(() => [
+    { value: "", label: "Select a loaded plugin command" },
+    ...personalLuaStore.status().loaded
+      ? personalLuaStore.commands().map((command) => ({
+          value: command.id,
+          label: command.label,
+        }))
+      : [],
+    ...Object.values(packagedLuaStore.plugins())
+      .filter((plugin) => plugin.loaded)
+      .flatMap((plugin) => packagedLuaStore.descriptors()[plugin.id] ?? [])
+      .map((command) => ({ value: command.id, label: command.label })),
+  ]);
   const executableAction = createMemo(() => {
     const action = selectedButton()?.action;
     return action?.kind === "executable" ? action : null;
@@ -305,7 +320,12 @@ export function MainToolbarSettings(): JSX.Element {
                         {(action) => <label class="settings-dialog-field"><span>Command</span><Select ariaLabel="Tycho command" value={action().commandId} options={MAIN_TOOLBAR_COMMANDS.map((command) => ({ value: command.id, label: command.label }))} onChange={(value) => updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "tychoCommand", commandId: value } } : current)} /></label>}
                       </Show>
                       <Show when={pluginAction()}>
-                        {(action) => <label class="settings-dialog-field"><span>Plugin command ID</span><input value={action().commandId} onInput={(event) => updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "pluginCommand", commandId: event.currentTarget.value } } : current)} /></label>}
+                        {(action) => <>
+                          <label class="settings-dialog-field"><span>Plugin command ID</span><input value={action().commandId} onInput={(event) => updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "pluginCommand", commandId: event.currentTarget.value } } : current)} /></label>
+                          <Show when={isTauriRuntime() && pluginCommandOptions().length > 1}>
+                            <label class="settings-dialog-field"><span>Loaded plugin command</span><Select ariaLabel="Loaded plugin command" value="" options={pluginCommandOptions()} onChange={(value) => { if (value) updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "pluginCommand", commandId: value } } : current); }} /></label>
+                          </Show>
+                        </>}
                       </Show>
                       <Show when={executableAction()}>
                         {(action) => (

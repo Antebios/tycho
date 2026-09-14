@@ -16,8 +16,9 @@ builds; broader automatic test-on-every-commit coverage (`test:rust`,
 ## Current scope ("for now")
 
 - **Platforms:** Arch Linux (AppImage) and Windows 11 (MSI + NSIS installer).
-- **Trigger:** `test:frontend` and `build:linux` run automatically; the Windows
-  build remains manual until its runner is available.
+- **Trigger:** `test:frontend`, `build:linux`, and `build:windows` run
+  automatically when their required runners are available. The Windows job
+  waits for `test:frontend` and the GitVersion artifact through `needs`.
 - **Artifacts:** Plain GitLab CI job artifacts (downloadable zip from the
   pipeline/job page), retained for 2 weeks. Native bundle metadata, installer
   filenames, and artifact archive names use `GitVersion_SemVer`. No package
@@ -169,8 +170,7 @@ machine is a stripped-down Windows Server image instead of an actual Windows
 Natural next steps, not built yet because they weren't asked for in this
 pass:
 
-- Switch `build:windows` to `when: on_success` once its runner is available,
-  or restrict native builds to tags/`main` when a release policy is selected.
+- Restrict native builds to tags/`main` when a release policy is selected.
 - Add `build:macos` alongside the other two, following the same pattern.
 - Add `test:rust` (`cargo test`) and `test:e2e` (Playwright) as additional
   `test` stage jobs, or as a separate `test:full` stage that only runs on

@@ -9,6 +9,8 @@ import { explorerStore } from "../state/explorerStore";
 import { paneStore } from "../state/paneStore";
 import { appearanceStore } from "../state/appearanceStore";
 import { extensionStore } from "../state/extensionStore";
+import { personalLuaStore } from "../state/personalLuaStore";
+import { packagedLuaStore } from "../state/packagedLuaStore";
 import {
   OPEN_VSX_CATEGORIES,
   openVsxStore,
@@ -597,6 +599,74 @@ export function SettingsDialog(): JSX.Element | null {
     }
   };
 
+  const setPersonalLuaEnabled = async (enabled: boolean) => {
+    try {
+      await personalLuaStore.setEnabled(enabled);
+      toastStore.show({
+        message: enabled
+          ? "Personal init.lua loaded."
+          : "Personal Lua disabled.",
+        variant: "success",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Personal Lua update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const installLuaPlugin = async () => {
+    try {
+      await packagedLuaStore.install();
+      toastStore.show({ message: "Lua plugin installed.", variant: "success" });
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin installation failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const setLuaPluginEnabled = async (pluginId: string, enabled: boolean) => {
+    try {
+      await packagedLuaStore.setEnabled(pluginId, enabled);
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const reloadLuaPlugin = async (pluginId: string) => {
+    try {
+      await packagedLuaStore.reload(pluginId);
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin reload failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const removeLuaPlugin = async (pluginId: string) => {
+    try {
+      await packagedLuaStore.remove(pluginId);
+      toastStore.show({ message: "Lua plugin removed.", variant: "success" });
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin removal failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
   const installOpenVsxExtension = async (
     extension: (typeof openVsxStore.state.results)[number],
   ) => {
@@ -854,9 +924,7 @@ export function SettingsDialog(): JSX.Element | null {
                   <label class="settings-dialog-checkbox">
                     <input
                       type="checkbox"
-                      checked={
-                        settingsStore.state.explorerTreeScrollIntoView
-                      }
+                      checked={settingsStore.state.explorerTreeScrollIntoView}
                       onChange={(event) =>
                         settingsStore.setExplorerTreeScrollIntoView(
                           event.currentTarget.checked,
@@ -1314,6 +1382,97 @@ export function SettingsDialog(): JSX.Element | null {
 
               <Show when={activeCategory() === "extensions"}>
                 <section class="settings-dialog-section">
+                  <Show when={isTauriRuntime()}>
+                    <div class="settings-dialog-workflow-block">
+                      <h3 class="settings-dialog-section-title">
+                        Personal Lua
+                      </h3>
+                      <label class="settings-dialog-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={personalLuaStore.status().enabled}
+                          onInput={(event) =>
+                            void setPersonalLuaEnabled(
+                              event.currentTarget.checked,
+                            )
+                          }
+                        />
+                        Enable local `lua/init.lua`
+                      </label>
+                      <p class="settings-dialog-hint">
+                        {personalLuaStore.status().loaded
+                          ? `${personalLuaStore.status().commandCount} command(s) loaded.`
+                          : "Personal Lua is inactive."}
+                      </p>
+                      <Show when={personalLuaStore.error()}>
+                        {(message) => (
+                          <p class="settings-dialog-hint" role="status">
+                            {message()}
+                          </p>
+                        )}
+                      </Show>
+                      <button
+                        type="button"
+                        class="settings-dialog-secondary-button"
+                        disabled={!personalLuaStore.status().enabled}
+                        onClick={() => void setPersonalLuaEnabled(true)}
+                      >
+                        Reload
+                      </button>
+                    </div>
+                    <div class="settings-dialog-workflow-block">
+                      <h3 class="settings-dialog-section-title">Lua plugins</h3>
+                      <button
+                        type="button"
+                        class="settings-dialog-secondary-button"
+                        onClick={() => void installLuaPlugin()}
+                      >
+                        Install Lua plugin folder…
+                      </button>
+                      <For each={packagedLuaStore.plugins()}>
+                        {(plugin) => (
+                          <div class="settings-dialog-installed-theme">
+                            <span>{plugin.id}</span>
+                            <label class="settings-dialog-checkbox">
+                              <input
+                                type="checkbox"
+                                checked={plugin.enabled}
+                                onInput={(event) =>
+                                  void setLuaPluginEnabled(
+                                    plugin.id,
+                                    event.currentTarget.checked,
+                                  )
+                                }
+                              />
+                              Enable
+                            </label>
+                            <button
+                              type="button"
+                              class="settings-dialog-secondary-button"
+                              disabled={!plugin.enabled}
+                              onClick={() => void reloadLuaPlugin(plugin.id)}
+                            >
+                              Reload
+                            </button>
+                            <button
+                              type="button"
+                              class="settings-dialog-secondary-button"
+                              onClick={() => void removeLuaPlugin(plugin.id)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </For>
+                      <Show when={packagedLuaStore.error()}>
+                        {(message) => (
+                          <p class="settings-dialog-hint" role="status">
+                            {message()}
+                          </p>
+                        )}
+                      </Show>
+                    </div>
+                  </Show>
                   <h3 class="settings-dialog-section-title">
                     Installed extensions
                   </h3>
@@ -2177,13 +2336,15 @@ export function SettingsDialog(): JSX.Element | null {
                   </h3>
                   <p class="settings-dialog-hint">
                     Shows Layout, Control Visibility, New tabs, Density, and
-                    Split above both File Listers. Hidden groups stay
-                    available here even while the toolbar is off.
+                    Split above both File Listers. Hidden groups stay available
+                    here even while the toolbar is off.
                   </p>
                   <label class="settings-dialog-checkbox">
                     <input
                       type="checkbox"
-                      checked={settingsStore.state.workspaceToolbarConfig.enabled}
+                      checked={
+                        settingsStore.state.workspaceToolbarConfig.enabled
+                      }
                       onChange={(event) =>
                         settingsStore.setWorkspaceToolbarEnabled(
                           event.currentTarget.checked,

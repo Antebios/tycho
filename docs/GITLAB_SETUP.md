@@ -86,8 +86,8 @@ After pre-installing these, the job's `before_script` checks
 
 Back on `gitlab.cosmiklab.com`: **Project → Settings → CI/CD → Runners**
 should now show the new runner (green/online dot) with the `windows` tag.
-Once visible, the `build:windows` manual job in a pipeline run will become
-available to trigger.
+Once visible, the `build:windows` job will run automatically in pipelines after
+`test:frontend` and the GitVersion job succeed.
 
 ## Triggering a pipeline run
 

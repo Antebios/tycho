@@ -33,11 +33,12 @@ function itemAvailability(item: MainToolbarItem): ItemAvailability {
       ? { disabled: false }
       : { disabled: true, reason: "No executable is configured for this platform." };
   }
-  if (item.action.kind === "pluginCommand") {
-    return { disabled: true, reason: "Plugin command is unavailable until its provider is loaded." };
-  }
   const command = commandRegistry.get(item.action.commandId);
-  if (!command) return { disabled: true, reason: "Command is unavailable." };
+  if (!command) {
+    return item.action.kind === "pluginCommand"
+      ? { disabled: true, reason: "Plugin command is unavailable until its provider is loaded." }
+      : { disabled: true, reason: "Command is unavailable." };
+  }
   if (command.when && !command.when()) {
     return { disabled: true, reason: "Command is unavailable in the current context." };
   }
@@ -84,7 +85,10 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
       setExpandedMenuId(item.id);
       return;
     }
-    if (item.action.kind === "tychoCommand" && commandRegistry.execute(item.action.commandId)) {
+    if (
+      (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand") &&
+      commandRegistry.execute(item.action.commandId)
+    ) {
       props.onClose(false);
     } else if (item.action.kind === "executable") {
       props.onInvokeExecutable(item, event);
@@ -142,7 +146,8 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
             return <div class="main-toolbar-menu-separator" role="separator" />;
           }
           const availability = () => itemAvailability(item);
-          const command = () => item.kind === "button" && item.action.kind === "tychoCommand"
+          const command = () => item.kind === "button" &&
+            (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand")
             ? commandRegistry.get(item.action.commandId)
             : undefined;
           return (

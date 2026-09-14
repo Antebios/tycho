@@ -10,6 +10,8 @@ const MAX_LOG_FILES: usize = MAX_ARCHIVED_LOG_FILES + 1;
 #[derive(Clone, Copy, Debug)]
 pub enum NativeDiagnosticEvent {
     StartupSplashFailsafe,
+    PersonalLuaLoadFailure,
+    PersonalLuaInvocationFailure,
     #[cfg(windows)]
     WindowsShellProbeFailure,
     WindowsShellMenuFailure,
@@ -21,6 +23,8 @@ impl NativeDiagnosticEvent {
     fn code(self) -> &'static str {
         match self {
             Self::StartupSplashFailsafe => "startup_splash_failsafe",
+            Self::PersonalLuaLoadFailure => "personal_lua_load_failure",
+            Self::PersonalLuaInvocationFailure => "personal_lua_invocation_failure",
             #[cfg(windows)]
             Self::WindowsShellProbeFailure => "windows_shell_probe_failure",
             Self::WindowsShellMenuFailure => "windows_shell_menu_failure",
@@ -139,6 +143,14 @@ mod tests {
         assert_eq!(
             NativeDiagnosticEvent::StartupSplashFailsafe.code(),
             "startup_splash_failsafe"
+        );
+        assert_eq!(
+            NativeDiagnosticEvent::PersonalLuaLoadFailure.code(),
+            "personal_lua_load_failure"
+        );
+        assert_eq!(
+            NativeDiagnosticEvent::PersonalLuaInvocationFailure.code(),
+            "personal_lua_invocation_failure"
         );
         #[cfg(windows)]
         assert_eq!(

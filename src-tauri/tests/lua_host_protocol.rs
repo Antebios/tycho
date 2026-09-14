@@ -131,3 +131,27 @@ fn real_process_blocks_dangerous_libraries_and_bounds_execution() {
     assert_eq!(recovery["value"], 42);
     host.shutdown();
 }
+
+#[test]
+fn real_process_loads_validated_personal_commands() {
+    let mut host = LuaHost::spawn();
+    let handshake = host.handshake();
+    let session_id = handshake["sessionId"]
+        .as_str()
+        .expect("handshake should return a session ID");
+
+    let response = host.request(json!({
+        "type": "load",
+        "sessionId": session_id,
+        "requestId": "load-personal",
+        "pluginId": "personal.init",
+        "generation": 1,
+        "script": "tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end })",
+        "capabilities": ["commandsRegister", "selectionRead", "toolbarRegister", "uiNotify"]
+    }));
+    assert_eq!(response["type"], "loaded");
+    assert_eq!(response["requestId"], "load-personal");
+    assert_eq!(response["registrations"][0]["contributionId"], "personal.hello");
+    assert_eq!(response["registrations"][0]["callbackId"], "callback.1.1");
+    host.shutdown();
+}

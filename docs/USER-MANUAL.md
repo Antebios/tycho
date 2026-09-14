@@ -671,7 +671,12 @@ actions show cancellable progress and report completion, failure, cancellation,
 or timeout. Approval stays on this
 device and is not exported or inherited by imported, duplicated, renamed, or
 deleted profiles. Plugin-command actions remain unavailable until their provider
-is loaded.
+is loaded. When the locally enabled personal Lua `init.lua` script runs a
+registered command, it can show an in-app notification with
+`tycho.ui.notify(message, level?)`; notification levels are `info`, `success`,
+`warning`, and `error`. This API is limited to command invocation and does not
+allow Lua access to files, processes, the network, workspace data, or general
+native commands.
 Toolbar item IDs are generated automatically and remain globally unique within
 the configuration. They are internal persistence keys, so the editor does not
 show or edit them; exported schema-v1 JSON retains them.

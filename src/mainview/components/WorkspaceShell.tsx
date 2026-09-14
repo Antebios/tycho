@@ -37,15 +37,20 @@ import { activityHistoryStore } from "../state/activityHistoryStore";
 import { appearanceStore } from "../state/appearanceStore";
 import { extensionStore } from "../state/extensionStore";
 import { iconThemeStore } from "../state/iconThemeStore";
+import { personalLuaStore } from "../state/personalLuaStore";
+import { packagedLuaStore } from "../state/packagedLuaStore";
+import { toastStore } from "../state/toastStore";
 import { workspaceStore } from "../state/workspaceStore";
 import { buildHotkeyFromKey } from "../utils/explorerFavoritesHelpers";
 import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
+import { isTauriRuntime } from "../utils/tauri";
 import type {
   ModuleDock,
   ModuleId,
   PanelConfig,
   ViewId,
 } from "../state/panelStore";
+import type { PersonalLuaNotificationEvent } from "../../types/tauri.types";
 
 const moduleTitles: Record<ModuleId, string> = {
   "file-tree": "Explorer",
@@ -84,6 +89,45 @@ export function WorkspaceShell(): JSX.Element {
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
   const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
+
+  onMount(() => {
+    let healthTimer: number | undefined;
+    let unlistenPersonalLuaNotifications: (() => void) | undefined;
+    let disposed = false;
+    if (isTauriRuntime()) {
+      void import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<PersonalLuaNotificationEvent>(
+            "personal-lua-notification",
+            (event) => {
+              toastStore.show({
+                message: event.payload.message,
+                variant: event.payload.level,
+              });
+            },
+          ),
+        )
+        .then((unlisten) => {
+          if (disposed) unlisten();
+          else unlistenPersonalLuaNotifications = unlisten;
+        })
+        .catch(() => undefined);
+    }
+    onCleanup(() => {
+      disposed = true;
+      unlistenPersonalLuaNotifications?.();
+      if (healthTimer !== undefined) window.clearInterval(healthTimer);
+    });
+    void Promise.all([
+      personalLuaStore.initialize(),
+      packagedLuaStore.initialize(),
+    ]).then(() => {
+      healthTimer = window.setInterval(() => {
+        void personalLuaStore.refreshHealth();
+        void packagedLuaStore.refreshHealth();
+      }, 2_000);
+    });
+  });
 
   // -------------------------------------------------------------------------
   // Sync active density preset onto <html data-density> so CSS custom

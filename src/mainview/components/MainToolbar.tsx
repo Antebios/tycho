@@ -23,7 +23,10 @@ const TOOLBAR_HORIZONTAL_PADDING = 16;
 const OVERFLOW_BUTTON_WIDTH = 26;
 
 function itemTitle(item: MainToolbarItem): string {
-  if (item.kind !== "button" || item.action.kind !== "tychoCommand") {
+  if (
+    item.kind !== "button" ||
+    (item.action.kind !== "tychoCommand" && item.action.kind !== "pluginCommand")
+  ) {
     return item.kind === "separator" ? "" : item.label;
   }
   const command = commandRegistry.get(item.action.commandId);
@@ -44,11 +47,12 @@ function buttonDisabledReason(
       ? undefined
       : "No executable is configured for this platform.";
   }
-  if (item.action.kind === "pluginCommand") {
-    return "Plugin command is unavailable until its provider is loaded.";
-  }
   const command = commandRegistry.get(item.action.commandId);
-  if (!command) return "Command is unavailable.";
+  if (!command) {
+    return item.action.kind === "pluginCommand"
+      ? "Plugin command is unavailable until its provider is loaded."
+      : "Command is unavailable.";
+  }
   if (command.when && !command.when()) {
     return "Command is unavailable in the current context.";
   }
@@ -162,7 +166,7 @@ export function MainToolbar(): JSX.Element {
     item: Extract<MainToolbarItem, { kind: "button" }>,
     event?: MouseEvent,
   ) => {
-    if (item.action.kind === "tychoCommand") {
+    if (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand") {
       commandRegistry.execute(item.action.commandId);
     } else if (item.action.kind === "executable") {
       void executeToolbarExecutable(item, settingsStore.state.mainToolbarConfig, event);

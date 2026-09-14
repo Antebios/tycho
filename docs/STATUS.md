@@ -60,10 +60,45 @@
   assistive-technology matrix, representative large-toolbar performance
   evidence, and recorded disposable-helper evidence on Windows and macOS remain
   open. **Phase 4 must not be marked complete until the native helper matrix
-  has passed and been recorded on both Windows and macOS.** `tycho.*` APIs, grant enforcement
-  at privileged boundaries, plugin loading, and contribution brokering remain
-  unimplemented. Open VSX themes stay declarative-only while executable
-  compatibility is separately gated.
+  has passed and been recorded on both Windows and macOS.** Phase 5 Lua
+  contributions are in progress: personal `init.lua` commands load lazily only
+  after explicit local enablement, use the isolated helper's bounded protocol,
+  publish validated metadata through the broker, invoke through opaque callback
+  IDs, and revoke on disable. Versioned `tycho.commands.register` and
+  command-linked `tycho.toolbar.register` metadata are brokered. Command
+  `visible(context)` and `enabled(context)` callbacks are batched through the
+  helper and cached fail-closed in the frontend against a path-free snapshot of
+  revision, selection count, focused pane, and split visibility. The helper now
+  retains one sandbox per plugin ID and scopes callback invocation/predicate
+  evaluation to that ID, so package and personal generations can coexist. A
+  strict local `tycho-plugin.json` foundation accepts only API v1 identities,
+  safe relative `.lua` entrypoints, and command/toolbar registration requests.
+  Explicit local enablement persists outside workspace profiles, loads the
+  package under its manifest identity, and revokes its brokered commands on
+  disable; it has no VSIX execution path and grants no privileged APIs. Personal
+  `init.lua` now has one explicit, invocation-only UI capability:
+  `tycho.ui.notify(message, level?)` returns up to eight validated, 512-byte,
+  single-line notification effects to Rust, which emits a typed frontend event
+  rendered through Tycho's toast queue. It accepts only `info`, `success`,
+  `warning`, or `error`, is unavailable to package manifests, and fails from
+  load or predicate callbacks. No filesystem, process, network, workspace, or
+  generic IPC access is exposed. A
+  user-selected package folder is staged with only its manifest and declared
+  entrypoint, rejecting symlinks, and the Settings Extensions panel lists,
+  enables, reloads, and removes installed packages. Only packages enabled by a
+  prior explicit local decision restore into a fresh runtime. A bounded,
+  non-starting periodic helper-health check revokes stale personal and package
+  contributions after termination. Package settings
+  updates use staged replacement, and loaded package commands are discoverable
+  in the profile-owned toolbar editor. A failed package restore stays unloaded
+  without blocking healthy packages. Further privileged-boundary grants, broader toolbar
+  placement, broader helper supervision, and executable VSIX compatibility remain open. Load
+  and invocation requests use unique IDs, while frontend
+  initialization and command failures are contained with generic user-facing
+  status. A replacement helper session revokes stale personal commands before
+  their next invocation. The profile-owned toolbar editor discovers loaded
+  personal commands while preserving arbitrary imported plugin IDs.
+  Open VSX themes stay declarative-only.
 
 - Saved tab groups (September 10, 2026): implemented as a standalone post-MVP2
   workflow enhancement. Every primary or secondary tab strip can save all of

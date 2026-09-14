@@ -30,8 +30,10 @@ Tycho is a cross-platform file manager for power users, built around extensibili
   themes: local `.vsix` import and opt-in Open VSX browsing. It does not run
   extension code and is not the MVP3 plugin runtime.
 - Keep changes incremental and reviewable
-- Continue MVP3 with Phase 4 toolbar persistence/cross-platform hardening; do not expose
-  filesystem, process, workspace, or UI capability to Lua
+- Continue MVP3 with Phase 4 toolbar persistence/cross-platform hardening. The
+  only Lua UI capability delivered so far is personal, invocation-only
+  `tycho.ui.notify`; do not expose filesystem, process, workspace, network, or
+  generic IPC capability to Lua.
 
 ## Frontend Direction
 

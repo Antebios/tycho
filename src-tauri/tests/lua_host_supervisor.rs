@@ -1,6 +1,9 @@
 use serde_json::json;
 use std::{fs, path::Path, process::Command};
-use tycho_tauri_lib::lua_host::{LuaHostErrorCode, LuaHostState};
+use tycho_tauri_lib::{
+    lua_host::{LuaHostErrorCode, LuaHostState},
+    plugin_contracts::{Capability, FocusedPane, PluginId, PredicateContext},
+};
 
 fn terminate_process(process_id: u32) {
     #[cfg(windows)]
@@ -71,6 +74,87 @@ fn supervisor_loads_personal_command_registrations() {
             },
         )
         .expect("personal command callback should invoke");
+}
+
+#[cfg(unix)]
+#[test]
+fn supervisor_runs_a_granted_process_and_returns_captured_output() {
+    let executable = Path::new(env!("CARGO_BIN_EXE_tycho-lua-host"));
+    let supervisor = LuaHostState::with_executable(executable);
+    let plugin_id = PluginId::parse("test.process").unwrap();
+    let capabilities = [Capability::CommandsRegister, Capability::ProcessRun]
+        .into_iter()
+        .collect();
+    let echo = fs::canonicalize("/bin/echo").expect("absolute echo executable");
+    let script = format!(
+        "tycho.commands.register({{ id = 'test.process.run', label = 'Run', run = function() local result = tycho.process.run({{ executable = '{}', args = {{'hello'}}, outputPolicy = 'capture' }}); assert(result.outcome == 'completed'); assert(result.stdout == 'hello\\n') end }})",
+        echo.display()
+    );
+    let registrations = supervisor
+        .load_plugin("load-process", &plugin_id, 1, &script, &capabilities)
+        .expect("process command should load");
+    let context = PredicateContext {
+        revision: 1,
+        selection_count: 0,
+        focused_pane: FocusedPane::Primary,
+        split_visible: false,
+    };
+
+    supervisor
+        .invoke_plugin(
+            "invoke-process",
+            &plugin_id,
+            1,
+            &registrations[0].callback_id,
+            Some(&context),
+            &capabilities,
+        )
+        .expect("granted process should run");
+}
+
+#[cfg(unix)]
+#[test]
+fn supervisor_cancels_an_active_process_invocation() {
+    let executable = Path::new(env!("CARGO_BIN_EXE_tycho-lua-host"));
+    let supervisor = LuaHostState::with_executable(executable);
+    let plugin_id = PluginId::parse("test.cancel").unwrap();
+    let capabilities = [Capability::CommandsRegister, Capability::ProcessRun]
+        .into_iter()
+        .collect();
+    let sleep = fs::canonicalize("/bin/sleep").expect("absolute sleep executable");
+    let script = format!(
+        "tycho.commands.register({{ id = 'test.cancel.run', label = 'Cancel', run = function() local result = tycho.process.run({{ executable = '{}', args = {{'30'}} }}); assert(result.outcome == 'cancelled') end }})",
+        sleep.display()
+    );
+    let registrations = supervisor
+        .load_plugin("load-cancel", &plugin_id, 1, &script, &capabilities)
+        .expect("cancellable command should load");
+    let callback_id = registrations[0].callback_id.clone();
+    let invocation_supervisor = supervisor.clone();
+    let invocation_plugin_id = plugin_id.clone();
+    let invocation_capabilities = capabilities.clone();
+    let invocation = std::thread::spawn(move || {
+        invocation_supervisor.invoke_plugin(
+            "invoke-cancel",
+            &invocation_plugin_id,
+            1,
+            &callback_id,
+            None,
+            &invocation_capabilities,
+        )
+    });
+
+    for _ in 0..100 {
+        if supervisor.cancel_invocation("invoke-cancel").unwrap() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(invocation.join().unwrap().is_ok());
+    assert_eq!(
+        supervisor.evaluate("after-cancel", "return 42").unwrap(),
+        json!(42)
+    );
 }
 
 #[test]

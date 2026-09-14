@@ -4,7 +4,9 @@ use tycho_tauri_lib::{
     contribution_broker::ContributionBrokerState,
     lua_host::LuaHostState,
     personal_lua::{init_lua_path, PersonalLuaState},
-    plugin_contracts::{ContributionId, FocusedPane, NotificationLevel, PredicateContext, UiNotification},
+    plugin_contracts::{
+        ContributionId, FocusedPane, NotificationLevel, PredicateContext, UiNotification,
+    },
 };
 
 fn terminate_process(process_id: u32) {
@@ -24,6 +26,31 @@ fn terminate_process(process_id: u32) {
     std::thread::sleep(std::time::Duration::from_millis(50));
 }
 
+fn approve_process_access(state: &PersonalLuaState, directory: &Path) {
+    let status = state
+        .approve_capabilities(directory)
+        .expect("personal Lua capabilities should be approved");
+    assert!(!status.approval_required);
+}
+
+#[test]
+fn personal_lua_requires_process_approval_before_loading() {
+    let directory =
+        std::env::temp_dir().join(format!("tycho-personal-approval-{}", uuid::Uuid::new_v4()));
+    let script_path = init_lua_path(&directory);
+    fs::create_dir_all(script_path.parent().unwrap()).unwrap();
+    fs::write(&script_path, "").unwrap();
+    let state = PersonalLuaState::default();
+    let broker = ContributionBrokerState::default();
+    let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+
+    assert!(state.set_enabled(&directory, true, &host, &broker).is_err());
+    let status = state.status(&directory).unwrap();
+    assert!(status.approval_required);
+    assert!(!status.loaded);
+    fs::remove_dir_all(directory).unwrap();
+}
+
 #[test]
 fn personal_lua_enable_invoke_and_disable_revokes_commands() {
     let directory =
@@ -40,6 +67,7 @@ fn personal_lua_enable_invoke_and_disable_revokes_commands() {
     let state = PersonalLuaState::default();
     let broker = ContributionBrokerState::default();
     let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    approve_process_access(&state, &directory);
 
     let enabled = state
         .set_enabled(&directory, true, &host, &broker)
@@ -52,7 +80,18 @@ fn personal_lua_enable_invoke_and_disable_revokes_commands() {
         .is_some());
 
     state
-        .invoke("personal.hello", PredicateContext { revision: 1, selection_count: 0, focused_pane: FocusedPane::Primary, split_visible: false }, &host, &broker)
+        .invoke(
+            "invoke-personal-hello",
+            "personal.hello",
+            PredicateContext {
+                revision: 1,
+                selection_count: 0,
+                focused_pane: FocusedPane::Primary,
+                split_visible: false,
+            },
+            &host,
+            &broker,
+        )
         .expect("registered command should invoke");
 
     let disabled = state
@@ -68,8 +107,10 @@ fn personal_lua_enable_invoke_and_disable_revokes_commands() {
 
 #[test]
 fn personal_lua_command_returns_a_validated_notification_effect() {
-    let directory =
-        std::env::temp_dir().join(format!("tycho-personal-notification-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "tycho-personal-notification-{}",
+        uuid::Uuid::new_v4()
+    ));
     let script_path = init_lua_path(&directory);
     fs::create_dir_all(script_path.parent().expect("init.lua parent"))
         .expect("Lua directory should exist");
@@ -82,10 +123,24 @@ fn personal_lua_command_returns_a_validated_notification_effect() {
     let state = PersonalLuaState::default();
     let broker = ContributionBrokerState::default();
     let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    approve_process_access(&state, &directory);
     state.set_enabled(&directory, true, &host, &broker).unwrap();
 
     assert_eq!(
-        state.invoke("personal.notify", PredicateContext { revision: 1, selection_count: 0, focused_pane: FocusedPane::Primary, split_visible: false }, &host, &broker).unwrap(),
+        state
+            .invoke(
+                "invoke-personal-notify",
+                "personal.notify",
+                PredicateContext {
+                    revision: 1,
+                    selection_count: 0,
+                    focused_pane: FocusedPane::Primary,
+                    split_visible: false
+                },
+                &host,
+                &broker
+            )
+            .unwrap(),
         vec![UiNotification {
             message: "Completed.".to_string(),
             level: NotificationLevel::Success,
@@ -109,6 +164,7 @@ fn personal_lua_reload_replaces_the_live_command_generation() {
     let state = PersonalLuaState::default();
     let broker = ContributionBrokerState::default();
     let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    approve_process_access(&state, &directory);
     state.set_enabled(&directory, true, &host, &broker).unwrap();
 
     fs::write(
@@ -119,8 +175,12 @@ fn personal_lua_reload_replaces_the_live_command_generation() {
     let status = state.reload(&directory, &host, &broker).unwrap();
 
     assert!(status.loaded);
-    assert!(broker.command(&ContributionId::parse("personal.before").unwrap()).is_none());
-    assert!(broker.command(&ContributionId::parse("personal.after").unwrap()).is_some());
+    assert!(broker
+        .command(&ContributionId::parse("personal.before").unwrap())
+        .is_none());
+    assert!(broker
+        .command(&ContributionId::parse("personal.after").unwrap())
+        .is_some());
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -140,13 +200,27 @@ fn personal_lua_revokes_commands_after_helper_restart() {
     let state = PersonalLuaState::default();
     let broker = ContributionBrokerState::default();
     let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    approve_process_access(&state, &directory);
 
     state
         .set_enabled(&directory, true, &host, &broker)
         .expect("personal Lua should enable");
     terminate_process(host.process_id().expect("helper process ID"));
 
-    assert!(state.invoke("personal.hello", PredicateContext { revision: 1, selection_count: 0, focused_pane: FocusedPane::Primary, split_visible: false }, &host, &broker).is_err());
+    assert!(state
+        .invoke(
+            "invoke-stale-personal",
+            "personal.hello",
+            PredicateContext {
+                revision: 1,
+                selection_count: 0,
+                focused_pane: FocusedPane::Primary,
+                split_visible: false
+            },
+            &host,
+            &broker
+        )
+        .is_err());
     assert!(broker
         .command(&ContributionId::parse("personal.hello").unwrap())
         .is_none());
@@ -157,7 +231,8 @@ fn personal_lua_revokes_commands_after_helper_restart() {
 
 #[test]
 fn personal_lua_health_check_revokes_commands_after_helper_termination() {
-    let directory = std::env::temp_dir().join(format!("tycho-personal-health-{}", uuid::Uuid::new_v4()));
+    let directory =
+        std::env::temp_dir().join(format!("tycho-personal-health-{}", uuid::Uuid::new_v4()));
     let script_path = init_lua_path(&directory);
     fs::create_dir_all(script_path.parent().unwrap()).unwrap();
     fs::write(
@@ -167,20 +242,25 @@ fn personal_lua_health_check_revokes_commands_after_helper_termination() {
     let state = PersonalLuaState::default();
     let broker = ContributionBrokerState::default();
     let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    approve_process_access(&state, &directory);
     state.set_enabled(&directory, true, &host, &broker).unwrap();
     terminate_process(host.process_id().unwrap());
 
     let status = state.refresh_health(&directory, &host, &broker).unwrap();
 
     assert!(!status.loaded);
-    assert!(broker.command(&ContributionId::parse("personal.health").unwrap()).is_none());
+    assert!(broker
+        .command(&ContributionId::parse("personal.health").unwrap())
+        .is_none());
     fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
 fn personal_lua_evaluates_predicates_through_the_live_helper_session() {
-    let directory =
-        std::env::temp_dir().join(format!("tycho-personal-predicates-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!(
+        "tycho-personal-predicates-{}",
+        uuid::Uuid::new_v4()
+    ));
     let script_path = init_lua_path(&directory);
     fs::create_dir_all(script_path.parent().expect("init.lua parent"))
         .expect("Lua directory should exist");
@@ -193,6 +273,7 @@ fn personal_lua_evaluates_predicates_through_the_live_helper_session() {
     let state = PersonalLuaState::default();
     let broker = ContributionBrokerState::default();
     let host = LuaHostState::with_executable(Path::new(env!("CARGO_BIN_EXE_tycho-lua-host")));
+    approve_process_access(&state, &directory);
     state
         .set_enabled(&directory, true, &host, &broker)
         .expect("personal Lua should enable");

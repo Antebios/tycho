@@ -1,0 +1,562 @@
+use crate::plugin_contracts::{
+    ProcessRunOutcome, ProcessRunOutputPolicy, ProcessRunRequest, ProcessRunResult,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+
+pub const OUTPUT_LIMIT_BYTES: usize = 64 * 1024;
+pub const DEFAULT_TIMEOUT_MS: u64 = 30_000;
+pub const MIN_TIMEOUT_MS: u64 = 100;
+pub const MAX_TIMEOUT_MS: u64 = 5 * 60 * 1_000;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum ProcessOutputPolicy {
+    Discard,
+    Capture,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProcessEnvironment {
+    Inherit,
+    Minimal,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProcessExecutionOutcome {
+    Completed,
+    Cancelled,
+    Failed,
+    TimedOut,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessExecutionResult {
+    pub outcome: ProcessExecutionOutcome,
+    pub exit_code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub stdout_truncated: bool,
+    pub stderr_truncated: bool,
+    pub message: String,
+}
+
+pub fn canonical_executable(path: &Path) -> Result<PathBuf, String> {
+    let canonical = canonical_existing_path(path)
+        .map_err(|_| "The configured executable is unavailable.".to_string())?;
+    if !canonical.is_file() {
+        return Err("The configured executable is not a file.".to_string());
+    }
+    Ok(canonical)
+}
+
+pub fn canonical_directory(path: &Path) -> Result<PathBuf, String> {
+    let canonical = canonical_existing_path(path)?;
+    if !canonical.is_dir() {
+        return Err("A configured directory is unavailable.".to_string());
+    }
+    Ok(canonical)
+}
+
+pub fn canonical_existing_path(path: &Path) -> Result<PathBuf, String> {
+    fs::canonicalize(path)
+        .map(|canonical| strip_verbatim_prefix(&canonical))
+        .map_err(|_| "An action path is unavailable.".to_string())
+}
+
+pub fn run_process(
+    executable: PathBuf,
+    arguments: Vec<String>,
+    working_directory: Option<PathBuf>,
+    output_policy: ProcessOutputPolicy,
+    environment: ProcessEnvironment,
+    timeout: Duration,
+    cancellation: Arc<AtomicBool>,
+) -> ProcessExecutionResult {
+    let mut command = Command::new(executable);
+    command.args(arguments).stdin(Stdio::null());
+    if let Some(directory) = working_directory {
+        command.current_dir(directory);
+    }
+    if environment == ProcessEnvironment::Minimal {
+        command.env_clear();
+        for (name, value) in minimal_environment() {
+            command.env(name, value);
+        }
+    }
+    match output_policy {
+        ProcessOutputPolicy::Discard => {
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+        }
+        ProcessOutputPolicy::Capture => {
+            command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        }
+    }
+    configure_process_group(&mut command);
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(_) => return failure_result("The executable could not be started."),
+    };
+    let containment = match ProcessContainment::attach(&child) {
+        Ok(containment) => containment,
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return failure_result("The executable could not be safely contained.");
+        }
+    };
+    let stdout_reader = child.stdout.take().map(spawn_bounded_reader);
+    let stderr_reader = child.stderr.take().map(spawn_bounded_reader);
+    let started = Instant::now();
+    let (outcome, status, message) = loop {
+        if cancellation.load(Ordering::Acquire) {
+            containment.terminate(&mut child);
+            break (
+                ProcessExecutionOutcome::Cancelled,
+                child.wait().ok(),
+                "Executable action cancelled.".to_string(),
+            );
+        }
+        if started.elapsed() >= timeout {
+            containment.terminate(&mut child);
+            break (
+                ProcessExecutionOutcome::TimedOut,
+                child.wait().ok(),
+                "Executable action timed out.".to_string(),
+            );
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let outcome = if status.success() {
+                    ProcessExecutionOutcome::Completed
+                } else {
+                    ProcessExecutionOutcome::Failed
+                };
+                let message = if status.success() {
+                    "Executable action completed.".to_string()
+                } else {
+                    "Executable action exited with an error.".to_string()
+                };
+                break (outcome, Some(status), message);
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(_) => {
+                break (
+                    ProcessExecutionOutcome::Failed,
+                    None,
+                    "The executable action status could not be read.".to_string(),
+                )
+            }
+        }
+    };
+    let (stdout, stdout_truncated) = join_reader(stdout_reader);
+    let (stderr, stderr_truncated) = join_reader(stderr_reader);
+    ProcessExecutionResult {
+        outcome,
+        exit_code: status.and_then(|value| value.code()),
+        stdout,
+        stderr,
+        stdout_truncated,
+        stderr_truncated,
+        message,
+    }
+}
+
+pub fn run_process_request(
+    request: ProcessRunRequest,
+    cancellation: Arc<AtomicBool>,
+) -> Result<ProcessRunResult, String> {
+    request
+        .validate()
+        .map_err(|_| "The process request is invalid.".to_string())?;
+    let executable = canonical_executable(Path::new(&request.executable))?;
+    let working_directory = request
+        .cwd
+        .as_deref()
+        .map(Path::new)
+        .map(canonical_directory)
+        .transpose()?;
+    let request_id = request.request_id;
+    let timeout = request.timeout();
+    let output_policy = match request.output_policy {
+        ProcessRunOutputPolicy::Discard => ProcessOutputPolicy::Discard,
+        ProcessRunOutputPolicy::Capture => ProcessOutputPolicy::Capture,
+    };
+    let result = run_process(
+        executable,
+        request.args,
+        working_directory,
+        output_policy,
+        ProcessEnvironment::Minimal,
+        timeout,
+        cancellation,
+    );
+    Ok(ProcessRunResult {
+        request_id,
+        outcome: match result.outcome {
+            ProcessExecutionOutcome::Completed => ProcessRunOutcome::Completed,
+            ProcessExecutionOutcome::Cancelled => ProcessRunOutcome::Cancelled,
+            ProcessExecutionOutcome::Failed => ProcessRunOutcome::Failed,
+            ProcessExecutionOutcome::TimedOut => ProcessRunOutcome::TimedOut,
+        },
+        exit_code: result.exit_code,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        stdout_truncated: result.stdout_truncated,
+        stderr_truncated: result.stderr_truncated,
+        message: result.message,
+    })
+}
+
+fn minimal_environment() -> Vec<(String, String)> {
+    #[cfg(windows)]
+    const ALLOWED: &[&str] = &["SystemRoot", "WINDIR", "TEMP", "TMP"];
+    #[cfg(not(windows))]
+    const ALLOWED: &[&str] = &["TMPDIR", "LANG", "LC_ALL", "LC_CTYPE"];
+    ALLOWED
+        .iter()
+        .filter_map(|name| {
+            std::env::var(name)
+                .ok()
+                .map(|value| ((*name).to_string(), value))
+        })
+        .collect()
+}
+
+fn spawn_bounded_reader<R: Read + Send + 'static>(
+    mut reader: R,
+) -> std::thread::JoinHandle<(String, bool)> {
+    std::thread::spawn(move || {
+        let mut captured = Vec::new();
+        let mut truncated = false;
+        let mut buffer = [0_u8; 8 * 1024];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(count) => {
+                    let remaining = OUTPUT_LIMIT_BYTES.saturating_sub(captured.len());
+                    captured.extend_from_slice(&buffer[..count.min(remaining)]);
+                    truncated |= count > remaining;
+                }
+            }
+        }
+        (String::from_utf8_lossy(&captured).into_owned(), truncated)
+    })
+}
+
+fn join_reader(reader: Option<std::thread::JoinHandle<(String, bool)>>) -> (String, bool) {
+    reader
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_else(|| (String::new(), false))
+}
+
+fn failure_result(message: &str) -> ProcessExecutionResult {
+    ProcessExecutionResult {
+        outcome: ProcessExecutionOutcome::Failed,
+        exit_code: None,
+        stdout: String::new(),
+        stderr: String::new(),
+        stdout_truncated: false,
+        stderr_truncated: false,
+        message: message.to_string(),
+    }
+}
+
+#[cfg(windows)]
+fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    use std::path::{Component, Prefix};
+    let mut components = path.components();
+    match components.next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::VerbatimDisk(letter) => {
+                let mut normal = PathBuf::from(format!("{}:\\", letter as char));
+                normal.extend(components);
+                normal
+            }
+            Prefix::VerbatimUNC(server, share) => {
+                let mut normal = PathBuf::from(r"\\");
+                normal.push(server);
+                normal.push(share);
+                normal.extend(components);
+                normal
+            }
+            _ => path.to_path_buf(),
+        },
+        _ => path.to_path_buf(),
+    }
+}
+
+#[cfg(not(windows))]
+fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+#[cfg(unix)]
+fn configure_process_group(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+}
+
+#[cfg(windows)]
+fn configure_process_group(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    command.creation_flags(CREATE_NO_WINDOW.0);
+}
+
+#[cfg(unix)]
+struct ProcessContainment {
+    process_group_id: i32,
+}
+
+#[cfg(unix)]
+impl ProcessContainment {
+    fn attach(child: &std::process::Child) -> Result<Self, String> {
+        Ok(Self {
+            process_group_id: child.id() as i32,
+        })
+    }
+
+    fn terminate(&self, child: &mut std::process::Child) {
+        unsafe {
+            libc::kill(-self.process_group_id, libc::SIGKILL);
+        }
+        let _ = child.kill();
+    }
+}
+
+#[cfg(windows)]
+struct ProcessContainment(std::os::windows::io::OwnedHandle);
+
+#[cfg(windows)]
+impl ProcessContainment {
+    fn attach(child: &std::process::Child) -> Result<Self, String> {
+        use std::os::windows::io::{AsRawHandle, FromRawHandle};
+        use windows::{
+            core::PCWSTR,
+            Win32::{
+                Foundation::{CloseHandle, HANDLE},
+                System::JobObjects::{
+                    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+                    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                },
+            },
+        };
+        let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }
+            .map_err(|_| "Could not create executable containment.".to_string())?;
+        let limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+            BasicLimitInformation:
+                windows::Win32::System::JobObjects::JOBOBJECT_BASIC_LIMIT_INFORMATION {
+                    LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                    ..Default::default()
+                },
+            ..Default::default()
+        };
+        let configured = unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of_val(&limits) as u32,
+            )
+        };
+        if configured.is_err() {
+            let _ = unsafe { CloseHandle(job) };
+            return Err("Could not configure executable containment.".to_string());
+        }
+        if unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) }.is_err() {
+            let _ = unsafe { CloseHandle(job) };
+            return Err("Could not attach executable containment.".to_string());
+        }
+        Ok(Self(unsafe {
+            std::os::windows::io::OwnedHandle::from_raw_handle(job.0)
+        }))
+    }
+
+    fn terminate(&self, child: &mut std::process::Child) {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::{Foundation::HANDLE, System::JobObjects::TerminateJobObject};
+        let _ = unsafe { TerminateJobObject(HANDLE(self.0.as_raw_handle()), 1) };
+        let _ = child.kill();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_capture_is_bounded() {
+        let input = vec![b'x'; OUTPUT_LIMIT_BYTES + 100];
+        let (captured, truncated) = spawn_bounded_reader(std::io::Cursor::new(input))
+            .join()
+            .unwrap();
+        assert_eq!(captured.len(), OUTPUT_LIMIT_BYTES);
+        assert!(truncated);
+    }
+
+    #[cfg(windows)]
+    fn test_command(script: &str) -> (PathBuf, Vec<String>) {
+        (
+            PathBuf::from(std::env::var("COMSPEC").unwrap()),
+            vec![
+                "/D".to_string(),
+                "/S".to_string(),
+                "/C".to_string(),
+                script.to_string(),
+            ],
+        )
+    }
+
+    #[cfg(unix)]
+    fn test_command(script: &str) -> (PathBuf, Vec<String>) {
+        (
+            PathBuf::from("/bin/sh"),
+            vec!["-c".to_string(), script.to_string()],
+        )
+    }
+
+    #[test]
+    fn production_runner_captures_completion() {
+        #[cfg(windows)]
+        let script = "echo toolbar-output";
+        #[cfg(unix)]
+        let script = "printf toolbar-output";
+        let (executable, arguments) = test_command(script);
+        let result = run_process(
+            executable,
+            arguments,
+            None,
+            ProcessOutputPolicy::Capture,
+            ProcessEnvironment::Inherit,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Completed);
+        assert_eq!(result.stdout.trim(), "toolbar-output");
+        assert!(!result.stdout_truncated);
+    }
+
+    #[test]
+    fn production_runner_honors_cancellation() {
+        #[cfg(windows)]
+        let script = "ping -n 6 127.0.0.1 > nul";
+        #[cfg(unix)]
+        let script = "sleep 5";
+        let (executable, arguments) = test_command(script);
+        let cancellation = Arc::new(AtomicBool::new(true));
+        let result = run_process(
+            executable,
+            arguments,
+            None,
+            ProcessOutputPolicy::Discard,
+            ProcessEnvironment::Inherit,
+            Duration::from_secs(5),
+            cancellation,
+        );
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Cancelled);
+    }
+
+    #[test]
+    fn production_runner_enforces_timeout() {
+        #[cfg(windows)]
+        let script = "ping -n 6 127.0.0.1 > nul";
+        #[cfg(unix)]
+        let script = "sleep 5";
+        let (executable, arguments) = test_command(script);
+        let result = run_process(
+            executable,
+            arguments,
+            None,
+            ProcessOutputPolicy::Discard,
+            ProcessEnvironment::Inherit,
+            Duration::from_millis(100),
+            Arc::new(AtomicBool::new(false)),
+        );
+        assert_eq!(result.outcome, ProcessExecutionOutcome::TimedOut);
+    }
+
+    #[test]
+    fn minimal_environment_excludes_user_and_path_variables() {
+        #[cfg(windows)]
+        let (executable, arguments) = test_command("set");
+        #[cfg(unix)]
+        let (executable, arguments) = (PathBuf::from("/usr/bin/env"), Vec::new());
+        let result = run_process(
+            executable,
+            arguments,
+            None,
+            ProcessOutputPolicy::Capture,
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Completed);
+        let variable_names = result
+            .stdout
+            .lines()
+            .filter_map(|line| {
+                line.split_once('=')
+                    .map(|(name, _)| name.to_ascii_uppercase())
+            })
+            .collect::<Vec<_>>();
+        assert!(!variable_names.iter().any(|name| name == "PATH"));
+        assert!(!variable_names.iter().any(|name| name == "HOME"));
+        assert!(!variable_names.iter().any(|name| name == "USERPROFILE"));
+    }
+
+    #[test]
+    fn production_runner_reports_non_zero_exit_and_working_directory() {
+        let directory = std::env::temp_dir();
+        #[cfg(windows)]
+        let script = "cd & exit /b 7";
+        #[cfg(unix)]
+        let script = "pwd; exit 7";
+        let (executable, arguments) = test_command(script);
+        let result = run_process(
+            executable,
+            arguments,
+            Some(directory.clone()),
+            ProcessOutputPolicy::Capture,
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Failed);
+        assert_eq!(result.exit_code, Some(7));
+        assert_eq!(
+            canonical_existing_path(Path::new(result.stdout.trim())).unwrap(),
+            canonical_existing_path(&directory).unwrap()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn production_runner_lossily_decodes_invalid_utf8() {
+        let (executable, arguments) = test_command("printf '\\377'");
+        let result = run_process(
+            executable,
+            arguments,
+            None,
+            ProcessOutputPolicy::Capture,
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Completed);
+        assert_eq!(result.stdout, "�");
+    }
+}

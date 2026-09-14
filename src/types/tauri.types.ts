@@ -63,7 +63,17 @@ export interface PersonalLuaStatus {
   enabled: boolean;
   loaded: boolean;
   commandCount: number;
+  requestedCapabilities: LuaCapability[];
+  approvedCapabilities: LuaCapability[];
+  approvalRequired: boolean;
 }
+
+export type LuaCapability =
+  | "commandsRegister"
+  | "processRun"
+  | "selectionRead"
+  | "toolbarRegister"
+  | "uiNotify";
 
 export interface PersonalLuaCommandDescriptor {
   id: string;
@@ -318,6 +328,9 @@ export interface PackagedLuaPluginStatus {
   enabled: boolean;
   loaded: boolean;
   commandCount: number;
+  requestedCapabilities: LuaCapability[];
+  approvedCapabilities: LuaCapability[];
+  approvalRequired: boolean;
 }
 
 export interface OpenWithApplication {

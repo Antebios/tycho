@@ -116,11 +116,12 @@ fn is_safe_relative(path: &str) -> bool {
         return false;
     }
     let candidate = Path::new(path);
-    candidate.components().all(|component| {
-        matches!(component, Component::Normal(_) | Component::CurDir)
-    }) && candidate
+    candidate
         .components()
-        .any(|component| matches!(component, Component::Normal(_)))
+        .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
+        && candidate
+            .components()
+            .any(|component| matches!(component, Component::Normal(_)))
 }
 
 fn optional_string(value: &JsonValue, key: &str) -> Option<String> {
@@ -143,10 +144,7 @@ fn parse_icon_theme_contributions(list: Option<&JsonValue>) -> Vec<ContributedIc
             if !is_safe_relative(path) {
                 return None;
             }
-            let label = item
-                .get("label")
-                .and_then(JsonValue::as_str)
-                .unwrap_or(id);
+            let label = item.get("label").and_then(JsonValue::as_str).unwrap_or(id);
             Some(ContributedIconTheme {
                 id: id.to_string(),
                 label: label.to_string(),
@@ -223,9 +221,7 @@ fn parse_manifest(value: &JsonValue) -> Result<ManifestInfo, String> {
         product_icon_themes: parse_icon_theme_contributions(
             contributes_value.and_then(|c| c.get("productIconThemes")),
         ),
-        themes: parse_color_theme_contributions(
-            contributes_value.and_then(|c| c.get("themes")),
-        ),
+        themes: parse_color_theme_contributions(contributes_value.and_then(|c| c.get("themes"))),
     };
 
     Ok(ManifestInfo {
@@ -248,8 +244,8 @@ fn read_manifest(dir: &Path) -> Result<ManifestInfo, String> {
     }
     let content = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("Could not read package.json: {error}"))?;
-    let value: JsonValue = serde_json::from_str(&content)
-        .map_err(|error| format!("Invalid package.json: {error}"))?;
+    let value: JsonValue =
+        serde_json::from_str(&content).map_err(|error| format!("Invalid package.json: {error}"))?;
     parse_manifest(&value)
 }
 
@@ -316,9 +312,7 @@ fn sanitize_svg(bytes: &[u8]) -> Result<(), String> {
     }
 
     let doctype_count = lower.match_indices("<!doctype").count();
-    if doctype_count > 1
-        || (doctype_count == 1 && !svg_doctype_regex().is_match(text))
-    {
+    if doctype_count > 1 || (doctype_count == 1 && !svg_doctype_regex().is_match(text)) {
         return Err("SVG contains an unsafe DOCTYPE declaration.".to_string());
     }
 
@@ -369,8 +363,8 @@ fn sanitize_file(path: &Path) -> Result<(), String> {
         .and_then(|ext| ext.to_str())
         .map(|ext| ext.to_ascii_lowercase())
         .unwrap_or_default();
-    let bytes = fs::read(path)
-        .map_err(|error| format!("Could not read '{}': {error}", path.display()))?;
+    let bytes =
+        fs::read(path).map_err(|error| format!("Could not read '{}': {error}", path.display()))?;
     match extension.as_str() {
         "svg" => sanitize_svg(&bytes),
         "woff" => sanitize_font(&bytes, false),
@@ -432,10 +426,7 @@ fn copy_tree_filtered(
                 .map_err(|error| format!("Could not stat '{}': {error}", source_path.display()))?
                 .len();
             if size > limits.max_entry_bytes {
-                return Err(format!(
-                    "File '{}' is too large.",
-                    relative.display()
-                ));
+                return Err(format!("File '{}' is too large.", relative.display()));
             }
             total = total.saturating_add(size);
             if total > limits.max_total_bytes {
@@ -456,10 +447,7 @@ fn copy_tree_filtered(
 }
 
 /// Stage → sanitise → atomically install a directory prepared by `stage_fn`.
-fn install_staged<F>(
-    app_config_dir: &Path,
-    stage_fn: F,
-) -> Result<InstalledExtension, String>
+fn install_staged<F>(app_config_dir: &Path, stage_fn: F) -> Result<InstalledExtension, String>
 where
     F: FnOnce(&Path) -> Result<Vec<PathBuf>, String>,
 {
@@ -513,8 +501,8 @@ pub fn install_extension_from_folder(
     app_config_dir: &Path,
     folder_path: &Path,
 ) -> Result<InstalledExtension, String> {
-    let metadata = fs::symlink_metadata(folder_path)
-        .map_err(|_| "The folder does not exist.".to_string())?;
+    let metadata =
+        fs::symlink_metadata(folder_path).map_err(|_| "The folder does not exist.".to_string())?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err("The extension path is not a directory.".to_string());
     }
@@ -530,8 +518,8 @@ pub fn list_extensions(app_config_dir: &Path) -> Result<Vec<InstalledExtension>,
         return Ok(Vec::new());
     }
     let mut extensions = Vec::new();
-    for entry in fs::read_dir(&root)
-        .map_err(|error| format!("Could not list extensions: {error}"))?
+    for entry in
+        fs::read_dir(&root).map_err(|error| format!("Could not list extensions: {error}"))?
     {
         let entry = entry.map_err(|error| format!("Could not read extension entry: {error}"))?;
         let file_type = entry
@@ -595,8 +583,7 @@ pub fn read_extension_file(
     if metadata.len() > MAX_READ_FILE_BYTES {
         return Err("Extension file exceeds the size limit.".to_string());
     }
-    fs::read_to_string(&target)
-        .map_err(|error| format!("Could not read extension file: {error}"))
+    fs::read_to_string(&target).map_err(|error| format!("Could not read extension file: {error}"))
 }
 
 pub fn remove_extension(app_config_dir: &Path, id: &str) -> Result<(), String> {
@@ -674,11 +661,7 @@ mod tests {
         let folder = root.join("ext-src");
         fs::create_dir_all(folder.join("icons")).unwrap();
         fs::write(folder.join("package.json"), manifest).unwrap();
-        fs::write(
-            folder.join("icons/theme.json"),
-            r#"{"iconDefinitions":{}}"#,
-        )
-        .unwrap();
+        fs::write(folder.join("icons/theme.json"), r#"{"iconDefinitions":{}}"#).unwrap();
         fs::write(folder.join("icons/file.svg"), "<svg></svg>").unwrap();
         folder
     }
@@ -700,8 +683,7 @@ mod tests {
         let config = TempDir::new();
         let src = write_extension_folder(&config.path, GOOD_MANIFEST);
 
-        let installed =
-            install_extension_from_folder(&config.path, &src).unwrap();
+        let installed = install_extension_from_folder(&config.path, &src).unwrap();
         assert_eq!(installed.id, "acme.cool-icons-1.2.3");
         assert_eq!(installed.contributes.icon_themes.len(), 1);
         assert!(!installed.has_main);
@@ -721,8 +703,7 @@ mod tests {
         install_extension_from_folder(&config.path, &src).unwrap();
 
         let contents =
-            read_extension_file(&config.path, "acme.cool-icons-1.2.3", "icons/theme.json")
-                .unwrap();
+            read_extension_file(&config.path, "acme.cool-icons-1.2.3", "icons/theme.json").unwrap();
         assert!(contents.contains("iconDefinitions"));
     }
 
@@ -732,12 +713,9 @@ mod tests {
         let src = write_extension_folder(&config.path, GOOD_MANIFEST);
         install_extension_from_folder(&config.path, &src).unwrap();
 
-        assert!(read_extension_file(
-            &config.path,
-            "acme.cool-icons-1.2.3",
-            "../../etc/passwd"
-        )
-        .is_err());
+        assert!(
+            read_extension_file(&config.path, "acme.cool-icons-1.2.3", "../../etc/passwd").is_err()
+        );
         assert!(read_extension_file(&config.path, "../escape", "icons/theme.json").is_err());
         assert!(
             read_extension_file(&config.path, "acme.cool-icons-1.2.3", "missing.json").is_err()

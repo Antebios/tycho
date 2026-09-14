@@ -144,6 +144,15 @@ unsupported unless a later decision adds an isolated host.
 5. Add curated executable VSIX compatibility after the shared broker and Rust
   capability boundary are proven.
 
+Phase 5 implements `ProcessRun` for personal Lua and manifest-based packages.
+Approval is local, plugin-scoped, and bound to the exact requested capability
+set. The API exists only during command invocation, permits at most eight calls
+and five minutes of aggregate process time, starts direct children with a
+minimal environment, bounds each captured stream to 64 KiB, and contains the
+process tree. Cancellation is correlated by invocation ID. Revocation or helper
+failure removes live contributions immediately; recovery starts a fresh helper
+on the next explicit operation and never replays the failed command.
+
 ### Consequences
 
 - Users can customize Tycho without writing or recompiling Rust.

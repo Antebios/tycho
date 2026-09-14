@@ -58,11 +58,18 @@ pub fn start_macos(
     let path_bytes = paths
         .iter()
         .map(|path| {
-            CString::new(path.to_string_lossy().as_bytes())
-                .map_err(|_| format!("Cannot drag '{}': its path contains a NUL byte.", path.display()))
+            CString::new(path.to_string_lossy().as_bytes()).map_err(|_| {
+                format!(
+                    "Cannot drag '{}': its path contains a NUL byte.",
+                    path.display()
+                )
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let pointers = path_bytes.iter().map(|path| path.as_ptr()).collect::<Vec<_>>();
+    let pointers = path_bytes
+        .iter()
+        .map(|path| path.as_ptr())
+        .collect::<Vec<_>>();
 
     let error = unsafe {
         macos::tycho_start_external_file_drag_macos(ns_view, pointers.as_ptr(), pointers.len())
@@ -197,11 +204,7 @@ mod linux {
             .collect::<Result<Vec<_>, _>>()?;
         let widget = drag_widget(window);
         let target_list = gtk::TargetList::new(&[]);
-        target_list.add(
-            &gtk::gdk::Atom::intern("text/uri-list"),
-            0,
-            URI_TARGET_ID,
-        );
+        target_list.add(&gtk::gdk::Atom::intern("text/uri-list"), 0, URI_TARGET_ID);
         target_list.add(
             &gtk::gdk::Atom::intern("text/plain;charset=utf-8"),
             0,
@@ -648,8 +651,7 @@ mod windows {
     }
 
     fn is_supported_format(format: &FORMATETC) -> bool {
-        let known =
-            format.cfFormat == CF_HDROP.0 || format.cfFormat == preferred_drop_effect();
+        let known = format.cfFormat == CF_HDROP.0 || format.cfFormat == preferred_drop_effect();
 
         known && format.dwAspect == DVASPECT_CONTENT && format.tymed & TYMED_HGLOBAL.0 as u32 != 0
     }
@@ -756,7 +758,10 @@ mod tests {
         } else {
             "/dir/file.txt"
         };
-        assert_eq!(strip_verbatim_prefix(Path::new(plain)), PathBuf::from(plain));
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(plain)),
+            PathBuf::from(plain)
+        );
     }
 
     #[cfg(windows)]

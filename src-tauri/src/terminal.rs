@@ -72,7 +72,10 @@ pub struct TerminalSnapshot {
     exited: bool,
 }
 
-fn append_backlog(backlog: &Arc<Mutex<TerminalBacklog>>, data: String) -> Result<TerminalOutputChunk, String> {
+fn append_backlog(
+    backlog: &Arc<Mutex<TerminalBacklog>>,
+    data: String,
+) -> Result<TerminalOutputChunk, String> {
     let mut backlog = backlog
         .lock()
         .map_err(|_| "terminal backlog poisoned".to_string())?;
@@ -135,10 +138,7 @@ fn terminal_spawn_impl(
     // (us) only ever talks to it through the master.
     drop(pair.slave);
 
-    let mut reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|e| e.to_string())?;
+    let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
 
     let id = Uuid::new_v4().to_string();
@@ -147,7 +147,10 @@ fn terminal_spawn_impl(
     let backlog = Arc::new(Mutex::new(TerminalBacklog::default()));
 
     {
-        let mut sessions = state.0.lock().map_err(|_| "terminal state poisoned".to_string())?;
+        let mut sessions = state
+            .0
+            .lock()
+            .map_err(|_| "terminal state poisoned".to_string())?;
         sessions.insert(
             id.clone(),
             TerminalSession {
@@ -217,7 +220,12 @@ fn terminal_write_impl(state: &TerminalState, id: &str, data: &str) -> Result<()
     session.writer.flush().map_err(|e| e.to_string())
 }
 
-fn terminal_resize_impl(state: &TerminalState, id: &str, cols: u16, rows: u16) -> Result<(), String> {
+fn terminal_resize_impl(
+    state: &TerminalState,
+    id: &str,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     let sessions = state
         .0
         .lock()

@@ -46,6 +46,9 @@ describe("personal Lua store", () => {
       enabled: false,
       loaded: false,
       commandCount: 0,
+      requestedCapabilities: [],
+      approvedCapabilities: [],
+      approvalRequired: false,
     });
     expect(personalLuaStore.error()).toBe("Personal Lua is unavailable.");
   });
@@ -166,5 +169,30 @@ describe("personal Lua store", () => {
 
     expect(commandRegistry.get("personal.before-reload")).toBeUndefined();
     expect(commandRegistry.get("personal.after-reload")?.label).toBe("After reload");
+  });
+
+  it("approves and revokes the Rust-owned personal capability set", async () => {
+    setTauriRuntime(true);
+    const approved = {
+      enabled: false,
+      loaded: false,
+      commandCount: 0,
+      requestedCapabilities: ["commandsRegister", "processRun"],
+      approvedCapabilities: ["commandsRegister", "processRun"],
+      approvalRequired: false,
+    };
+    invoke.mockResolvedValueOnce(approved);
+    await personalLuaStore.approveCapabilities();
+    expect(invoke).toHaveBeenCalledWith("approve_personal_lua_capabilities");
+    expect(personalLuaStore.status()).toEqual(approved);
+
+    invoke.mockResolvedValueOnce({
+      ...approved,
+      approvedCapabilities: [],
+      approvalRequired: true,
+    });
+    await personalLuaStore.revokeCapabilities();
+    expect(invoke).toHaveBeenLastCalledWith("revoke_personal_lua_capabilities");
+    expect(personalLuaStore.status().approvalRequired).toBe(true);
   });
 });

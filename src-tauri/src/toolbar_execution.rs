@@ -1,3 +1,8 @@
+use crate::process_execution::{
+    canonical_directory, canonical_executable, canonical_existing_path, run_process,
+    ProcessEnvironment, ProcessExecutionResult, ProcessOutputPolicy, DEFAULT_TIMEOUT_MS,
+    MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
+};
 use crate::toolbar_contracts::{
     expand_argument_template, expand_scalar_template, ToolbarAction, ToolbarActionContext,
     ToolbarConfiguration, ToolbarItem,
@@ -6,21 +11,15 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tauri::Manager;
 
-const OUTPUT_LIMIT_BYTES: usize = 64 * 1024;
-const DEFAULT_TIMEOUT_MS: u64 = 30_000;
-const MIN_TIMEOUT_MS: u64 = 100;
-const MAX_TIMEOUT_MS: u64 = 5 * 60 * 1_000;
 const TRUST_FILE_NAME: &str = "toolbar-executable-approvals.json";
 
 #[derive(Clone, Default)]
@@ -49,33 +48,8 @@ pub struct InvokeToolbarExecutableRequest {
     timeout_ms: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub enum ToolbarOutputPolicy {
-    Discard,
-    Capture,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ToolbarExecutionOutcome {
-    Completed,
-    Cancelled,
-    Failed,
-    TimedOut,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolbarExecutionResult {
-    pub outcome: ToolbarExecutionOutcome,
-    pub exit_code: Option<i32>,
-    pub stdout: String,
-    pub stderr: String,
-    pub stdout_truncated: bool,
-    pub stderr_truncated: bool,
-    pub message: String,
-}
+pub type ToolbarOutputPolicy = ProcessOutputPolicy;
+pub type ToolbarExecutionResult = ProcessExecutionResult;
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,6 +159,7 @@ pub async fn invoke_toolbar_executable(
             arguments,
             working_directory,
             output_policy,
+            ProcessEnvironment::Inherit,
             timeout,
             cancellation,
         )
@@ -313,136 +288,6 @@ fn expand_action(
     Ok((expanded_arguments, expanded_working_directory))
 }
 
-fn run_process(
-    executable: PathBuf,
-    arguments: Vec<String>,
-    working_directory: Option<PathBuf>,
-    output_policy: ToolbarOutputPolicy,
-    timeout: Duration,
-    cancellation: Arc<AtomicBool>,
-) -> ToolbarExecutionResult {
-    let mut command = Command::new(executable);
-    command.args(arguments).stdin(Stdio::null());
-    if let Some(directory) = working_directory {
-        command.current_dir(directory);
-    }
-    match output_policy {
-        ToolbarOutputPolicy::Discard => {
-            command.stdout(Stdio::null()).stderr(Stdio::null());
-        }
-        ToolbarOutputPolicy::Capture => {
-            command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        }
-    }
-    configure_process_group(&mut command);
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(_) => return failure_result("The executable could not be started."),
-    };
-    let containment = match ProcessContainment::attach(&child) {
-        Ok(containment) => containment,
-        Err(_) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            return failure_result("The executable could not be safely contained.");
-        }
-    };
-    let stdout_reader = child.stdout.take().map(spawn_bounded_reader);
-    let stderr_reader = child.stderr.take().map(spawn_bounded_reader);
-    let started = Instant::now();
-    let (outcome, status, message) = loop {
-        if cancellation.load(Ordering::Acquire) {
-            containment.terminate(&mut child);
-            break (
-                ToolbarExecutionOutcome::Cancelled,
-                child.wait().ok(),
-                "Executable action cancelled.".to_string(),
-            );
-        }
-        if started.elapsed() >= timeout {
-            containment.terminate(&mut child);
-            break (
-                ToolbarExecutionOutcome::TimedOut,
-                child.wait().ok(),
-                "Executable action timed out.".to_string(),
-            );
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let outcome = if status.success() {
-                    ToolbarExecutionOutcome::Completed
-                } else {
-                    ToolbarExecutionOutcome::Failed
-                };
-                let message = if status.success() {
-                    "Executable action completed.".to_string()
-                } else {
-                    "Executable action exited with an error.".to_string()
-                };
-                break (outcome, Some(status), message);
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(_) => {
-                break (
-                    ToolbarExecutionOutcome::Failed,
-                    None,
-                    "The executable action status could not be read.".to_string(),
-                )
-            }
-        }
-    };
-    let (stdout, stdout_truncated) = join_reader(stdout_reader);
-    let (stderr, stderr_truncated) = join_reader(stderr_reader);
-    ToolbarExecutionResult {
-        outcome,
-        exit_code: status.and_then(|value| value.code()),
-        stdout,
-        stderr,
-        stdout_truncated,
-        stderr_truncated,
-        message,
-    }
-}
-
-fn spawn_bounded_reader<R: Read + Send + 'static>(
-    mut reader: R,
-) -> std::thread::JoinHandle<(String, bool)> {
-    std::thread::spawn(move || {
-        let mut captured = Vec::new();
-        let mut truncated = false;
-        let mut buffer = [0_u8; 8 * 1024];
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) | Err(_) => break,
-                Ok(count) => {
-                    let remaining = OUTPUT_LIMIT_BYTES.saturating_sub(captured.len());
-                    captured.extend_from_slice(&buffer[..count.min(remaining)]);
-                    truncated |= count > remaining;
-                }
-            }
-        }
-        (String::from_utf8_lossy(&captured).into_owned(), truncated)
-    })
-}
-
-fn join_reader(reader: Option<std::thread::JoinHandle<(String, bool)>>) -> (String, bool) {
-    reader
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_else(|| (String::new(), false))
-}
-
-fn failure_result(message: &str) -> ToolbarExecutionResult {
-    ToolbarExecutionResult {
-        outcome: ToolbarExecutionOutcome::Failed,
-        exit_code: None,
-        stdout: String::new(),
-        stderr: String::new(),
-        stdout_truncated: false,
-        stderr_truncated: false,
-        message: message.to_string(),
-    }
-}
-
 fn ensure_approved(
     app: &tauri::AppHandle,
     state: &ToolbarExecutionState,
@@ -517,155 +362,12 @@ fn validate_identity(value: &str, label: &str) -> Result<(), String> {
     }
 }
 
-fn canonical_executable(path: &Path) -> Result<PathBuf, String> {
-    let canonical = canonical_existing_path(path)
-        .map_err(|_| "The configured executable is unavailable.".to_string())?;
-    if !canonical.is_file() {
-        return Err("The configured executable is not a file.".to_string());
-    }
-    Ok(canonical)
-}
-
-fn canonical_directory(path: &Path) -> Result<PathBuf, String> {
-    let canonical = canonical_existing_path(path)?;
-    if !canonical.is_dir() {
-        return Err("A configured directory is unavailable.".to_string());
-    }
-    Ok(canonical)
-}
-
-fn canonical_existing_path(path: &Path) -> Result<PathBuf, String> {
-    fs::canonicalize(path)
-        .map(|canonical| strip_verbatim_prefix(&canonical))
-        .map_err(|_| "A toolbar action path is unavailable.".to_string())
-}
-
-#[cfg(windows)]
-fn strip_verbatim_prefix(path: &Path) -> PathBuf {
-    use std::path::{Component, Prefix};
-    let mut components = path.components();
-    match components.next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::VerbatimDisk(letter) => {
-                let mut normal = PathBuf::from(format!("{}:\\", letter as char));
-                normal.extend(components);
-                normal
-            }
-            Prefix::VerbatimUNC(server, share) => {
-                let mut normal = PathBuf::from(r"\\");
-                normal.push(server);
-                normal.push(share);
-                normal.extend(components);
-                normal
-            }
-            _ => path.to_path_buf(),
-        },
-        _ => path.to_path_buf(),
-    }
-}
-
-#[cfg(not(windows))]
-fn strip_verbatim_prefix(path: &Path) -> PathBuf {
-    path.to_path_buf()
-}
-
 fn path_identity(path: &Path) -> String {
     let value = path.to_string_lossy().into_owned();
     #[cfg(windows)]
     return value.to_lowercase();
     #[cfg(not(windows))]
     value
-}
-
-#[cfg(unix)]
-fn configure_process_group(command: &mut Command) {
-    use std::os::unix::process::CommandExt;
-    command.process_group(0);
-}
-
-#[cfg(windows)]
-fn configure_process_group(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-    command.creation_flags(CREATE_NO_WINDOW.0);
-}
-
-#[cfg(unix)]
-struct ProcessContainment {
-    process_group_id: i32,
-}
-
-#[cfg(unix)]
-impl ProcessContainment {
-    fn attach(child: &std::process::Child) -> Result<Self, String> {
-        Ok(Self {
-            process_group_id: child.id() as i32,
-        })
-    }
-
-    fn terminate(&self, child: &mut std::process::Child) {
-        unsafe {
-            libc::kill(-self.process_group_id, libc::SIGKILL);
-        }
-        let _ = child.kill();
-    }
-}
-
-#[cfg(windows)]
-struct ProcessContainment(std::os::windows::io::OwnedHandle);
-
-#[cfg(windows)]
-impl ProcessContainment {
-    fn attach(child: &std::process::Child) -> Result<Self, String> {
-        use std::os::windows::io::{AsRawHandle, FromRawHandle};
-        use windows::{
-            core::PCWSTR,
-            Win32::{
-                Foundation::{CloseHandle, HANDLE},
-                System::JobObjects::{
-                    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-                    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-                    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                },
-            },
-        };
-        let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }
-            .map_err(|_| "Could not create executable containment.".to_string())?;
-        let limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
-            BasicLimitInformation:
-                windows::Win32::System::JobObjects::JOBOBJECT_BASIC_LIMIT_INFORMATION {
-                    LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                    ..Default::default()
-                },
-            ..Default::default()
-        };
-        let configured = unsafe {
-            SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                std::mem::size_of_val(&limits) as u32,
-            )
-        };
-        if configured.is_err() {
-            let _ = unsafe { CloseHandle(job) };
-            return Err("Could not configure executable containment.".to_string());
-        }
-        if unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())) }.is_err() {
-            let _ = unsafe { CloseHandle(job) };
-            return Err("Could not attach executable containment.".to_string());
-        }
-        Ok(Self(unsafe {
-            std::os::windows::io::OwnedHandle::from_raw_handle(job.0)
-        }))
-    }
-
-    fn terminate(&self, child: &mut std::process::Child) {
-        use std::os::windows::io::AsRawHandle;
-        use windows::Win32::{Foundation::HANDLE, System::JobObjects::TerminateJobObject};
-        let _ = unsafe { TerminateJobObject(HANDLE(self.0.as_raw_handle()), 1) };
-        let _ = child.kill();
-    }
 }
 
 fn validate_profile_name(value: &str) -> Result<(), String> {
@@ -701,93 +403,5 @@ mod tests {
         }];
         assert_eq!(find_enabled_executable(&items, "run"), Some(action));
         assert_eq!(find_enabled_executable(&items, "missing"), None);
-    }
-
-    #[test]
-    fn output_capture_is_bounded() {
-        let input = vec![b'x'; OUTPUT_LIMIT_BYTES + 100];
-        let (captured, truncated) = spawn_bounded_reader(std::io::Cursor::new(input))
-            .join()
-            .unwrap();
-        assert_eq!(captured.len(), OUTPUT_LIMIT_BYTES);
-        assert!(truncated);
-    }
-
-    #[cfg(windows)]
-    fn test_command(script: &str) -> (PathBuf, Vec<String>) {
-        (
-            PathBuf::from(std::env::var("COMSPEC").unwrap()),
-            vec![
-                "/D".to_string(),
-                "/S".to_string(),
-                "/C".to_string(),
-                script.to_string(),
-            ],
-        )
-    }
-
-    #[cfg(unix)]
-    fn test_command(script: &str) -> (PathBuf, Vec<String>) {
-        (
-            PathBuf::from("/bin/sh"),
-            vec!["-c".to_string(), script.to_string()],
-        )
-    }
-
-    #[test]
-    fn production_runner_captures_completion() {
-        #[cfg(windows)]
-        let script = "echo toolbar-output";
-        #[cfg(unix)]
-        let script = "printf toolbar-output";
-        let (executable, arguments) = test_command(script);
-        let result = run_process(
-            executable,
-            arguments,
-            None,
-            ToolbarOutputPolicy::Capture,
-            Duration::from_secs(5),
-            Arc::new(AtomicBool::new(false)),
-        );
-        assert_eq!(result.outcome, ToolbarExecutionOutcome::Completed);
-        assert_eq!(result.stdout.trim(), "toolbar-output");
-        assert!(!result.stdout_truncated);
-    }
-
-    #[test]
-    fn production_runner_honors_cancellation() {
-        #[cfg(windows)]
-        let script = "ping -n 6 127.0.0.1 > nul";
-        #[cfg(unix)]
-        let script = "sleep 5";
-        let (executable, arguments) = test_command(script);
-        let cancellation = Arc::new(AtomicBool::new(true));
-        let result = run_process(
-            executable,
-            arguments,
-            None,
-            ToolbarOutputPolicy::Discard,
-            Duration::from_secs(5),
-            cancellation,
-        );
-        assert_eq!(result.outcome, ToolbarExecutionOutcome::Cancelled);
-    }
-
-    #[test]
-    fn production_runner_enforces_timeout() {
-        #[cfg(windows)]
-        let script = "ping -n 6 127.0.0.1 > nul";
-        #[cfg(unix)]
-        let script = "sleep 5";
-        let (executable, arguments) = test_command(script);
-        let result = run_process(
-            executable,
-            arguments,
-            None,
-            ToolbarOutputPolicy::Discard,
-            Duration::from_millis(100),
-            Arc::new(AtomicBool::new(false)),
-        );
-        assert_eq!(result.outcome, ToolbarExecutionOutcome::TimedOut);
     }
 }

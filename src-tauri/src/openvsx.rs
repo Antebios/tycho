@@ -63,9 +63,10 @@ impl OpenVsxClient {
     pub fn new(base_url: &str) -> Result<Self, String> {
         let base = validate_registry_url(base_url)?;
         let artifact_origin = if base.origin().ascii_serialization() == OPEN_VSX_ORIGIN {
-            Some(Url::parse(OPEN_VSX_ARTIFACT_ORIGIN).map_err(|error| {
-                format!("Open VSX artifact origin is invalid: {error}")
-            })?)
+            Some(
+                Url::parse(OPEN_VSX_ARTIFACT_ORIGIN)
+                    .map_err(|error| format!("Open VSX artifact origin is invalid: {error}"))?,
+            )
         } else {
             None
         };
@@ -92,7 +93,9 @@ impl OpenVsxClient {
     pub fn search(&self, query: &str, category: &str) -> Result<OpenVsxSearchPage, String> {
         let query = query.trim();
         if query.len() > MAX_QUERY_LENGTH {
-            return Err(format!("Search queries cannot exceed {MAX_QUERY_LENGTH} characters."));
+            return Err(format!(
+                "Search queries cannot exceed {MAX_QUERY_LENGTH} characters."
+            ));
         }
         validate_category(category)?;
 
@@ -100,12 +103,18 @@ impl OpenVsxClient {
         url.query_pairs_mut()
             .append_pair("category", category)
             .append_pair("query", query);
-        let response: JsonValue = serde_json::from_slice(&self.get_bytes(url, MAX_SEARCH_BYTES, false)?)
-            .map_err(|error| format!("Open VSX returned invalid search data: {error}"))?;
+        let response: JsonValue =
+            serde_json::from_slice(&self.get_bytes(url, MAX_SEARCH_BYTES, false)?)
+                .map_err(|error| format!("Open VSX returned invalid search data: {error}"))?;
         let extensions: Vec<OpenVsxExtension> = response
             .get("extensions")
             .and_then(JsonValue::as_array)
-            .map(|items| items.iter().filter_map(|item| parse_extension(item, category)).collect())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| parse_extension(item, category))
+                    .collect()
+            })
             .unwrap_or_default();
         let total = response
             .get("totalSize")
@@ -132,15 +141,19 @@ impl OpenVsxClient {
             segments.push(name);
             segments.push(version);
         }
-        let metadata: JsonValue = serde_json::from_slice(&self.get_bytes(metadata_url, MAX_SEARCH_BYTES, false)?)
-            .map_err(|error| format!("Open VSX returned invalid extension metadata: {error}"))?;
+        let metadata: JsonValue =
+            serde_json::from_slice(&self.get_bytes(metadata_url, MAX_SEARCH_BYTES, false)?)
+                .map_err(|error| {
+                    format!("Open VSX returned invalid extension metadata: {error}")
+                })?;
         let download = metadata
             .pointer("/files/download")
             .and_then(JsonValue::as_str)
             .ok_or_else(|| "Open VSX did not provide a VSIX download URL.".to_string())?;
-        let download_url = self.base.join(download).map_err(|error| {
-            format!("Open VSX provided an invalid VSIX download URL: {error}")
-        })?;
+        let download_url = self
+            .base
+            .join(download)
+            .map_err(|error| format!("Open VSX provided an invalid VSIX download URL: {error}"))?;
         self.require_same_origin(&download_url)?;
         let bytes = self.get_bytes(download_url, MAX_VSIX_BYTES, true)?;
 
@@ -187,7 +200,12 @@ impl OpenVsxClient {
         }
     }
 
-    fn get_bytes(&self, initial: Url, max_bytes: u64, allow_artifact_origin: bool) -> Result<Vec<u8>, String> {
+    fn get_bytes(
+        &self,
+        initial: Url,
+        max_bytes: u64,
+        allow_artifact_origin: bool,
+    ) -> Result<Vec<u8>, String> {
         if allow_artifact_origin {
             self.require_download_origin(&initial)?;
         } else {
@@ -207,7 +225,9 @@ impl OpenVsxClient {
                     .headers()
                     .get("location")
                     .and_then(|value| value.to_str().ok())
-                    .ok_or_else(|| "Open VSX sent a redirect without a Location header.".to_string())?;
+                    .ok_or_else(|| {
+                        "Open VSX sent a redirect without a Location header.".to_string()
+                    })?;
                 let next = url
                     .join(location)
                     .map_err(|error| format!("Open VSX sent an invalid redirect URL: {error}"))?;
@@ -225,7 +245,9 @@ impl OpenVsxClient {
                     .get("retry-after")
                     .and_then(|value| value.to_str().ok())
                     .unwrap_or("later");
-                return Err(format!("Open VSX is rate limiting requests; try again after {retry_after}."));
+                return Err(format!(
+                    "Open VSX is rate limiting requests; try again after {retry_after}."
+                ));
             }
             if !(200..300).contains(&status) {
                 return Err(format!("Open VSX returned HTTP {status}."));
@@ -259,7 +281,11 @@ pub fn validate_registry_url(value: &str) -> Result<Url, String> {
     if !is_https && !is_loopback_http {
         return Err("The Open VSX registry must use HTTPS, except loopback HTTP.".to_string());
     }
-    if url.username() != "" || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+    if url.username() != ""
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
         return Err("The Open VSX registry URL must be a bare origin.".to_string());
     }
     if url.path() != "/" && !url.path().is_empty() {
@@ -296,10 +322,21 @@ fn parse_extension(value: &JsonValue, category: &str) -> Option<OpenVsxExtension
         display_name: value
             .get("displayName")
             .and_then(JsonValue::as_str)
-            .unwrap_or_else(|| value.get("name").and_then(JsonValue::as_str).unwrap_or_default())
+            .unwrap_or_else(|| {
+                value
+                    .get("name")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or_default()
+            })
             .to_string(),
-        description: value.get("description").and_then(JsonValue::as_str).map(str::to_string),
-        license: value.get("license").and_then(JsonValue::as_str).map(str::to_string),
+        description: value
+            .get("description")
+            .and_then(JsonValue::as_str)
+            .map(str::to_string),
+        license: value
+            .get("license")
+            .and_then(JsonValue::as_str)
+            .map(str::to_string),
         download_count: value
             .get("downloadCount")
             .or_else(|| value.get("downloads"))
@@ -322,11 +359,15 @@ mod tests {
     #[test]
     fn accepts_https_and_loopback_http_registry_origins() {
         assert_eq!(
-            validate_registry_url("https://open-vsx.org/").unwrap().as_str(),
+            validate_registry_url("https://open-vsx.org/")
+                .unwrap()
+                .as_str(),
             "https://open-vsx.org/"
         );
         assert_eq!(
-            validate_registry_url("http://127.0.0.1:8080").unwrap().as_str(),
+            validate_registry_url("http://127.0.0.1:8080")
+                .unwrap()
+                .as_str(),
             "http://127.0.0.1:8080/"
         );
     }
@@ -373,11 +414,14 @@ mod tests {
 
     #[test]
     fn parses_search_extensions_without_optional_metadata() {
-        let parsed = parse_extension(&serde_json::json!({
-            "namespace": "acme",
-            "name": "icons",
-            "version": "1.2.3"
-        }), "Themes")
+        let parsed = parse_extension(
+            &serde_json::json!({
+                "namespace": "acme",
+                "name": "icons",
+                "version": "1.2.3"
+            }),
+            "Themes",
+        )
         .unwrap();
         assert_eq!(parsed.display_name, "icons");
         assert_eq!(parsed.category, "Themes");

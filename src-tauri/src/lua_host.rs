@@ -1,25 +1,31 @@
+use crate::plugin_contracts::{
+    personal_init_capabilities, CallbackId, Capability, ContributionId, ContributionRegistration,
+    PluginId, PredicateContext, ProcessRunRequest, ProcessRunResult, UiNotification,
+    PROCESS_RUN_MAX_CALLS, PROCESS_RUN_MAX_WALL_TIME_MS,
+};
+use crate::process_execution::run_process_request;
 use serde::Deserialize;
 use serde_json::{json, Value};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::{
+    collections::{BTreeSet, HashMap},
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
-use crate::plugin_contracts::{
-    personal_init_capabilities, CallbackId, Capability, ContributionId, ContributionRegistration,
-    PluginId, PredicateContext, UiNotification,
-};
-use std::collections::BTreeSet;
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-const PROTOCOL_VERSION: u32 = 1;
+const PROTOCOL_VERSION: u32 = 2;
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
+const INVOCATION_RESPONSE_TIMEOUT: Duration =
+    Duration::from_millis(PROCESS_RUN_MAX_WALL_TIME_MS + 2_000);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 
 #[derive(Clone)]
@@ -33,6 +39,7 @@ impl Default for LuaHostState {
             inner: Arc::new(LuaHostInner {
                 executable: resolve_lua_host_path(),
                 client: Mutex::new(None),
+                invocations: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -44,6 +51,7 @@ impl LuaHostState {
             inner: Arc::new(LuaHostInner {
                 executable: Ok(executable.into()),
                 client: Mutex::new(None),
+                invocations: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -73,8 +81,8 @@ impl LuaHostState {
         generation: u64,
         script: &str,
     ) -> Result<Vec<ContributionRegistration>, LuaHostError> {
-        let plugin_id = PluginId::parse("personal.init")
-            .expect("personal Lua plugin ID must be valid");
+        let plugin_id =
+            PluginId::parse("personal.init").expect("personal Lua plugin ID must be valid");
         self.load_plugin(
             request_id,
             &plugin_id,
@@ -120,9 +128,16 @@ impl LuaHostState {
         callback_id: &CallbackId,
         context: &PredicateContext,
     ) -> Result<Vec<UiNotification>, LuaHostError> {
-        let plugin_id = PluginId::parse("personal.init")
-            .expect("personal Lua plugin ID must be valid");
-        self.invoke_plugin(request_id, &plugin_id, generation, callback_id, Some(context))
+        let plugin_id =
+            PluginId::parse("personal.init").expect("personal Lua plugin ID must be valid");
+        self.invoke_plugin(
+            request_id,
+            &plugin_id,
+            generation,
+            callback_id,
+            Some(context),
+            &personal_init_capabilities(),
+        )
     }
 
     pub fn invoke_plugin(
@@ -132,19 +147,52 @@ impl LuaHostState {
         generation: u64,
         callback_id: &CallbackId,
         context: Option<&PredicateContext>,
+        capabilities: &BTreeSet<Capability>,
     ) -> Result<Vec<UiNotification>, LuaHostError> {
+        validate_invocation_id(request_id)?;
+        let cancellation = Arc::new(AtomicBool::new(false));
+        {
+            let mut invocations = self.inner.invocations.lock().map_err(|_| LuaHostError {
+                code: LuaHostErrorCode::StateUnavailable,
+                message: "Lua invocation state is unavailable.".to_string(),
+            })?;
+            if invocations
+                .insert(request_id.to_string(), cancellation.clone())
+                .is_some()
+            {
+                return Err(LuaHostError::protocol(
+                    "Lua invocation ID is already active.",
+                ));
+            }
+        }
         let mut client = self.inner.lock_client()?;
-        self.inner.ensure_started(&mut client)?;
-        let host = client.as_mut().ok_or_else(LuaHostError::unavailable)?;
-        let response = host.request(json!({
-            "type": "invoke",
-            "sessionId": host.session_id,
-            "requestId": request_id,
-            "pluginId": plugin_id,
-            "generation": generation,
-            "callbackId": callback_id,
-            "context": context,
-        }));
+        let response = (|| {
+            self.inner.ensure_started(&mut client)?;
+            let host = client.as_mut().ok_or_else(LuaHostError::unavailable)?;
+            let allow_process_run = capabilities.contains(&Capability::ProcessRun);
+            host.request_with_process_handler(
+                json!({
+                    "type": "invoke",
+                    "sessionId": host.session_id,
+                    "requestId": request_id,
+                    "pluginId": plugin_id,
+                    "generation": generation,
+                    "callbackId": callback_id,
+                    "context": context,
+                }),
+                request_id,
+                allow_process_run,
+                INVOCATION_RESPONSE_TIMEOUT,
+                |request| {
+                    run_process_request(request, cancellation.clone()).map_err(|_| {
+                        LuaHostError::protocol("Lua host requested an invalid process.")
+                    })
+                },
+            )
+        })();
+        if let Ok(mut invocations) = self.inner.invocations.lock() {
+            invocations.remove(request_id);
+        }
         match response {
             Ok(response) => parse_invocation_response(&response, request_id),
             Err(error) => {
@@ -154,6 +202,19 @@ impl LuaHostState {
         }
     }
 
+    pub fn cancel_invocation(&self, invocation_id: &str) -> Result<bool, LuaHostError> {
+        validate_invocation_id(invocation_id)?;
+        let invocations = self.inner.invocations.lock().map_err(|_| LuaHostError {
+            code: LuaHostErrorCode::StateUnavailable,
+            message: "Lua invocation state is unavailable.".to_string(),
+        })?;
+        let Some(cancellation) = invocations.get(invocation_id) else {
+            return Ok(false);
+        };
+        cancellation.store(true, Ordering::Release);
+        Ok(true)
+    }
+
     pub fn evaluate_personal_predicates(
         &self,
         request_id: &str,
@@ -161,8 +222,8 @@ impl LuaHostState {
         context: &PredicateContext,
         registrations: &[ContributionRegistration],
     ) -> Result<Vec<PersonalLuaPredicateState>, LuaHostError> {
-        let plugin_id = PluginId::parse("personal.init")
-            .expect("personal Lua plugin ID must be valid");
+        let plugin_id =
+            PluginId::parse("personal.init").expect("personal Lua plugin ID must be valid");
         self.evaluate_plugin_predicates(request_id, &plugin_id, generation, context, registrations)
     }
 
@@ -179,11 +240,13 @@ impl LuaHostState {
         let host = client.as_mut().ok_or_else(LuaHostError::unavailable)?;
         let predicates: Vec<_> = registrations
             .iter()
-            .map(|registration| json!({
-                "contributionId": registration.contribution_id,
-                "visibleCallbackId": registration.visible_callback_id,
-                "enabledCallbackId": registration.enabled_callback_id,
-            }))
+            .map(|registration| {
+                json!({
+                    "contributionId": registration.contribution_id,
+                    "visibleCallbackId": registration.visible_callback_id,
+                    "enabledCallbackId": registration.enabled_callback_id,
+                })
+            })
             .collect();
         let response = host.request(json!({
             "type": "evaluatePredicates",
@@ -245,6 +308,7 @@ impl LuaHostState {
 struct LuaHostInner {
     executable: Result<PathBuf, LuaHostError>,
     client: Mutex<Option<LuaHostClient>>,
+    invocations: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
 impl LuaHostInner {
@@ -344,6 +408,22 @@ impl LuaHostClient {
     }
 
     fn request(&mut self, request: Value) -> Result<String, LuaHostError> {
+        self.request_with_process_handler(request, "", false, RESPONSE_TIMEOUT, |_| {
+            unreachable!("process requests are denied before dispatch")
+        })
+    }
+
+    fn request_with_process_handler<F>(
+        &mut self,
+        request: Value,
+        expected_request_id: &str,
+        allow_process_run: bool,
+        timeout: Duration,
+        mut handler: F,
+    ) -> Result<String, LuaHostError>
+    where
+        F: FnMut(ProcessRunRequest) -> Result<ProcessRunResult, LuaHostError>,
+    {
         serde_json::to_writer(&mut self.stdin, &request)
             .map_err(|_| LuaHostError::transport("Could not serialize a Lua host request."))?;
         self.stdin
@@ -351,6 +431,69 @@ impl LuaHostClient {
             .and_then(|()| self.stdin.flush())
             .map_err(|_| LuaHostError::transport("Could not send a Lua host request."))?;
 
+        let deadline = Instant::now() + timeout;
+        let mut process_call_count = 0;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return Err(LuaHostError {
+                    code: LuaHostErrorCode::Timeout,
+                    message: "Lua host did not respond before its deadline.".to_string(),
+                });
+            }
+            let response = self.read_response(remaining)?;
+            let value: Value = serde_json::from_str(&response)
+                .map_err(|_| LuaHostError::protocol("Lua host returned invalid JSON."))?;
+            if value.get("type").and_then(Value::as_str) != Some("processRun") {
+                return Ok(response);
+            }
+            let message: ProcessRunMessage = serde_json::from_value(value).map_err(|_| {
+                LuaHostError::protocol("Lua host returned an invalid process request.")
+            })?;
+            if !allow_process_run
+                || message.request_id != expected_request_id
+                || process_call_count >= PROCESS_RUN_MAX_CALLS
+            {
+                return Err(LuaHostError::protocol(
+                    "Lua host requested unauthorized process access.",
+                ));
+            }
+            process_call_count += 1;
+            message.process.validate().map_err(|_| {
+                LuaHostError::protocol("Lua host returned an invalid process request.")
+            })?;
+            let mut process = message.process;
+            let process_request_id = process.request_id;
+            let remaining_ms = deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis()
+                .min(u64::MAX as u128) as u64;
+            process.timeout_ms =
+                Some(process.timeout().as_millis().min(remaining_ms as u128) as u64);
+            let result = handler(process)?;
+            if result.request_id != process_request_id || result.validate().is_err() {
+                return Err(LuaHostError::protocol("Process response is invalid."));
+            }
+            serde_json::to_writer(
+                &mut self.stdin,
+                &json!({
+                    "type": "processRunResult",
+                    "sessionId": self.session_id,
+                    "requestId": message.request_id,
+                    "result": result,
+                }),
+            )
+            .map_err(|_| LuaHostError::transport("Could not serialize a process response."))?;
+            self.stdin
+                .write_all(b"\n")
+                .and_then(|()| self.stdin.flush())
+                .map_err(|_| LuaHostError::transport("Could not send a process response."))?;
+        }
+    }
+
+    fn read_response(&mut self, timeout: Duration) -> Result<String, LuaHostError> {
         let stdout = self
             .stdout
             .take()
@@ -372,7 +515,7 @@ impl LuaHostClient {
             let _ = sender.send((result, stdout));
         });
 
-        match receiver.recv_timeout(RESPONSE_TIMEOUT) {
+        match receiver.recv_timeout(timeout) {
             Ok((Ok(Some(response)), stdout)) => {
                 self.stdout = Some(stdout);
                 Ok(response)
@@ -433,6 +576,25 @@ impl LuaHostClient {
             }
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProcessRunMessage {
+    request_id: String,
+    process: ProcessRunRequest,
+}
+
+fn validate_invocation_id(invocation_id: &str) -> Result<(), LuaHostError> {
+    if invocation_id.is_empty()
+        || invocation_id.len() > 128
+        || !invocation_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return Err(LuaHostError::protocol("Lua invocation ID is invalid."));
+    }
+    Ok(())
 }
 
 fn stop_client(client: &mut Option<LuaHostClient>) {
@@ -504,7 +666,9 @@ fn parse_load_response(
         } if response_id == request_id => {
             for registration in &registrations {
                 registration.validate().map_err(|_| {
-                    LuaHostError::protocol("Lua host returned an invalid contribution registration.")
+                    LuaHostError::protocol(
+                        "Lua host returned an invalid contribution registration.",
+                    )
                 })?;
             }
             Ok(registrations)
@@ -527,9 +691,8 @@ fn parse_invocation_response(
     response: &str,
     request_id: &str,
 ) -> Result<Vec<UiNotification>, LuaHostError> {
-    let response: InvocationResponse = serde_json::from_str(response).map_err(|_| {
-        LuaHostError::protocol("Lua host returned an invalid invocation response.")
-    })?;
+    let response: InvocationResponse = serde_json::from_str(response)
+        .map_err(|_| LuaHostError::protocol("Lua host returned an invalid invocation response."))?;
     match response {
         InvocationResponse::Invoked {
             request_id: response_id,
@@ -560,9 +723,8 @@ fn parse_predicate_response(
     response: &str,
     request_id: &str,
 ) -> Result<Vec<PersonalLuaPredicateState>, LuaHostError> {
-    let response: PredicateResponse = serde_json::from_str(response).map_err(|_| {
-        LuaHostError::protocol("Lua host returned an invalid predicate response.")
-    })?;
+    let response: PredicateResponse = serde_json::from_str(response)
+        .map_err(|_| LuaHostError::protocol("Lua host returned an invalid predicate response."))?;
     match response {
         PredicateResponse::PredicatesEvaluated {
             request_id: response_id,
@@ -653,7 +815,11 @@ pub struct PersonalLuaPredicateState {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum PredicateResponse {
     PredicatesEvaluated {
         request_id: String,

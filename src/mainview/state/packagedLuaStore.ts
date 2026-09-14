@@ -10,6 +10,7 @@ import { isTauriRuntime } from "../utils/tauri";
 import { commandRegistry } from "./commandRegistry";
 import { fileListStore } from "./fileListStore";
 import { paneStore } from "./paneStore";
+import { runLuaCommand } from "../utils/luaCommandInvocations";
 
 const [plugins, setPlugins] = createSignal<PackagedLuaPluginStatus[]>([]);
 const [error, setError] = createSignal<string | null>(null);
@@ -71,10 +72,11 @@ async function syncCommands(pluginId: string): Promise<void> {
         return state?.visible === true && state.enabled === true;
       },
       handler: () => {
-        void invoke("invoke_packaged_lua_plugin_command", {
-          pluginId,
-          contributionId: descriptor.id,
-        }).catch(() => setError("Lua plugin command could not run."));
+        void runLuaCommand(
+          "invoke_packaged_lua_plugin_command",
+          { pluginId, contributionId: descriptor.id },
+          descriptor.label,
+        ).catch(() => setError("Lua plugin command could not run."));
       },
     });
   }
@@ -186,6 +188,27 @@ export const packagedLuaStore = {
 
   async reload(pluginId: string): Promise<void> {
     await this.setEnabled(pluginId, true);
+  },
+
+  async approveCapabilities(pluginId: string): Promise<void> {
+    const status = await invoke<PackagedLuaPluginStatus>(
+      "approve_packaged_lua_plugin_capabilities",
+      { pluginId },
+    );
+    setPlugins((current) =>
+      current.map((plugin) => (plugin.id === pluginId ? status : plugin)),
+    );
+  },
+
+  async revokeCapabilities(pluginId: string): Promise<void> {
+    const status = await invoke<PackagedLuaPluginStatus>(
+      "revoke_packaged_lua_plugin_capabilities",
+      { pluginId },
+    );
+    setPlugins((current) =>
+      current.map((plugin) => (plugin.id === pluginId ? status : plugin)),
+    );
+    unregisterCommands(pluginId);
   },
 
   async remove(pluginId: string): Promise<void> {

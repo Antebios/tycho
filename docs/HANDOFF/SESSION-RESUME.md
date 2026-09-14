@@ -11,9 +11,9 @@
   (`feat(toolbar): implement executable actions with platform-specific support`)
 - Remote state at handoff: `origin/feature/cleanup-ux` points to that commit and
   the working tree was clean before this documentation update.
-- Resume target: **continue MVP3 configurable application toolbar Phase 5 —
-  Lua Contributions**, while preserving the open Phase 4 cross-platform and
-  assistive-technology acceptance gates.
+- Resume target: **continue remaining MVP3 work after completed Phase 5 Lua
+  Contributions**, while preserving the independently open Phase 4
+  cross-platform and assistive-technology acceptance gates.
 
 On another computer, restore the checkpoint with:
 
@@ -63,7 +63,7 @@ Remaining Phase 4 work is:
   acceptance from unit tests. **Do not mark Phase 4 complete until passing
   Windows and macOS native-helper results are recorded.**
 
-**Phase 5 personal Lua foundation (September 13, 2026):** The isolated helper
+**Phase 5 Lua Contributions completed (September 13, 2026):** The isolated helper
 now loads a generation-owned `init.lua` sandbox after explicit local enablement,
 accepts only validated `tycho.commands.register` registrations and
 command-linked `tycho.toolbar.register` metadata, retains callbacks inside the
@@ -103,15 +103,23 @@ replaces the live personal generation but rejects disabled personal Lua instead
 of enabling it. Personal command callbacks also receive the fixed path-free
 `SelectionRead` snapshot (revision, selection count, focused pane, and split
 visibility); package callbacks receive no invocation context. Broader helper
-supervision, further privileged
-namespaces, toolbar placement beyond the existing profile-owned
-editor, and broader frontend acceptance remain open; do not mark Phase 5
-complete. Loaded
+protocol version 2 now supports correlated, synchronous `ProcessRun` requests
+for personal Lua and packages that declare the capability. Rust requires local,
+plugin-scoped approval for the exact requested set, launches an absolute
+executable plus argv without a shell or `PATH`, clears the child environment to
+a platform allowlist, and bounds arguments, timeout, calls, wall time, output,
+and descendant processes. Settings exposes explicit Allow/Revoke controls and
+cancellable running toasts. Revocation or helper failure removes live
+contributions immediately; a later explicit operation starts a fresh session
+without replay. Focused contract, approval, helper, supervisor, process-kernel,
+lifecycle, and frontend tests pass. Further privileged namespaces, toolbar
+placement beyond the existing profile-owned editor, and curated executable VSIX
+compatibility remain open. Loaded
 personal commands are selectable in that editor while unknown raw plugin IDs
 remain portable.
 
-Start with persistence helpers and focused tests before changing production
-behavior. Keep local executable trust outside exported profiles, preserve
+Continue from the remaining MVP3 gates without reopening completed Phase 5.
+Keep local executable trust outside exported profiles, preserve
 unknown cross-platform executable mappings, and retain Rust ownership of path
 canonicalization, template expansion, process launch, cancellation, and output
 bounds. The detailed checklist and acceptance contract live in the toolbar

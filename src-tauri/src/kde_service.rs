@@ -375,10 +375,8 @@ mod tests {
                 .duration_since(UNIX_EPOCH)
                 .expect("clock should be after Unix epoch")
                 .as_nanos();
-            let path = std::env::temp_dir().join(format!(
-                "tycho-kde-service-{}-{unique}",
-                std::process::id()
-            ));
+            let path = std::env::temp_dir()
+                .join(format!("tycho-kde-service-{}-{unique}", std::process::id()));
             fs::create_dir_all(&path).expect("temporary directory should be created");
             Self(path)
         }

@@ -1,7 +1,15 @@
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
-use std::{collections::BTreeSet, fmt};
+use std::{collections::BTreeSet, fmt, path::Path, time::Duration};
 
 pub const PLUGIN_API_VERSION: u32 = 1;
+pub const PROCESS_RUN_MAX_ARGUMENTS: usize = 256;
+pub const PROCESS_RUN_MAX_ARGUMENT_BYTES: usize = 16 * 1024;
+pub const PROCESS_RUN_MAX_ARGUMENTS_BYTES: usize = 128 * 1024;
+pub const PROCESS_RUN_DEFAULT_TIMEOUT_MS: u64 = 30_000;
+pub const PROCESS_RUN_MIN_TIMEOUT_MS: u64 = 100;
+pub const PROCESS_RUN_MAX_TIMEOUT_MS: u64 = 5 * 60 * 1_000;
+pub const PROCESS_RUN_MAX_CALLS: usize = 8;
+pub const PROCESS_RUN_MAX_WALL_TIME_MS: u64 = 5 * 60 * 1_000;
 const MAX_IDENTIFIER_BYTES: usize = 128;
 const MAX_LABEL_BYTES: usize = 256;
 const MAX_NOTIFICATION_MESSAGE_BYTES: usize = 512;
@@ -133,6 +141,7 @@ impl UiNotification {
 pub fn personal_init_capabilities() -> BTreeSet<Capability> {
     BTreeSet::from([
         Capability::CommandsRegister,
+        Capability::ProcessRun,
         Capability::SelectionRead,
         Capability::ToolbarRegister,
         Capability::UiNotify,
@@ -178,6 +187,95 @@ impl CapabilityGrant {
 
     pub fn permits(&self, capability: Capability) -> bool {
         self.capabilities.contains(&capability)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProcessRunOutputPolicy {
+    #[default]
+    Discard,
+    Capture,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProcessRunOutcome {
+    Completed,
+    Cancelled,
+    Failed,
+    TimedOut,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcessRunRequest {
+    pub request_id: u64,
+    pub executable: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub output_policy: ProcessRunOutputPolicy,
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+impl ProcessRunRequest {
+    pub fn validate(&self) -> Result<(), ContractError> {
+        if self.request_id == 0 {
+            return Err(ContractError::InvalidCapabilityRequestId);
+        }
+        if self.executable.is_empty()
+            || self.executable.contains('\0')
+            || !Path::new(&self.executable).is_absolute()
+            || self
+                .cwd
+                .as_ref()
+                .is_some_and(|cwd| cwd.contains('\0') || !Path::new(cwd).is_absolute())
+        {
+            return Err(ContractError::InvalidProcessPath);
+        }
+        if self.args.len() > PROCESS_RUN_MAX_ARGUMENTS
+            || self.args.iter().any(|argument| {
+                argument.len() > PROCESS_RUN_MAX_ARGUMENT_BYTES || argument.contains('\0')
+            })
+            || self.args.iter().map(String::len).sum::<usize>() > PROCESS_RUN_MAX_ARGUMENTS_BYTES
+        {
+            return Err(ContractError::InvalidProcessArguments);
+        }
+        Ok(())
+    }
+
+    pub fn timeout(&self) -> Duration {
+        Duration::from_millis(
+            self.timeout_ms
+                .unwrap_or(PROCESS_RUN_DEFAULT_TIMEOUT_MS)
+                .clamp(PROCESS_RUN_MIN_TIMEOUT_MS, PROCESS_RUN_MAX_TIMEOUT_MS),
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcessRunResult {
+    pub request_id: u64,
+    pub outcome: ProcessRunOutcome,
+    pub exit_code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub stdout_truncated: bool,
+    pub stderr_truncated: bool,
+    pub message: String,
+}
+
+impl ProcessRunResult {
+    pub fn validate(&self) -> Result<(), ContractError> {
+        if self.request_id == 0 {
+            return Err(ContractError::InvalidCapabilityRequestId);
+        }
+        Ok(())
     }
 }
 
@@ -254,8 +352,7 @@ impl ContributionRegistration {
         if self.owner.generation == 0 {
             return Err(ContractError::InvalidGeneration);
         }
-        self.descriptor.validate()
-            ?;
+        self.descriptor.validate()?;
         match self.kind {
             ContributionKind::Command if self.command_id.is_none() => Ok(()),
             ContributionKind::Toolbar
@@ -280,6 +377,9 @@ pub enum ContractError {
     InvalidIcon,
     InvalidContributionTarget,
     InvalidGeneration,
+    InvalidCapabilityRequestId,
+    InvalidProcessArguments,
+    InvalidProcessPath,
     UnsupportedApiVersion,
     UnsupportedPersonalCapability,
 }
@@ -295,6 +395,9 @@ impl fmt::Display for ContractError {
             Self::InvalidIcon => "contribution icon is invalid",
             Self::InvalidContributionTarget => "contribution target is invalid",
             Self::InvalidGeneration => "contribution generation must be greater than zero",
+            Self::InvalidCapabilityRequestId => "capability request ID must be greater than zero",
+            Self::InvalidProcessArguments => "process arguments are invalid",
+            Self::InvalidProcessPath => "process paths must be absolute and valid",
             Self::UnsupportedApiVersion => "plugin API version is unsupported",
             Self::UnsupportedPersonalCapability => {
                 "the personal Lua runtime requested an unsupported capability"
@@ -305,10 +408,7 @@ impl fmt::Display for ContractError {
 }
 
 fn validate_display_text(value: &str) -> Result<(), ContractError> {
-    if value.is_empty()
-        || value.len() > MAX_LABEL_BYTES
-        || value.chars().any(char::is_control)
-    {
+    if value.is_empty() || value.len() > MAX_LABEL_BYTES || value.chars().any(char::is_control) {
         return Err(ContractError::InvalidDisplayText);
     }
     Ok(())
@@ -417,11 +517,14 @@ mod tests {
             icon: Some("../icon".to_string()),
         };
 
-        assert_eq!(descriptor.validate(), Err(ContractError::InvalidDisplayText));
+        assert_eq!(
+            descriptor.validate(),
+            Err(ContractError::InvalidDisplayText)
+        );
     }
 
     #[test]
-    fn personal_init_grant_has_a_fixed_non_privileged_capability_set() {
+    fn personal_init_grant_has_a_fixed_capability_set() {
         let grant = CapabilityGrant {
             api_version: PLUGIN_API_VERSION,
             plugin_id: PluginId::parse("personal.init").unwrap(),
@@ -430,10 +533,59 @@ mod tests {
         assert!(validate_personal_init_grant(&grant).is_ok());
 
         let mut unsupported = grant.clone();
-        unsupported.capabilities.insert(Capability::ProcessRun);
+        unsupported.capabilities.insert(Capability::FilesystemRead);
         assert_eq!(
             validate_personal_init_grant(&unsupported),
             Err(ContractError::UnsupportedPersonalCapability)
+        );
+    }
+
+    #[test]
+    fn process_run_requests_require_bounded_direct_argv_and_absolute_paths() {
+        let request = ProcessRunRequest {
+            request_id: 1,
+            executable: std::env::current_exe()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            args: vec!["--version".to_string()],
+            cwd: Some(std::env::temp_dir().to_string_lossy().into_owned()),
+            output_policy: ProcessRunOutputPolicy::Capture,
+            timeout_ms: Some(1),
+        };
+        assert!(request.validate().is_ok());
+        assert_eq!(
+            request.timeout(),
+            Duration::from_millis(PROCESS_RUN_MIN_TIMEOUT_MS)
+        );
+
+        let mut relative = request.clone();
+        relative.executable = "tool".to_string();
+        assert_eq!(relative.validate(), Err(ContractError::InvalidProcessPath));
+
+        let mut too_many = request;
+        too_many.args = vec![String::new(); PROCESS_RUN_MAX_ARGUMENTS + 1];
+        assert_eq!(
+            too_many.validate(),
+            Err(ContractError::InvalidProcessArguments)
+        );
+    }
+
+    #[test]
+    fn process_run_results_require_correlated_request_ids() {
+        let result = ProcessRunResult {
+            request_id: 0,
+            outcome: ProcessRunOutcome::Failed,
+            exit_code: None,
+            stdout: String::new(),
+            stderr: String::new(),
+            stdout_truncated: false,
+            stderr_truncated: false,
+            message: "Process failed.".to_string(),
+        };
+        assert_eq!(
+            result.validate(),
+            Err(ContractError::InvalidCapabilityRequestId)
         );
     }
 

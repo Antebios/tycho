@@ -126,4 +126,38 @@ describe("packaged Lua store", () => {
     expect(commandRegistry.get(selectedCommand.id)).toBeUndefined();
     expect(packagedLuaStore.plugins()[0].loaded).toBe(false);
   });
+
+  it("approves and revokes a package capability set by plugin ID", async () => {
+    setTauriRuntime(true);
+    const processPlugin = {
+      ...loadedPlugin,
+      loaded: false,
+      commandCount: 0,
+      requestedCapabilities: ["commandsRegister", "processRun"],
+      approvedCapabilities: [],
+      approvalRequired: true,
+    };
+    invoke.mockResolvedValueOnce([processPlugin]);
+    await packagedLuaStore.initialize();
+
+    const approved = {
+      ...processPlugin,
+      approvedCapabilities: processPlugin.requestedCapabilities,
+      approvalRequired: false,
+    };
+    invoke.mockResolvedValueOnce(approved);
+    await packagedLuaStore.approveCapabilities(processPlugin.id);
+    expect(invoke).toHaveBeenLastCalledWith(
+      "approve_packaged_lua_plugin_capabilities",
+      { pluginId: processPlugin.id },
+    );
+
+    invoke.mockResolvedValueOnce(processPlugin);
+    await packagedLuaStore.revokeCapabilities(processPlugin.id);
+    expect(invoke).toHaveBeenLastCalledWith(
+      "revoke_packaged_lua_plugin_capabilities",
+      { pluginId: processPlugin.id },
+    );
+    expect(packagedLuaStore.plugins()[0].approvalRequired).toBe(true);
+  });
 });

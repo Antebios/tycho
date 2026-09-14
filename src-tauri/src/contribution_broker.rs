@@ -54,7 +54,9 @@ impl ContributionBroker {
             }
             let required_capability = capability_for(registration.kind);
             if !grant.permits(required_capability) {
-                return Err(ContributionBrokerError::CapabilityDenied(required_capability));
+                return Err(ContributionBrokerError::CapabilityDenied(
+                    required_capability,
+                ));
             }
             if !contribution_ids.insert(registration.contribution_id.clone()) {
                 return Err(ContributionBrokerError::DuplicateContributionId);
@@ -83,7 +85,8 @@ impl ContributionBroker {
         }
 
         self.registrations = next;
-        self.latest_generation.insert(owner.plugin_id, owner.generation);
+        self.latest_generation
+            .insert(owner.plugin_id, owner.generation);
         Ok(())
     }
 
@@ -165,7 +168,10 @@ impl ContributionBrokerState {
         }
     }
 
-    pub fn command_descriptors_for(&self, plugin_id: &PluginId) -> Vec<CommandContributionDescriptor> {
+    pub fn command_descriptors_for(
+        &self,
+        plugin_id: &PluginId,
+    ) -> Vec<CommandContributionDescriptor> {
         let Ok(broker) = self.broker.lock() else {
             return Vec::new();
         };
@@ -215,7 +221,9 @@ impl fmt::Display for ContributionBrokerError {
             Self::DuplicateContributionId => "a contribution generation contains a duplicate ID",
             Self::EmptyGeneration => "a contribution generation must contain a registration",
             Self::GrantOwnerMismatch => "the capability grant belongs to a different plugin",
-            Self::InvalidGrant(error) | Self::InvalidRegistration(error) => return error.fmt(formatter),
+            Self::InvalidGrant(error) | Self::InvalidRegistration(error) => {
+                return error.fmt(formatter)
+            }
             Self::MixedGeneration => "registrations must belong to one plugin generation",
             Self::MissingToolbarCommand => {
                 "a toolbar contribution must target a command from its generation"
@@ -286,8 +294,15 @@ mod tests {
             )],
         );
 
-        assert_eq!(result, Err(ContributionBrokerError::CapabilityDenied(Capability::ToolbarRegister)));
-        assert!(broker.registrations_for(&plugin("personal.init")).is_empty());
+        assert_eq!(
+            result,
+            Err(ContributionBrokerError::CapabilityDenied(
+                Capability::ToolbarRegister
+            ))
+        );
+        assert!(broker
+            .registrations_for(&plugin("personal.init"))
+            .is_empty());
     }
 
     #[test]
@@ -298,17 +313,29 @@ mod tests {
         broker
             .register_generation(
                 &command_grant,
-                vec![registration(plugin_id.clone(), 1, "personal.old", ContributionKind::Command)],
+                vec![registration(
+                    plugin_id.clone(),
+                    1,
+                    "personal.old",
+                    ContributionKind::Command,
+                )],
             )
             .unwrap();
         broker
             .register_generation(
                 &command_grant,
-                vec![registration(plugin_id.clone(), 2, "personal.new", ContributionKind::Command)],
+                vec![registration(
+                    plugin_id.clone(),
+                    2,
+                    "personal.new",
+                    ContributionKind::Command,
+                )],
             )
             .unwrap();
 
-        assert!(broker.get(&ContributionId::parse("personal.old").unwrap()).is_none());
+        assert!(broker
+            .get(&ContributionId::parse("personal.old").unwrap())
+            .is_none());
         assert_eq!(broker.registrations_for(&plugin_id).len(), 1);
         assert_eq!(broker.registrations_for(&plugin_id)[0].owner.generation, 2);
     }
@@ -321,16 +348,29 @@ mod tests {
         broker
             .register_generation(
                 &grant(first.clone(), &[Capability::CommandsRegister]),
-                vec![registration(first, 1, "shared.command", ContributionKind::Command)],
+                vec![registration(
+                    first,
+                    1,
+                    "shared.command",
+                    ContributionKind::Command,
+                )],
             )
             .unwrap();
 
         let result = broker.register_generation(
             &grant(second.clone(), &[Capability::CommandsRegister]),
-            vec![registration(second, 1, "shared.command", ContributionKind::Command)],
+            vec![registration(
+                second,
+                1,
+                "shared.command",
+                ContributionKind::Command,
+            )],
         );
 
-        assert_eq!(result, Err(ContributionBrokerError::ContributionIdCollision));
+        assert_eq!(
+            result,
+            Err(ContributionBrokerError::ContributionIdCollision)
+        );
     }
 
     #[test]
@@ -344,8 +384,18 @@ mod tests {
                     &[Capability::CommandsRegister, Capability::ToolbarRegister],
                 ),
                 vec![
-                    registration(plugin_id.clone(), 1, "personal.command", ContributionKind::Command),
-                    registration(plugin_id.clone(), 1, "personal.toolbar", ContributionKind::Toolbar),
+                    registration(
+                        plugin_id.clone(),
+                        1,
+                        "personal.command",
+                        ContributionKind::Command,
+                    ),
+                    registration(
+                        plugin_id.clone(),
+                        1,
+                        "personal.toolbar",
+                        ContributionKind::Toolbar,
+                    ),
                 ],
             )
             .unwrap();
@@ -380,25 +430,50 @@ mod tests {
         broker
             .register_generation(
                 &command_grant,
-                vec![registration(plugin_id.clone(), 2, "personal.live", ContributionKind::Command)],
+                vec![registration(
+                    plugin_id.clone(),
+                    2,
+                    "personal.live",
+                    ContributionKind::Command,
+                )],
             )
             .unwrap();
 
         let stale = broker.register_generation(
             &command_grant,
-            vec![registration(plugin_id.clone(), 1, "personal.stale", ContributionKind::Command)],
+            vec![registration(
+                plugin_id.clone(),
+                1,
+                "personal.stale",
+                ContributionKind::Command,
+            )],
         );
         assert_eq!(stale, Err(ContributionBrokerError::StaleGeneration));
 
         let duplicate = broker.register_generation(
             &command_grant,
             vec![
-                registration(plugin_id.clone(), 3, "personal.duplicate", ContributionKind::Command),
-                registration(plugin_id.clone(), 3, "personal.duplicate", ContributionKind::Command),
+                registration(
+                    plugin_id.clone(),
+                    3,
+                    "personal.duplicate",
+                    ContributionKind::Command,
+                ),
+                registration(
+                    plugin_id.clone(),
+                    3,
+                    "personal.duplicate",
+                    ContributionKind::Command,
+                ),
             ],
         );
-        assert_eq!(duplicate, Err(ContributionBrokerError::DuplicateContributionId));
-        assert!(broker.get(&ContributionId::parse("personal.live").unwrap()).is_some());
+        assert_eq!(
+            duplicate,
+            Err(ContributionBrokerError::DuplicateContributionId)
+        );
+        assert!(broker
+            .get(&ContributionId::parse("personal.live").unwrap())
+            .is_some());
     }
 
     #[test]
@@ -412,7 +487,12 @@ mod tests {
                     &[Capability::CommandsRegister, Capability::ToolbarRegister],
                 ),
                 vec![
-                    registration(plugin_id.clone(), 1, "personal.command", ContributionKind::Command),
+                    registration(
+                        plugin_id.clone(),
+                        1,
+                        "personal.command",
+                        ContributionKind::Command,
+                    ),
                     registration(plugin_id, 1, "personal.toolbar", ContributionKind::Toolbar),
                 ],
             )

@@ -6,8 +6,6 @@ use notify::RecommendedWatcher;
 use notify::{Config, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map as JsonMap, Value as JsonValue};
-#[cfg(target_os = "linux")]
-use std::{thread, time::Duration};
 use std::{
     collections::HashMap,
     fs,
@@ -17,6 +15,8 @@ use std::{
         Arc, Mutex,
     },
 };
+#[cfg(target_os = "linux")]
+use std::{thread, time::Duration};
 use tauri::AppHandle;
 #[cfg(target_os = "linux")]
 use tauri::Emitter;

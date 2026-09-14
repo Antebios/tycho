@@ -6,16 +6,18 @@
 > runtime proof, lazy supervisor, capability/contribution contract foundation,
 > toolbar schema/template grammar, and profile-owned recursive editor are
 > implemented; production executable actions now use the Rust-owned template,
-> trust, and process boundary. Phase 5 now has a personal `init.lua` command
-> loading, invocation, revocation, and local enablement foundation. Versioned
+> trust, and process boundary. Phase 5 completes personal `init.lua` and local
+> packaged-plugin loading, invocation, revocation, and enablement. Versioned
 > `tycho.commands.register` and command-linked `tycho.toolbar.register` APIs
 > are brokered; predicates and a strict local packaged-plugin lifecycle are
 > implemented, including folder import and Settings enablement. A bounded
 > proactive helper-health check revokes stale contributions. Personal `init.lua`
 > supports the narrowly scoped invocation-only `tycho.ui.notify(message,
 > level?)` capability, which returns bounded typed effects for Rust to validate
-> and render through the app toast queue; further privileged capabilities remain
-> open.
+> and render through the app toast queue. Personal Lua and explicitly opted-in
+> packages may use synchronous `tycho.process.run` only after local exact-set
+> approval; Rust owns validation, containment, limits, cancellation, and typed
+> results. Filesystem, clipboard, and network namespaces remain future work.
 
 ## Goal
 
@@ -211,7 +213,7 @@ for missing commands, icons, executables, or plugins.
 | 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
 | 3. Native Executable Actions | ✅ Complete | Rust expands templates, validates paths and local approvals, selects the current-platform mapping, and owns contained direct launch, cancellation, timeout, and bounded output |
 | 4. Persistence And Hardening | 🟡 In progress | Persistence/profile regression coverage and the 256-item overflow acceptance are complete; full assistive-technology/performance acceptance and recorded Windows/macOS native helper evidence remain. Phase 4 must not be marked complete until the native helper matrix passes on Windows and macOS. |
-| 5. Lua Contributions | 🟡 In progress | Personal `init.lua` commands and command-linked toolbar metadata load through the isolated host into the broker, invoke through opaque callback IDs, revoke on disable, are selectable from the profile-owned toolbar editor, and support bounded cached predicates. Its explicit reload action replaces a live generation but never enables a disabled script. Personal command callbacks receive only their capability-gated, path-free selection snapshot. A non-starting periodic helper-health check revokes stale personal and package providers. Strict local packaged Lua folders install through a staged copy, restore only after prior explicit enablement, can be enabled, reloaded, removed, invoked, and revoked through the same broker, and use the same fail-closed predicate cache; only personal notification and selection-read capabilities are delivered, while further privileged namespaces remain open. |
+| 5. Lua Contributions | ✅ Complete | Personal and local packaged Lua commands load through the isolated host, contribute through the broker, invoke through opaque callbacks, and revoke immediately on disable, removal, or helper failure. Capability-gated predicates, personal notifications, and selection snapshots remain bounded. Protocol v2 provides synchronous `ProcessRun` for personal Lua and explicitly opted-in packages after local exact-set approval; Rust owns direct launch, minimal environment, budgets, bounded output, cancellation, typed results, and no-replay failure handling. |
 
 Update this table and the corresponding checkboxes below in the same change
 that completes or reopens a deliverable. A phase is complete only when every
@@ -342,7 +344,8 @@ should remain headless.
   personal Lua rather than enabling it.
 - [x] Add a strict local packaged Lua lifecycle foundation. API-v1 manifests
   must match their local package directory, use a safe relative `.lua`
-  entrypoint, and request only command/toolbar registration. Explicit local
+  entrypoint, and request only command/toolbar registration plus optional
+  `ProcessRun`. Explicit local
   enablement persists outside workspace profiles, loads under the manifest
   identity, invokes through opaque callbacks, and revokes contributions on
   disable. A user-selected folder installs through staged copying of only the
@@ -352,9 +355,12 @@ should remain headless.
   updates use staged settings replacement. Failed package restores stay
   unloaded without blocking healthy packages. Loaded package commands are
   selectable in the profile-owned toolbar editor.
-- [~] Add privileged namespaces incrementally only after their Rust contracts and
-  denial tests exist. Personal Lua supports invocation-only `UiNotify` and the
-  path-free `SelectionRead` snapshot; package manifests cannot request either.
+- [x] Deliver `ProcessRun` only after its Rust contract and denial tests exist.
+  Personal Lua and packages that explicitly request it require local approval
+  for their exact capability set. The invocation-scoped API uses direct argv,
+  absolute paths, a minimal environment, bounded synchronous results, timeout
+  and call budgets, cancellation, immediate stale-contribution revocation, and
+  no replay after failure. Other privileged namespaces remain future work.
 
 ## Acceptance Outline
 

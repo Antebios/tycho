@@ -379,14 +379,19 @@ Same triggers as VS Code:
 
 ### Remaining MVP3 Gates
 
-- ☐ Versioned capability grants are enforced at every privileged Rust boundary.
+- ✅ Versioned capability grants are enforced at the implemented privileged Rust
+  boundary. `ProcessRun` requires local exact-set approval, validates correlated
+  requests, and uses direct argv execution with minimal environment, bounded
+  output/time/call count, process-tree containment, and cancellation.
 - ✅ Context-aware predicates and toolbar contribution discovery are implemented
   without giving Lua ownership of profile layout. Predicate results are cached
   fail-closed against a path-free snapshot; broader automatic placement remains
   profile-owned and deferred.
-- ☐ Personal `init.lua` and packaged plugins share API behavior and diagnostics.
+- ✅ Personal `init.lua` and packaged plugins share command, toolbar, and
+  approved `ProcessRun` behavior with sanitized lifecycle failures.
 - ☐ Compatible VSIX support has a documented, packaged-app-tested matrix.
-- ☐ Plugin loading is lazy and cannot block or crash the shell.
+- ✅ Lua plugin loading is lazy; helper work runs outside the Tauri process and
+  blocking native waits are offloaded from IPC dispatch.
 
 ## Testing Strategy
 
@@ -399,8 +404,9 @@ Same triggers as VS Code:
 - Start helper → negotiate → evaluate safe Lua → clean shutdown: ✅
 - Dangerous globals, infinite loops, and memory exhaustion are contained: ✅
 - Personal `init.lua` → register command → invoke through broker: ✅
-- Packaged plugin → register command/contribution → invoke through broker
-- Terminate helper → revoke contributions → bounded restart
+- Packaged plugin → register command/contribution → invoke through broker: ✅
+- Approved Lua command → correlated process request → bounded result/cancel: ✅
+- Terminate helper → revoke contributions → bounded fresh-session restart: ✅
 
 ### Manual Tests
 - Enable/disable/reload personal and packaged Lua plugins

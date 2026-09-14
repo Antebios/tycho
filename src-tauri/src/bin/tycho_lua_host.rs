@@ -10,10 +10,11 @@ use std::{
 use tycho_tauri_lib::plugin_contracts::{
     CallbackId, Capability, ContributionDescriptor, ContributionId, ContributionKind,
     ContributionOwner, ContributionRegistration, NotificationLevel, PluginId, PredicateContext,
-    UiNotification, PLUGIN_API_VERSION,
+    ProcessRunOutputPolicy, ProcessRunRequest, ProcessRunResult, UiNotification,
+    PLUGIN_API_VERSION, PROCESS_RUN_MAX_CALLS,
 };
 
-const PROTOCOL_VERSION: u32 = 1;
+const PROTOCOL_VERSION: u32 = 2;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 const MEMORY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
@@ -87,6 +88,10 @@ enum Response {
         request_id: String,
         notifications: Vec<UiNotification>,
     },
+    ProcessRun {
+        request_id: String,
+        process: ProcessRunRequest,
+    },
     PredicatesEvaluated {
         request_id: String,
         states: Vec<PredicateState>,
@@ -126,6 +131,7 @@ struct LoadedGeneration {
     callbacks: BTreeMap<CallbackId, RegistryKey>,
     instruction_count: Rc<Cell<u64>>,
     allow_selection_read: bool,
+    allow_process_run: bool,
     invocation_active: Rc<Cell<bool>>,
     notifications: Rc<std::cell::RefCell<Vec<UiNotification>>>,
     _registrations: Rc<std::cell::RefCell<Vec<RegisteredCallback>>>,
@@ -147,6 +153,75 @@ struct PredicateState {
     contribution_id: ContributionId,
     visible: bool,
     enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum CapabilityResponse {
+    ProcessRunResult {
+        session_id: String,
+        request_id: String,
+        result: ProcessRunResult,
+    },
+}
+
+struct ProcessBridge<'a, R: BufRead, W: Write> {
+    reader: &'a mut R,
+    writer: &'a mut W,
+    session_id: &'a str,
+    invocation_request_id: &'a str,
+    next_request_id: u64,
+}
+
+impl<R: BufRead, W: Write> ProcessBridge<'_, R, W> {
+    fn run(&mut self, mut request: ProcessRunRequest) -> Result<ProcessRunResult, String> {
+        self.next_request_id = self
+            .next_request_id
+            .checked_add(1)
+            .ok_or_else(|| "Process request limit exceeded.".to_string())?;
+        if self.next_request_id as usize > PROCESS_RUN_MAX_CALLS {
+            return Err("Process request limit exceeded.".to_string());
+        }
+        request.request_id = self.next_request_id;
+        request
+            .validate()
+            .map_err(|_| "Process request is invalid.".to_string())?;
+        serde_json::to_writer(
+            &mut self.writer,
+            &Response::ProcessRun {
+                request_id: self.invocation_request_id.to_string(),
+                process: request,
+            },
+        )
+        .map_err(|_| "Process request could not be sent.".to_string())?;
+        self.writer
+            .write_all(b"\n")
+            .and_then(|()| self.writer.flush())
+            .map_err(|_| "Process request could not be sent.".to_string())?;
+        let line = match read_request_line(self.reader)
+            .map_err(|_| "Process response could not be read.".to_string())?
+        {
+            RequestLine::Line(line) => line,
+            _ => return Err("Process response is invalid.".to_string()),
+        };
+        let CapabilityResponse::ProcessRunResult {
+            session_id,
+            request_id,
+            result,
+        } = serde_json::from_str(&line).map_err(|_| "Process response is invalid.".to_string())?;
+        if session_id != self.session_id
+            || request_id != self.invocation_request_id
+            || result.request_id != self.next_request_id
+            || result.validate().is_err()
+        {
+            return Err("Process response is mismatched.".to_string());
+        }
+        Ok(result)
+    }
 }
 
 enum RequestLine {
@@ -324,7 +399,8 @@ fn load_plugin_script(
         callbacks.clone(),
         invocation_active.clone(),
         notifications.clone(),
-    ).map_err(|_| {
+    )
+    .map_err(|_| {
         (
             ErrorCode::LoadFailed,
             "Lua contribution registration is invalid.".to_string(),
@@ -358,6 +434,7 @@ fn load_plugin_script(
             callbacks: callback_keys,
             instruction_count,
             allow_selection_read: capabilities.contains(&Capability::SelectionRead),
+            allow_process_run: capabilities.contains(&Capability::ProcessRun),
             invocation_active,
             notifications,
             _registrations: callbacks,
@@ -376,6 +453,7 @@ fn load_personal_script(
         script,
         BTreeSet::from([
             Capability::CommandsRegister,
+            Capability::ProcessRun,
             Capability::SelectionRead,
             Capability::ToolbarRegister,
             Capability::UiNotify,
@@ -388,6 +466,22 @@ fn invoke_plugin_callback(
     generation: u64,
     callback_id: &CallbackId,
     context: Option<&PredicateContext>,
+) -> Result<Vec<UiNotification>, (ErrorCode, String)> {
+    invoke_plugin_callback_with_bridge::<io::Empty, Vec<u8>>(
+        state,
+        generation,
+        callback_id,
+        context,
+        None,
+    )
+}
+
+fn invoke_plugin_callback_with_bridge<R: BufRead, W: Write>(
+    state: &LoadedGeneration,
+    generation: u64,
+    callback_id: &CallbackId,
+    context: Option<&PredicateContext>,
+    bridge: Option<&mut ProcessBridge<'_, R, W>>,
 ) -> Result<Vec<UiNotification>, (ErrorCode, String)> {
     if state.generation != generation {
         return Err((
@@ -410,39 +504,184 @@ fn invoke_plugin_callback(
     state.notifications.borrow_mut().clear();
     state.instruction_count.set(0);
     state.invocation_active.set(true);
-    let result = match (state.allow_selection_read, context) {
+    let argument = match (state.allow_selection_read, context) {
         (true, Some(context)) => {
             let value = state.lua.create_table().map_err(|_| {
-                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+                (
+                    ErrorCode::InvocationFailed,
+                    "Lua contribution callback failed.".to_string(),
+                )
             })?;
             value.set("revision", context.revision).map_err(|_| {
-                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+                (
+                    ErrorCode::InvocationFailed,
+                    "Lua contribution callback failed.".to_string(),
+                )
             })?;
-            value.set("selectionCount", context.selection_count).map_err(|_| {
-                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
-            })?;
-            value.set(
-                "focusedPane",
-                match context.focused_pane {
-                    tycho_tauri_lib::plugin_contracts::FocusedPane::Primary => "primary",
-                    tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary => "secondary",
-                },
-            ).map_err(|_| {
-                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
-            })?;
-            value.set("splitVisible", context.split_visible).map_err(|_| {
-                (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
-            })?;
-            callback.call::<()>(value)
+            value
+                .set("selectionCount", context.selection_count)
+                .map_err(|_| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback failed.".to_string(),
+                    )
+                })?;
+            value
+                .set(
+                    "focusedPane",
+                    match context.focused_pane {
+                        tycho_tauri_lib::plugin_contracts::FocusedPane::Primary => "primary",
+                        tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary => "secondary",
+                    },
+                )
+                .map_err(|_| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback failed.".to_string(),
+                    )
+                })?;
+            value
+                .set("splitVisible", context.split_visible)
+                .map_err(|_| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback failed.".to_string(),
+                    )
+                })?;
+            Value::Table(value)
         }
-        _ => callback.call::<()>(()),
+        _ => Value::Nil,
+    };
+    let result = if let (true, Some(bridge)) = (state.allow_process_run, bridge) {
+        state.lua.scope(|scope| {
+            let run = scope.create_function_mut(|lua, options: Table| {
+                let output_policy = match options.get::<Option<String>>("outputPolicy")?.as_deref()
+                {
+                    None | Some("discard") => ProcessRunOutputPolicy::Discard,
+                    Some("capture") => ProcessRunOutputPolicy::Capture,
+                    Some(_) => {
+                        return Err(mlua::Error::RuntimeError(
+                            "invalid output policy".to_string(),
+                        ))
+                    }
+                };
+                let args = options
+                    .get::<Option<Table>>("args")?
+                    .map(|items| items.sequence_values::<String>().collect())
+                    .transpose()?
+                    .unwrap_or_default();
+                let result = bridge
+                    .run(ProcessRunRequest {
+                        request_id: 0,
+                        executable: options.get("executable")?,
+                        args,
+                        cwd: options.get("cwd")?,
+                        output_policy,
+                        timeout_ms: options.get("timeoutMs")?,
+                    })
+                    .map_err(mlua::Error::RuntimeError)?;
+                let value = lua.create_table()?;
+                value.set(
+                    "outcome",
+                    serde_json::to_value(result.outcome)
+                        .unwrap()
+                        .as_str()
+                        .unwrap(),
+                )?;
+                value.set("exitCode", result.exit_code)?;
+                value.set("stdout", result.stdout)?;
+                value.set("stderr", result.stderr)?;
+                value.set("stdoutTruncated", result.stdout_truncated)?;
+                value.set("stderrTruncated", result.stderr_truncated)?;
+                value.set("message", result.message)?;
+                Ok(value)
+            })?;
+            let tycho: Table = state.lua.globals().get("tycho")?;
+            let process = state.lua.create_table()?;
+            process.set("run", run)?;
+            tycho.set("process", process)?;
+            let callback_result = callback.call::<()>(argument);
+            tycho.set("process", Value::Nil)?;
+            callback_result
+        })
+    } else {
+        callback.call::<()>(argument)
     };
     state.invocation_active.set(false);
     result.map_err(|_| {
         state.notifications.borrow_mut().clear();
-        (ErrorCode::InvocationFailed, "Lua contribution callback failed.".to_string())
+        (
+            ErrorCode::InvocationFailed,
+            "Lua contribution callback failed.".to_string(),
+        )
     })?;
     Ok(state.notifications.borrow_mut().drain(..).collect())
+}
+
+struct InvokeRequest {
+    session_id: String,
+    request_id: String,
+    plugin_id: PluginId,
+    generation: u64,
+    callback_id: CallbackId,
+    context: Option<PredicateContext>,
+}
+
+fn process_invoke_request<R: BufRead, W: Write>(
+    state: &mut ProtocolState,
+    reader: &mut R,
+    writer: &mut W,
+    request: InvokeRequest,
+) -> Response {
+    let InvokeRequest {
+        session_id,
+        request_id,
+        plugin_id,
+        generation,
+        callback_id,
+        context,
+    } = request;
+    if state.session_id.as_deref() != Some(session_id.as_str()) {
+        return Response::Error {
+            request_id: Some(request_id),
+            code: ErrorCode::StaleSession,
+            message: "The Lua-host session is missing or stale.".to_string(),
+        };
+    }
+    let mut bridge = ProcessBridge {
+        reader,
+        writer,
+        session_id: &session_id,
+        invocation_request_id: &request_id,
+        next_request_id: 0,
+    };
+    state
+        .loaded_generations
+        .get(&plugin_id)
+        .ok_or_else(|| {
+            (
+                ErrorCode::InvocationFailed,
+                "Lua contribution callback is unavailable.".to_string(),
+            )
+        })
+        .and_then(|loaded| {
+            invoke_plugin_callback_with_bridge(
+                loaded,
+                generation,
+                &callback_id,
+                context.as_ref(),
+                Some(&mut bridge),
+            )
+        })
+        .map(|notifications| Response::Invoked {
+            request_id: request_id.clone(),
+            notifications,
+        })
+        .unwrap_or_else(|(code, message)| Response::Error {
+            request_id: Some(request_id),
+            code,
+            message,
+        })
 }
 
 fn evaluate_predicates(
@@ -460,9 +699,10 @@ fn evaluate_predicates(
     Ok(predicates
         .into_iter()
         .map(|predicate| {
-            let visible = predicate.visible_callback_id.as_ref().is_none_or(|callback_id| {
-                evaluate_predicate(state, callback_id, context)
-            });
+            let visible = predicate
+                .visible_callback_id
+                .as_ref()
+                .is_none_or(|callback_id| evaluate_predicate(state, callback_id, context));
             let enabled = visible
                 && predicate
                     .enabled_callback_id
@@ -545,22 +785,30 @@ fn install_plugin_api(
         let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
             .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
         let callback_key = lua.create_registry_value(callback)?;
-        let visible_callback_id = visible.map(|callback| {
-            let next_callback = command_counter.get() + 1;
-            command_counter.set(next_callback);
-            let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
+        let visible_callback_id = visible
+            .map(|callback| {
+                let next_callback = command_counter.get() + 1;
+                command_counter.set(next_callback);
+                let callback_id = CallbackId::parse(format!(
+                    "callback.{generation}.{next_callback}"
+                ))
                 .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
-            let callback_key = lua.create_registry_value(callback)?;
-            Ok::<_, mlua::Error>((callback_id, callback_key))
-        }).transpose()?;
-        let enabled_callback_id = enabled.map(|callback| {
-            let next_callback = command_counter.get() + 1;
-            command_counter.set(next_callback);
-            let callback_id = CallbackId::parse(format!("callback.{generation}.{next_callback}"))
+                let callback_key = lua.create_registry_value(callback)?;
+                Ok::<_, mlua::Error>((callback_id, callback_key))
+            })
+            .transpose()?;
+        let enabled_callback_id = enabled
+            .map(|callback| {
+                let next_callback = command_counter.get() + 1;
+                command_counter.set(next_callback);
+                let callback_id = CallbackId::parse(format!(
+                    "callback.{generation}.{next_callback}"
+                ))
                 .map_err(|_| mlua::Error::RuntimeError("invalid callback ID".to_string()))?;
-            let callback_key = lua.create_registry_value(callback)?;
-            Ok::<_, mlua::Error>((callback_id, callback_key))
-        }).transpose()?;
+                let callback_key = lua.create_registry_value(callback)?;
+                Ok::<_, mlua::Error>((callback_id, callback_key))
+            })
+            .transpose()?;
         registrations.push((
             ContributionRegistration {
                 api_version: PLUGIN_API_VERSION,
@@ -650,31 +898,34 @@ fn install_plugin_api(
     tycho.set("toolbar", toolbar_api)?;
     if allow_ui_notify {
         let ui = lua.create_table()?;
-        let notify = lua.create_function(move |_, (message, level): (String, Option<String>)| {
-            if !invocation_active.get() {
-                return Err(mlua::Error::RuntimeError(
-                    "notifications are available only while invoking a command".to_string(),
-                ));
-            }
-            let notification = UiNotification {
-                message,
-                level: match level.as_deref() {
-                    None => NotificationLevel::Info,
-                    Some(value) => NotificationLevel::parse(value).ok_or_else(|| {
-                        mlua::Error::RuntimeError("invalid notification level".to_string())
-                    })?,
-                },
-            };
-            notification.validate().map_err(|_| {
-                mlua::Error::RuntimeError("invalid notification".to_string())
+        let notify =
+            lua.create_function(move |_, (message, level): (String, Option<String>)| {
+                if !invocation_active.get() {
+                    return Err(mlua::Error::RuntimeError(
+                        "notifications are available only while invoking a command".to_string(),
+                    ));
+                }
+                let notification = UiNotification {
+                    message,
+                    level: match level.as_deref() {
+                        None => NotificationLevel::Info,
+                        Some(value) => NotificationLevel::parse(value).ok_or_else(|| {
+                            mlua::Error::RuntimeError("invalid notification level".to_string())
+                        })?,
+                    },
+                };
+                notification
+                    .validate()
+                    .map_err(|_| mlua::Error::RuntimeError("invalid notification".to_string()))?;
+                let mut pending = notifications.borrow_mut();
+                if pending.len() >= MAX_NOTIFICATIONS_PER_INVOCATION {
+                    return Err(mlua::Error::RuntimeError(
+                        "too many notifications".to_string(),
+                    ));
+                }
+                pending.push(notification);
+                Ok(())
             })?;
-            let mut pending = notifications.borrow_mut();
-            if pending.len() >= MAX_NOTIFICATIONS_PER_INVOCATION {
-                return Err(mlua::Error::RuntimeError("too many notifications".to_string()));
-            }
-            pending.push(notification);
-            Ok(())
-        })?;
         ui.set("notify", notify)?;
         tycho.set("ui", ui)?;
     }
@@ -746,7 +997,9 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
             }
             let response = load_plugin_script(plugin_id.clone(), generation, &script, capabilities)
                 .map(|(registrations, loaded_generation)| {
-                    state.loaded_generations.insert(plugin_id, loaded_generation);
+                    state
+                        .loaded_generations
+                        .insert(plugin_id, loaded_generation);
                     Response::Loaded {
                         request_id: request_id.clone(),
                         registrations,
@@ -786,7 +1039,9 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
                         "Lua contribution callback is unavailable.".to_string(),
                     )
                 })
-                .and_then(|loaded| invoke_plugin_callback(loaded, generation, &callback_id, context.as_ref()))
+                .and_then(|loaded| {
+                    invoke_plugin_callback(loaded, generation, &callback_id, context.as_ref())
+                })
                 .map(|notifications| Response::Invoked {
                     request_id: request_id.clone(),
                     notifications,
@@ -863,6 +1118,29 @@ fn run_protocol<R: BufRead, W: Write>(mut reader: R, mut writer: W) -> io::Resul
         };
 
         let (response, should_stop) = match serde_json::from_str::<Request>(&line) {
+            Ok(Request::Invoke {
+                session_id,
+                request_id,
+                plugin_id,
+                generation,
+                callback_id,
+                context,
+            }) => (
+                process_invoke_request(
+                    &mut state,
+                    &mut reader,
+                    &mut writer,
+                    InvokeRequest {
+                        session_id,
+                        request_id,
+                        plugin_id,
+                        generation,
+                        callback_id,
+                        context,
+                    },
+                ),
+                false,
+            ),
             Ok(request) => process_request(request, &mut state),
             Err(_) => (
                 Response::Error {
@@ -920,7 +1198,7 @@ mod tests {
 
     #[test]
     fn protocol_negotiates_and_rejects_stale_session() {
-        let input = b"{\"type\":\"handshake\",\"protocolVersion\":1}\n{\"type\":\"evaluate\",\"sessionId\":\"stale\",\"requestId\":\"request-1\",\"script\":\"return 42\"}\n{\"type\":\"shutdown\"}\n";
+        let input = b"{\"type\":\"handshake\",\"protocolVersion\":2}\n{\"type\":\"evaluate\",\"sessionId\":\"stale\",\"requestId\":\"request-1\",\"script\":\"return 42\"}\n{\"type\":\"shutdown\"}\n";
         let mut output = Vec::new();
         run_protocol(Cursor::new(input), &mut output).expect("protocol should run");
         let responses = String::from_utf8(output).expect("responses should be UTF-8");
@@ -934,7 +1212,7 @@ mod tests {
         let mut input = b"not-json\n".to_vec();
         input.extend(std::iter::repeat_n(b'x', MAX_REQUEST_BYTES + 1));
         input.extend_from_slice(
-            b"\n{\"type\":\"handshake\",\"protocolVersion\":1}\n{\"type\":\"shutdown\"}\n",
+            b"\n{\"type\":\"handshake\",\"protocolVersion\":2}\n{\"type\":\"shutdown\"}\n",
         );
         let mut output = Vec::new();
         run_protocol(Cursor::new(input), &mut output).expect("protocol should recover");
@@ -1219,11 +1497,14 @@ mod tests {
         )
         .expect("predicate callbacks should run");
 
-        assert_eq!(states, vec![PredicateState {
-            contribution_id: ContributionId::parse("personal.hello").unwrap(),
-            visible: true,
-            enabled: true,
-        }]);
+        assert_eq!(
+            states,
+            vec![PredicateState {
+                contribution_id: ContributionId::parse("personal.hello").unwrap(),
+                visible: true,
+                enabled: true,
+            }]
+        );
     }
 
     #[test]

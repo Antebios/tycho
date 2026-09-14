@@ -633,6 +633,25 @@ export function SettingsDialog(): JSX.Element | null {
     }
   };
 
+  const setPersonalLuaProcessAccess = async (approved: boolean) => {
+    try {
+      if (approved) await personalLuaStore.approveCapabilities();
+      else await personalLuaStore.revokeCapabilities();
+      toastStore.show({
+        message: approved
+          ? "Personal Lua process access approved."
+          : "Personal Lua process access revoked.",
+        variant: approved ? "success" : "warning",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Personal Lua approval update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
   const installLuaPlugin = async () => {
     try {
       await packagedLuaStore.install();
@@ -664,6 +683,28 @@ export function SettingsDialog(): JSX.Element | null {
     } catch (error) {
       toastStore.show({
         message: `Lua plugin reload failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const setLuaPluginProcessAccess = async (
+    pluginId: string,
+    approved: boolean,
+  ) => {
+    try {
+      if (approved) await packagedLuaStore.approveCapabilities(pluginId);
+      else await packagedLuaStore.revokeCapabilities(pluginId);
+      toastStore.show({
+        message: approved
+          ? `${pluginId} process access approved.`
+          : `${pluginId} process access revoked.`,
+        variant: approved ? "success" : "warning",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin approval update failed: ${String(error)}`,
         variant: "error",
         durationMs: null,
       });
@@ -1420,6 +1461,31 @@ export function SettingsDialog(): JSX.Element | null {
                           ? `${personalLuaStore.status().commandCount} command(s) loaded.`
                           : "Personal Lua is inactive."}
                       </p>
+                      <Show
+                        when={personalLuaStore
+                          .status()
+                          .requestedCapabilities.includes("processRun")}
+                      >
+                        <p class="settings-dialog-hint">
+                          Process access can run arbitrary local executables
+                          with arguments. Approval is stored only on this device
+                          and is revoked when the requested capability set
+                          changes.
+                        </p>
+                        <button
+                          type="button"
+                          class="settings-dialog-secondary-button"
+                          onClick={() =>
+                            void setPersonalLuaProcessAccess(
+                              personalLuaStore.status().approvalRequired,
+                            )
+                          }
+                        >
+                          {personalLuaStore.status().approvalRequired
+                            ? "Allow process access"
+                            : "Revoke process access"}
+                        </button>
+                      </Show>
                       <Show when={personalLuaStore.error()}>
                         {(message) => (
                           <p class="settings-dialog-hint" role="status">
@@ -1449,6 +1515,29 @@ export function SettingsDialog(): JSX.Element | null {
                         {(plugin) => (
                           <div class="settings-dialog-installed-theme">
                             <span>{plugin.id}</span>
+                            <Show
+                              when={plugin.requestedCapabilities.includes(
+                                "processRun",
+                              )}
+                            >
+                              <span class="settings-dialog-hint">
+                                Can run arbitrary local executables
+                              </span>
+                              <button
+                                type="button"
+                                class="settings-dialog-secondary-button"
+                                onClick={() =>
+                                  void setLuaPluginProcessAccess(
+                                    plugin.id,
+                                    plugin.approvalRequired,
+                                  )
+                                }
+                              >
+                                {plugin.approvalRequired
+                                  ? "Allow process access"
+                                  : "Revoke process access"}
+                              </button>
+                            </Show>
                             <label class="settings-dialog-checkbox">
                               <input
                                 type="checkbox"

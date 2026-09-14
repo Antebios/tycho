@@ -10,12 +10,18 @@ import { isTauriRuntime } from "../utils/tauri";
 import { commandRegistry } from "./commandRegistry";
 import { fileListStore } from "./fileListStore";
 import { paneStore } from "./paneStore";
+import { runLuaCommand } from "../utils/luaCommandInvocations";
 
-const [status, setStatus] = createSignal<PersonalLuaStatus>({
+const EMPTY_STATUS: PersonalLuaStatus = {
   enabled: false,
   loaded: false,
   commandCount: 0,
-});
+  requestedCapabilities: [],
+  approvedCapabilities: [],
+  approvalRequired: false,
+};
+
+const [status, setStatus] = createSignal<PersonalLuaStatus>(EMPTY_STATUS);
 const [error, setError] = createSignal<string | null>(null);
 const [commands, setCommands] = createSignal<PersonalLuaCommandDescriptor[]>([]);
 const [predicateStates, setPredicateStates] = createSignal<Record<string, PersonalLuaPredicateState>>({});
@@ -71,10 +77,11 @@ async function syncCommands(): Promise<void> {
         return state?.visible === true && state.enabled === true;
       },
       handler: () => {
-        void invoke("invoke_personal_lua_command", {
-          contributionId: descriptor.id,
-          context: predicateContext(),
-        }).catch(() => setError("Personal Lua command could not run."));
+        void runLuaCommand(
+          "invoke_personal_lua_command",
+          { contributionId: descriptor.id, context: predicateContext() },
+          descriptor.label,
+        ).catch(() => setError("Personal Lua command could not run."));
       },
     });
   }
@@ -123,13 +130,15 @@ export const personalLuaStore = {
   async initialize(): Promise<void> {
     if (!isTauriRuntime()) return;
     try {
-      const nextStatus = await invoke<PersonalLuaStatus>("get_personal_lua_status");
+      const nextStatus = await invoke<PersonalLuaStatus>(
+        "get_personal_lua_status",
+      );
       setStatus(nextStatus);
       await syncCommands();
       setError(null);
     } catch {
       unregisterCommands();
-      setStatus({ enabled: false, loaded: false, commandCount: 0 });
+      setStatus(EMPTY_STATUS);
       setError("Personal Lua is unavailable.");
     }
   },
@@ -137,9 +146,12 @@ export const personalLuaStore = {
   async setEnabled(enabled: boolean): Promise<void> {
     if (!isTauriRuntime()) return;
     try {
-      const nextStatus = await invoke<PersonalLuaStatus>("set_personal_lua_enabled", {
-        enabled,
-      });
+      const nextStatus = await invoke<PersonalLuaStatus>(
+        "set_personal_lua_enabled",
+        {
+          enabled,
+        },
+      );
       setStatus(nextStatus);
       await syncCommands();
       setError(null);
@@ -162,6 +174,21 @@ export const personalLuaStore = {
     }
   },
 
+  async approveCapabilities(): Promise<void> {
+    const nextStatus = await invoke<PersonalLuaStatus>(
+      "approve_personal_lua_capabilities",
+    );
+    setStatus(nextStatus);
+  },
+
+  async revokeCapabilities(): Promise<void> {
+    const nextStatus = await invoke<PersonalLuaStatus>(
+      "revoke_personal_lua_capabilities",
+    );
+    setStatus(nextStatus);
+    unregisterCommands();
+  },
+
   async refreshCommands(): Promise<void> {
     await syncCommands();
   },
@@ -169,7 +196,9 @@ export const personalLuaStore = {
   async refreshHealth(): Promise<void> {
     if (!isTauriRuntime()) return;
     try {
-      const nextStatus = await invoke<PersonalLuaStatus>("refresh_personal_lua_health");
+      const nextStatus = await invoke<PersonalLuaStatus>(
+        "refresh_personal_lua_health",
+      );
       setStatus(nextStatus);
       if (nextStatus.loaded) await syncCommands();
       else unregisterCommands();

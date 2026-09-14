@@ -153,26 +153,35 @@ filesystem capability, command registration, or webview.
 
 ADR-026 makes Lua 5.4 Tycho's native customization language. Shareable scripts
 run in `tycho-lua-host`, a separate process using a versioned, bounded
-JSON-lines protocol. The helper starts a fresh sandbox for each current spike
-evaluation, loads only safe Lua libraries, removes code-loading and privileged
+JSON-lines protocol. The helper retains one generation-owned sandbox per loaded
+plugin, loads only safe Lua libraries, removes code-loading and privileged
 globals, and enforces request, script, memory, and instruction limits. Stable
 errors cross the protocol; raw scripts and Lua stacks do not.
 
-The helper has no direct Tauri IPC, filesystem, process, environment, network,
-or native-module access. Future `tycho.*` APIs are typed requests to a
-Rust-owned capability kernel, which revalidates grants and current workspace
-context. Process execution is structured argv, never a shell string. Lua
+The helper has no direct Tauri IPC, filesystem, environment, network, or
+native-module access. Privileged `tycho.*` APIs are typed requests to a
+Rust-owned capability kernel, which revalidates grants and invocation context.
+`ProcessRun` uses an invocation-scoped duplex protocol: Lua sends a correlated
+absolute executable-plus-argv request, Rust canonicalizes paths and runs it
+with a minimal environment, bounded timeout/output, process-tree containment,
+and cancellation, then returns a typed result. It never uses a shell string or
+implicit `PATH` lookup. Exact capability-set approvals are plugin-scoped,
+local-only, excluded from profiles, and revoked when the requested set changes.
+Lua
 publishes command, toolbar, menu, and view metadata through a normalized broker;
 SolidJS alone owns rendering and accessible interaction.
 
-The native extension implementation remains a Phase 0 foundation. A Rust-owned lazy
+The native extension implementation includes the completed Phase 5 Lua
+contribution boundary. A Rust-owned lazy
 supervisor negotiates sessions, bounds response and shutdown waits, reaps failed
 children, and restarts the helper with a fresh session on the next operation.
 Language-neutral contracts define validated plugin/contribution identities,
 explicit capability requests and grants, and generation-owned command/toolbar
-registrations. They confer no authority by themselves: capability enforcement,
-plugin packaging, contribution brokering, and user-facing script loading remain
-unimplemented. Open VSX executable support remains a separate curated
+registrations. Metadata confers no authority by itself; Rust independently
+enforces grants at privileged execution boundaries. Personal and packaged Lua
+loading, contribution brokering, exact-set consent, immediate revocation, and
+non-replaying fresh-session recovery are implemented. Open VSX executable
+support remains a separate curated
 web-extension adapter; the existing declarative theme boundary above remains
 unchanged.
 

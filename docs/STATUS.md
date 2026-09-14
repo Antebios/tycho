@@ -61,7 +61,7 @@
   evidence, and recorded disposable-helper evidence on Windows and macOS remain
   open. **Phase 4 must not be marked complete until the native helper matrix
   has passed and been recorded on both Windows and macOS.** Phase 5 Lua
-  contributions are in progress: personal `init.lua` commands load lazily only
+  contributions are complete: personal `init.lua` commands load lazily only
   after explicit local enablement, use the isolated helper's bounded protocol,
   publish validated metadata through the broker, invoke through opaque callback
   IDs, and revoke on disable. Versioned `tycho.commands.register` and
@@ -75,13 +75,22 @@
   safe relative `.lua` entrypoints, and command/toolbar registration requests.
   Explicit local enablement persists outside workspace profiles, loads the
   package under its manifest identity, and revokes its brokered commands on
-  disable; it has no VSIX execution path and grants no privileged APIs. Personal
+  disable; it has no VSIX execution path. Personal
   `init.lua` now has one explicit, invocation-only UI capability:
   `tycho.ui.notify(message, level?)` returns up to eight validated, 512-byte,
   single-line notification effects to Rust, which emits a typed frontend event
   rendered through Tycho's toast queue. It accepts only `info`, `success`,
   `warning`, or `error`, is unavailable to package manifests, and fails from
-  load or predicate callbacks. No filesystem, process, network, workspace, or
+  load or predicate callbacks. Personal and packaged Lua may request
+  `ProcessRun`; Rust requires local, plugin-scoped approval for the exact
+  capability set before loading. Invocation-only `tycho.process.run` uses an
+  absolute executable plus argv, optional absolute working directory, minimal
+  environment, bounded timeout/output, and contained cancellation. It permits
+  at most eight calls and five minutes total per invocation, never uses shell
+  parsing or `PATH`, and never replays a failed command. Settings exposes
+  explicit Allow/Revoke controls and cancellable running status. Revocation or
+  helper failure immediately removes live contributions; a fresh helper starts
+  only on a later explicit operation. No filesystem, network, workspace, or
   generic IPC access is exposed. Personal command callbacks also receive the
   existing path-free `SelectionRead` snapshot only when invoked: revision,
   selection count, focused pane, and split visibility. Package callbacks do not
@@ -96,8 +105,8 @@
   in the profile-owned toolbar editor. A failed package restore stays unloaded
   without blocking healthy packages. Settings now provides a separate personal
   `init.lua` reload action that replaces the live broker generation without
-  enabling a disabled script. Further privileged-boundary grants, broader toolbar
-  placement, broader helper supervision, and executable VSIX compatibility remain open. Load
+  enabling a disabled script. Broader toolbar placement and executable VSIX
+  compatibility remain open. Load
   and invocation requests use unique IDs, while frontend
   initialization and command failures are contained with generic user-facing
   status. A replacement helper session revokes stale personal commands before

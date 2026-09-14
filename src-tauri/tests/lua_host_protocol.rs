@@ -42,7 +42,7 @@ impl LuaHost {
     fn handshake(&mut self) -> Value {
         self.request(json!({
             "type": "handshake",
-            "protocolVersion": 1
+            "protocolVersion": 2
         }))
     }
 
@@ -147,11 +147,70 @@ fn real_process_loads_validated_personal_commands() {
         "pluginId": "personal.init",
         "generation": 1,
         "script": "tycho.commands.register({ id = 'personal.hello', label = 'Hello', run = function() end })",
-        "capabilities": ["commandsRegister", "selectionRead", "toolbarRegister", "uiNotify"]
+        "capabilities": ["commandsRegister", "processRun", "selectionRead", "toolbarRegister", "uiNotify"]
     }));
     assert_eq!(response["type"], "loaded");
     assert_eq!(response["requestId"], "load-personal");
-    assert_eq!(response["registrations"][0]["contributionId"], "personal.hello");
+    assert_eq!(
+        response["registrations"][0]["contributionId"],
+        "personal.hello"
+    );
     assert_eq!(response["registrations"][0]["callbackId"], "callback.1.1");
+    host.shutdown();
+}
+
+#[test]
+fn real_process_bridges_a_correlated_process_run() {
+    let mut host = LuaHost::spawn();
+    let handshake = host.handshake();
+    let session_id = handshake["sessionId"].as_str().unwrap().to_string();
+    let load = host.request(json!({
+        "type": "load",
+        "sessionId": session_id,
+        "requestId": "load-process",
+        "pluginId": "personal.init",
+        "generation": 1,
+        "script": "tycho.commands.register({ id = 'personal.process', label = 'Process', run = function() local result = tycho.process.run({ executable = '/bin/echo', args = {'hello'}, outputPolicy = 'capture' }); assert(result.outcome == 'completed'); assert(result.stdout == 'hello\\n') end })",
+        "capabilities": ["commandsRegister", "processRun"]
+    }));
+    let callback_id = load["registrations"][0]["callbackId"].as_str().unwrap();
+    serde_json::to_writer(
+        &mut host.stdin,
+        &json!({
+            "type": "invoke",
+            "sessionId": session_id,
+            "requestId": "invoke-process",
+            "pluginId": "personal.init",
+            "generation": 1,
+            "callbackId": callback_id,
+            "context": null
+        }),
+    )
+    .unwrap();
+    host.stdin.write_all(b"\n").unwrap();
+    host.stdin.flush().unwrap();
+
+    let mut line = String::new();
+    host.stdout.read_line(&mut line).unwrap();
+    let process_request: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(process_request["type"], "processRun");
+    assert_eq!(process_request["requestId"], "invoke-process");
+    let process_id = process_request["process"]["requestId"].as_u64().unwrap();
+    let invoked = host.request(json!({
+        "type": "processRunResult",
+        "sessionId": session_id,
+        "requestId": "invoke-process",
+        "result": {
+            "requestId": process_id,
+            "outcome": "completed",
+            "exitCode": 0,
+            "stdout": "hello\n",
+            "stderr": "",
+            "stdoutTruncated": false,
+            "stderrTruncated": false,
+            "message": "Executable action completed."
+        }
+    }));
+    assert_eq!(invoked["type"], "invoked");
     host.shutdown();
 }

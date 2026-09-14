@@ -579,19 +579,136 @@ replace them with Linux Chromium captures.
 
 - [ ] Review the changed `*-edge-win32.png` files before accepting them.
 
+## Lua Contributions And Process Access
+
+This section is the manual acceptance checklist for the completed Phase 5 Lua
+feature. Use a disposable profile, a disposable directory, and scripts or
+packages that you control. Do not approve a script that you have not inspected:
+`processRun` can start arbitrary local executables. Record the exact build,
+platform, helper binary, script/package ID, and result in the completion table.
+
+### Test fixtures
+
+Prepare both a personal `init.lua` and a local packaged plugin with a
+`tycho-plugin.json` manifest. The package should use a unique test ID and a
+safe relative `.lua` entrypoint. Prepare harmless helper commands for:
+
+- successful stdout/stderr capture and arguments containing spaces, Unicode,
+  quotes, empty strings, and several selected paths;
+- a non-zero exit, an invalid working directory, and a missing executable;
+- a child that runs longer than the selected timeout and a child that creates a
+  descendant process;
+- output larger than the capture limit and invalid UTF-8 output, if the platform
+  helper can produce it.
+
+Keep a copy of the original package folder so staged installation and removal
+can be checked without touching source files.
+
+### Personal Lua lifecycle
+
+- [ ] Confirm Personal Lua is disabled or unloaded at the start and its command
+      is unavailable. Enabling it without required approval must not load it.
+- [ ] Approve the displayed exact capability set, enable the script, and
+      confirm its command and toolbar metadata appear only after the helper
+      loads successfully.
+- [ ] Invoke the command with a selection, both panes, and split view. Confirm
+      the callback receives only revision, selection count, focused pane, and
+      split visibility; it must not receive paths, names, workspace data, or
+      native handles.
+- [ ] Confirm `visible(context)` and `enabled(context)` update correctly for
+      changed selection snapshots, fail closed while pending, and do not freeze
+      the toolbar.
+- [ ] Change the enabled script and use **Reload**. Confirm the live generation
+      is replaced without enabling a disabled script or duplicating commands.
+- [ ] Disable Personal Lua and confirm its commands and toolbar contributions
+      disappear immediately. Re-enable it only through the explicit Settings
+      action.
+
+### Packaged Lua lifecycle
+
+- [ ] Install the package from a disposable folder. Confirm installation stages
+      only the manifest and declared entrypoint, rejects symlinks, rejects an
+      unsafe entrypoint, and rejects a manifest ID that does not match the
+      package directory.
+- [ ] Confirm a package requesting only registration can be enabled without
+      process approval, while a package requesting `processRun` remains unloaded
+      until **Allow process access** is selected.
+- [ ] Enable, reload, invoke, disable, and remove the package. Confirm each
+      operation updates Settings and the brokered command list without stale
+      commands remaining in the toolbar.
+- [ ] Restart Tycho and confirm only a package with a prior explicit enablement
+      restores. A previously disabled package must remain unloaded.
+- [ ] Make one installed package invalid and restart. Confirm it remains
+      unloaded without preventing healthy packages from restoring.
+- [ ] Remove and reinstall a package with the same ID, then change its declared
+      capability set. Confirm the previous approval is not reused in either
+      case.
+
+### ProcessRun contract
+
+- [ ] With approval granted, run an absolute executable with direct argv, an
+      absolute disposable working directory, and captured stdout/stderr.
+      Confirm spaces, Unicode, quotes, empty arguments, and argument boundaries
+      arrive unchanged; confirm no shell expansion or `PATH` lookup occurs.
+- [ ] Run with discarded output and confirm output is not shown or retained by
+      default. Run with capture and confirm stdout/stderr are returned separately
+      with truncation flags when the 64 KiB stream limit is exceeded.
+- [ ] Verify successful completion, non-zero exit, missing executable, invalid
+      cwd, invalid UTF-8, timeout, and cancellation produce typed bounded
+      results, generic user-facing errors, and a responsive shell.
+- [ ] Start a long-running child and choose **Cancel** from the persistent
+      running toast. Confirm the child and descendants stop promptly and the
+      result is `cancelled`.
+- [ ] Attempt more than eight calls or exceed five minutes of aggregate runtime
+      in one invocation. Confirm the budget stops further calls and does not
+      replay a completed or failed call.
+- [ ] Confirm argument, timeout, output, and environment limits are enforced;
+      the child receives only the documented minimal platform environment and
+      never arbitrary host environment values.
+
+### Approval, failure, and recovery
+
+- [ ] Choose **Revoke process access** during or before an invocation. Confirm
+      live contributions disappear immediately, the running process is
+      cancelled, and the enabled preference alone does not silently reload the
+      provider.
+- [ ] Terminate `tycho-lua-host` while a command is running. Confirm the
+      contribution is revoked before another command can be offered, the failed
+      invocation is not replayed, and a later explicit operation starts a fresh
+      helper session.
+- [ ] Confirm helper startup, load, predicate, and invocation failures show
+      bounded generic status without raw Lua stacks, executable arguments, or
+      selected paths.
+- [ ] Export and import a workspace profile. Confirm Lua enablement, approvals,
+      and installed-package trust are not exported or inherited by the imported
+      profile.
+
+### Platform evidence
+
+- [ ] Linux: record direct argument fidelity, canonical paths, cwd, timeout,
+      cancellation, descendant containment, minimal environment, and bounded
+      output using the packaged application or release-equivalent helper.
+- [ ] Windows: repeat the same matrix, including verbatim-path normalization,
+      Job Object descendant containment, and packaged application behavior.
+- [ ] macOS: repeat the same matrix with spaces and Unicode paths, descendant
+      containment, cancellation, and packaged application behavior.
+- [ ] Keep Linux, Windows, and macOS results separate. Automated Linux tests or
+      portable unit tests do not substitute for Windows/macOS native evidence.
+
 ## Completion Notes
 
 Record defects with the layout, pane, width, profile, theme, and exact steps
 that exposed them. A screenshot is especially useful for clipping, overlap,
 responsive, and theme-contrast problems.
 
-| Section                | Result | Notes or issue link |
-| ---------------------- | ------ | ------------------- |
-| File Lister layouts    |        |                     |
-| Shared lister contract |        |                     |
-| Settings shell         |        |                     |
-| File Lister settings   |        |                     |
-| Appearance style       |        |                     |
-| Keyboard/accessibility |        |                     |
-| Persistence/profiles   |        |                     |
-| Windows Edge baselines |        |                     |
+| Section                          | Result | Notes or issue link |
+| -------------------------------- | ------ | ------------------- |
+| File Lister layouts              |        |                     |
+| Shared lister contract           |        |                     |
+| Settings shell                   |        |                     |
+| File Lister settings             |        |                     |
+| Appearance style                 |        |                     |
+| Keyboard/accessibility           |        |                     |
+| Persistence/profiles             |        |                     |
+| Lua contributions/process access |        |                     |
+| Windows Edge baselines           |        |                     |

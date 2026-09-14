@@ -674,9 +674,18 @@ deleted profiles. Plugin-command actions remain unavailable until their provider
 is loaded. When the locally enabled personal Lua `init.lua` script runs a
 registered command, it can show an in-app notification with
 `tycho.ui.notify(message, level?)`; notification levels are `info`, `success`,
-`warning`, and `error`. This API is limited to command invocation and does not
-allow Lua access to files, processes, the network, workspace data, or general
-native commands. Personal command callbacks receive only the current selection
+`warning`, and `error`. A personal script or packaged Lua plugin that declares
+`processRun` remains unloaded until you choose **Allow process access** in
+**Settings → Extensions**. This local approval covers the plugin's exact
+capability set and is not included in workspace profiles or exports. Process
+access can start arbitrary local executables, so approve only code you trust.
+Use **Revoke process access** to unload its commands immediately. Approved
+commands call `tycho.process.run` with an absolute executable and argument list;
+Tycho does not interpret shell commands or search `PATH`. Running commands show
+a persistent toast with **Cancel**. Output, duration, argument counts, and child
+processes are bounded. Lua still has no direct filesystem, network, workspace,
+environment, generic IPC, or native-module access. Personal command callbacks
+receive only the current selection
 count, focused pane, split visibility, and a revision number; paths and selected
 file names are not provided.
 In **Settings → Extensions → Personal Lua**, use **Reload** after changing the
@@ -684,6 +693,37 @@ enabled local script; it reloads the script without changing its enabled state.
 Toolbar item IDs are generated automatically and remain globally unique within
 the configuration. They are internal persistence keys, so the editor does not
 show or edit them; exported schema-v1 JSON retains them.
+
+#### Lua contributions
+
+Lua contributions are local automation, not portable workspace settings. A
+personal `init.lua` is enabled from **Settings → Extensions → Personal Lua**.
+Local packaged Lua plugins are installed and managed from the same Extensions
+area. A package restores after restart only if you explicitly enabled it before;
+disabling or removing it removes its commands and toolbar contributions.
+
+When a script or package requests **process access**, Tycho shows the exact
+capability set and keeps the provider unloaded until you choose **Allow process
+access**. This approval is stored locally for that plugin, is not included in
+profile export/import, and is invalidated when the requested capability set or
+installed package changes. **Revoke process access** removes live contributions
+immediately. It does not silently reload them; approve and enable the provider
+again when you are ready.
+
+Approved Lua commands can call `tycho.process.run` with an absolute executable,
+an argument list, and an optional absolute working directory. Tycho does not
+interpret shell syntax or search `PATH`. Calls have bounded time, output,
+argument, call-count, environment, and child-process limits. Output is
+discarded unless the command requests bounded capture. A running call displays a
+persistent toast with **Cancel**. If the helper stops or an invocation fails,
+Tycho revokes the live contributions and never replays the failed command; a
+fresh helper starts only after a later explicit operation.
+
+Personal command callbacks receive only a path-free selection snapshot: the
+revision, selection count, focused pane, and split visibility. Lua has no direct
+filesystem, network, workspace, environment, generic IPC, or native-module
+access. Treat process-enabled scripts like local executable integrations and
+approve only code you trust.
 
 ---
 

@@ -1,13 +1,19 @@
 use crate::{
     contribution_broker::ContributionBrokerState,
+    lua_capability_approvals,
     lua_host::LuaHostState,
     plugin_contracts::{
-        personal_init_capabilities, validate_personal_init_grant, CapabilityGrant, ContributionId,
-        ContributionKind, PluginId, PredicateContext, PLUGIN_API_VERSION,
+        personal_init_capabilities, validate_personal_init_grant, Capability, CapabilityGrant,
+        ContributionId, ContributionKind, PluginId, PredicateContext, PLUGIN_API_VERSION,
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path, sync::{Arc, Mutex}};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 const PERSONAL_PLUGIN_ID: &str = "personal.init";
 const SETTINGS_FILE: &str = "personal.json";
@@ -25,6 +31,9 @@ pub struct PersonalLuaStatus {
     pub enabled: bool,
     pub loaded: bool,
     pub command_count: usize,
+    pub requested_capabilities: BTreeSet<Capability>,
+    pub approved_capabilities: BTreeSet<Capability>,
+    pub approval_required: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -62,10 +71,18 @@ impl PersonalLuaState {
             .runtime
             .lock()
             .map_err(|_| "Personal Lua state is unavailable.".to_string())?;
+        let approval = lua_capability_approvals::status(
+            app_config_dir,
+            &personal_plugin_id()?,
+            &personal_init_capabilities(),
+        )?;
         Ok(PersonalLuaStatus {
             enabled: read_settings(app_config_dir)?.enabled,
             loaded: runtime.loaded,
             command_count: runtime.command_count,
+            requested_capabilities: approval.requested_capabilities,
+            approved_capabilities: approval.approved_capabilities,
+            approval_required: approval.approval_required,
         })
     }
 
@@ -88,18 +105,21 @@ impl PersonalLuaState {
             runtime.command_count = 0;
             runtime.helper_session_id = None;
             write_settings(app_config_dir, false)?;
-            return Ok(PersonalLuaStatus {
-                enabled: false,
-                loaded: false,
-                command_count: 0,
-            });
+            drop(runtime);
+            return self.status(app_config_dir);
         }
 
+        lua_capability_approvals::require_approval(
+            app_config_dir,
+            &plugin_id,
+            &personal_init_capabilities(),
+        )?;
         let script = fs::read_to_string(init_lua_path(app_config_dir))
             .map_err(|_| "Could not read personal init.lua.".to_string())?;
-        let generation = runtime.generation.checked_add(1).ok_or_else(|| {
-            "Personal Lua generation counter is unavailable.".to_string()
-        })?;
+        let generation = runtime
+            .generation
+            .checked_add(1)
+            .ok_or_else(|| "Personal Lua generation counter is unavailable.".to_string())?;
         let request_id = format!("personal-load-{}", uuid::Uuid::new_v4());
         let registrations = host
             .load_personal(&request_id, generation, &script)
@@ -126,11 +146,28 @@ impl PersonalLuaState {
         runtime.command_count = command_count;
         runtime.helper_session_id = Some(helper_session_id);
         write_settings(app_config_dir, true)?;
-        Ok(PersonalLuaStatus {
-            enabled: true,
-            loaded: true,
-            command_count,
-        })
+        drop(runtime);
+        self.status(app_config_dir)
+    }
+
+    pub fn approve_capabilities(&self, app_config_dir: &Path) -> Result<PersonalLuaStatus, String> {
+        lua_capability_approvals::approve(
+            app_config_dir,
+            personal_plugin_id()?,
+            personal_init_capabilities(),
+        )?;
+        self.status(app_config_dir)
+    }
+
+    pub fn revoke_capabilities(
+        &self,
+        app_config_dir: &Path,
+        broker: &ContributionBrokerState,
+    ) -> Result<PersonalLuaStatus, String> {
+        let plugin_id = personal_plugin_id()?;
+        lua_capability_approvals::revoke(app_config_dir, &plugin_id)?;
+        self.revoke_unavailable_commands(broker);
+        self.status(app_config_dir)
     }
 
     pub fn reload(
@@ -147,6 +184,7 @@ impl PersonalLuaState {
 
     pub fn invoke(
         &self,
+        invocation_id: &str,
         contribution_id: &str,
         context: PredicateContext,
         host: &LuaHostState,
@@ -176,14 +214,16 @@ impl PersonalLuaState {
             self.revoke_unavailable_commands(broker);
             return Err("Personal Lua command is unavailable.".to_string());
         }
-        let request_id = format!("personal-invoke-{}", uuid::Uuid::new_v4());
-        host.invoke_personal(
-            &request_id,
+        let result = host.invoke_personal(
+            invocation_id,
             registration.owner.generation,
             &registration.callback_id,
             &context,
-        )
-        .map_err(|_| "Personal Lua command failed.".to_string())
+        );
+        if result.is_err() {
+            self.revoke_unavailable_commands(broker);
+        }
+        result.map_err(|_| "Personal Lua command failed.".to_string())
     }
 
     pub fn refresh_health(
@@ -336,11 +376,15 @@ mod tests {
 
     #[test]
     fn personal_lua_settings_default_to_disabled_and_stay_outside_profiles() {
-        let directory = std::env::temp_dir().join(format!("tycho-personal-lua-{}", uuid::Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("tycho-personal-lua-{}", uuid::Uuid::new_v4()));
         assert!(!read_settings(&directory).unwrap().enabled);
         write_settings(&directory, true).unwrap();
         assert!(read_settings(&directory).unwrap().enabled);
-        assert_eq!(init_lua_path(&directory), directory.join("lua").join("init.lua"));
+        assert_eq!(
+            init_lua_path(&directory),
+            directory.join("lua").join("init.lua")
+        );
         assert!(!settings_path(&directory).with_extension("tmp").exists());
         fs::remove_dir_all(directory).unwrap();
     }

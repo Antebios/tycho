@@ -13,11 +13,11 @@ import {
   type MainToolbarItem,
   type MainToolbarMenuItem,
 } from "../utils/mainToolbarConfigHelpers";
-import { isProductIconId, type ProductIconId } from "../utils/productIconIds";
 import {
   approveToolbarExecutable,
   executableForCurrentPlatform,
 } from "../utils/toolbarExecutableActions";
+import { MainToolbarLuaEditor } from "./MainToolbarLuaEditor";
 import { ProductIcon } from "./ProductIcon";
 import { ProductIconPicker } from "./ProductIconPicker";
 import { Select } from "./Select";
@@ -307,8 +307,9 @@ export function MainToolbarSettings(): JSX.Element {
                   <div class="settings-dialog-field">
                     <span>Product icon</span>
                     <ProductIconPicker
-                      value={isProductIconId((draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon ?? "") ? (draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon as ProductIconId : null}
+                      value={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon ?? null}
                       onChange={(icon) => updateSelected((current) => current.kind === "separator" ? current : { ...current, icon })}
+                      allowRawIcons
                     />
                   </div>
                 </Show>
@@ -325,6 +326,7 @@ export function MainToolbarSettings(): JSX.Element {
                           <Show when={isTauriRuntime() && pluginCommandOptions().length > 1}>
                             <label class="settings-dialog-field"><span>Loaded plugin command</span><Select ariaLabel="Loaded plugin command" value="" options={pluginCommandOptions()} onChange={(value) => { if (value) updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "pluginCommand", commandId: value } } : current); }} /></label>
                           </Show>
+                          <MainToolbarLuaEditor />
                         </>}
                       </Show>
                       <Show when={executableAction()}>

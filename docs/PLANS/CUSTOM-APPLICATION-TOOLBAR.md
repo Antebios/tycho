@@ -69,6 +69,9 @@ parsing are separate decisions.
 ### Icons
 
 - Users can choose app-owned product icons and compatible Codicons.
+- The toolbar editor may expose the active product theme's compatible full icon
+  catalogs through an explicit **Show all icons** option. Persisted selections
+  use a validated `raw.<set>.<name>` identifier rather than embedding icon data.
 - Installed, validated product-icon themes may alter the rendered icon through
   the existing icon-theme resolver.
 - Missing or unsupported icon IDs fall back to a stable generic action icon.

@@ -4,7 +4,8 @@ use crate::{
     lua_host::LuaHostState,
     plugin_contracts::{
         personal_init_capabilities, validate_personal_init_grant, Capability, CapabilityGrant,
-        ContributionId, ContributionKind, PluginId, PredicateContext, PLUGIN_API_VERSION,
+        ContributionId, ContributionKind, PluginId, PredicateContext, LUA_SCRIPT_MAX_BYTES,
+        PLUGIN_API_VERSION,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -323,6 +324,47 @@ pub fn init_lua_path(app_config_dir: &Path) -> std::path::PathBuf {
     app_config_dir.join("lua").join("init.lua")
 }
 
+/// Reads the personal script text for an inline Settings editor. Missing file
+/// reads as empty rather than an error, since "not created yet" is the normal
+/// first-run state.
+pub fn read_script(app_config_dir: &Path) -> Result<String, String> {
+    match fs::read(init_lua_path(app_config_dir)) {
+        Ok(bytes) if bytes.len() > LUA_SCRIPT_MAX_BYTES => {
+            Err("Personal init.lua exceeds the script size limit.".to_string())
+        }
+        Ok(bytes) => String::from_utf8(bytes)
+            .map_err(|_| "Personal init.lua is not valid UTF-8.".to_string()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(_) => Err("Could not read personal init.lua.".to_string()),
+    }
+}
+
+/// Saves inline-editor text without loading or reloading it, so a syntax
+/// error while typing never touches the live generation.
+pub fn write_script(app_config_dir: &Path, script: &str) -> Result<(), String> {
+    if script.len() > LUA_SCRIPT_MAX_BYTES {
+        return Err("Personal init.lua exceeds the script size limit.".to_string());
+    }
+    let path = init_lua_path(app_config_dir);
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Could not prepare the Lua script folder.".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|_| "Could not prepare the Lua script folder.".to_string())?;
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, script).map_err(|_| "Could not save personal init.lua.".to_string())?;
+    if path.exists() {
+        fs::remove_file(&path).map_err(|_| {
+            let _ = fs::remove_file(&temporary);
+            "Could not replace personal init.lua.".to_string()
+        })?;
+    }
+    fs::rename(&temporary, path).map_err(|_| {
+        let _ = fs::remove_file(&temporary);
+        "Could not save personal init.lua.".to_string()
+    })
+}
+
 fn settings_path(app_config_dir: &Path) -> std::path::PathBuf {
     app_config_dir.join("lua").join(SETTINGS_FILE)
 }
@@ -374,10 +416,13 @@ fn write_settings(app_config_dir: &Path, enabled: bool) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn test_directory() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("tycho-personal-lua-{}", uuid::Uuid::new_v4()))
+    }
+
     #[test]
     fn personal_lua_settings_default_to_disabled_and_stay_outside_profiles() {
-        let directory =
-            std::env::temp_dir().join(format!("tycho-personal-lua-{}", uuid::Uuid::new_v4()));
+        let directory = test_directory();
         assert!(!read_settings(&directory).unwrap().enabled);
         write_settings(&directory, true).unwrap();
         assert!(read_settings(&directory).unwrap().enabled);
@@ -386,6 +431,34 @@ mod tests {
             directory.join("lua").join("init.lua")
         );
         assert!(!settings_path(&directory).with_extension("tmp").exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn inline_script_missing_file_reads_empty_and_saved_text_round_trips() {
+        let directory = test_directory();
+
+        assert_eq!(read_script(&directory).unwrap(), "");
+        write_script(&directory, "return 'first'").unwrap();
+        write_script(&directory, "return 'replacement'").unwrap();
+
+        assert_eq!(read_script(&directory).unwrap(), "return 'replacement'");
+        assert!(!init_lua_path(&directory).with_extension("tmp").exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn inline_script_rejects_oversized_content_without_replacing_existing_text() {
+        let directory = test_directory();
+        write_script(&directory, "return 'kept'").unwrap();
+
+        let oversized = "x".repeat(LUA_SCRIPT_MAX_BYTES + 1);
+        assert_eq!(
+            write_script(&directory, &oversized).unwrap_err(),
+            "Personal init.lua exceeds the script size limit."
+        );
+        assert_eq!(read_script(&directory).unwrap(), "return 'kept'");
+        assert!(!init_lua_path(&directory).with_extension("tmp").exists());
         fs::remove_dir_all(directory).unwrap();
     }
 }

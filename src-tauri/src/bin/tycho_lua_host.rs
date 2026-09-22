@@ -11,12 +11,11 @@ use tycho_tauri_lib::plugin_contracts::{
     CallbackId, Capability, ContributionDescriptor, ContributionId, ContributionKind,
     ContributionOwner, ContributionRegistration, NotificationLevel, PluginId, PredicateContext,
     ProcessRunOutputPolicy, ProcessRunRequest, ProcessRunResult, UiNotification,
-    PLUGIN_API_VERSION, PROCESS_RUN_MAX_CALLS,
+    LUA_SCRIPT_MAX_BYTES, PLUGIN_API_VERSION, PROCESS_RUN_MAX_CALLS,
 };
 
 const PROTOCOL_VERSION: u32 = 2;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
-const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 const MEMORY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 const INSTRUCTION_LIMIT: u64 = 100_000;
 const HOOK_INTERVAL: u32 = 1_000;
@@ -333,7 +332,7 @@ fn classify_lua_error(error: &mlua::Error) -> ErrorCode {
 }
 
 fn evaluate_script(script: &str) -> Result<JsonValue, (ErrorCode, String)> {
-    if script.len() > MAX_SCRIPT_BYTES {
+    if script.len() > LUA_SCRIPT_MAX_BYTES {
         return Err((
             ErrorCode::ScriptTooLarge,
             "Lua script exceeds the 256 KiB limit.".to_string(),
@@ -375,7 +374,7 @@ fn load_plugin_script(
     script: &str,
     capabilities: BTreeSet<Capability>,
 ) -> Result<(Vec<ContributionRegistration>, LoadedGeneration), (ErrorCode, String)> {
-    if generation == 0 || script.len() > MAX_SCRIPT_BYTES {
+    if generation == 0 || script.len() > LUA_SCRIPT_MAX_BYTES {
         return Err((
             ErrorCode::LoadFailed,
             "Lua contribution load request is invalid.".to_string(),
@@ -1191,7 +1190,7 @@ mod tests {
 
     #[test]
     fn oversized_script_is_rejected_before_evaluation() {
-        let script = " ".repeat(MAX_SCRIPT_BYTES + 1);
+        let script = " ".repeat(LUA_SCRIPT_MAX_BYTES + 1);
         let result = evaluate_script(&script);
         assert!(matches!(result, Err((ErrorCode::ScriptTooLarge, _))));
     }

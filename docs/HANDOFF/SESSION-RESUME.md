@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of September 13, 2026.** This document is the concise handoff for
+> **Current as of September 14, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -117,6 +117,17 @@ placement beyond the existing profile-owned editor, and curated executable VSIX
 compatibility remain open. Loaded
 personal commands are selectable in that editor while unknown raw plugin IDs
 remain portable.
+
+**September 14 usability follow-up:** Settings now provides an inline editor
+for the local personal `init.lua`. Reads and writes share the helper's 256 KiB
+script limit, reject invalid UTF-8, and use staged replacement. Unsaved text is
+retained while navigating Settings; failed initial reads are visible and keep
+Save disabled. Save only persists the script, while Reload remains the explicit
+operation that replaces the live generation. The editor inserts only the four
+existing path-free context fields and does not add filesystem authority. The
+toolbar icon picker can also lazy-load the active product theme's compatible
+full icon catalogs. It stores portable `raw.<set>.<name>` identifiers, guards
+against stale theme-load results, and preserves the existing generic fallback.
 
 Continue from the remaining MVP3 gates without reopening completed Phase 5.
 Keep local executable trust outside exported profiles, preserve

@@ -3943,6 +3943,53 @@ html[data-density="spacious"] {
   padding: 12px 0;
 }
 
+.settings-toolbar-lua-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+}
+
+.settings-toolbar-lua-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-toolbar-lua-variable-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 12px;
+  background: var(--surface-container-lowest);
+  font-size: 12px;
+  font-family: var(--font-mono, monospace);
+  cursor: grab;
+}
+
+.settings-toolbar-lua-textarea {
+  min-height: 160px;
+  padding: 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.settings-toolbar-lua-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .settings-toolbar-actions {
   flex-wrap: wrap;
   margin-bottom: 8px;
@@ -4078,6 +4125,20 @@ html[data-density="spacious"] {
   background: var(--surface-container-lowest);
   color: var(--on-surface);
   font: inherit;
+}
+
+.settings-product-icon-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-product-icon-show-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--on-surface-variant);
 }
 
 .settings-product-icon-grid {

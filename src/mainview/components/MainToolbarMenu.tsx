@@ -2,9 +2,8 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } f
 import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
-import { isProductIconId } from "../utils/productIconIds";
 import { executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
-import { ProductIcon } from "./ProductIcon";
+import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
 interface MainToolbarMenuProps {
   items: MainToolbarItem[];
@@ -172,7 +171,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
               >
                 <span class="main-toolbar-menu-item-icon" aria-hidden="true">
                   <Show when={item.icon}>
-                    <ProductIcon icon={item.icon && isProductIconId(item.icon) ? item.icon : "question"} />
+                    <ToolbarIcon icon={item.icon} />
                   </Show>
                 </span>
                 <span class="main-toolbar-menu-item-label">{item.label}</span>

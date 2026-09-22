@@ -1,10 +1,18 @@
-import { createMemo, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, type JSX } from "solid-js";
 import { Icon } from "./Icon";
 import { iconThemeStore } from "../state/iconThemeStore";
 import {
+  hasIconCollection,
+  resolveIconifyIcon,
+  NO_ICON,
+} from "../utils/iconAssetResolver";
+import {
   FALLBACK_PRODUCT_ICON_ID,
+  isProductIconId,
   type ProductIconId,
 } from "../utils/productIconIds";
+import { parseRawIconId } from "../utils/rawIconId";
+import { loadFullIconSet } from "../iconThemes/fullIconSets";
 
 /**
  * A UI chrome icon (toolbar, activity bar, status bar), per the active product
@@ -38,5 +46,64 @@ export function ProductIcon(props: ProductIconProps): JSX.Element {
       class={props.class}
       label={props.label}
     />
+  );
+}
+/**
+ * Renders a toolbar item's icon, which may be a themed `ProductIconId` or a
+ * `raw.<setId>.<name>` reference into a full icon set (see
+ * `iconThemes/fullIconSets.ts`) chosen through the "Show all icons" picker
+ * option. Falls back to the `question` product icon for anything else.
+ */
+export function ToolbarIcon(props: {
+  icon: string | null;
+  size?: number;
+  class?: string;
+  label?: string;
+}): JSX.Element {
+  const raw = createMemo(() =>
+    props.icon ? parseRawIconId(props.icon) : null,
+  );
+  const [loadRevision, setLoadRevision] = createSignal(0);
+
+  createEffect(() => {
+    const parsed = raw();
+    if (parsed && !hasIconCollection(parsed.setId)) {
+      void loadFullIconSet(parsed.setId).then(() =>
+        setLoadRevision((n) => n + 1),
+      );
+    }
+  });
+
+  const rawResolved = createMemo(() => {
+    loadRevision();
+    const parsed = raw();
+    return parsed ? resolveIconifyIcon(parsed.setId, parsed.name) : null;
+  });
+
+  return (
+    <>
+      {props.icon && isProductIconId(props.icon) ? (
+        <ProductIcon
+          icon={props.icon}
+          size={props.size}
+          class={props.class}
+          label={props.label}
+        />
+      ) : raw() ? (
+        <Icon
+          icon={rawResolved() ?? NO_ICON}
+          size={props.size}
+          class={props.class}
+          label={props.label}
+        />
+      ) : (
+        <ProductIcon
+          icon="question"
+          size={props.size}
+          class={props.class}
+          label={props.label}
+        />
+      )}
+    </>
   );
 }

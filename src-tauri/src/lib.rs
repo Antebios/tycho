@@ -2163,6 +2163,24 @@ fn refresh_personal_lua_health(
 }
 
 #[tauri::command]
+fn read_personal_lua_script(app: tauri::AppHandle) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::read_script(&config_dir)
+}
+
+#[tauri::command]
+fn write_personal_lua_script(app: tauri::AppHandle, script: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::write_script(&config_dir, &script)
+}
+
+#[tauri::command]
 async fn reload_personal_lua(
     app: tauri::AppHandle,
     state: tauri::State<'_, personal_lua::PersonalLuaState>,
@@ -2973,6 +2991,8 @@ pub fn run() {
             revoke_personal_lua_capabilities,
             refresh_personal_lua_health,
             reload_personal_lua,
+            read_personal_lua_script,
+            write_personal_lua_script,
             get_packaged_lua_plugin_status,
             approve_packaged_lua_plugin_capabilities,
             revoke_packaged_lua_plugin_capabilities,

@@ -368,11 +368,17 @@ Same triggers as VS Code:
 - ✅ Personal `init.lua` command loading is explicitly enabled and local-only;
   its validated registrations are brokered, invoked through opaque callback IDs,
   and revoked on disable or empty reload.
+- ✅ Settings provides a bounded local `init.lua` editor with staged writes,
+  retained drafts, path-free context insertion, and explicit Save versus Reload
+  semantics; editing does not grant capabilities or implicitly load code.
 - ✅ Personal Lua exposes versioned `tycho.commands.register` plus constrained
   `tycho.toolbar.register`; toolbar metadata references an owned command and
   cannot modify profile-owned toolbar layout.
 - ✅ Toolbar schema version 1 and its typed template grammar validate recursive items, bounded menus, scalar fallbacks, escaping, and list-argument cardinality without execution.
 - ✅ The frontend migrates legacy flat toolbar settings into schema version 1, persists the recursive tree per profile, and provides immutable editing, validation, synthetic preview, duplicate, import/export, and reset workflows.
+- ✅ Toolbar icon choices include app-owned product icons and lazy-loaded full
+  catalogs compatible with the active product theme; portable raw references
+  degrade to the generic fallback when unavailable.
 - ✅ The toolbar renders recursive app-owned menus, separators, nested submenus, and measured overflow with central command routing, command predicates, keyboard traversal, disabled reasons, and focus return.
 - ✅ ADR-027 selects one migrated toolbar plus Rust-owned structured execution and local, non-exportable executable trust.
 - ✅ A standalone test-only process probe preserves argument/cwd boundaries and proves bounded direct-child cancellation without a shell.

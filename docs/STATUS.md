@@ -111,7 +111,14 @@
   initialization and command failures are contained with generic user-facing
   status. A replacement helper session revokes stale personal commands before
   their next invocation. The profile-owned toolbar editor discovers loaded
-  personal commands while preserving arbitrary imported plugin IDs.
+  personal commands while preserving arbitrary imported plugin IDs. The
+  toolbar icon picker can optionally lazy-load the active product theme's full
+  compatible icon catalogs; stored `raw.<set>.<name>` references remain
+  profile-portable and fall back safely when unavailable. Settings also embeds
+  a local-only personal `init.lua` editor with path-free context-variable
+  insertion, bounded UTF-8 reads/writes, staged replacement, retained unsaved
+  drafts, explicit load failures, and separate Save and Reload actions. Saving
+  never enables or reloads Lua implicitly.
   Open VSX themes stay declarative-only.
 
 - Saved tab groups (September 10, 2026): implemented as a standalone post-MVP2

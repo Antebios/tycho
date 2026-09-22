@@ -2,6 +2,7 @@ use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use std::{collections::BTreeSet, fmt, path::Path, time::Duration};
 
 pub const PLUGIN_API_VERSION: u32 = 1;
+pub const LUA_SCRIPT_MAX_BYTES: usize = 256 * 1024;
 pub const PROCESS_RUN_MAX_ARGUMENTS: usize = 256;
 pub const PROCESS_RUN_MAX_ARGUMENT_BYTES: usize = 16 * 1024;
 pub const PROCESS_RUN_MAX_ARGUMENTS_BYTES: usize = 128 * 1024;

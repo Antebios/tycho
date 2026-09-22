@@ -206,4 +206,16 @@ export const personalLuaStore = {
       setError("Personal Lua health is unavailable.");
     }
   },
+
+  /** Inline-editor read; does not load or affect the live generation. */
+  async readScript(): Promise<string> {
+    if (!isTauriRuntime()) return "";
+    return invoke<string>("read_personal_lua_script");
+  },
+
+  /** Inline-editor save; caller still uses reload()/setEnabled() to apply it. */
+  async writeScript(script: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invoke("write_personal_lua_script", { script });
+  },
 };

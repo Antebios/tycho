@@ -13,10 +13,9 @@ import { commandRegistry } from "../state/commandRegistry";
 import { settingsDialogState } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
-import { isProductIconId } from "../utils/productIconIds";
 import { executableForCurrentPlatform, executeToolbarExecutable } from "../utils/toolbarExecutableActions";
 import { MainToolbarMenu } from "./MainToolbarMenu";
-import { ProductIcon } from "./ProductIcon";
+import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
 const TOOLBAR_GAP = 4;
 const TOOLBAR_HORIZONTAL_PADDING = 16;
@@ -240,13 +239,7 @@ export function MainToolbar(): JSX.Element {
         }
       >
         <Show when={item.icon}>
-          <ProductIcon
-            icon={
-              item.icon && isProductIconId(item.icon)
-                ? item.icon
-                : "question"
-            }
-          />
+          <ToolbarIcon icon={item.icon} />
         </Show>
         <Show when={displayMode() === "iconAndLabel" || !item.icon}>
           <span class="main-toolbar-btn-label">{item.label}</span>

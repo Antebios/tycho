@@ -25,6 +25,19 @@ const OUT_DIR = join(THEME_DIR, "generated");
 /** Matches the `iconify://prefix:name` URIs understood by iconAssetResolver. */
 const ICONIFY_URI = /iconify:\/\/([a-z0-9][a-z0-9-]*):([a-z0-9][a-z0-9-]*)/g;
 
+/**
+ * Full (uncurated) icon sets for the toolbar icon picker's "Show all icons"
+ * option, keyed by the upstream `@iconify-json/*` package name. Restricted to
+ * the fonts a built-in *product* icon theme actually uses, and — for
+ * `fluent-color`, which ships one drawing per pixel size — to the `-20`
+ * variant already used throughout `fluentColor.ts`, so the picker offers one
+ * icon per concept instead of six duplicate sizes.
+ */
+const FULL_ICON_SETS = {
+  codicon: { filter: null },
+  "fluent-color": { filter: (name) => name.endsWith("-20") },
+};
+
 function collectReferences() {
   const byPrefix = new Map();
   for (const entry of readdirSync(THEME_DIR, { withFileTypes: true })) {
@@ -95,6 +108,27 @@ function main() {
 
   console.log("Generated icon subsets:");
   for (const line of summary) console.log(line);
+
+  console.log("Generated full icon sets:");
+  for (const [prefix, { filter }] of Object.entries(FULL_ICON_SETS)) {
+    const { icons, info } = loadCollection(prefix);
+    const names = Object.keys(icons.icons).filter((name) => !filter || filter(name));
+    const subset = getIcons(icons, names);
+    subset.info = {
+      name: info.name,
+      author: info.author,
+      license: info.license,
+      palette: info.palette === true,
+    };
+
+    const target = join(OUT_DIR, `${prefix}-full.json`);
+    writeFileSync(target, `${JSON.stringify(subset)}\n`, "utf8");
+
+    const kb = Math.round(Buffer.byteLength(JSON.stringify(subset)) / 1024);
+    console.log(
+      `  ${prefix.padEnd(20)} ${String(names.length).padStart(4)} icons  ${String(kb).padStart(4)} KB`,
+    );
+  }
 }
 
 main();

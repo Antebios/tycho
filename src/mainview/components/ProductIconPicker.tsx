@@ -1,6 +1,7 @@
 import {
   For,
   Show,
+  createEffect,
   createMemo,
   createSignal,
   onCleanup,
@@ -13,29 +14,84 @@ import {
   TYCHO_PRODUCT_ICON_IDS,
   type ProductIconId,
 } from "../utils/productIconIds";
-import { ProductIcon } from "./ProductIcon";
+import { FULL_ICON_SETS_BY_THEME, loadFullIconSet } from "../iconThemes/fullIconSets";
+import { encodeRawIconId, parseRawIconId } from "../utils/rawIconId";
+import { iconThemeStore } from "../state/iconThemeStore";
+import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
 const PRODUCT_ICON_IDS: readonly ProductIconId[] = [
   ...CODICON_PRODUCT_ICON_IDS,
   ...TYCHO_PRODUCT_ICON_IDS,
 ];
 
+/** Search/display label for an icon id, stripped of its `raw.<setId>.` wrapper. */
+function iconLabel(icon: string): string {
+  return parseRawIconId(icon)?.name ?? icon;
+}
+
 export function ProductIconPicker(props: {
-  value: ProductIconId | null;
-  onChange: (value: ProductIconId | null) => void;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  /**
+   * Offers a "Show all icons" toggle that lists every icon in the active
+   * theme's underlying font(s), not just the curated set Tycho's own chrome
+   * uses. Only meaningful where the stored value is a free user choice
+   * (toolbar buttons), not one of Tycho's own fixed UI icon slots.
+   */
+  allowRawIcons?: boolean;
 }): JSX.Element {
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const [position, setPosition] = createSignal({ left: 8, top: 8, width: 420 });
+  const [showAllIcons, setShowAllIcons] = createSignal(false);
+  const [rawIconIds, setRawIconIds] = createSignal<string[]>([]);
+  const [loadingAll, setLoadingAll] = createSignal(false);
   let triggerRef: HTMLButtonElement | undefined;
   let searchRef: HTMLInputElement | undefined;
   let popoverRef: HTMLDivElement | undefined;
 
+  const fullSetIds = createMemo(
+    () => FULL_ICON_SETS_BY_THEME[iconThemeStore.state.productThemeId] ?? [],
+  );
+
+  createEffect(() => {
+    if (!props.allowRawIcons || !showAllIcons() || fullSetIds().length === 0) {
+      setRawIconIds([]);
+      return;
+    }
+    const requestedSetIds = [...fullSetIds()];
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    setLoadingAll(true);
+    void Promise.all(requestedSetIds.map((setId) => loadFullIconSet(setId)))
+      .then((results) => {
+        if (!active) return;
+        const ids = results.flatMap((names, index) =>
+          names.map((name) => encodeRawIconId(requestedSetIds[index], name)),
+        );
+        setRawIconIds(ids);
+      })
+      .catch(() => {
+        if (active) setRawIconIds([]);
+      })
+      .finally(() => {
+        if (active) setLoadingAll(false);
+      });
+  });
+
+  const availableIcons = createMemo((): readonly string[] =>
+    props.allowRawIcons && showAllIcons()
+      ? [...rawIconIds(), ...TYCHO_PRODUCT_ICON_IDS]
+      : PRODUCT_ICON_IDS,
+  );
+
   const filteredIcons = createMemo(() => {
     const normalized = query().trim().toLocaleLowerCase();
     return normalized
-      ? PRODUCT_ICON_IDS.filter((id) => id.toLocaleLowerCase().includes(normalized))
-      : PRODUCT_ICON_IDS;
+      ? availableIcons().filter((id) => iconLabel(id).toLocaleLowerCase().includes(normalized))
+      : availableIcons();
   });
 
   const close = (restoreFocus = false) => {
@@ -95,9 +151,9 @@ export function ProductIconPicker(props: {
         onClick={() => open() ? close() : showPicker()}
       >
         <Show when={props.value} fallback={<ProductIcon icon="circle-slash" />}>
-          {(icon) => <ProductIcon icon={icon()} />}
+          {(icon) => <ToolbarIcon icon={icon()} />}
         </Show>
-        <span>{props.value ?? "No icon"}</span>
+        <span>{props.value ? iconLabel(props.value) : "No icon"}</span>
         <ProductIcon icon="chevron-down" />
       </button>
       <Show when={open()}>
@@ -113,15 +169,28 @@ export function ProductIconPicker(props: {
               width: `${position().width}px`,
             }}
           >
-            <input
-              ref={searchRef}
-              class="settings-product-icon-search"
-              type="search"
-              aria-label="Search product icons"
-              placeholder="Search icons"
-              value={query()}
-              onInput={(event) => setQuery(event.currentTarget.value)}
-            />
+            <div class="settings-product-icon-header">
+              <input
+                ref={searchRef}
+                class="settings-product-icon-search"
+                type="search"
+                aria-label="Search product icons"
+                placeholder="Search icons"
+                value={query()}
+                onInput={(event) => setQuery(event.currentTarget.value)}
+              />
+              <Show when={props.allowRawIcons && fullSetIds().length > 0}>
+                <label class="settings-product-icon-show-all">
+                  <input
+                    type="checkbox"
+                    checked={showAllIcons()}
+                    onChange={(event) => setShowAllIcons(event.currentTarget.checked)}
+                  />
+                  Show all icons
+                  <Show when={loadingAll()}> (loading…)</Show>
+                </label>
+              </Show>
+            </div>
             <div class="settings-product-icon-grid" aria-label="Product icons">
               <Show
                 when={filteredIcons().length > 0}
@@ -132,15 +201,15 @@ export function ProductIconPicker(props: {
                     <button
                       type="button"
                       class={`settings-product-icon-option${props.value === icon ? " is-selected" : ""}`}
-                      aria-label={icon}
-                      title={icon}
+                      aria-label={iconLabel(icon)}
+                      title={iconLabel(icon)}
                       aria-pressed={props.value === icon}
                       onClick={() => {
                         props.onChange(icon);
                         close(true);
                       }}
                     >
-                      <ProductIcon icon={icon} />
+                      <ToolbarIcon icon={icon} />
                     </button>
                   )}
                 </For>

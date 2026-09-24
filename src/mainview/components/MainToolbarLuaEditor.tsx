@@ -14,8 +14,12 @@ import { ProductIcon } from "./ProductIcon";
  */
 const CONTEXT_VARIABLES: readonly { field: string; expr: string; description: string }[] = [
   { field: "selectionCount", expr: "context.selectionCount", description: "Number of selected items" },
+  { field: "hasSelection", expr: "context.hasSelection", description: "Whether one or more items are selected" },
   { field: "focusedPane", expr: "context.focusedPane", description: "\"primary\" or \"secondary\"" },
   { field: "splitVisible", expr: "context.splitVisible", description: "Whether a second pane is visible" },
+  { field: "hasTargetPane", expr: "context.hasTargetPane", description: "Whether another pane is available" },
+  { field: "workspaceName", expr: "context.workspaceName", description: "Active workspace profile name" },
+  { field: "modifierKeys", expr: "context.modifierKeys", description: "Pressed control, alt, shift, or meta keys" },
   { field: "revision", expr: "context.revision", description: "Snapshot revision, changes on each selection update" },
 ];
 

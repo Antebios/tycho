@@ -289,6 +289,37 @@ html[data-density="spacious"] {
   overflow: hidden;
 }
 
+.main-toolbar.is-customizing {
+  box-shadow: inset 0 -2px var(--primary);
+}
+
+.main-toolbar.is-customizing .main-toolbar-btn[data-toolbar-item-id] {
+  outline: 1px dashed color-mix(in srgb, var(--primary) 70%, var(--outline));
+  outline-offset: -2px;
+  cursor: context-menu;
+}
+
+.main-toolbar-customize-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.main-toolbar-customize-done .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .main-toolbar-btn,
 .main-toolbar-measure-btn {
   display: flex;
@@ -2972,6 +3003,169 @@ html[data-density="spacious"] {
   padding: 22px 26px 30px;
 }
 
+.toolbar-button-dialog {
+  width: min(760px, 94vw);
+  height: min(720px, 90vh);
+  resize: none;
+}
+
+.toolbar-button-dialog button {
+  font-size: 12px;
+}
+
+.toolbar-button-dialog-subtitle {
+  margin: 2px 0 0;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.toolbar-button-dialog-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.toolbar-button-dialog-fields {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.settings-toolbar-action-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.toolbar-button-dialog .settings-toolbar-action-editor {
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
+}
+
+.toolbar-button-script-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 260px;
+  gap: 10px;
+}
+
+.toolbar-button-script-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.toolbar-button-script-heading h3,
+.toolbar-button-script-heading p {
+  margin: 0;
+}
+
+.toolbar-button-script-heading h3 {
+  font-size: 13px;
+}
+
+.toolbar-button-script-heading p,
+.toolbar-button-script-heading code {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.toolbar-button-script {
+  flex: 1;
+  min-height: 190px;
+  resize: vertical;
+}
+
+.toolbar-button-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+}
+
+.toolbar-button-save-split {
+  position: relative;
+  display: inline-flex;
+}
+
+.toolbar-button-save-primary {
+  border-radius: 4px 0 0 4px;
+}
+
+.toolbar-button-save-menu-trigger {
+  width: 28px;
+  padding: 0;
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+
+.toolbar-button-save-menu-trigger .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.toolbar-button-save-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 1;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--surface-container-highest);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.toolbar-button-save-menu button {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolbar-button-save-menu button:hover,
+.toolbar-button-save-menu button:focus-visible {
+  outline: none;
+  background: var(--surface-container-high);
+}
+
+.toolbar-button-dialog-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 12px;
+}
+
+@media (max-width: 620px) {
+  .toolbar-button-dialog-fields {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .toolbar-button-script-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .settings-dialog-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3958,6 +4152,17 @@ html[data-density="spacious"] {
   gap: 6px;
 }
 
+.settings-toolbar-template-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.settings-toolbar-lua-variable-chip.settings-toolbar-template-variable {
+  cursor: pointer;
+}
+
 .settings-toolbar-lua-variable-chip {
   display: inline-flex;
   align-items: center;
@@ -3966,9 +4171,39 @@ html[data-density="spacious"] {
   border: 1px solid var(--outline-variant);
   border-radius: 12px;
   background: var(--surface-container-lowest);
-  font-size: 12px;
   font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
   cursor: grab;
+}
+
+.settings-toolbar-lua-variable-chip .tycho-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.toolbar-button-variable-groups,
+.toolbar-button-variable-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.toolbar-button-variable-group-label {
+  color: var(--on-surface-variant);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.toolbar-button-dialog-actions button {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
 }
 
 .settings-toolbar-lua-textarea {

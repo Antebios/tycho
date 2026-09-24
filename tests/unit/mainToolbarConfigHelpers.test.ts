@@ -91,6 +91,29 @@ describe("mainToolbarConfigHelpers", () => {
     expect(validateMainToolbarConfig(normalized)).toEqual([]);
   });
 
+  it("preserves a full-set toolbar icon through normalization", () => {
+    const normalized = normalizeMainToolbarConfig({
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconOnly",
+      items: [
+        {
+          kind: "button",
+          id: "custom.compare",
+          label: "Compare",
+          icon: "raw.codicon-full.diff-multiple",
+          enabled: true,
+          action: { kind: "tychoCommand", commandId: "custom.compare" },
+        },
+      ],
+    });
+
+    expect(normalized.items[0]).toMatchObject({
+      icon: "raw.codicon-full.diff-multiple",
+    });
+    expect(validateMainToolbarConfig(normalized)).toEqual([]);
+  });
+
   it("recovers malformed recursive data while preserving portable unknown targets", () => {
     const normalized = normalizeMainToolbarConfig({
       schemaVersion: 1,

@@ -5,6 +5,7 @@ import {
   removeCommandFromList,
   upsertCommandList,
   type Command,
+  type CommandInvocationContext,
 } from "../utils/commandRegistryHelpers";
 
 const [commands, setCommands] = createSignal<Command[]>([]);
@@ -43,7 +44,7 @@ export const commandRegistry = {
   },
 
   /** Executes a command by id if it exists and is currently enabled. Returns whether it ran. */
-  execute(id: string): boolean {
+  execute(id: string, context?: CommandInvocationContext): boolean {
     const command = commandRegistry.get(id);
     if (!command) {
       return false;
@@ -51,7 +52,7 @@ export const commandRegistry = {
     if (command.when && !command.when()) {
       return false;
     }
-    command.handler();
+    command.handler(context);
     return true;
   },
 };

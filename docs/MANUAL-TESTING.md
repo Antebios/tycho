@@ -216,6 +216,14 @@ a Tycho terminal in that directory.
       list follows each change.
 - [ ] Modify a visible file and confirm its Modified value refreshes without a
       repeating refresh/loading loop.
+- [ ] Create and delete entries from Tycho and from the terminal; confirm the
+      current list never blanks or shows the blocking Loading state while the
+      background refresh completes.
+- [ ] Select one or more unaffected entries, create or delete another entry,
+      and confirm the surviving selection does not flash or move to a
+      different path after authoritative metadata and sorting arrive.
+- [ ] Navigate into another directory and confirm genuine navigation still
+      shows the blocking Loading state until the new listing arrives.
 - [ ] Repeat with two visible panes showing different directories; confirm only
       the affected pane reloads.
 - [ ] Show the same directory in both panes and confirm both update after one

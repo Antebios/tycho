@@ -14,6 +14,8 @@ import { settingsDialogState } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { executableForCurrentPlatform, executeToolbarExecutable } from "../utils/toolbarExecutableActions";
+import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
+import { MainToolbarButtonDialog } from "./MainToolbarButtonDialog";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
@@ -59,6 +61,9 @@ function buttonDisabledReason(
 }
 
 export function MainToolbar(): JSX.Element {
+  const [customizing, setCustomizing] = createSignal(false);
+  const [editingButton, setEditingButton] = createSignal<Extract<MainToolbarItem, { kind: "button" }> | null>(null);
+  const [newButtonId, setNewButtonId] = createSignal<string | null>(null);
   const [contextMenuPosition, setContextMenuPosition] = createSignal<{
     x: number;
     y: number;
@@ -99,6 +104,21 @@ export function MainToolbar(): JSX.Element {
   };
   const displayMode = () =>
     settingsStore.state.mainToolbarConfig.displayMode;
+
+  const freshButtonId = () => {
+    const ids = new Set<string>();
+    const collect = (items: MainToolbarItem[]) => {
+      for (const item of items) {
+        ids.add(item.id);
+        if (item.kind === "menu") collect(item.children);
+      }
+    };
+    collect(settingsStore.state.mainToolbarConfig.items);
+    let suffix = 1;
+    let id = "custom.button";
+    while (ids.has(id) || !toolbarLuaCommandId(id)) id = `custom.button.${++suffix}`;
+    return id;
+  };
 
   const closeMenu = (restoreFocus: boolean) => {
     const anchor = activeMenuAnchor();
@@ -166,7 +186,14 @@ export function MainToolbar(): JSX.Element {
     event?: MouseEvent,
   ) => {
     if (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand") {
-      commandRegistry.execute(item.action.commandId);
+      commandRegistry.execute(item.action.commandId, {
+        modifierKeys: [
+          event?.ctrlKey ? "control" : null,
+          event?.altKey ? "alt" : null,
+          event?.shiftKey ? "shift" : null,
+          event?.metaKey ? "meta" : null,
+        ].filter((key): key is "control" | "alt" | "shift" | "meta" => Boolean(key)),
+      });
     } else if (item.action.kind === "executable") {
       void executeToolbarExecutable(item, settingsStore.state.mainToolbarConfig, event);
     }
@@ -217,12 +244,28 @@ export function MainToolbar(): JSX.Element {
         aria-description={disabledReason()}
         aria-haspopup={isMenu ? "menu" : undefined}
         aria-expanded={isMenu ? openMenuId() === item.id : undefined}
-        disabled={Boolean(disabledReason())}
+        disabled={Boolean(disabledReason()) && !customizing()}
         tabIndex={measuring ? -1 : undefined}
+        data-toolbar-item-id={measuring ? undefined : item.id}
+        onContextMenu={
+          measuring
+            ? undefined
+            : (event) => {
+                if (!customizing() || item.kind !== "button") return;
+                event.preventDefault();
+                event.stopPropagation();
+                setContextMenuPosition(null);
+                setEditingButton(item);
+              }
+        }
         onClick={
           measuring
             ? undefined
             : (event) => {
+                if (customizing()) {
+                  event.preventDefault();
+                  return;
+                }
                 if (item.kind === "menu") {
                   setOpenMenuId((current) =>
                     current === item.id ? null : item.id,
@@ -258,7 +301,28 @@ export function MainToolbar(): JSX.Element {
 
   const customizeToolbar = () => {
     setContextMenuPosition(null);
+    setCustomizing(true);
+  };
+
+  const openToolbarSettings = () => {
+    setContextMenuPosition(null);
     settingsDialogState.open("mainToolbar");
+  };
+
+  const createLuaButton = () => {
+    const id = freshButtonId();
+    const item: Extract<MainToolbarItem, { kind: "button" }> = {
+      kind: "button",
+      id,
+      label: "New action",
+      icon: "tools",
+      enabled: true,
+      action: { kind: "pluginCommand", commandId: toolbarLuaCommandId(id)! },
+    };
+    settingsStore.addMainToolbarItem(null, item);
+    setNewButtonId(id);
+    setEditingButton(item);
+    setContextMenuPosition(null);
   };
 
   return (
@@ -266,6 +330,7 @@ export function MainToolbar(): JSX.Element {
       <div
         ref={toolbarRef}
         class="main-toolbar"
+        classList={{ "is-customizing": customizing() }}
         role="toolbar"
         aria-label="Main toolbar"
         onContextMenu={(event) => {
@@ -292,6 +357,16 @@ export function MainToolbar(): JSX.Element {
             }
           >
             <ProductIcon icon="ellipsis" />
+          </button>
+        </Show>
+        <Show when={customizing()}>
+          <button
+            type="button"
+            class="main-toolbar-customize-done"
+            onClick={() => setCustomizing(false)}
+          >
+            <ProductIcon icon="check" />
+            Done
           </button>
         </Show>
       </div>
@@ -341,7 +416,25 @@ export function MainToolbar(): JSX.Element {
                 role="menuitem"
                 onClick={customizeToolbar}
               >
-                Customize Main Toolbar…
+                {customizing() ? "Customization Active" : "Customize Toolbar"}
+              </button>
+              <Show when={customizing()}>
+                <button
+                  type="button"
+                  class="context-menu-item"
+                  role="menuitem"
+                  onClick={createLuaButton}
+                >
+                  New Lua Button…
+                </button>
+              </Show>
+              <button
+                type="button"
+                class="context-menu-item"
+                role="menuitem"
+                onClick={openToolbarSettings}
+              >
+                Main Toolbar Settings…
               </button>
               <button
                 type="button"
@@ -353,6 +446,21 @@ export function MainToolbar(): JSX.Element {
               </button>
             </div>
           </div>
+        )}
+      </Show>
+      <Show when={editingButton()}>
+        {(item) => (
+          <MainToolbarButtonDialog
+            item={item()}
+            onSaved={() => setNewButtonId(null)}
+            onClose={(saved) => {
+              if (!saved && newButtonId() === item().id) {
+                settingsStore.removeMainToolbarItem(item().id);
+              }
+              setNewButtonId(null);
+              setEditingButton(null);
+            }}
+          />
         )}
       </Show>
     </Show>

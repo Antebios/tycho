@@ -68,7 +68,9 @@
   command-linked `tycho.toolbar.register` metadata are brokered. Command
   `visible(context)` and `enabled(context)` callbacks are batched through the
   helper and cached fail-closed in the frontend against a path-free snapshot of
-  revision, selection count, focused pane, and split visibility. The helper now
+  revision, selection count, focused pane, split visibility, workspace profile
+  name, and transient modifier keys, with derived selection and target-pane
+  booleans. The helper now
   retains one sandbox per plugin ID and scopes callback invocation/predicate
   evaluation to that ID, so package and personal generations can coexist. A
   strict local `tycho-plugin.json` foundation accepts only API v1 identities,
@@ -93,7 +95,8 @@
   only on a later explicit operation. No filesystem, network, workspace, or
   generic IPC access is exposed. Personal command callbacks also receive the
   existing path-free `SelectionRead` snapshot only when invoked: revision,
-  selection count, focused pane, and split visibility. Package callbacks do not
+  selection count, focused pane, split visibility, workspace profile name, and
+  transient modifier keys. Package callbacks do not
   receive it. A
   user-selected package folder is staged with only its manifest and declared
   entrypoint, rejecting symlinks, and the Settings Extensions panel lists,
@@ -119,6 +122,21 @@
   insertion, bounded UTF-8 reads/writes, staged replacement, retained unsaved
   drafts, explicit load failures, and separate Save and Reload actions. Saving
   never enables or reloads Lua implicitly.
+  The rendered main toolbar also has a focused customization mode: right-click
+  a button while customizing to edit only that button's label, icon, enabled
+  state, and action target. The focused editor shares the full Settings action
+  controls for Tycho commands, plugin commands, and platform executables,
+  including clickable cursor-aware template insertion, template preview,
+  validation, and local approval. List variables insert as complete argument
+  lines, while Working directory offers only path-safe scalar variables. A managed
+  personal-command target additionally shows its Lua callback body, where
+  context variables insert at the cursor. Managed
+  callback bodies are stored locally as `lua/actions/<toolbar-item-id>.lua` and
+  Rust composes them into the bounded personal generation under deterministic
+  `personal.toolbar.<toolbar-item-id>` command IDs; they are not profile data
+  and Lua receives no filesystem access. The editor groups the snapshot
+  revision under Advanced and presents variable and action controls with
+  consistent text metrics.
   Open VSX themes stay declarative-only.
 
 - Saved tab groups (September 10, 2026): implemented as a standalone post-MVP2
@@ -201,6 +219,16 @@
   case is implemented but cannot run on the current Linux host because the
   configured Microsoft Edge executable is unavailable. Native Linux, Windows,
   and macOS smoke acceptance remains open.
+
+- File-lister background refresh stability (September 23, 2026): watcher,
+  manual, provider-triggered, and post-operation refreshes now reconcile
+  entries by path without replacing the lister with the blocking Loading
+  state. Unchanged rows retain object identity, and focused/multi-selected
+  paths survive authoritative add, delete, reorder, and metadata updates.
+  Initial loads and directory navigation retain the existing loading state.
+  Focused validation passes: 35 reconciliation/controller unit tests, two
+  deterministic Edge no-flicker workflows, the complete 27-test file-operation
+  Edge suite, TypeScript, production build, diagnostics, and diff hygiene.
 
 - Local production diagnostics (September 1, 2026): implemented as a
   post-MVP2 hardening slice. The Rust-owned Tauri logger persists only

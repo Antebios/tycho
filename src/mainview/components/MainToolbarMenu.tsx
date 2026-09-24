@@ -86,7 +86,14 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
     }
     if (
       (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand") &&
-      commandRegistry.execute(item.action.commandId)
+      commandRegistry.execute(item.action.commandId, {
+        modifierKeys: [
+          event?.ctrlKey ? "control" : null,
+          event?.altKey ? "alt" : null,
+          event?.shiftKey ? "shift" : null,
+          event?.metaKey ? "meta" : null,
+        ].filter((key): key is "control" | "alt" | "shift" | "meta" => Boolean(key)),
+      })
     ) {
       props.onClose(false);
     } else if (item.action.kind === "executable") {

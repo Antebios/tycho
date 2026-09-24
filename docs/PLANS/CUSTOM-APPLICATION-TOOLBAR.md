@@ -335,9 +335,11 @@ should remain headless.
   reference a command from its own generation and cannot mutate profile layout.
 - [x] Keep `visible(context)` and `enabled(context)` externally pure,
   synchronous through a fail-closed frontend cache, snapshot-bound,
-  resource-limited, and batched. The versioned snapshot includes only revision,
-  selection count, focused-pane identity, and split visibility; it excludes
-  filesystem paths, names, workspace data, and native handles.
+  resource-limited, and batched. The versioned path-free context includes
+  revision, selection count, focused-pane identity, split visibility, workspace
+  profile name, and transient modifier keys, plus derived selection and
+  target-pane booleans; it excludes filesystem paths, selected names, and
+  native handles.
 - [x] Add personal `init.lua` loading, grants, diagnostics, reload, command
   invocation, and contribution revocation. Load and invocation use unique request
   IDs, and frontend startup/invocation failures are contained with generic status;
@@ -364,6 +366,13 @@ should remain headless.
   absolute paths, a minimal environment, bounded synchronous results, timeout
   and call budgets, cancellation, immediate stale-contribution revocation, and
   no replay after failure. Other privileged namespaces remain future work.
+- [x] Add rendered-toolbar customization mode and a focused per-button editor.
+  It shares the full Settings controls for Tycho, executable, and plugin action
+  targets, including executable validation and local approval. A managed button
+  references `personal.toolbar.<item-id>` in schema-v1 profile data; only that
+  target reveals the callback body stored locally in
+  `lua/actions/<item-id>.lua` and composed by Rust into the personal generation.
+  Editing never exposes the global script or grants Lua filesystem access.
 
 ## Acceptance Outline
 

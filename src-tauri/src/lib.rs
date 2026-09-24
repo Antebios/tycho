@@ -2181,6 +2181,28 @@ fn write_personal_lua_script(app: tauri::AppHandle, script: String) -> Result<()
 }
 
 #[tauri::command]
+fn read_toolbar_lua_action(app: tauri::AppHandle, item_id: String) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::read_toolbar_action_script(&config_dir, &item_id)
+}
+
+#[tauri::command]
+fn write_toolbar_lua_action(
+    app: tauri::AppHandle,
+    item_id: String,
+    script: String,
+) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::write_toolbar_action_script(&config_dir, &item_id, &script)
+}
+
+#[tauri::command]
 async fn reload_personal_lua(
     app: tauri::AppHandle,
     state: tauri::State<'_, personal_lua::PersonalLuaState>,
@@ -2993,6 +3015,8 @@ pub fn run() {
             reload_personal_lua,
             read_personal_lua_script,
             write_personal_lua_script,
+            read_toolbar_lua_action,
+            write_toolbar_lua_action,
             get_packaged_lua_plugin_status,
             approve_packaged_lua_plugin_capabilities,
             revoke_packaged_lua_plugin_capabilities,

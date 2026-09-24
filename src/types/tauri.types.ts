@@ -89,6 +89,8 @@ export interface PersonalLuaPredicateContext {
   selectionCount: number;
   focusedPane: "primary" | "secondary";
   splitVisible: boolean;
+  workspaceName: string;
+  modifierKeys: Array<"control" | "alt" | "shift" | "meta">;
 }
 
 export interface PersonalLuaPredicateState {

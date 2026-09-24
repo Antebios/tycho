@@ -1,13 +1,10 @@
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { settingsStore } from "../state/settingsStore";
-import { personalLuaStore } from "../state/personalLuaStore";
-import { packagedLuaStore } from "../state/packagedLuaStore";
 import { isTauriRuntime } from "../utils/tauri";
 import {
   isValidMainToolbarConfig,
   MAIN_TOOLBAR_COMMANDS,
   normalizeMainToolbarConfig,
-  previewMainToolbarTemplate,
   validateMainToolbarConfig,
   type MainToolbarAction,
   type MainToolbarItem,
@@ -17,7 +14,7 @@ import {
   approveToolbarExecutable,
   executableForCurrentPlatform,
 } from "../utils/toolbarExecutableActions";
-import { MainToolbarLuaEditor } from "./MainToolbarLuaEditor";
+import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
 import { ProductIcon } from "./ProductIcon";
 import { ProductIconPicker } from "./ProductIconPicker";
 import { Select } from "./Select";
@@ -135,27 +132,6 @@ export function MainToolbarSettings(): JSX.Element {
     const item = draftItem();
     return item?.kind === "button" ? item : null;
   });
-  const tychoAction = createMemo(() => {
-    const action = selectedButton()?.action;
-    return action?.kind === "tychoCommand" ? action : null;
-  });
-  const pluginAction = createMemo(() => {
-    const action = selectedButton()?.action;
-    return action?.kind === "pluginCommand" ? action : null;
-  });
-  const pluginCommandOptions = createMemo(() => [
-    { value: "", label: "Select a loaded plugin command" },
-    ...personalLuaStore.status().loaded
-      ? personalLuaStore.commands().map((command) => ({
-          value: command.id,
-          label: command.label,
-        }))
-      : [],
-    ...Object.values(packagedLuaStore.plugins())
-      .filter((plugin) => plugin.loaded)
-      .flatMap((plugin) => packagedLuaStore.descriptors()[plugin.id] ?? [])
-      .map((command) => ({ value: command.id, label: command.label })),
-  ]);
   const executableAction = createMemo(() => {
     const action = selectedButton()?.action;
     return action?.kind === "executable" ? action : null;
@@ -212,33 +188,6 @@ export function MainToolbarSettings(): JSX.Element {
     setItemStatus(item.kind === "button" && item.action.kind === "executable"
       ? "Changes applied. The executable is approved for this profile and toolbar item."
       : "Item changes applied.");
-  };
-
-  const setActionKind = (kind: MainToolbarAction["kind"]) => {
-    updateSelected((item) => {
-      if (item.kind !== "button") return item;
-      const action: MainToolbarAction = kind === "executable"
-        ? { kind, executables: {}, arguments: [], workingDirectory: null }
-        : kind === "pluginCommand"
-          ? { kind, commandId: "plugin.command" }
-          : defaultAction();
-      return { ...item, action };
-    });
-  };
-
-  const chooseExecutable = async (platform: "windows" | "linux" | "macos") => {
-    if (!isTauriRuntime()) return;
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ multiple: false, directory: false, title: `Choose ${platform} executable` });
-      if (typeof selected !== "string") return;
-      updateSelected((item) => item.kind === "button" && item.action.kind === "executable"
-        ? { ...item, action: { ...item.action, executables: { ...item.action.executables, [platform]: selected } } }
-        : item);
-      setItemStatus("Executable selected. Apply item changes to approve it.");
-    } catch {
-      setItemStatus("The executable could not be selected.");
-    }
   };
 
   const importConfiguration = () => {
@@ -315,38 +264,12 @@ export function MainToolbarSettings(): JSX.Element {
                 </Show>
                 <Show when={selectedButton()}>
                   {(button) => (
-                    <>
-                      <label class="settings-dialog-field"><span>Action target</span><Select ariaLabel="Toolbar action target" value={button().action.kind} options={[{ value: "tychoCommand", label: "Tycho command" }, { value: "executable", label: "Executable" }, { value: "pluginCommand", label: "Plugin command" }]} onChange={(value) => setActionKind(value as MainToolbarAction["kind"])} /></label>
-                      <Show when={tychoAction()}>
-                        {(action) => <label class="settings-dialog-field"><span>Command</span><Select ariaLabel="Tycho command" value={action().commandId} options={MAIN_TOOLBAR_COMMANDS.map((command) => ({ value: command.id, label: command.label }))} onChange={(value) => updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "tychoCommand", commandId: value } } : current)} /></label>}
-                      </Show>
-                      <Show when={pluginAction()}>
-                        {(action) => <>
-                          <label class="settings-dialog-field"><span>Plugin command ID</span><input value={action().commandId} onInput={(event) => updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "pluginCommand", commandId: event.currentTarget.value } } : current)} /></label>
-                          <Show when={isTauriRuntime() && pluginCommandOptions().length > 1}>
-                            <label class="settings-dialog-field"><span>Loaded plugin command</span><Select ariaLabel="Loaded plugin command" value="" options={pluginCommandOptions()} onChange={(value) => { if (value) updateSelected((current) => current.kind === "button" ? { ...current, action: { kind: "pluginCommand", commandId: value } } : current); }} /></label>
-                          </Show>
-                          <MainToolbarLuaEditor />
-                        </>}
-                      </Show>
-                      <Show when={executableAction()}>
-                        {(action) => (
-                          <>
-                            <For each={["windows", "linux", "macos"] as const}>{(platform) => <div class="settings-toolbar-executable-row"><label class="settings-dialog-field"><span>{platform[0].toUpperCase() + platform.slice(1)} executable</span><input value={action().executables[platform] ?? ""} onInput={(event) => { updateSelected((current) => current.kind === "button" && current.action.kind === "executable" ? { ...current, action: { ...current.action, executables: { ...current.action.executables, [platform]: event.currentTarget.value || undefined } } } : current); setItemStatus(""); }} /></label><button type="button" class="settings-dialog-icon-btn" title="Choose executable" aria-label={`Choose ${platform} executable`} disabled={!isTauriRuntime()} onClick={() => void chooseExecutable(platform)}><ProductIcon icon="folder-opened" /></button></div>}</For>
-                            <div class="settings-toolbar-approval-notice">
-                              <ProductIcon icon="shield" />
-                              <div>
-                                <strong>Local approval required before first run</strong>
-                                <span>Choose Apply and Approve Executable below. Approval is remembered for this profile and toolbar item.</span>
-                              </div>
-                            </div>
-                            <label class="settings-dialog-field"><span>Arguments, one per line</span><textarea value={action().arguments.join("\n")} onInput={(event) => updateSelected((current) => current.kind === "button" && current.action.kind === "executable" ? { ...current, action: { ...current.action, arguments: event.currentTarget.value.split("\n") } } : current)} /></label>
-                            <label class="settings-dialog-field"><span>Working directory</span><input value={action().workingDirectory ?? ""} onInput={(event) => updateSelected((current) => current.kind === "button" && current.action.kind === "executable" ? { ...current, action: { ...current.action, workingDirectory: event.currentTarget.value || null } } : current)} /></label>
-                            <div class="settings-toolbar-preview"><strong>Template preview</strong><For each={action().arguments}>{(argument) => <code>{previewMainToolbarTemplate(argument)}</code>}</For><Show when={action().workingDirectory}>{(cwd) => <code>cwd: {previewMainToolbarTemplate(cwd())}</code>}</Show></div>
-                          </>
-                        )}
-                      </Show>
-                    </>
+                    <MainToolbarActionEditor
+                      item={button()}
+                      onChange={(updated) => setDraftItem(updated)}
+                      onStatusChange={setItemStatus}
+                      approvalInstruction="Choose Apply and Approve Executable below. Approval is remembered for this profile and toolbar item."
+                    />
                   )}
                 </Show>
                 <For each={selectedIssues()}>{(issue) => <p class="settings-toolbar-error" role="alert">{issue.message}</p>}</For>

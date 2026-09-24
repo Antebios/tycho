@@ -647,11 +647,28 @@ and asks you to reopen the menu.
 ### Main toolbar
 
 A configurable row of command buttons. Each button's tooltip shows its label and
-keybinding. Right-click the toolbar and choose **Customize Main Toolbar…** to
-open its Settings section directly, or choose **Hide Main Toolbar**. To show it
-again, use **View → Layout → Toggle Main Toolbar** or open **Settings → Main
-Toolbar**. When hidden, the toolbar row collapses so it does not reserve empty
-workspace space. The editor can add, nest, reorder, duplicate,
+keybinding. Right-click the toolbar and choose **Customize Toolbar** to enter
+customization mode. Normal button actions do not run in this mode. Right-click
+a visible button to open its focused editor, or right-click the background and
+choose **New Lua Button…**. The editor changes only that button's label, icon,
+enabled state, and action target. It provides the same Tycho-command,
+executable, and plugin-command controls as **Main Toolbar Settings**, including
+platform executable paths, arguments, working directory, template preview,
+and local executable approval. Executable template variables appear as
+clickable controls above Arguments and Working directory; clicking one inserts
+it at the cursor. List variables such as `${selectedPaths}` are inserted as a
+complete argument line so every selected path remains a separate process
+argument. When the target is that button's managed
+`personal.toolbar.<item-id>` command, its Lua callback editor appears; click a
+context variable to insert it at the script cursor. Its split save control
+defaults to **Save**, which keeps the editor open. Choose **Save and Close**
+from the adjacent menu to save and dismiss the editor; the last successfully
+used choice becomes the primary action until you use the other choice. Choose
+**Done** to leave customization mode. Use **Main Toolbar Settings…** for the
+complete recursive editor, or choose **Hide Main Toolbar**. To show it again,
+use **View → Layout → Toggle Main Toolbar** or open
+**Settings → Main Toolbar**. When hidden, the toolbar row collapses so it does
+not reserve empty workspace space. The full editor can add, nest, reorder, duplicate,
 and remove buttons, menus, and separators; edit labels; and choose a product
 icon from a searchable, theme-aware picker. It can also configure Tycho-command,
 executable, or plugin-command targets. Executable
@@ -685,14 +702,21 @@ Tycho does not interpret shell commands or search `PATH`. Running commands show
 a persistent toast with **Cancel**. Output, duration, argument counts, and child
 processes are bounded. Lua still has no direct filesystem, network, workspace,
 environment, generic IPC, or native-module access. Personal command callbacks
-receive only the current selection
-count, focused pane, split visibility, and a revision number; paths and selected
-file names are not provided.
+receive only a path-free context: selection count, whether a selection or
+target pane exists, focused pane, split visibility, workspace profile name,
+pressed modifier keys, and a revision number. Paths and selected file names are
+not provided.
 In **Settings → Extensions → Personal Lua**, use **Reload** after changing the
 enabled local script; it reloads the script without changing its enabled state.
 Toolbar item IDs are generated automatically and remain globally unique within
 the configuration. They are internal persistence keys, so the editor does not
 show or edit them; exported schema-v1 JSON retains them.
+Each focused button script is stored locally in a separate managed action file
+and is not included in profile export/import. Tycho maps it to a deterministic
+`personal.toolbar.<item-id>` command and loads it through the same isolated,
+bounded personal Lua runtime. Lua does not receive file access. The advanced
+personal `init.lua` remains available for shared helpers and manually
+registered commands, but it is not shown while editing an individual button.
 
 #### Lua contributions
 
@@ -719,11 +743,15 @@ persistent toast with **Cancel**. If the helper stops or an invocation fails,
 Tycho revokes the live contributions and never replays the failed command; a
 fresh helper starts only after a later explicit operation.
 
-Personal command callbacks receive only a path-free selection snapshot: the
-revision, selection count, focused pane, and split visibility. Lua has no direct
-filesystem, network, workspace, environment, generic IPC, or native-module
-access. Treat process-enabled scripts like local executable integrations and
-approve only code you trust.
+Personal command callbacks receive only a path-free context. Available values
+are `context.selectionCount`, `context.hasSelection`, `context.focusedPane`,
+`context.splitVisible`, `context.hasTargetPane`, `context.workspaceName`, and
+`context.modifierKeys`. The advanced `context.revision` value identifies the
+snapshot. Modifier keys are reported for direct toolbar pointer activation and
+are otherwise an empty list. Paths and selected names are not exposed. Lua has
+no direct filesystem, network, workspace, environment, generic IPC, or
+native-module access. Treat process-enabled scripts like local executable
+integrations and approve only code you trust.
 
 ---
 

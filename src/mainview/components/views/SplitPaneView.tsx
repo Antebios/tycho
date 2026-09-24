@@ -350,20 +350,29 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     if (activeTabId) tabs.setTabViewMode(activeTabId, mode);
   };
 
-  const loadDirectory = (path: string) => {
+  const loadDirectory = (
+    path: string,
+    mode: "foreground" | "background" = "foreground",
+  ) => {
     const generation = beginDirectoryLoad(actions);
     if (!isTauriRuntime()) {
       actions.setEntries([]);
       return;
     }
-    actions.setLoading(true);
+    if (mode === "foreground") {
+      actions.setLoading(true);
+    }
     invoke<DirectoryListing>("list_directory", { path })
       .then((result) => {
         if (
           isCurrentDirectoryLoad(actions, generation) &&
           currentPath() === path
         ) {
-          actions.setEntries(result.entries);
+          if (mode === "foreground") {
+            actions.setEntries(result.entries);
+          } else {
+            actions.reconcileEntries(result.entries);
+          }
         }
       })
       .catch((err) => {
@@ -424,6 +433,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       return;
     }
 
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
     const startX = event.clientX;
     const startY = event.clientY;
     const container = event.currentTarget as HTMLElement;
@@ -627,7 +638,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           ).then((result) => {
             if (result?.outcome === "invoked") {
               const path = currentPath();
-              if (path) loadDirectory(path);
+              if (path) loadDirectory(path, "background");
               return;
             }
             if (result?.outcome !== "tychoCommand" || !result.tychoCommandId) {
@@ -743,7 +754,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         .then((result) => {
           if (result?.outcome === "invoked") {
             const path = currentPath();
-            if (path) loadDirectory(path);
+            if (path) loadDirectory(path, "background");
             return;
           }
           restoreSecondaryPaneFocus();
@@ -774,7 +785,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         .then((result) => {
           if (result?.outcome === "invoked") {
             const path = currentPath();
-            if (path) loadDirectory(path);
+            if (path) loadDirectory(path, "background");
             return;
           }
           restoreSecondaryPaneFocus();
@@ -812,7 +823,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         .then((result) => {
           if (result?.outcome === "invoked") {
             const path = currentPath();
-            if (path) loadDirectory(path);
+            if (path) loadDirectory(path, "background");
             return;
           }
           restoreSecondaryPaneFocus();
@@ -862,7 +873,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         .then((result) => {
           if (result?.outcome === "invoked") {
             const path = currentPath();
-            if (path) loadDirectory(path);
+            if (path) loadDirectory(path, "background");
             return;
           }
           restoreSecondaryPaneFocus();
@@ -1212,7 +1223,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   const reload = () => {
     const path = currentPath();
-    if (path) loadDirectory(path);
+    if (path) loadDirectory(path, "background");
   };
 
   const setCopyFeedback = (next: "idle" | "copied" | "error") => {

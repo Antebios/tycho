@@ -400,6 +400,8 @@ export function FileListView(): JSX.Element {
       return;
     }
 
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
     const startX = event.clientX;
     const startY = event.clientY;
     const container = event.currentTarget as HTMLElement;
@@ -839,14 +841,19 @@ export function FileListView(): JSX.Element {
     setTreeAnnouncement(`Selected ${row.entry.name}`);
   };
 
-  const loadDirectoryEntries = (path: string) => {
+  const loadDirectoryEntries = (
+    path: string,
+    mode: "foreground" | "background" = "foreground",
+  ) => {
     const generation = beginDirectoryLoad(fileListActions);
     if (!isTauriRuntime()) {
       fileListActions.setEntries([]);
       return Promise.resolve();
     }
 
-    fileListActions.setLoading(true);
+    if (mode === "foreground") {
+      fileListActions.setLoading(true);
+    }
 
     // A library has no directory behind it: it is an explicit list of paths,
     // which `list_paths` stats individually (skipping ones that have since
@@ -865,7 +872,11 @@ export function FileListView(): JSX.Element {
             isCurrentDirectoryLoad(fileListActions, generation) &&
             explorerStore.state.selectedPath === path
           ) {
-            fileListActions.setEntries(result.entries);
+            if (mode === "foreground") {
+              fileListActions.setEntries(result.entries);
+            } else {
+              fileListActions.reconcileEntries(result.entries);
+            }
           }
         })
         .catch((err) => {
@@ -887,7 +898,11 @@ export function FileListView(): JSX.Element {
           isCurrentDirectoryLoad(fileListActions, generation) &&
           explorerStore.state.selectedPath === path
         ) {
-          fileListActions.setEntries(result.entries);
+          if (mode === "foreground") {
+            fileListActions.setEntries(result.entries);
+          } else {
+            fileListActions.reconcileEntries(result.entries);
+          }
         }
       })
       .catch((err) => {
@@ -900,10 +915,15 @@ export function FileListView(): JSX.Element {
       });
   };
 
-  const loadSecondaryDirectoryEntries = (path: string) => {
+  const loadSecondaryDirectoryEntries = (
+    path: string,
+    mode: "foreground" | "background" = "foreground",
+  ) => {
     const secondary = paneStore.getSecondaryController();
     const generation = beginDirectoryLoad(secondary.actions);
-    secondary.actions.setLoading(true);
+    if (mode === "foreground") {
+      secondary.actions.setLoading(true);
+    }
     return invoke<DirectoryListing>("list_directory", { path })
       .then((result) => {
         if (
@@ -911,7 +931,11 @@ export function FileListView(): JSX.Element {
           paneStore.state.orientation !== "single" &&
           paneStore.state.secondaryPath === path
         ) {
-          secondary.actions.setEntries(result.entries);
+          if (mode === "foreground") {
+            secondary.actions.setEntries(result.entries);
+          } else {
+            secondary.actions.reconcileEntries(result.entries);
+          }
         }
       })
       .catch((error) => {
@@ -928,11 +952,13 @@ export function FileListView(): JSX.Element {
   const refreshActiveDirectory = () => {
     const requests: Promise<unknown>[] = [];
     const primaryPath = explorerStore.state.selectedPath;
-    if (primaryPath) requests.push(loadDirectoryEntries(primaryPath));
+    if (primaryPath) {
+      requests.push(loadDirectoryEntries(primaryPath, "background"));
+    }
 
     const secondaryPath = paneStore.state.secondaryPath;
     if (paneStore.state.orientation !== "single" && secondaryPath) {
-      requests.push(loadSecondaryDirectoryEntries(secondaryPath));
+      requests.push(loadSecondaryDirectoryEntries(secondaryPath, "background"));
     }
     return Promise.all(requests).then(() => undefined);
   };
@@ -951,7 +977,7 @@ export function FileListView(): JSX.Element {
     void listenToDirectoryChanges(({ paths }) => {
       const primaryPath = explorerStore.state.selectedPath;
       if (primaryPath && paths.includes(primaryPath)) {
-        void loadDirectoryEntries(primaryPath);
+        void loadDirectoryEntries(primaryPath, "background");
       }
 
       const secondaryPath = paneStore.state.secondaryPath;
@@ -960,7 +986,7 @@ export function FileListView(): JSX.Element {
         secondaryPath &&
         paths.includes(secondaryPath)
       ) {
-        void loadSecondaryDirectoryEntries(secondaryPath);
+        void loadSecondaryDirectoryEntries(secondaryPath, "background");
       }
     })
       .then((dispose) => {

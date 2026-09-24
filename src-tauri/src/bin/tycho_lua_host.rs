@@ -9,8 +9,8 @@ use std::{
 };
 use tycho_tauri_lib::plugin_contracts::{
     CallbackId, Capability, ContributionDescriptor, ContributionId, ContributionKind,
-    ContributionOwner, ContributionRegistration, NotificationLevel, PluginId, PredicateContext,
-    ProcessRunOutputPolicy, ProcessRunRequest, ProcessRunResult, UiNotification,
+    ContributionOwner, ContributionRegistration, NotificationLevel, PluginId,
+    PredicateContext, ProcessRunOutputPolicy, ProcessRunRequest, ProcessRunResult, UiNotification,
     LUA_SCRIPT_MAX_BYTES, PLUGIN_API_VERSION, PROCESS_RUN_MAX_CALLS,
 };
 
@@ -547,6 +547,49 @@ fn invoke_plugin_callback_with_bridge<R: BufRead, W: Write>(
                         "Lua contribution callback failed.".to_string(),
                     )
                 })?;
+            value
+                .set("hasSelection", context.selection_count > 0)
+                .map_err(|_| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback failed.".to_string(),
+                    )
+                })?;
+            value
+                .set("hasTargetPane", context.split_visible)
+                .map_err(|_| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback failed.".to_string(),
+                    )
+                })?;
+            value
+                .set("workspaceName", context.workspace_name.as_str())
+                .map_err(|_| {
+                    (
+                        ErrorCode::InvocationFailed,
+                        "Lua contribution callback failed.".to_string(),
+                    )
+                })?;
+            let modifier_keys = state.lua.create_sequence_from(
+                context.modifier_keys.iter().map(|key| match key {
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Control => "control",
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Alt => "alt",
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Shift => "shift",
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Meta => "meta",
+                }),
+            ).map_err(|_| {
+                (
+                    ErrorCode::InvocationFailed,
+                    "Lua contribution callback failed.".to_string(),
+                )
+            })?;
+            value.set("modifierKeys", modifier_keys).map_err(|_| {
+                (
+                    ErrorCode::InvocationFailed,
+                    "Lua contribution callback failed.".to_string(),
+                )
+            })?;
             Value::Table(value)
         }
         _ => Value::Nil,
@@ -738,6 +781,20 @@ fn evaluate_predicate(
             },
         )?;
         value.set("splitVisible", context.split_visible)?;
+        value.set("hasSelection", context.selection_count > 0)?;
+        value.set("hasTargetPane", context.split_visible)?;
+        value.set("workspaceName", context.workspace_name.as_str())?;
+        value.set(
+            "modifierKeys",
+            state.lua.create_sequence_from(
+                context.modifier_keys.iter().map(|key| match key {
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Control => "control",
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Alt => "alt",
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Shift => "shift",
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Meta => "meta",
+                }),
+            )?,
+        )?;
         callback.call(value)
     })();
     matches!(result, Ok(Value::Boolean(true)))
@@ -1372,6 +1429,8 @@ mod tests {
                 selection_count: 0,
                 focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Primary,
                 split_visible: false,
+                workspace_name: "Default".to_string(),
+                modifier_keys: vec![],
             },
             vec![PredicateRequest {
                 contribution_id: registration.contribution_id.clone(),
@@ -1428,7 +1487,7 @@ mod tests {
     fn personal_commands_receive_only_the_selection_snapshot() {
         let (registrations, loaded) = load_personal_script(
             1,
-            "tycho.commands.register({ id = 'personal.selection', label = 'Selection', run = function(context) assert(context.selectionCount == 2); assert(context.focusedPane == 'secondary'); assert(context.splitVisible); assert(context.revision == 8) end })",
+            "tycho.commands.register({ id = 'personal.selection', label = 'Selection', run = function(context) assert(context.selectionCount == 2); assert(context.hasSelection); assert(context.focusedPane == 'secondary'); assert(context.splitVisible); assert(context.hasTargetPane); assert(context.revision == 8); assert(context.workspaceName == 'Development'); assert(#context.modifierKeys == 2); assert(context.modifierKeys[1] == 'control'); assert(context.modifierKeys[2] == 'shift') end })",
         )
         .expect("personal command should load");
 
@@ -1441,6 +1500,11 @@ mod tests {
                 selection_count: 2,
                 focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary,
                 split_visible: true,
+                workspace_name: "Development".to_string(),
+                modifier_keys: vec![
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Control,
+                    tycho_tauri_lib::plugin_contracts::ModifierKey::Shift,
+                ],
             }),
         )
         .is_ok());
@@ -1465,6 +1529,8 @@ mod tests {
                 selection_count: 2,
                 focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary,
                 split_visible: true,
+                workspace_name: "Default".to_string(),
+                modifier_keys: vec![],
             }),
         )
         .is_ok());
@@ -1487,6 +1553,8 @@ mod tests {
                 selection_count: 2,
                 focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Secondary,
                 split_visible: true,
+                workspace_name: "Default".to_string(),
+                modifier_keys: vec![],
             },
             vec![PredicateRequest {
                 contribution_id: registration.contribution_id.clone(),
@@ -1523,6 +1591,8 @@ mod tests {
                 selection_count: 0,
                 focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Primary,
                 split_visible: false,
+                workspace_name: "Default".to_string(),
+                modifier_keys: vec![],
             },
             vec![PredicateRequest {
                 contribution_id: registration.contribution_id.clone(),

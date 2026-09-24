@@ -141,6 +141,38 @@ describe("file-list controller presentation callbacks", () => {
     ]);
   });
 
+  it("preserves surviving path selections during background reconciliation", () => {
+    const presentation = createDefaultListerPresentationState();
+    const controller = createFileListController({
+      getActivePresentation: () => presentation,
+      updateActivePresentation: (update) => Object.assign(presentation, update),
+    });
+    const alpha = { name: "alpha.txt", path: "/alpha.txt", isDirectory: false, hidden: false, size: 1, modified: 1, created: 0, accessed: 0, readonly: false };
+    const beta = { name: "beta.txt", path: "/beta.txt", isDirectory: false, hidden: false, size: 1, modified: 1, created: 0, accessed: 0, readonly: false };
+    const gamma = { name: "gamma.txt", path: "/gamma.txt", isDirectory: false, hidden: false, size: 1, modified: 1, created: 0, accessed: 0, readonly: false };
+
+    controller.actions.setEntries([alpha, beta, gamma]);
+    controller.actions.selectEntries([0, 2]);
+    expect(controller.state.selectedIndices).toEqual([0, 2]);
+    controller.actions.reconcileEntries([
+      { ...gamma },
+      { ...alpha },
+    ]);
+
+    expect(controller.state.entries[0]).toBe(gamma);
+    expect(controller.state.entries[1]).toBe(alpha);
+    expect(controller.state.selectedIndices).toEqual([0, 1]);
+    expect(controller.state.selectedIndex).toBe(1);
+    expect(controller.state.selectionAnchor).toBe(1);
+    expect(controller.state.isLoading).toBe(false);
+
+    controller.actions.reconcileEntries([{ ...alpha }]);
+
+    expect(controller.state.selectedIndices).toEqual([0]);
+    expect(controller.state.selectedIndex).toBe(0);
+    expect(controller.state.selectionAnchor).toBe(0);
+  });
+
   it("clears selection when toggling a tab-owned section collapse state", () => {
     const presentation = createDefaultListerPresentationState();
     const controller = createFileListController({

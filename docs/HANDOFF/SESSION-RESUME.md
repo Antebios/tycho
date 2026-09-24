@@ -79,9 +79,10 @@ health check detects a helper crash and revokes stale personal and package
 commands before they can run. Broader helper supervision remains open.
 Command `visible(context)` and `enabled(context)` callbacks now evaluate in a
 bounded helper batch against only revision, selection count, focused-pane ID,
-and split visibility. Their frontend cache is synchronous and fails closed while
-the matching snapshot is pending; callback IDs, paths, names, workspace data,
-and native handles never cross into the cache. The shared helper now keeps
+split visibility, workspace profile name, and transient modifier keys. Their
+frontend cache is synchronous and fails closed while the matching snapshot is
+pending; callback IDs, paths, selected names, and native handles never cross
+into the cache. The shared helper now keeps
 plugin-ID-keyed sandboxes and requires that ID for callback invocation and
 predicate evaluation. A strict local package manifest foundation validates API
 v1, identity, safe `.lua` entrypoints, and only command/toolbar registration
@@ -101,8 +102,10 @@ Tycho's toast queue. The namespace is unavailable to package manifests and fails
 from load or predicate callbacks. Settings exposes a dedicated reload action that
 replaces the live personal generation but rejects disabled personal Lua instead
 of enabling it. Personal command callbacks also receive the fixed path-free
-`SelectionRead` snapshot (revision, selection count, focused pane, and split
-visibility); package callbacks receive no invocation context. Broader helper
+`SelectionRead` snapshot (revision, selection count, focused pane, split
+visibility, workspace profile name, and transient modifier keys), plus derived
+selection and target-pane booleans; package callbacks receive no invocation
+context. Broader helper
 protocol version 2 now supports correlated, synchronous `ProcessRun` requests
 for personal Lua and packages that declare the capability. Rust requires local,
 plugin-scoped approval for the exact requested set, launches an absolute
@@ -123,11 +126,28 @@ for the local personal `init.lua`. Reads and writes share the helper's 256 KiB
 script limit, reject invalid UTF-8, and use staged replacement. Unsaved text is
 retained while navigating Settings; failed initial reads are visible and keep
 Save disabled. Save only persists the script, while Reload remains the explicit
-operation that replaces the live generation. The editor inserts only the four
-existing path-free context fields and does not add filesystem authority. The
+operation that replaces the live generation. The editor inserts the path-free
+context fields, including workspace profile name and transient modifier keys,
+and does not add filesystem authority. Paths and selected names remain
+excluded. The
 toolbar icon picker can also lazy-load the active product theme's compatible
 full icon catalogs. It stores portable `raw.<set>.<name>` identifiers, guards
 against stale theme-load results, and preserves the existing generic fallback.
+The main-toolbar context menu now enters an explicit customization mode. In
+that mode normal actions do not run, right-clicking a visible top-level button
+opens a focused editor for that button, and the toolbar background can create a
+new Lua button. The focused editor shares the full Settings action-target form
+for Tycho commands, plugin commands, and platform executables; executable saves
+use the same validation and local approval boundary. Both surfaces expose
+clickable executable template variables; list variables insert as complete
+argument lines and Working directory is limited to path-safe scalar choices.
+The callback editor is
+shown only for the button's managed personal command. Each managed callback
+body is stored separately under the local
+app-config `lua/actions` directory. Rust validates the item ID, wraps the body
+as `personal.toolbar.<item-id>`, and composes it with `init.lua` into the same
+bounded personal generation. These scripts remain local and are not exported
+with profile toolbar JSON.
 
 Continue from the remaining MVP3 gates without reopening completed Phase 5.
 Keep local executable trust outside exported profiles, preserve

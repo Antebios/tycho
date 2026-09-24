@@ -4,13 +4,22 @@ export const MAIN_TOOLBAR_SCHEMA_VERSION = 1 as const;
 export const MAX_MAIN_TOOLBAR_ITEMS = 256;
 export const MAX_MAIN_TOOLBAR_MENU_DEPTH = 3;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-const TEMPLATE_VARIABLES = new Map<string, "scalar" | "list">([
-  ["activePath", "scalar"], ["sourcePath", "scalar"],
-  ["targetPath", "scalar"], ["selectedPath", "scalar"],
-  ["selectedPaths", "list"], ["selectedName", "scalar"],
-  ["selectedNames", "list"], ["selectionCount", "scalar"],
-  ["workspaceName", "scalar"], ["modifierKeys", "list"],
-]);
+export const MAIN_TOOLBAR_TEMPLATE_VARIABLES = [
+  { name: "activePath", cardinality: "scalar", path: true, description: "Directory shown by the focused pane" },
+  { name: "sourcePath", cardinality: "scalar", path: true, description: "Directory shown by the action's source pane" },
+  { name: "targetPath", cardinality: "scalar", path: true, description: "Directory shown by the other visible pane" },
+  { name: "selectedPath", cardinality: "scalar", path: true, description: "First selected item" },
+  { name: "selectedPaths", cardinality: "list", path: false, description: "All selected items as separate arguments" },
+  { name: "selectedName", cardinality: "scalar", path: false, description: "Name of the first selected item" },
+  { name: "selectedNames", cardinality: "list", path: false, description: "Names of all selected items as separate arguments" },
+  { name: "selectionCount", cardinality: "scalar", path: false, description: "Number of selected items" },
+  { name: "workspaceName", cardinality: "scalar", path: false, description: "Active workspace profile name" },
+  { name: "modifierKeys", cardinality: "list", path: false, description: "Pressed modifier keys as separate arguments" },
+] as const;
+
+const TEMPLATE_VARIABLES = new Map<string, "scalar" | "list">(
+  MAIN_TOOLBAR_TEMPLATE_VARIABLES.map((variable) => [variable.name, variable.cardinality]),
+);
 
 export type MainToolbarCommandId =
   | "file.newFile" | "file.newFolder" | "file.refresh" | "edit.rename"

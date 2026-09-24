@@ -7,6 +7,7 @@ import {
   resolveTypeAheadMatch,
   computeRangeSelection,
   computeToggleSelection,
+  reconcileFileEntries,
 } from "../../src/mainview/utils/fileListStoreHelpers";
 
 const ENTRIES_FIXTURE: FileEntry[] = [
@@ -33,6 +34,42 @@ const ENTRIES_FIXTURE: FileEntry[] = [
     modified: 40,
   },
 ];
+
+describe("reconcileFileEntries", () => {
+  it("reuses unchanged entries while following authoritative order", () => {
+    const current = ENTRIES_FIXTURE.slice(0, 2);
+    const incoming = [
+      { ...current[1] },
+      { ...current[0] },
+      {
+        ...current[0],
+        name: "new.txt",
+        path: "/tmp/new.txt",
+      },
+    ];
+
+    const reconciled = reconcileFileEntries(current, incoming);
+
+    expect(reconciled.map((entry) => entry.path)).toEqual([
+      "/tmp/alpha.txt",
+      "/tmp/beta.txt",
+      "/tmp/new.txt",
+    ]);
+    expect(reconciled[0]).toBe(current[1]);
+    expect(reconciled[1]).toBe(current[0]);
+    expect(reconciled[2]).toBe(incoming[2]);
+  });
+
+  it("replaces an entry when authoritative metadata changes", () => {
+    const current = ENTRIES_FIXTURE.slice(0, 1);
+    const incoming = [{ ...current[0], modified: current[0].modified + 1 }];
+
+    const reconciled = reconcileFileEntries(current, incoming);
+
+    expect(reconciled[0]).toBe(incoming[0]);
+    expect(reconciled[0]).not.toBe(current[0]);
+  });
+});
 
 // UT-STORE-001
 describe("fileListStore sort direction and stability", () => {

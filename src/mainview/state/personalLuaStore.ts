@@ -8,9 +8,8 @@ import type {
 } from "../../types/tauri.types";
 import { isTauriRuntime } from "../utils/tauri";
 import { commandRegistry } from "./commandRegistry";
-import { fileListStore } from "./fileListStore";
-import { paneStore } from "./paneStore";
 import { runLuaCommand } from "../utils/luaCommandInvocations";
+import { createLuaPredicateContext } from "../utils/luaPredicateContext";
 
 const EMPTY_STATUS: PersonalLuaStatus = {
   enabled: false,
@@ -33,15 +32,7 @@ function needsPredicate(command: PersonalLuaCommandDescriptor): boolean {
 }
 
 function predicateContext(): PersonalLuaPredicateContext {
-  const focusedPane = paneStore.state.focusedPane;
-  return {
-    revision: predicateRevision + 1,
-    selectionCount: focusedPane === "secondary"
-      ? paneStore.getSecondaryController().state.selectedIndices.length
-      : fileListStore.selectedIndices.length,
-    focusedPane,
-    splitVisible: paneStore.state.orientation !== "single",
-  };
+  return createLuaPredicateContext(predicateRevision + 1);
 }
 
 function unregisterCommands(): void {
@@ -76,10 +67,13 @@ async function syncCommands(): Promise<void> {
         const state = predicateStates()[descriptor.id];
         return state?.visible === true && state.enabled === true;
       },
-      handler: () => {
+      handler: (invocation) => {
         void runLuaCommand(
           "invoke_personal_lua_command",
-          { contributionId: descriptor.id, context: predicateContext() },
+          {
+            contributionId: descriptor.id,
+            context: createLuaPredicateContext(predicateRevision + 1, invocation),
+          },
           descriptor.label,
         ).catch(() => setError("Personal Lua command could not run."));
       },
@@ -217,5 +211,15 @@ export const personalLuaStore = {
   async writeScript(script: string): Promise<void> {
     if (!isTauriRuntime()) return;
     await invoke("write_personal_lua_script", { script });
+  },
+
+  async readToolbarAction(itemId: string): Promise<string> {
+    if (!isTauriRuntime()) return "";
+    return invoke<string>("read_toolbar_lua_action", { itemId });
+  },
+
+  async writeToolbarAction(itemId: string, script: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invoke("write_toolbar_lua_action", { itemId, script });
   },
 };

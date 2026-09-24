@@ -301,6 +301,8 @@ pub struct PredicateContext {
     pub selection_count: usize,
     pub focused_pane: FocusedPane,
     pub split_visible: bool,
+    pub workspace_name: String,
+    pub modifier_keys: Vec<ModifierKey>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -308,6 +310,15 @@ pub struct PredicateContext {
 pub enum FocusedPane {
     Primary,
     Secondary,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModifierKey {
+    Control,
+    Alt,
+    Shift,
+    Meta,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

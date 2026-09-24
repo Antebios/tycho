@@ -71,6 +71,8 @@ fn supervisor_loads_personal_command_registrations() {
                 selection_count: 0,
                 focused_pane: tycho_tauri_lib::plugin_contracts::FocusedPane::Primary,
                 split_visible: false,
+                workspace_name: "Default".to_string(),
+                modifier_keys: vec![],
             },
         )
         .expect("personal command callback should invoke");
@@ -98,6 +100,8 @@ fn supervisor_runs_a_granted_process_and_returns_captured_output() {
         selection_count: 0,
         focused_pane: FocusedPane::Primary,
         split_visible: false,
+        workspace_name: "Default".to_string(),
+        modifier_keys: vec![],
     };
 
     supervisor

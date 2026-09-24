@@ -370,6 +370,9 @@ future plugin-facing filesystem watch API.
   when both panes display aliases of the same directory.
 - App-owned file operations retain immediate explicit refreshes; watcher
   events provide eventual consistency for external changes.
+- Explicit and watcher-driven background refreshes reconcile entries by path,
+  keep existing rows mounted, and preserve surviving selection. Blocking
+  loading presentation remains reserved for initial loads and navigation.
 - Manual Refresh remains the recovery path for unavailable or missed native
   events.
 

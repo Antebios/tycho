@@ -59,6 +59,8 @@ fn packaged_lua_enable_invoke_and_disable_revokes_commands() {
                 selection_count: 1,
                 focused_pane: FocusedPane::Primary,
                 split_visible: false,
+                workspace_name: "Default".to_string(),
+                modifier_keys: vec![],
             },
             &["sample.hello".to_string()],
             &host,

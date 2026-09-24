@@ -18,6 +18,8 @@ use std::{
 
 const PERSONAL_PLUGIN_ID: &str = "personal.init";
 const SETTINGS_FILE: &str = "personal.json";
+const TOOLBAR_ACTIONS_DIRECTORY: &str = "actions";
+const TOOLBAR_COMMAND_PREFIX: &str = "personal.toolbar.";
 const MAX_PREDICATE_COMMANDS: usize = 256;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -115,8 +117,7 @@ impl PersonalLuaState {
             &plugin_id,
             &personal_init_capabilities(),
         )?;
-        let script = fs::read_to_string(init_lua_path(app_config_dir))
-            .map_err(|_| "Could not read personal init.lua.".to_string())?;
+        let script = read_personal_generation(app_config_dir)?;
         let generation = runtime
             .generation
             .checked_add(1)
@@ -324,6 +325,60 @@ pub fn init_lua_path(app_config_dir: &Path) -> std::path::PathBuf {
     app_config_dir.join("lua").join("init.lua")
 }
 
+fn toolbar_actions_path(app_config_dir: &Path) -> std::path::PathBuf {
+    app_config_dir.join("lua").join(TOOLBAR_ACTIONS_DIRECTORY)
+}
+
+fn validate_toolbar_item_id(item_id: &str) -> Result<(), String> {
+    let command_id = format!("{TOOLBAR_COMMAND_PREFIX}{item_id}");
+    ContributionId::parse(command_id)
+        .map(|_| ())
+        .map_err(|_| "Toolbar Lua action ID is invalid.".to_string())
+}
+
+fn toolbar_action_path(app_config_dir: &Path, item_id: &str) -> Result<std::path::PathBuf, String> {
+    validate_toolbar_item_id(item_id)?;
+    Ok(toolbar_actions_path(app_config_dir).join(format!("{item_id}.lua")))
+}
+
+fn read_personal_generation(app_config_dir: &Path) -> Result<String, String> {
+    let mut script = read_script(app_config_dir)?;
+    let actions_directory = toolbar_actions_path(app_config_dir);
+    let entries = match fs::read_dir(&actions_directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(script),
+        Err(_) => return Err("Could not read toolbar Lua actions.".to_string()),
+    };
+    let mut action_paths = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file_type = entry.file_type().ok()?;
+            let path = entry.path();
+            (file_type.is_file() && path.extension().and_then(|value| value.to_str()) == Some("lua"))
+                .then_some(path)
+        })
+        .collect::<Vec<_>>();
+    action_paths.sort();
+
+    for path in action_paths {
+        let item_id = path
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .ok_or_else(|| "Toolbar Lua action ID is invalid.".to_string())?;
+        validate_toolbar_item_id(item_id)?;
+        let body = fs::read_to_string(&path)
+            .map_err(|_| "Could not read toolbar Lua action.".to_string())?;
+        let wrapper = format!(
+            "\ntycho.commands.register({{ id = \"{TOOLBAR_COMMAND_PREFIX}{item_id}\", label = \"Toolbar action\", run = function(context)\n{body}\nend }})\n"
+        );
+        if script.len() + wrapper.len() > LUA_SCRIPT_MAX_BYTES {
+            return Err("Personal Lua scripts exceed the combined size limit.".to_string());
+        }
+        script.push_str(&wrapper);
+    }
+    Ok(script)
+}
+
 /// Reads the personal script text for an inline Settings editor. Missing file
 /// reads as empty rather than an error, since "not created yet" is the normal
 /// first-run state.
@@ -362,6 +417,48 @@ pub fn write_script(app_config_dir: &Path, script: &str) -> Result<(), String> {
     fs::rename(&temporary, path).map_err(|_| {
         let _ = fs::remove_file(&temporary);
         "Could not save personal init.lua.".to_string()
+    })
+}
+
+pub fn read_toolbar_action_script(app_config_dir: &Path, item_id: &str) -> Result<String, String> {
+    let path = toolbar_action_path(app_config_dir, item_id)?;
+    match fs::read(path) {
+        Ok(bytes) if bytes.len() > LUA_SCRIPT_MAX_BYTES => {
+            Err("Toolbar Lua action exceeds the script size limit.".to_string())
+        }
+        Ok(bytes) => String::from_utf8(bytes)
+            .map_err(|_| "Toolbar Lua action is not valid UTF-8.".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(_) => Err("Could not read toolbar Lua action.".to_string()),
+    }
+}
+
+pub fn write_toolbar_action_script(
+    app_config_dir: &Path,
+    item_id: &str,
+    script: &str,
+) -> Result<(), String> {
+    if script.len() > LUA_SCRIPT_MAX_BYTES {
+        return Err("Toolbar Lua action exceeds the script size limit.".to_string());
+    }
+    let path = toolbar_action_path(app_config_dir, item_id)?;
+    let directory = path
+        .parent()
+        .ok_or_else(|| "Could not prepare the toolbar Lua action folder.".to_string())?;
+    fs::create_dir_all(directory)
+        .map_err(|_| "Could not prepare the toolbar Lua action folder.".to_string())?;
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, script)
+        .map_err(|_| "Could not save toolbar Lua action.".to_string())?;
+    if path.exists() {
+        fs::remove_file(&path).map_err(|_| {
+            let _ = fs::remove_file(&temporary);
+            "Could not replace toolbar Lua action.".to_string()
+        })?;
+    }
+    fs::rename(&temporary, path).map_err(|_| {
+        let _ = fs::remove_file(&temporary);
+        "Could not save toolbar Lua action.".to_string()
     })
 }
 
@@ -460,5 +557,38 @@ mod tests {
         assert_eq!(read_script(&directory).unwrap(), "return 'kept'");
         assert!(!init_lua_path(&directory).with_extension("tmp").exists());
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn toolbar_action_scripts_are_isolated_and_join_the_personal_generation() {
+        let directory = test_directory();
+        write_script(&directory, "local shared = 'ready'").unwrap();
+        write_toolbar_action_script(
+            &directory,
+            "custom.button.2",
+            "tycho.ui.notify(shared, 'info')",
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_toolbar_action_script(&directory, "custom.button.2").unwrap(),
+            "tycho.ui.notify(shared, 'info')"
+        );
+        let generation = read_personal_generation(&directory).unwrap();
+        assert!(generation.starts_with("local shared = 'ready'"));
+        assert!(generation.contains("id = \"personal.toolbar.custom.button.2\""));
+        assert!(generation.contains("run = function(context)"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn toolbar_action_scripts_reject_unsafe_ids() {
+        let directory = test_directory();
+
+        assert_eq!(
+            write_toolbar_action_script(&directory, "../escape", "return nil").unwrap_err(),
+            "Toolbar Lua action ID is invalid."
+        );
+        assert!(!directory.join("escape.lua").exists());
     }
 }

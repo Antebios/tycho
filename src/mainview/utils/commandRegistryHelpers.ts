@@ -2,11 +2,15 @@ export interface Command {
   id: string;
   label: string;
   category: string;
-  handler: () => void;
+  handler: (context?: CommandInvocationContext) => void;
   /** Human-readable default keybinding, e.g. "Mod+Shift+P". Display-only for now. */
   keybinding?: string;
   /** Optional enablement predicate; a command with `when` returning false is filtered from menus/palette but can still be looked up. */
   when?: () => boolean;
+}
+
+export interface CommandInvocationContext {
+  modifierKeys: Array<"control" | "alt" | "shift" | "meta">;
 }
 
 export function upsertCommandList(

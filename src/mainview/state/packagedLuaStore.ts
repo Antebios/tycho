@@ -3,7 +3,6 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   PackagedLuaPluginStatus,
   PersonalLuaCommandDescriptor,
-  PersonalLuaPredicateContext,
   PersonalLuaPredicateState,
 } from "../../types/tauri.types";
 import { isTauriRuntime } from "../utils/tauri";
@@ -11,6 +10,7 @@ import { commandRegistry } from "./commandRegistry";
 import { fileListStore } from "./fileListStore";
 import { paneStore } from "./paneStore";
 import { runLuaCommand } from "../utils/luaCommandInvocations";
+import { createLuaPredicateContext } from "../utils/luaPredicateContext";
 
 const [plugins, setPlugins] = createSignal<PackagedLuaPluginStatus[]>([]);
 const [error, setError] = createSignal<string | null>(null);
@@ -25,19 +25,6 @@ let predicateRevision = 0;
 
 function needsPredicate(command: PersonalLuaCommandDescriptor): boolean {
   return command.hasVisiblePredicate || command.hasEnabledPredicate;
-}
-
-function predicateContext(): PersonalLuaPredicateContext {
-  const focusedPane = paneStore.state.focusedPane;
-  return {
-    revision: predicateRevision + 1,
-    selectionCount:
-      focusedPane === "secondary"
-        ? paneStore.getSecondaryController().state.selectedIndices.length
-        : fileListStore.selectedIndices.length,
-    focusedPane,
-    splitVisible: paneStore.state.orientation !== "single",
-  };
 }
 
 function unregisterCommands(pluginId: string): void {
@@ -108,7 +95,7 @@ async function refreshPredicates(): Promise<void> {
           "evaluate_packaged_lua_plugin_command_predicates",
           {
             pluginId,
-            context: { ...predicateContext(), revision },
+            context: createLuaPredicateContext(revision),
             contributionIds: items.map((command) => command.id),
           },
         ),

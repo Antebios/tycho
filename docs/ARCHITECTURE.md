@@ -114,10 +114,13 @@ Create, modify/rename, and remove events are debounced for 250 ms before Rust
 emits `directory-changed`. Access events are ignored so a subsequent
 `list_directory` call cannot create a refresh loop. The event is an
 invalidation only: each matching visible pane reloads through the existing
-listing command and controller. Per-controller request generations prevent a
-late response from replacing a newer directory. Trash, libraries, inactive
-tabs, the Explorer tree, and recursive subtree changes are outside this
-boundary. Watch failures degrade to the existing manual Refresh command.
+listing command and controller. Background invalidations reconcile entries by
+path, preserve unchanged row identity and surviving selection, and keep the
+current lister mounted; only initial loads and directory navigation use the
+blocking loading state. Per-controller request generations prevent a late
+response from replacing a newer directory. Trash, libraries, inactive tabs,
+the Explorer tree, and recursive subtree changes are outside this boundary.
+Watch failures degrade to the existing manual Refresh command.
 
 This app-owned lister behavior is separate from the executable plugin-facing
 filesystem hooks planned for MVP3.

@@ -672,6 +672,51 @@ test("reflects external create, rename, and delete changes without manual refres
   await expect(getRowByName(page, "renamed.txt")).toHaveCount(0);
 });
 
+test("keeps rows mounted during background create and delete refreshes", async ({
+  page,
+}) => {
+  const primaryPane = page.locator(".file-list-container");
+  const selectedRow = getRowByName(page, "todo.txt");
+  await selectedRow.click();
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
+
+  await page.evaluate(() => {
+    (window as any).__delayNextDirectoryListing = true;
+    (window as any).__externalCreate("/", {
+      name: "terminal.txt",
+      isDirectory: false,
+      size: 32,
+      modified: 10,
+    });
+  });
+
+  await expect(primaryPane).not.toHaveClass(/is-loading/);
+  await expect(selectedRow).toBeVisible();
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
+  await expect(getRowByName(page, "terminal.txt")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    (window as any).__resolveDirectoryListing();
+  });
+  await expect(getRowByName(page, "terminal.txt")).toBeVisible();
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
+
+  await page.evaluate(() => {
+    (window as any).__delayNextDirectoryListing = true;
+    (window as any).__externalDelete("/terminal.txt");
+  });
+
+  await expect(primaryPane).not.toHaveClass(/is-loading/);
+  await expect(getRowByName(page, "terminal.txt")).toBeVisible();
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
+
+  await page.evaluate(() => {
+    (window as any).__resolveDirectoryListing();
+  });
+  await expect(getRowByName(page, "terminal.txt")).toHaveCount(0);
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
+});
+
 test("drags a file into a folder within the primary pane", async ({ page }) => {
   await dragEntryTo(
     page,
@@ -986,6 +1031,52 @@ test("create file and folder flow", async ({ page }) => {
   await expect(getRowByName(page, "New Folder A")).toBeVisible();
 });
 
+test("keeps the pane mounted during in-app create and delete reconciliation", async ({
+  page,
+}) => {
+  const primaryPane = page.locator(".file-list-container");
+  const tableWrap = page.locator(".file-list-table-wrap");
+
+  await tableWrap.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 260,
+    clientY: 260,
+  });
+  await visibleMenuItem(page, "New File").click({ force: true });
+  const createDialog = page.locator(".file-list-operation-dialog");
+  await createDialog
+    .locator(".file-list-operation-dialog-input")
+    .fill("stable.txt");
+  await page.evaluate(() => {
+    (window as any).__delayNextDirectoryListing = true;
+  });
+  await createDialog.locator(".file-list-op-dialog-confirm").click();
+
+  await expect(primaryPane).not.toHaveClass(/is-loading/);
+  await expect(getRowByName(page, "stable.txt")).toBeVisible();
+  await expect(getRowByName(page, "notes.txt")).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).__resolveDirectoryListing();
+  });
+  await expect(operationStatus(page)).toContainText("Created file stable.txt");
+
+  await openRowContextMenu(getRowByName(page, "stable.txt"));
+  await visibleMenuItem(page, "Delete").click({ force: true });
+  const deleteDialog = page.locator(".file-list-operation-dialog");
+  await page.evaluate(() => {
+    (window as any).__delayNextDirectoryListing = true;
+  });
+  await deleteDialog.locator(".file-list-op-dialog-confirm").click();
+
+  await expect(primaryPane).not.toHaveClass(/is-loading/);
+  await expect(getRowByName(page, "notes.txt")).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).__resolveDirectoryListing();
+  });
+  await expect(operationStatus(page)).toContainText("Deleted stable.txt");
+  await expect(getRowByName(page, "stable.txt")).toHaveCount(0);
+});
+
 test("ZIP context actions report progress and refresh extracted output", async ({
   page,
 }) => {
@@ -1153,7 +1244,6 @@ test("multi-select: shift range-select, ctrl toggle, and bulk delete", async ({
 test("multi-select: dragging a selection area selects intersecting files", async ({
   page,
 }) => {
-  const wrap = page.locator(".file-list-table-wrap");
   const docsRow = getRowByName(page, "docs");
   const notesRow = getRowByName(page, "notes.txt");
   const todoRow = getRowByName(page, "todo.txt");
@@ -1164,11 +1254,8 @@ test("multi-select: dragging a selection area selects intersecting files", async
     throw new Error("File-list rows must be visible before marquee selection");
   }
 
-  await wrap.dispatchEvent("pointerdown", {
-    button: 0,
-    clientX: firstRowBox.x + 2,
-    clientY: firstRowBox.y - 3,
-  });
+  await page.mouse.move(firstRowBox.x + 2, firstRowBox.y - 3);
+  await page.mouse.down();
   await page.mouse.move(lastRowBox.x + lastRowBox.width - 2, lastRowBox.y + lastRowBox.height - 2);
   await page.mouse.up();
 
@@ -1176,6 +1263,7 @@ test("multi-select: dragging a selection area selects intersecting files", async
   await expect(notesRow).toHaveClass(/selected/);
   await expect(todoRow).toHaveClass(/selected/);
   await expect(page.locator(".file-list-footer")).toContainText("3 selected");
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
 });
 
 test("MVP2 Phase 4: delete moves to trash, toast Undo restores it, Ctrl+Z redo behavior via activity history", async ({

@@ -371,6 +371,12 @@ Same triggers as VS Code:
 - ✅ Settings provides a bounded local `init.lua` editor with staged writes,
   retained drafts, path-free context insertion, and explicit Save versus Reload
   semantics; editing does not grant capabilities or implicitly load code.
+- ✅ Toolbar customization provides a focused editor for one visible top-level
+  button at a time. It shares the full action-target controls and executable
+  approval flow with Main Toolbar Settings. Managed callback bodies appear only
+  for their deterministic personal command, live in separate local action
+  files, and are composed by Rust without exposing filesystem access to Lua or
+  adding scripts to profile exports.
 - ✅ Personal Lua exposes versioned `tycho.commands.register` plus constrained
   `tycho.toolbar.register`; toolbar metadata references an owned command and
   cannot modify profile-owned toolbar layout.

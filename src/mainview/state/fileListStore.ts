@@ -15,6 +15,7 @@ import {
   sortEntries,
   computeRangeSelection,
   computeToggleSelection,
+  reconcileFileEntries,
   type SortBy,
 } from "../utils/fileListStoreHelpers";
 
@@ -49,6 +50,7 @@ export interface FileListController {
   state: FileListState;
   actions: {
     setEntries: (entries: FileEntry[]) => void;
+    reconcileEntries: (entries: FileEntry[]) => void;
     setSortBy: (sortBy: SortBy) => void;
     toggleSortDir: () => void;
     selectEntry: (index: number | null) => void;
@@ -113,6 +115,51 @@ export function createFileListController(
         isLoading: false,
         loadError: null,
       });
+    },
+
+    reconcileEntries: (entries) => {
+      const previousVisibleEntries = presentedEntries().flatEntries.map(
+        (item) => item.entry,
+      );
+      const focusedPath =
+        state.selectedIndex === null
+          ? null
+          : previousVisibleEntries[state.selectedIndex]?.path ?? null;
+      const selectedPaths = new Set(
+        state.selectedIndices
+          .map((index) => previousVisibleEntries[index]?.path)
+          .filter((path): path is string => Boolean(path)),
+      );
+      const anchorPath =
+        state.selectionAnchor === null
+          ? null
+          : previousVisibleEntries[state.selectionAnchor]?.path ?? null;
+
+      setState({
+        entries: reconcileFileEntries(state.entries, entries),
+        isLoading: false,
+        loadError: null,
+      });
+
+      const nextVisibleEntries = presentedEntries().flatEntries.map(
+        (item) => item.entry,
+      );
+      const indexByPath = new Map(
+        nextVisibleEntries.map((entry, index) => [entry.path, index]),
+      );
+      const selectedIndices = [...selectedPaths]
+        .map((path) => indexByPath.get(path))
+        .filter((index): index is number => index !== undefined)
+        .sort((left, right) => left - right);
+      const selectedIndex =
+        (focusedPath === null ? undefined : indexByPath.get(focusedPath)) ??
+        selectedIndices[selectedIndices.length - 1] ??
+        null;
+      const selectionAnchor =
+        (anchorPath === null ? undefined : indexByPath.get(anchorPath)) ??
+        selectedIndex;
+
+      setState({ selectedIndex, selectedIndices, selectionAnchor });
     },
 
     setSortBy: (sortBy) => {

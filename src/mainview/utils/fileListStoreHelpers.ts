@@ -9,6 +9,35 @@ export type SortBy =
   | "accessed"
   | "attributes";
 
+function fileEntriesEqual(left: FileEntry, right: FileEntry): boolean {
+  return (
+    left.name === right.name &&
+    left.path === right.path &&
+    left.isDirectory === right.isDirectory &&
+    left.hidden === right.hidden &&
+    left.size === right.size &&
+    left.modified === right.modified &&
+    left.created === right.created &&
+    left.accessed === right.accessed &&
+    left.readonly === right.readonly &&
+    left.attributes === right.attributes &&
+    left.originalPath === right.originalPath &&
+    left.trashId === right.trashId &&
+    left.isTrashed === right.isTrashed
+  );
+}
+
+export function reconcileFileEntries(
+  current: FileEntry[],
+  incoming: FileEntry[],
+): FileEntry[] {
+  const currentByPath = new Map(current.map((entry) => [entry.path, entry]));
+  return incoming.map((entry) => {
+    const existing = currentByPath.get(entry.path);
+    return existing && fileEntriesEqual(existing, entry) ? existing : entry;
+  });
+}
+
 function getFileType(name: string): string {
   if (name.endsWith("/")) return "Folder";
 

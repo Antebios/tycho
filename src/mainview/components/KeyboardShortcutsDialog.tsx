@@ -3,6 +3,7 @@ import type { JSX } from "solid-js";
 import { commandRegistry } from "../state/commandRegistry";
 import { keyboardShortcutsDialogState } from "../state/keyboardShortcutsDialogState";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon } from "./ProductIcon";
 
 export function KeyboardShortcutsDialog(): JSX.Element {
@@ -56,18 +57,24 @@ export function KeyboardShortcutsDialog(): JSX.Element {
             <h2 id="keyboard-shortcuts-title" class="settings-dialog-title">
               Keyboard Shortcuts
             </h2>
-            <button
-              ref={(element) => {
-                closeButton = element;
-                queueMicrotask(() => closeButton?.focus());
-              }}
-              class="settings-dialog-close"
-              type="button"
-              aria-label="Close keyboard shortcuts"
-              onClick={() => keyboardShortcutsDialogState.close()}
-            >
-              <ProductIcon icon="close" />
-            </button>
+            <div class="settings-dialog-header-actions">
+              <ContextualHelpButton
+                topicId="keyboard-reference"
+                label="Open Keyboard Shortcuts help"
+              />
+              <button
+                ref={(element) => {
+                  closeButton = element;
+                  queueMicrotask(() => closeButton?.focus());
+                }}
+                class="settings-dialog-close"
+                type="button"
+                aria-label="Close keyboard shortcuts"
+                onClick={() => keyboardShortcutsDialogState.close()}
+              >
+                <ProductIcon icon="close" />
+              </button>
+            </div>
           </header>
           <div class="keyboard-shortcuts-content">
             <p class="settings-dialog-hint">

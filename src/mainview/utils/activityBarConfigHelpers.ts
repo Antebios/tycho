@@ -22,6 +22,7 @@ export const ACTIVITY_BAR_MODULE_META: Record<ModuleId, ActivityBarModuleMeta> =
   preview: { id: "preview", label: "Preview", defaultIcon: "eye" },
   tasks: { id: "tasks", label: "Terminal", defaultIcon: "terminal" },
   history: { id: "history", label: "Activity History", defaultIcon: "history" },
+  help: { id: "help", label: "Help", defaultIcon: "question" },
 };
 
 /**
@@ -36,6 +37,7 @@ export const ACTIVITY_BAR_ICON_CHOICES: ProductIconId[] = [
   "eye",
   "terminal",
   "history",
+  "question",
   "star-full",
   "bookmark",
   "extensions",

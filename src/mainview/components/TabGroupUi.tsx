@@ -7,6 +7,7 @@ import { workspaceStore } from "../state/workspaceStore";
 import type { PaneId } from "../state/tabDragState";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
 import { ProductIcon } from "./ProductIcon";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 
 export function TabActionsButton(props: { pane: PaneId }) {
   return (
@@ -178,9 +179,15 @@ export function TabGroupDialog() {
               <h2 id="tab-group-dialog-title" class="settings-dialog-title">
                 {dialog().mode === "open" ? "Open Saved Tab Group" : dialog().mode === "save-and-close" ? "Save Tab Group and Close" : "Save Tab Group"}
               </h2>
-              <button class="settings-dialog-close" type="button" aria-label="Close" onClick={() => tabGroupUiState.closeDialog()}>
-                <ProductIcon icon="close" />
-              </button>
+              <div class="settings-dialog-header-actions">
+                <ContextualHelpButton
+                  topicId="tabs-and-split-panes"
+                  label="Open Tab Groups help"
+                />
+                <button class="settings-dialog-close" type="button" aria-label="Close" onClick={() => tabGroupUiState.closeDialog()}>
+                  <ProductIcon icon="close" />
+                </button>
+              </div>
             </header>
             <div class="tab-group-dialog-content">
               <Show

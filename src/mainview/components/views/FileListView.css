@@ -295,6 +295,13 @@
   }
 }
 
+.file-list-operation-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .file-list-operation-dialog-title {
   font-size: 14px;
   font-weight: 600;
@@ -1510,6 +1517,16 @@
   border-radius: 4px;
   background: var(--dpu-panel);
   box-shadow: 0 6px 18px rgb(0 0 0 / 24%);
+}
+
+.lister-advanced-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface);
 }
 
 .lister-advanced-panel-group {

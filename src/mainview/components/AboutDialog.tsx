@@ -2,6 +2,7 @@ import { Show, onCleanup, onMount } from "solid-js";
 import type { JSX } from "solid-js";
 import { aboutDialogState } from "../state/aboutDialogState";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon } from "./ProductIcon";
 import tychoLogo from "../../assets/logo.svg";
 
@@ -55,18 +56,24 @@ export function AboutDialog(): JSX.Element {
             <h2 id="about-dialog-title" class="settings-dialog-title">
               About Tycho
             </h2>
-            <button
-              ref={(element) => {
-                closeButton = element;
-                queueMicrotask(() => closeButton?.focus());
-              }}
-              class="settings-dialog-close"
-              type="button"
-              aria-label="Close About Tycho"
-              onClick={() => aboutDialogState.close()}
-            >
-              <ProductIcon icon="close" />
-            </button>
+            <div class="settings-dialog-header-actions">
+              <ContextualHelpButton
+                topicId="getting-started"
+                label="Open About Tycho help"
+              />
+              <button
+                ref={(element) => {
+                  closeButton = element;
+                  queueMicrotask(() => closeButton?.focus());
+                }}
+                class="settings-dialog-close"
+                type="button"
+                aria-label="Close About Tycho"
+                onClick={() => aboutDialogState.close()}
+              >
+                <ProductIcon icon="close" />
+              </button>
+            </div>
           </header>
           <div class="about-dialog-content">
             <div class="about-dialog-brand">

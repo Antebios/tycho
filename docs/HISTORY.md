@@ -34,6 +34,13 @@ The maintained [manual regression guide](MANUAL-TESTING.md) added on August 12,
 current-product checklist for File Lister presentation and Settings regression
 testing, intended to remain accurate as those surfaces evolve.
 
+## Retired On September 25, 2026
+
+- The completed in-app Help and User Manual delivery plan. Its lasting product,
+  security, and ownership contracts live in `USER-MANUAL.md`,
+  `ARCHITECTURE.md`, and `STATUS.md`. The phase checklist, portable checkpoint,
+  and detailed delivery evidence are retired with no remaining Help follow-up.
+
 To recover a retired document, inspect the relevant commit through the version
 control history. Do not restore it to the active docs tree unless it becomes a
 maintained source of truth again.

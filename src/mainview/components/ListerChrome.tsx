@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { ViewMode } from "../state/settingsStore";
 import type { SortBy } from "../state/fileListStore";
+import { userManualDialogState } from "../state/userManualDialogState";
 import { ProductIcon } from "./ProductIcon";
 import { Select } from "./Select";
 import type {
@@ -26,6 +27,7 @@ import {
   type ColumnKey,
 } from "../utils/columnLayoutController";
 import type { ProductIconId } from "../utils/productIconIds";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 
 const VIEW_MODES: ReadonlyArray<{
   value: ViewMode;
@@ -191,6 +193,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
     };
     const handleWindowKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (userManualDialogState.isOpen()) return;
       if (advancedPanelOpen()) {
         event.preventDefault();
         event.stopPropagation();
@@ -594,6 +597,13 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                 aria-label="Presentation options"
                 onClick={(event) => event.stopPropagation()}
               >
+              <div class="lister-advanced-panel-heading">
+                <span>Presentation options</span>
+                <ContextualHelpButton
+                  topicId="view-modes"
+                  label="Open Presentation Options help"
+                />
+              </div>
               <div class="lister-advanced-panel-group">
                 <span class="lister-advanced-panel-label">View</span>
                 <ListerPresentationControls

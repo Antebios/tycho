@@ -1,5 +1,22 @@
 # Tycho Status
 
+- In-app Help Phases 1A through 2 (September 24, 2026): **Help → User Manual**
+  opens the publishable `docs/USER-MANUAL.md` source as a searchable,
+  keyboard-contained dialog. A pure topic/search model and shared Solid
+  renderer supports contextual and docked Help surfaces. Raw HTML is
+  discarded, rendered output is sanitized, and Markdown links are inert;
+  app-owned references are explicit controls backed by a curated registry.
+  Native URL authority is scoped to the exact official Lua 5.4 manual URL.
+  Every rendered popup except the User Manual itself now uses one shared Help
+  control to deep-link to relevant guidance, preserve parent state and drafts,
+  contain nested Escape, and restore focus. Help is also a Secondary-docked
+  module that can move to Primary or Bottom and persists through reload. The
+  focused Help, panel, and Activity Bar suites pass 58 tests; 13 deterministic
+  popup Help workflows, all 118 affected Edge workflows, TypeScript, the
+  production build, diagnostics, and `git diff --check` pass. Native
+  external-reference activation was not manually exercised because it opens a
+  visible system browser. The Help delivery workstream is complete with no
+  remaining implementation follow-up.
 - Lua-first extension foundation (September 10, 2026): implementation has
   started under ADR-026. The new cross-platform `tycho-lua-host` binary embeds
   vendored Lua 5.4 outside `tycho-tauri.exe` and exposes a versioned, bounded

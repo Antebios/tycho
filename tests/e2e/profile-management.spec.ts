@@ -63,7 +63,20 @@ test("switcher starts with Default, and creating one from current state activate
   const dialog = page.locator(".manage-profiles-dialog");
   await dialog.locator("..").click({ position: { x: 4, y: 4 } });
   await expect(dialog).toBeVisible();
-  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  const nameInput = dialog.locator(".manage-profiles-new-input");
+  await nameInput.fill("Work");
+  const helpButton = dialog.getByRole("button", {
+    name: "Open Manage Profiles help",
+  });
+  await helpButton.click();
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    manual.getByRole("heading", { name: "Profiles", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(nameInput).toHaveValue("Work");
+  await expect(helpButton).toBeFocused();
   await dialog.getByRole("button", { name: "New from Current State" }).click();
 
   await expect(profileRow(dialog, "Work")).toContainText("Active");

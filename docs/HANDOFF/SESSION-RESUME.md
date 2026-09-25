@@ -1,19 +1,35 @@
 # Tycho Session Resume Guide
 
-> **Current as of September 14, 2026.** This document is the concise handoff for
+> **Current as of September 25, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
 ## Portable Resume Checkpoint
 
 - Branch: `feature/cleanup-ux`
+- Current clean baseline and upstream before the uncommitted working-tree work:
+  `9714532ac2b4ced8ee6ae553021d1c4444fb5115`
+  (`feat: enhance batch rename functionality with insertion options and improved previews`)
 - Phase 3 implementation commit: `af968cc7bc868df29f692900e68c333494b944e3`
   (`feat(toolbar): implement executable actions with platform-specific support`)
-- Remote state at handoff: `origin/feature/cleanup-ux` points to that commit and
-  the working tree was clean before this documentation update.
+- Remote state at handoff: `origin/feature/cleanup-ux` points to `9714532`.
+  Current working-tree changes must be committed and pushed before they can be
+  recovered on another computer.
 - Resume target: **continue remaining MVP3 work after completed Phase 5 Lua
   Contributions**, while preserving the independently open Phase 4
   cross-platform and assistive-technology acceptance gates.
+- In-app Help delivery is complete in the current working tree: the full
+  manual is searchable from **Help → User Manual**, uses a shared sanitized
+  renderer, and exposes only the exact curated Lua 5.4 reference through the
+  native opener. Every rendered popup except the User Manual itself has a
+  relevant shared contextual Help control; nested Help preserves parent state
+  and drafts, contains Escape, and restores focus. The Help Activity Bar module
+  moves among Primary, Secondary, and Bottom and persists its dock. The focused
+  suites pass 58 unit tests, 13 deterministic popup Help workflows, all 118
+  affected Edge workflows, TypeScript, the production build, diagnostics, and
+  `git diff --check`. Native external-reference activation was not manually
+  exercised because it opens a visible system browser. No Help implementation
+  follow-up remains; do not restore its retired delivery plan.
 
 On another computer, restore the checkpoint with:
 
@@ -25,9 +41,10 @@ git rev-parse HEAD
 bun install
 ```
 
-Verify that `HEAD` includes the checkpoint above or a descendant, then read this guide and
+Verify that `HEAD` includes the checkpoint above or a descendant. For the
+independent MVP3 workstream, read
 [Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).
-Do not restore documents retired by the August documentation consolidation.
+Do not restore documents retired by the documentation consolidation.
 
 Phase 3 is complete. Executable toolbar actions use direct executable-plus-argv
 launch through Rust, never a shell. Settings shows an inline **Local approval

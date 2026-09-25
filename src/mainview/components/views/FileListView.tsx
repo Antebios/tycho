@@ -41,6 +41,7 @@ import {
 import { isPathFavorited } from "../../utils/explorerFavoritesHelpers";
 import { FileIcon } from "../FileIcon";
 import { ProductIcon } from "../ProductIcon";
+import { ContextualHelpButton } from "../ContextualHelpButton";
 import { ActionMenu } from "../ActionMenu";
 import { ListerChrome } from "../ListerChrome";
 import { ListerSectionHeader } from "../ListerSectionHeader";
@@ -4321,8 +4322,14 @@ export function FileListView(): JSX.Element {
                   }
                 }}
               >
-                <div class="file-list-operation-dialog-title">
-                  {operationDialogTitle()}
+                <div class="file-list-operation-dialog-heading">
+                  <div class="file-list-operation-dialog-title">
+                    {operationDialogTitle()}
+                  </div>
+                  <ContextualHelpButton
+                    topicId="working-with-files"
+                    label={`Open ${operationDialogTitle()} help`}
+                  />
                 </div>
 
                 <p
@@ -4719,7 +4726,13 @@ export function FileListView(): JSX.Element {
                   trapModalFocus(event, openWithDialogRef);
                 }}
               >
-                <div class="file-list-operation-dialog-title">Open With</div>
+                <div class="file-list-operation-dialog-heading">
+                  <div class="file-list-operation-dialog-title">Open With</div>
+                  <ContextualHelpButton
+                    topicId="working-with-files"
+                    label="Open Open With help"
+                  />
+                </div>
                 <p class="file-list-operation-dialog-description">
                   Choose an application for this file. Remembered choices apply
                   only within this Tycho profile.
@@ -4808,10 +4821,16 @@ export function FileListView(): JSX.Element {
                   trapModalFocus(e, conflictDialogRef);
                 }}
               >
-                <div class="file-list-operation-dialog-title">
-                  {conflictDialog()!.conflictNames.length === 1
-                    ? "Name conflict"
-                    : `${conflictDialog()!.conflictNames.length} name conflicts`}
+                <div class="file-list-operation-dialog-heading">
+                  <div class="file-list-operation-dialog-title">
+                    {conflictDialog()!.conflictNames.length === 1
+                      ? "Name conflict"
+                      : `${conflictDialog()!.conflictNames.length} name conflicts`}
+                  </div>
+                  <ContextualHelpButton
+                    topicId="working-with-files"
+                    label="Open Name Conflict help"
+                  />
                 </div>
                 <p
                   id="conflict-dialog-description"

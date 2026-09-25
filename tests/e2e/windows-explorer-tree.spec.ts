@@ -502,14 +502,29 @@ test.describe("editable Libraries", () => {
     },
   ];
 
-  async function createLibrary(page: Page, name: string) {
+  async function createLibrary(page: Page, name: string, verifyHelp = false) {
     await page
       .locator('[data-tree-id="section:libraries"]')
       .locator(".explorer-section-action")
       .click();
     const dialog = page.locator(".file-list-operation-dialog");
     await expect(dialog).toBeVisible();
-    await dialog.locator(".file-list-operation-dialog-input").fill(name);
+    const nameInput = dialog.locator(".file-list-operation-dialog-input");
+    await nameInput.fill(name);
+    if (verifyHelp) {
+      const helpButton = dialog.getByRole("button", {
+        name: "Open New Library help",
+      });
+      await helpButton.click();
+      const manual = page.getByRole("dialog", { name: "User Manual" });
+      await expect(
+        manual.getByRole("heading", { name: "Navigating" }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+      await expect(nameInput).toHaveValue(name);
+      await expect(helpButton).toBeFocused();
+    }
     await dialog.locator(".file-list-op-dialog-confirm").click();
     await expect(dialog).toHaveCount(0);
   }
@@ -521,7 +536,7 @@ test.describe("editable Libraries", () => {
     await page.goto("/");
     await expandSection(page, "libraries");
 
-    await createLibrary(page, "Work");
+    await createLibrary(page, "Work", true);
 
     const library = page.locator('[data-tree-id="location:libraries:work"]');
     await expect(library).toContainText("Work");
@@ -605,9 +620,22 @@ test.describe("editable Libraries", () => {
       .click();
 
     const dialog = page.locator(".file-list-operation-dialog");
-  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
-  await expect(dialog).toBeVisible();
-    await dialog.locator(".file-list-operation-dialog-input").fill("Projects");
+    await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+    await expect(dialog).toBeVisible();
+    const nameInput = dialog.locator(".file-list-operation-dialog-input");
+    await nameInput.fill("Projects");
+    const helpButton = dialog.getByRole("button", {
+      name: "Open Rename Library help",
+    });
+    await helpButton.click();
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Navigating" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await expect(nameInput).toHaveValue("Projects");
+    await expect(helpButton).toBeFocused();
     await dialog.locator(".file-list-op-dialog-confirm").click();
 
     // The id is stable across renames so persisted virtual paths keep working.

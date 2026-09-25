@@ -340,6 +340,23 @@ test("secondary pane routes batch rename and Open With through shared dialogs", 
     .click({ position: { x: 4, y: 4 } });
   await expect(batchDialog).toBeVisible();
 
+  await insertInput.fill("_help-draft");
+  const helpButton = batchDialog.getByRole("button", {
+    name: "Open Batch Rename help",
+  });
+  await helpButton.focus();
+  await page.keyboard.press("Enter");
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(manual).toBeVisible();
+  await expect(
+    manual.getByRole("heading", { name: "Working with Files" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(manual).toBeHidden();
+  await expect(batchDialog).toBeVisible();
+  await expect(insertInput).toHaveValue("_help-draft");
+  await expect(helpButton).toBeFocused();
+
   await insertInput.fill("_processed");
   await expect(
     batchDialog.locator(".file-list-batch-rename-preview strong"),
@@ -377,6 +394,17 @@ test("secondary pane routes batch rename and Open With through shared dialogs", 
   await expect(dialog).toContainText("Mock Editor");
   await dialog.locator("..").click({ position: { x: 4, y: 4 } });
   await expect(dialog).toBeVisible();
+  const openWithHelpButton = dialog.getByRole("button", {
+    name: "Open Open With help",
+  });
+  await openWithHelpButton.click();
+  const openWithManual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    openWithManual.getByRole("heading", { name: "Working with Files" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(openWithHelpButton).toBeFocused();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
 });

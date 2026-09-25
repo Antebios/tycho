@@ -269,6 +269,35 @@ App.tsx
 - Subscribes to panelStore for reactive layout updates
 - Manages focus and keyboard event routing
 
+#### In-App Help
+- `docs/USER-MANUAL.md` is both the publishable manual and the raw Vite-bundled
+  source for in-app Help; maintainer-only publishing guidance lives separately.
+- The pure Help model divides the document at level-two headings, assigns
+  stable topic IDs, and provides deterministic all-term search without DOM or
+  native dependencies.
+- `HelpViewer` is shared presentation for the modal, contextual, and docked
+  surfaces. It renders one selected topic at a time.
+- Contextual controls open the modal at a stable topic ID and pass their
+  invoking element to shared dialog state. Closing restores focus without
+  coupling the invoking workflow's draft state to Help lifecycle.
+- `ContextualHelpButton` owns the common icon, accessible label contract,
+  topic routing, and Enter containment. Every rendered app popup uses it except
+  `UserManualDialog`, which provides Help rather than linking recursively to
+  itself.
+- Parent surfaces must defer Escape while the User Manual is open. Element-level
+  handlers inherit the manual's capture containment; capture listeners outside
+  the dialog, such as Lister presentation controls, explicitly consult shared
+  manual state before closing their surface.
+- `HelpView` is a thin panel wrapper. The generic panel store owns its default
+  Secondary placement, stale-state migration, movement among all docks, and
+  persistence; Bottom placement uses the standard bottom-tab representation.
+- Raw Markdown HTML is discarded before rendering and the resulting allowlisted
+  markup is sanitized. Markdown-authored links and images are inert text.
+- External navigation is available only through app-owned curated reference
+  controls. The frontend resolves a known reference ID, imports the opener
+  lazily in Tauri, and the capability manifest independently restricts native
+  URL opening to the exact approved URL.
+
 #### FileTree
 - `FileTreeView` wraps the `@tycho/solid-tree` core library as one WAI-ARIA tree.
 - A hidden synthetic root owns the section branches declared by the active

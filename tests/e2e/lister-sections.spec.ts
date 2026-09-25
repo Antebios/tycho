@@ -805,6 +805,17 @@ test("shared organization controls change only their owning pane", async ({
       exact: true,
     }),
   ).toBeFocused();
+  const helpButton = primaryPresentationDialog.getByRole("button", {
+    name: "Open Presentation Options help",
+  });
+  await helpButton.click();
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    manual.getByRole("heading", { name: "View Modes" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(primaryPresentationDialog).toBeVisible();
+  await expect(helpButton).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(primaryMoreOptions).toBeFocused();
   await expect(primaryMoreOptions).toHaveAttribute("aria-expanded", "false");

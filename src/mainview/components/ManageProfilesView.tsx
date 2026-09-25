@@ -3,6 +3,7 @@ import { manageProfilesDialogState } from "../state/manageProfilesDialogState";
 import { workspaceProfileActions } from "../state/workspaceProfileActions";
 import { Select } from "./Select";
 import { ProductIcon } from "./ProductIcon";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 import {
   PROFILE_ACCENT_COLORS,
   PROFILE_ICONS,
@@ -218,14 +219,20 @@ export function ManageProfilesView(): JSX.Element | null {
         >
           <header class="settings-dialog-header">
             <h2 class="settings-dialog-title">Manage Profiles</h2>
-            <button
-              class="settings-dialog-close"
-              type="button"
-              aria-label="Close manage profiles"
-              onClick={() => manageProfilesDialogState.close()}
-            >
-              <ProductIcon icon="close" />
-            </button>
+            <div class="settings-dialog-header-actions">
+              <ContextualHelpButton
+                topicId="profiles"
+                label="Open Manage Profiles help"
+              />
+              <button
+                class="settings-dialog-close"
+                type="button"
+                aria-label="Close manage profiles"
+                onClick={() => manageProfilesDialogState.close()}
+              >
+                <ProductIcon icon="close" />
+              </button>
+            </div>
           </header>
 
           <div class="manage-profiles-body">

@@ -1,69 +1,7 @@
 # Tycho User Manual
 
-> **Document status:** Seed draft. This is the working source for the end-user
-> manual. It is written as one file for now so it is easy to edit and review,
-> but every `##` section below is scoped to become its own page when this is
-> split into a MkDocs site. See [Publishing Plan](#publishing-plan).
->
-> **Audience:** People *using* Tycho. Contributor and architecture material
-> stays in [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md), and
-> [AGENTS/README.md](AGENTS/README.md).
->
-> **Applies to:** MVP2 in-progress builds (July 2026). Tycho has not shipped a
-> packaged release yet, so the install instructions describe running from
-> source.
-
----
-
-## Publishing Plan
-
-Nothing here is published yet. The intended path:
-
-1. Keep authoring in this single file until the content stabilizes.
-2. Add `mkdocs.yml` plus the Material for MkDocs theme at the repo root.
-3. Split each `##` section into `docs/manual/<slug>.md` and delete this file,
-   leaving a redirect stub.
-
-### Proposed nav
-
-The section order below is already the proposed nav order, so the split is a
-mechanical operation:
-
-```yaml
-nav:
-  - Home: index.md
-  - Getting Started: manual/getting-started.md
-  - Tour of the Interface: manual/interface.md
-  - Navigating: manual/navigating.md
-  - Tabs and Split Panes: manual/tabs-and-panes.md
-  - Selecting Files: manual/selecting.md
-  - View Modes: manual/view-modes.md
-  - Working with Files: manual/file-operations.md
-  - Drag and Drop: manual/drag-and-drop.md
-  - Finding Things: manual/search.md
-  - Preview and Metadata: manual/preview-and-metadata.md
-  - Terminal: manual/terminal.md
-  - Commands and Menus: manual/commands.md
-  - Customizing the Layout: manual/customizing.md
-  - Appearance and Themes: manual/appearance.md
-  - Extensions: manual/extensions.md
-  - Profiles: manual/profiles.md
-  - Activity History: manual/activity-history.md
-  - Keyboard Reference: manual/keyboard.md
-  - Platform Notes: manual/platform-notes.md
-  - Glossary: manual/glossary.md
-```
-
-### Writing conventions
-
-- Address the reader as "you". Describe what the app does, not how it is built.
-- Every documented behavior must exist in the current build. Anything aspirational
-  belongs in [ROADMAP.md](ROADMAP.md), not here.
-- Mark gaps inline with `> **TODO:**` so they are greppable.
-- Use the UI's own labels verbatim (for example **Toggle Primary Side Bar**, not
-  "toggle the left sidebar").
-- Shortcuts are written `Ctrl+Shift+P`. On macOS, `Ctrl` means `Cmd` unless
-  stated otherwise.
+Tycho is under active development. This manual describes the current desktop
+build and is also the source displayed by Tycho's in-app Help surfaces.
 
 ---
 
@@ -85,7 +23,6 @@ of Tycho.
 ### Running from source
 
 ```bash
-git clone <repository-url>
 cd tycho-tauri
 bun install
 bun run dev:tauri
@@ -93,9 +30,6 @@ bun run dev:tauri
 
 `bun run dev:tauri` builds the Rust shell and opens the desktop window with hot
 reload for the UI. Full command list: [SCRIPT-COMMANDS.md](SCRIPT-COMMANDS.md).
-
-> **TODO:** Replace this with real download/install instructions once packaged
-> builds exist.
 
 ### Startup
 
@@ -134,6 +68,9 @@ hidden, and most can be rearranged.
 Task dialogs stay open when you click outside them. Close them with their X or
 **Cancel** button, press `Escape`, or complete the action. Menus, popovers, and
 the Command Palette are transient surfaces and still close when you click away.
+Use the question-mark button in a popup heading to open this manual at the
+relevant section. Closing Help returns focus to that button without closing the
+popup or clearing work in progress.
 
 ### Modules and docks
 
@@ -141,6 +78,11 @@ A *module* is a self-contained view — Explorer, Search, Terminal, Metadata, an
 so on. Modules are not permanently bound to a location. You can move a module
 between the left, right, and bottom docks, and Tycho remembers the arrangement
 per profile. Modules docked at the bottom appear as bottom tabs.
+
+Select **Help** in the Activity bar to browse and search this manual without
+leaving the workspace. Help starts in the Secondary side bar and can be moved
+to Primary or Bottom like other modules. **Help → User Manual** remains
+available when you want the full dialog instead.
 
 ### Panel shortcuts
 
@@ -412,6 +354,10 @@ To rename several files or folders at once, select two or more entries,
 right-click any selected entry, then choose **Rename N Items...**. The dialog
 shows a live before-and-after preview for every selected item.
 
+Select the question-mark control in the Batch Rename title bar to open this
+topic without losing the current rename options. Closing Help returns focus to
+that control so you can continue editing the same draft.
+
 You can combine these transformations:
 
 - **Insert text** at the beginning, before the extension, or at the end of
@@ -568,10 +514,6 @@ the whole gesture — though any folders you sprang open stay open.
 Tycho has a Search module for content and name search across a directory,
 including filters such as modified-date range.
 
-> **TODO:** Document the search panel properly — available filters, scope,
-> result actions, and how it differs from type-ahead and from the file list
-> filter.
-
 ---
 
 ## Preview and Metadata
@@ -579,14 +521,18 @@ including filters such as modified-date range.
 - **Preview pane** — renders Markdown and common media formats.
 - **Metadata panel** — detailed properties for the selected file or folder.
 
-> **TODO:** List the supported preview formats and every metadata field.
-
 ---
 
 ## Terminal
 
 Tycho embeds a real terminal in the bottom panel. **New Terminal** opens one.
 `Ctrl+J` shows and hides the panel.
+
+On Windows, the built-in terminal profiles are PowerShell and Command Prompt.
+On macOS and Linux, Tycho uses the platform's default shell. You can add and
+select terminal profiles in **Settings → Terminal**. A new terminal starts in
+the active file lister's directory. Terminal tabs remain alive while you switch
+modules, and closing a tab ends that terminal process.
 
 By default, closing the last terminal tab also closes the Terminal panel. Turn
 off **Settings → Terminal → Close Terminal panel when the last tab closes** to
@@ -600,9 +546,6 @@ lister, that visible lister updates automatically after a short debounce. The
 terminal does not have to be in the same panel or parse the command: Tycho
 observes the displayed directory itself. Changing directory with `cd` does not
 navigate or retarget a file lister.
-
-> **TODO:** Document the default shell per platform, whether new terminals
-> inherit the active directory, and how multiple terminal instances are managed.
 
 ---
 
@@ -673,7 +616,9 @@ choose **New Lua Button…**. The editor changes only that button's label, icon,
 enabled state, and action target. It provides the same Tycho-command,
 executable, and plugin-command controls as **Main Toolbar Settings**, including
 platform executable paths, arguments, working directory, template preview,
-and local executable approval. Executable template variables appear as
+and local executable approval. Use the Help control in either toolbar editor
+to open this topic without losing unsaved edits; closing Help returns focus to
+that control. Executable template variables appear as
 clickable controls above Arguments and Working directory; clicking one inserts
 it at the cursor. List variables such as `${selectedPaths}` are inserted as a
 complete argument line so every selected path remains a separate process
@@ -994,9 +939,6 @@ Retention is configurable.
 
 On macOS, read `Ctrl` as `Cmd` in every shortcut above unless noted.
 
-> **TODO:** Confirm the macOS quit shortcut and any other platform-specific
-> binding differences.
-
 ---
 
 ## Glossary
@@ -1011,17 +953,3 @@ On macOS, read `Ctrl` as `Cmd` in every shortcut above unless noted.
 | **Profile** | A named snapshot of layout, tabs, settings, and theme |
 | **Split view** | Two file listers side by side or stacked |
 | **Type-ahead** | Jump-to-entry by typing while hovering a pane |
-
----
-
-## Open Questions
-
-Resolve these before the first publish:
-
-1. Does the manual document MVP2 as it lands, or wait for a tagged release?
-2. Material for MkDocs, or plain MkDocs? Material gives search, tabs, and dark
-   mode out of the box and matches the app's aesthetic.
-3. Where does it get hosted — GitHub Pages, GitLab Pages, or bundled in-app?
-4. Do we need screenshots? If so, they need a capture convention (theme, window
-   size, sample directory) so they stay consistent and reproducible.
-5. Should the in-app Help menu deep-link into these pages?

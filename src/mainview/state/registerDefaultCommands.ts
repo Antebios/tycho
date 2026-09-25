@@ -9,6 +9,7 @@ import { settingsDialogState } from "./settingsDialogState";
 import { commandPaletteState } from "./commandPaletteState";
 import { keyboardShortcutsDialogState } from "./keyboardShortcutsDialogState";
 import { aboutDialogState } from "./aboutDialogState";
+import { userManualDialogState } from "./userManualDialogState";
 import { terminalStore } from "./terminalStore";
 import { activityHistoryStore } from "./activityHistoryStore";
 import { workspaceStore } from "./workspaceStore";
@@ -432,6 +433,12 @@ export function registerDefaultCommands(): void {
       category: "View",
       keybinding: "Ctrl+Shift+P",
       handler: () => commandPaletteState.open(),
+    },
+    {
+      id: "help.userManual",
+      label: "User Manual",
+      category: "Help",
+      handler: () => userManualDialogState.open(),
     },
     {
       id: "help.keyboardShortcuts",

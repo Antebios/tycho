@@ -78,6 +78,7 @@ import {
 } from "../utils/explorerSectionConfigHelpers";
 import { TabGroupsSettings } from "./TabGroupsSettings";
 import { MainToolbarSettings } from "./MainToolbarSettings";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 
 /**
  * Settings dialog shell for MVP2. Currently hosts the "General" category
@@ -172,6 +173,23 @@ const categories: ReadonlyArray<{
     icon: "output",
   },
 ];
+
+const SETTINGS_HELP_TOPICS: Record<SettingsCategory, string> = {
+  general: "customizing-the-layout",
+  appearance: "appearance-and-themes",
+  activityBar: "customizing-the-layout",
+  explorer: "customizing-the-layout",
+  mainToolbar: "commands-and-menus",
+  statusBar: "customizing-the-layout",
+  fileListColumns: "view-modes",
+  fileLister: "view-modes",
+  tabGroups: "tabs-and-split-panes",
+  contextMenu: "commands-and-menus",
+  terminal: "terminal",
+  fileOps: "working-with-files",
+  extensions: "extensions",
+  diagnostics: "customizing-the-layout",
+};
 
 const CATEGORY_GROUPS = ["Workspace", "Interface", "Advanced"] as const;
 
@@ -835,6 +853,10 @@ export function SettingsDialog(): JSX.Element | null {
           >
             <h2 class="settings-dialog-title">Settings</h2>
             <div class="settings-dialog-header-actions">
+              <ContextualHelpButton
+                topicId={SETTINGS_HELP_TOPICS[activeCategory()]}
+                label="Open help for the active Settings category"
+              />
               <button
                 class="settings-dialog-reset-size"
                 type="button"

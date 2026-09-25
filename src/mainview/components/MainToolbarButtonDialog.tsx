@@ -12,6 +12,7 @@ import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
 import { approveToolbarExecutable, executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
 import { isTauriRuntime } from "../utils/tauri";
 import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon } from "./ProductIcon";
 import { ProductIconPicker } from "./ProductIconPicker";
 
@@ -148,9 +149,15 @@ export function MainToolbarButtonDialog(props: {
             <h2 id="toolbar-button-dialog-title" class="settings-dialog-title">Edit Button</h2>
             <p class="toolbar-button-dialog-subtitle">{props.item.label}</p>
           </div>
-          <button type="button" class="settings-dialog-close" aria-label="Close Edit Button" onClick={close}>
-            <ProductIcon icon="close" />
-          </button>
+          <div class="settings-dialog-header-actions">
+            <ContextualHelpButton
+              topicId="commands-and-menus"
+              label="Open toolbar button help"
+            />
+            <button type="button" class="settings-dialog-close" aria-label="Close Edit Button" onClick={close}>
+              <ProductIcon icon="close" />
+            </button>
+          </div>
         </header>
         <div class="toolbar-button-dialog-content">
           <div class="toolbar-button-dialog-fields">

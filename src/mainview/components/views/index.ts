@@ -8,6 +8,7 @@ import { PreviewView } from "./PreviewView";
 import { TasksView } from "./TasksView";
 import { FileListView } from "./FileListView";
 import { HistoryView } from "./HistoryView";
+import { HelpView } from "./HelpView";
 
 export type ViewComponent = () => JSX.Element;
 
@@ -20,4 +21,5 @@ export const viewRegistry: Record<ViewId, ViewComponent> = {
   tasks: TasksView,
   "file-list": FileListView,
   history: HistoryView,
+  help: HelpView,
 };

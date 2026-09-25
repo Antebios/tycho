@@ -18,6 +18,7 @@ const DEFAULT_ORDER = [
   "preview",
   "tasks",
   "history",
+  "help",
 ];
 
 describe("createDefaultActivityBarConfig", () => {
@@ -54,6 +55,7 @@ describe("normalizeActivityBarConfig", () => {
       "preview",
       "tasks",
       "history",
+      "help",
     ]);
   });
 
@@ -69,6 +71,7 @@ describe("normalizeActivityBarConfig", () => {
       "preview",
       "tasks",
       "history",
+      "help",
     ]);
   });
 
@@ -153,6 +156,7 @@ describe("visibleActivityBarModules", () => {
       "preview",
       "tasks",
       "history",
+      "help",
     ]);
   });
 });
@@ -202,6 +206,7 @@ describe("moveActivityBarModule", () => {
       "preview",
       "tasks",
       "history",
+      "help",
     ]);
   });
 
@@ -219,6 +224,7 @@ describe("moveActivityBarModule", () => {
       "preview",
       "tasks",
       "history",
+      "help",
     ]);
   });
 
@@ -234,7 +240,7 @@ describe("moveActivityBarModule", () => {
   it("is a no-op moving the last module down", () => {
     const config = moveActivityBarModule(
       createDefaultActivityBarConfig(),
-      "history",
+      "help",
       "down",
     );
     expect(config.order).toEqual(DEFAULT_ORDER);

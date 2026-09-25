@@ -53,6 +53,18 @@ test("saves a pane group, restores it to secondary, and preserves right-click ac
   expect(cancelBox?.width).toBeLessThan(140);
   expect(saveBox?.width).toBeLessThan(140);
   await groupNameInput.fill("Research");
+  const helpButton = saveDialog.getByRole("button", {
+    name: "Open Tab Groups help",
+  });
+  await helpButton.click();
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    manual.getByRole("heading", { name: "Tabs and Split Panes" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(saveDialog).toBeVisible();
+  await expect(groupNameInput).toHaveValue("Research");
+  await expect(helpButton).toBeFocused();
   await saveButton.click();
 
   await primary.getByRole("button", { name: "Primary tab actions" }).click();

@@ -15,6 +15,7 @@ import { ProductIcon } from "./ProductIcon";
 import { CommandPalette } from "./CommandPalette";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
 import { AboutDialog } from "./AboutDialog";
+import { UserManualDialog } from "./UserManualDialog";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
@@ -60,6 +61,7 @@ const moduleTitles: Record<ModuleId, string> = {
   preview: "Preview",
   tasks: "Terminal",
   history: "Activity History",
+  help: "Help",
 };
 
 function renderView(viewId: ViewId): JSX.Element {
@@ -877,6 +879,7 @@ export function WorkspaceShell(): JSX.Element {
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />
+      <UserManualDialog />
       <KeyboardShortcutsDialog />
       <AboutDialog />
     </main>

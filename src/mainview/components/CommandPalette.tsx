@@ -7,6 +7,7 @@ import {
   moveHighlightIndex,
   clampHighlightIndex,
 } from "../utils/dropdownMenuHelpers";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 
 /**
  * Ctrl/Cmd+Shift+P fuzzy command search overlay (MVP2 Phase 2, §8).
@@ -84,17 +85,23 @@ export function CommandPalette(): JSX.Element {
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleKeyDown}
           >
-            <input
-              ref={(el) => {
-                inputRef = el;
-                queueMicrotask(() => inputRef?.focus());
-              }}
-              type="text"
-              class="command-palette-input"
-              placeholder="Type a command…"
-              value={commandPaletteState.query()}
-              onInput={(e) => onQueryInput(e.currentTarget.value)}
-            />
+            <div class="command-palette-header">
+              <input
+                ref={(el) => {
+                  inputRef = el;
+                  queueMicrotask(() => inputRef?.focus());
+                }}
+                type="text"
+                class="command-palette-input"
+                placeholder="Type a command…"
+                value={commandPaletteState.query()}
+                onInput={(e) => onQueryInput(e.currentTarget.value)}
+              />
+              <ContextualHelpButton
+                topicId="commands-and-menus"
+                label="Open Command Palette help"
+              />
+            </div>
             <div class="command-palette-results" role="listbox">
               <For
                 each={results()}

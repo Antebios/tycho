@@ -1151,6 +1151,18 @@ test("Extract Here resolves collisions before writing archive output", async ({
   await expect(dialog.getByRole("button", { name: "Replace" })).toBeVisible();
   await expect(page.locator(".toast-info", { hasText: "Extracting" })).toHaveCount(0);
 
+  const helpButton = dialog.getByRole("button", {
+    name: "Open Name Conflict help",
+  });
+  await helpButton.click();
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    manual.getByRole("heading", { name: "Working with Files" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(helpButton).toBeFocused();
+
   await dialog.getByRole("button", { name: "Keep Both" }).click();
   await expect(page.locator(".toast-success")).toContainText(
     "Extracted collision.zip",

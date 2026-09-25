@@ -24,6 +24,8 @@ active plans.
   briefing and carried-forward constraints
 - [MANUAL-TESTING.md](MANUAL-TESTING.md) — maintained, checkbox-driven manual
   regression guide for File Lister presentation and Settings
+- [MANUAL-PUBLISHING.md](MANUAL-PUBLISHING.md) — user-manual authoring and
+  future publishing policy
 - [THEMING.md](THEMING.md) — current appearance and extension-theme contract
 - [USER-MANUAL.md](USER-MANUAL.md) — end-user behavior reference
 

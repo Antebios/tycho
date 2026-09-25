@@ -65,6 +65,7 @@ import type {
   SidebarLocationsSnapshot,
 } from "../../../types/tauri.types";
 import { trapModalFocus } from "../../utils/modalFocusHelpers";
+import { ContextualHelpButton } from "../ContextualHelpButton";
 
 /**
  * Catalog used outside Tauri (browser dev server, Playwright). Deliberately
@@ -1022,8 +1023,14 @@ export function FileTreeView(): JSX.Element {
                 }
               }}
             >
-              <div class="file-list-operation-dialog-title">
-                {dialog().mode === "create" ? "New Library" : "Rename Library"}
+              <div class="file-list-operation-dialog-heading">
+                <div class="file-list-operation-dialog-title">
+                  {dialog().mode === "create" ? "New Library" : "Rename Library"}
+                </div>
+                <ContextualHelpButton
+                  topicId="navigating"
+                  label={`Open ${dialog().mode === "create" ? "New Library" : "Rename Library"} help`}
+                />
               </div>
               <p class="file-list-operation-dialog-description">
                 A library is a collection of files and folders you gather from

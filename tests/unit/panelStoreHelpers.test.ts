@@ -209,6 +209,22 @@ describe("mergeStoredPanelState", () => {
     expect(merged.activeByDock.left).toBe("file-tree");
   });
 
+  it("adds Help to a persisted layout created before the module existed", () => {
+    const defaults = createDefaultPanelState();
+    const persistedModuleDock = { ...defaults.moduleDock } as Record<string, string>;
+    delete persistedModuleDock.help;
+
+    const merged = mergeStoredPanelState({
+      panels: defaults.panels,
+      moduleDock: persistedModuleDock,
+      activeByDock: defaults.activeByDock,
+      bottomTabOrder: defaults.bottomTabOrder,
+    });
+
+    expect(merged.moduleDock.help).toBe("right");
+    expect(merged.activeByDock.right).toBe("file-tree");
+  });
+
   it("ignores an invalid moduleDock value and falls back to default", () => {
     const persisted = {
       panels: createDefaultPanelState().panels,

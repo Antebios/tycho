@@ -18,6 +18,7 @@ export type ViewId =
   | "preview"
   | "tasks"
   | "history"
+  | "help"
   | "file-list";
 export type ModuleId = Exclude<ViewId, "file-list">;
 
@@ -49,6 +50,7 @@ export const MODULE_IDS: ModuleId[] = [
   "preview",
   "tasks",
   "history",
+  "help",
 ];
 
 export function isModuleDock(value: unknown): value is ModuleDock {
@@ -115,6 +117,7 @@ export function createDefaultPanelState(): PanelState {
       preview: "right",
       tasks: "bottom",
       history: "right",
+      help: "right",
     },
     activeByDock: {
       left: null,

@@ -34,6 +34,44 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await expect(explorerBtn).toHaveClass(/is-active/);
   });
 
+  test("Help opens responsively, docks at Bottom, and persists", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.goto("/");
+
+    const helpButton = page.locator('.activity-btn[aria-label="Help"]');
+    await helpButton.click();
+
+    const secondaryHelp = page.locator(".grid-right .help-view");
+    await expect(secondaryHelp).toBeVisible();
+    await expect(
+      secondaryHelp.getByRole("searchbox", { name: "Search user manual" }),
+    ).toBeVisible();
+    await expect(
+      secondaryHelp.getByRole("heading", { name: "Getting Started" }),
+    ).toBeVisible();
+
+    const navigationBox = await secondaryHelp.locator(".help-navigation").boundingBox();
+    const articleBox = await secondaryHelp.locator(".help-article-pane").boundingBox();
+    expect(navigationBox).not.toBeNull();
+    expect(articleBox).not.toBeNull();
+    expect(navigationBox!.y + navigationBox!.height).toBeLessThanOrEqual(
+      articleBox!.y + 1,
+    );
+
+    await page.locator(".grid-right").getByRole("button", { name: "Dock bottom" }).click();
+    const bottomHelpTab = page
+      .getByRole("tab", { name: "Help", exact: true });
+    await expect(bottomHelpTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".grid-bottom .help-view")).toBeVisible();
+
+    await page.reload();
+    await expect(bottomHelpTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".grid-bottom .help-view")).toBeVisible();
+    await expect(helpButton).toHaveClass(/is-active/);
+  });
+
   test("Settings > Activity Bar can hide and reset a module", async ({
     page,
   }) => {

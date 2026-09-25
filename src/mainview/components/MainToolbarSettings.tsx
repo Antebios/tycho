@@ -16,6 +16,7 @@ import {
 } from "../utils/toolbarExecutableActions";
 import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
 import { ProductIcon } from "./ProductIcon";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIconPicker } from "./ProductIconPicker";
 import { Select } from "./Select";
 
@@ -211,7 +212,14 @@ export function MainToolbarSettings(): JSX.Element {
 
   return (
     <section class="settings-dialog-section">
-      <h3 class="settings-dialog-section-title">Main Toolbar</h3>
+      <div class="settings-dialog-section-heading-row">
+        <h3 class="settings-dialog-section-title">Main Toolbar</h3>
+        <ContextualHelpButton
+          topicId="commands-and-menus"
+          label="Open Main Toolbar help"
+          class="settings-dialog-icon-btn"
+        />
+      </div>
       <p class="settings-dialog-hint">
         Build the application toolbar from command buttons, nested menus, and separators. Applying an executable action approves its current-platform path for this profile and toolbar item; plugin actions remain disabled until their provider is loaded.
       </p>

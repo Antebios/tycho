@@ -17,6 +17,7 @@ import {
 import { FULL_ICON_SETS_BY_THEME, loadFullIconSet } from "../iconThemes/fullIconSets";
 import { encodeRawIconId, parseRawIconId } from "../utils/rawIconId";
 import { iconThemeStore } from "../state/iconThemeStore";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
 const PRODUCT_ICON_IDS: readonly ProductIconId[] = [
@@ -170,15 +171,21 @@ export function ProductIconPicker(props: {
             }}
           >
             <div class="settings-product-icon-header">
-              <input
-                ref={searchRef}
-                class="settings-product-icon-search"
-                type="search"
-                aria-label="Search product icons"
-                placeholder="Search icons"
-                value={query()}
-                onInput={(event) => setQuery(event.currentTarget.value)}
-              />
+              <div class="settings-product-icon-search-row">
+                <input
+                  ref={searchRef}
+                  class="settings-product-icon-search"
+                  type="search"
+                  aria-label="Search product icons"
+                  placeholder="Search icons"
+                  value={query()}
+                  onInput={(event) => setQuery(event.currentTarget.value)}
+                />
+                <ContextualHelpButton
+                  topicId="commands-and-menus"
+                  label="Open Product Icon help"
+                />
+              </div>
               <Show when={props.allowRawIcons && fullSetIds().length > 0}>
                 <label class="settings-product-icon-show-all">
                   <input

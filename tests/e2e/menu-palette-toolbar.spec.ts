@@ -126,6 +126,21 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(page.locator(".file-list-operation-dialog")).toBeVisible({
       timeout: 5000,
     });
+    const dialog = page.locator(".file-list-operation-dialog");
+    const nameInput = dialog.locator(".file-list-operation-dialog-input");
+    await nameInput.fill("Help draft folder");
+    const helpButton = dialog.getByRole("button", {
+      name: "Open New Folder help",
+    });
+    await helpButton.click();
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Working with Files" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await expect(nameInput).toHaveValue("Help draft folder");
+    await expect(helpButton).toBeFocused();
     await page.keyboard.press("Escape");
   });
 
@@ -143,6 +158,22 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(
       palette.getByRole("option", { name: /Select All/ }),
     ).toBeVisible();
+
+    const helpButton = palette.getByRole("button", {
+      name: "Open Command Palette help",
+    });
+    await helpButton.focus();
+    await page.keyboard.press("Enter");
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Commands and Menus" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeVisible();
+    await expect(palette.locator(".command-palette-input")).toHaveValue(
+      "select all",
+    );
+    await expect(helpButton).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(palette).toBeHidden();
@@ -196,6 +227,94 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       settings.getByRole("heading", { name: "Main Toolbar" }),
     ).toBeVisible();
     await expect(menu).toBeHidden();
+  });
+
+  test("Main Toolbar settings opens contextual Help and restores focus", async ({ page }) => {
+    await page.goto("/");
+    await page.locator(".main-toolbar").click({ button: "right" });
+    await page
+      .getByRole("menu", { name: "Main toolbar options" })
+      .getByRole("menuitem", { name: "Main Toolbar Settings…" })
+      .click();
+
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const helpButton = settings.getByRole("button", {
+      name: "Open Main Toolbar help",
+    });
+    await helpButton.click();
+
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(manual).toBeVisible();
+    await expect(
+      manual.getByRole("heading", { name: "Commands and Menus" }),
+    ).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(manual).toBeHidden();
+    await expect(settings).toBeVisible();
+    await expect(helpButton).toBeFocused();
+  });
+
+  test("Settings contextual Help follows the active category", async ({ page }) => {
+    await page.goto("/");
+    await page
+      .getByRole("navigation", { name: "Activity" })
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
+    await page.getByRole("button", { name: "More settings…", exact: true }).click();
+
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const helpButton = settings.getByRole("button", {
+      name: "Open help for the active Settings category",
+    });
+    await helpButton.click();
+    let manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Customizing the Layout" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeVisible();
+    await expect(helpButton).toBeFocused();
+
+    await settings.getByRole("button", { name: "Appearance" }).click();
+    await helpButton.click();
+    manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Appearance and Themes" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings.getByRole("button", { name: "Appearance", exact: true }))
+      .toHaveClass(/is-active/);
+    await expect(helpButton).toBeFocused();
+  });
+
+  test("toolbar button contextual Help preserves its draft", async ({ page }) => {
+    await page.goto("/");
+    const toolbar = page.locator(".main-toolbar");
+    await toolbar.click({ button: "right" });
+    await page
+      .getByRole("menu", { name: "Main toolbar options" })
+      .getByRole("menuitem", { name: "Customize Toolbar" })
+      .click();
+    await toolbar.locator(".main-toolbar-btn[data-toolbar-item-id]").first()
+      .click({ button: "right" });
+
+    const editor = page.getByRole("dialog", { name: "Edit Button" });
+    const label = editor.getByRole("textbox", { name: "Label" });
+    await label.fill("Unsaved contextual Help draft");
+    const helpButton = editor.getByRole("button", {
+      name: "Open toolbar button help",
+    });
+    await helpButton.click();
+
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(manual).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await expect(manual).toBeHidden();
+    await expect(editor).toBeVisible();
+    await expect(label).toHaveValue("Unsaved contextual Help draft");
+    await expect(helpButton).toBeFocused();
   });
 
   test("customization mode edits only the targeted toolbar button", async ({ page }) => {
@@ -347,7 +466,10 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   test("Help menu opens the keyboard shortcut reference", async ({ page }) => {
     await page.goto("/");
 
-    await page.getByRole("button", { name: "Help", exact: true }).click();
+    await page
+      .locator(".header-menu")
+      .getByRole("button", { name: "Help", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Keyboard Shortcuts" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
@@ -356,6 +478,45 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       .locator(".keyboard-shortcuts-row")
       .filter({ hasText: "New Folder" });
     await expect(newFolderShortcutRow).toContainText("Ctrl+Shift+N");
+
+    const helpButton = dialog.getByRole("button", {
+      name: "Open Keyboard Shortcuts help",
+    });
+    await helpButton.click();
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Keyboard Reference" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await expect(helpButton).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("Help menu opens the searchable user manual", async ({ page }) => {
+    await page.goto("/");
+
+    await page
+      .locator(".header-menu")
+      .getByRole("button", { name: "Help", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "User Manual" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "User Manual" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Getting Started" }))
+      .toBeVisible();
+
+    await dialog.getByRole("searchbox", { name: "Search user manual" })
+      .fill("Lua contributions");
+    await dialog.getByRole("button", { name: /Commands and Menus/ }).click();
+    await expect(dialog.getByRole("heading", { name: "Main toolbar" }))
+      .toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Lua 5.4 Reference Manual" }),
+    ).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -366,7 +527,10 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   }) => {
     await page.goto("/");
 
-    await page.getByRole("button", { name: "Help", exact: true }).click();
+    await page
+      .locator(".header-menu")
+      .getByRole("button", { name: "Help", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "About", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "About Tycho" });
@@ -385,6 +549,18 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(
       dialog.getByText("GPL-3.0-only", { exact: true }),
     ).toBeVisible();
+
+    const helpButton = dialog.getByRole("button", {
+      name: "Open About Tycho help",
+    });
+    await helpButton.click();
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Getting Started" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await expect(helpButton).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -423,6 +599,17 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       name: "Search product icons",
     });
     await expect(iconSearch).toBeFocused();
+    const iconHelpButton = iconPicker.getByRole("button", {
+      name: "Open Product Icon help",
+    });
+    await iconHelpButton.click();
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(
+      manual.getByRole("heading", { name: "Commands and Menus" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(iconPicker).toBeVisible();
+    await expect(iconHelpButton).toBeFocused();
     await iconSearch.fill("terminal-power");
     await iconPicker.getByRole("button", { name: "terminal-powershell" }).click();
     await expect(iconTrigger).toContainText("terminal-powershell");

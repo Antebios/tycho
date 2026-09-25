@@ -257,8 +257,14 @@
   background: color-mix(in srgb, #000 45%, transparent);
 }
 
+.file-list-operation-dialog-overlay-batch-rename {
+  position: fixed;
+}
+
 .file-list-operation-dialog {
   width: min(420px, 92vw);
+  max-height: calc(100% - 32px);
+  overflow: auto;
   border: 1px solid var(--outline);
   border-radius: 6px;
   background: var(--dpu-panel-2);
@@ -268,6 +274,13 @@
   flex-direction: column;
   gap: 10px;
   animation: file-list-op-dialog-in 140ms ease;
+}
+
+.file-list-operation-dialog-batch-rename {
+  min-width: min(360px, calc(100% - 32px));
+  min-height: min(320px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  resize: both;
 }
 
 @keyframes file-list-op-dialog-in {
@@ -378,6 +391,133 @@
   gap: 7px;
 }
 
+.file-list-batch-rename-section {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.file-list-batch-rename-section + .file-list-batch-rename-section {
+  margin-top: 3px;
+  padding-top: 10px;
+  border-top: 1px solid var(--outline);
+}
+
+.file-list-batch-rename-section legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.file-list-batch-rename-position {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.file-list-batch-rename-position label {
+  position: relative;
+  min-width: 0;
+}
+
+.file-list-batch-rename-position input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.file-list-batch-rename-position span {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 7px;
+  border: 1px solid var(--outline);
+  color: var(--dpu-text-dim);
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.file-list-batch-rename-position label:first-child span {
+  border-radius: 4px 0 0 4px;
+}
+
+.file-list-batch-rename-position label:not(:first-child) span {
+  border-left: 0;
+}
+
+.file-list-batch-rename-position label:last-child span {
+  border-radius: 0 4px 4px 0;
+}
+
+.file-list-batch-rename-position input:checked + span {
+  position: relative;
+  z-index: 1;
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--on-surface);
+}
+
+.file-list-batch-rename-position
+  label:not(:first-child)
+  input:checked
+  + span {
+  margin-left: -1px;
+  border-left: 1px solid var(--primary);
+}
+
+.file-list-batch-rename-position input:focus-visible + span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.file-list-batch-rename-example,
+.file-list-batch-rename-regex-help {
+  color: var(--dpu-text-dim);
+  font-size: 11px;
+}
+
+.file-list-batch-rename-example {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-list-batch-rename-regex-help {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.file-list-batch-rename-tokens {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.file-list-batch-rename-tokens button {
+  min-width: 30px;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--dpu-table);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.file-list-batch-rename-tokens button:hover {
+  border-color: var(--primary);
+}
+
 .file-list-batch-rename-check {
   display: flex;
   align-items: center;
@@ -453,6 +593,12 @@
 .file-list-batch-rename-preview strong {
   color: var(--on-surface);
   font-weight: 500;
+}
+
+.file-list-batch-rename-preview mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--primary) 26%, transparent);
+  color: inherit;
 }
 
 .file-list-operation-dialog-actions {

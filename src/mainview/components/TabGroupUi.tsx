@@ -164,7 +164,7 @@ export function TabGroupDialog() {
   return (
     <Show when={tabGroupUiState.dialog()}>
       {(dialog) => (
-        <div class="settings-dialog-overlay" onClick={(event) => event.currentTarget === event.target && tabGroupUiState.closeDialog()}>
+        <div class="settings-dialog-overlay">
           <div
             ref={dialogRef}
             class="settings-dialog tab-group-dialog"

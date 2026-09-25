@@ -61,6 +61,8 @@ test("switcher starts with Default, and creating one from current state activate
     .click();
 
   const dialog = page.locator(".manage-profiles-dialog");
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
   await dialog.locator(".manage-profiles-new-input").fill("Work");
   await dialog.getByRole("button", { name: "New from Current State" }).click();
 

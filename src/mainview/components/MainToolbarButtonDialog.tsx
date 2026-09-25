@@ -134,10 +134,7 @@ export function MainToolbarButtonDialog(props: {
   };
 
   return (
-    <div
-      class="settings-dialog-overlay"
-      onClick={(event) => event.currentTarget === event.target && close()}
-    >
+    <div class="settings-dialog-overlay">
       <div
         ref={dialogRef}
         class="settings-dialog toolbar-button-dialog"

@@ -605,6 +605,8 @@ test.describe("editable Libraries", () => {
       .click();
 
     const dialog = page.locator(".file-list-operation-dialog");
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
     await dialog.locator(".file-list-operation-dialog-input").fill("Projects");
     await dialog.locator(".file-list-op-dialog-confirm").click();
 

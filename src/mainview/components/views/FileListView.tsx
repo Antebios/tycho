@@ -114,6 +114,7 @@ import {
 import {
   createBatchRenamePlan,
   DEFAULT_BATCH_RENAME_OPTIONS,
+  getBatchRenameChangedParts,
   type BatchRenameOptions,
   type BatchRenamePreviewItem,
 } from "../../utils/batchRenamePlanner";
@@ -289,6 +290,7 @@ export function FileListView(): JSX.Element {
   const [batchRenameOptions, setBatchRenameOptions] =
     createSignal<BatchRenameOptions>({
       ...DEFAULT_BATCH_RENAME_OPTIONS,
+      insertion: { ...DEFAULT_BATCH_RENAME_OPTIONS.insertion },
       numbering: { ...DEFAULT_BATCH_RENAME_OPTIONS.numbering },
     });
   const [isOperationDialogSubmitting, setIsOperationDialogSubmitting] =
@@ -326,6 +328,7 @@ export function FileListView(): JSX.Element {
   let openWithDialogRef: HTMLDivElement | undefined;
   let conflictDialogRef: HTMLDivElement | undefined;
   let operationDialogInputRef: HTMLInputElement | undefined;
+  let batchReplaceInputRef: HTMLInputElement | undefined;
   let operationDialogConfirmRef: HTMLButtonElement | undefined;
   const [selectionMarquee, setSelectionMarquee] = createSignal<{
     startX: number;
@@ -1857,9 +1860,41 @@ export function FileListView(): JSX.Element {
     if (entries.length < 2) return;
     setBatchRenameOptions({
       ...DEFAULT_BATCH_RENAME_OPTIONS,
+      insertion: { ...DEFAULT_BATCH_RENAME_OPTIONS.insertion },
       numbering: { ...DEFAULT_BATCH_RENAME_OPTIONS.numbering },
     });
     setOperationDialog({ kind: "batchRename", entries });
+  };
+
+  const batchRenameInsertionExample = () => {
+    const dialog = operationDialog();
+    if (dialog?.kind !== "batchRename" || dialog.entries.length === 0) {
+      return "";
+    }
+    const entry = dialog.entries[0];
+    const options = batchRenameOptions();
+    const example = createBatchRenamePlan([entry], [entry], {
+      ...DEFAULT_BATCH_RENAME_OPTIONS,
+      insertion: {
+        text: options.insertion.text || "_text",
+        position: options.insertion.position,
+      },
+      numbering: { ...DEFAULT_BATCH_RENAME_OPTIONS.numbering },
+    }).items[0];
+    return example ? `${entry.name} → ${example.nextName}` : "";
+  };
+
+  const insertBatchRenameReplacementToken = (token: string) => {
+    const current = batchRenameOptions().replace;
+    const selectionStart = batchReplaceInputRef?.selectionStart ?? current.length;
+    const selectionEnd = batchReplaceInputRef?.selectionEnd ?? selectionStart;
+    const next = `${current.slice(0, selectionStart)}${token}${current.slice(selectionEnd)}`;
+    const nextCaret = selectionStart + token.length;
+    setBatchRenameOptions((options) => ({ ...options, replace: next }));
+    queueMicrotask(() => {
+      batchReplaceInputRef?.focus();
+      batchReplaceInputRef?.setSelectionRange(nextCaret, nextCaret);
+    });
   };
 
   const openDeleteDialog = (entries: FileEntry[], permanent = false) => {
@@ -4226,14 +4261,21 @@ export function FileListView(): JSX.Element {
           <Show when={operationDialog() !== null}>
             <div
               class="file-list-operation-dialog-overlay"
+              classList={{
+                "file-list-operation-dialog-overlay-batch-rename":
+                  operationDialog()?.kind === "batchRename",
+              }}
               role="presentation"
-              onClick={() => closeOperationDialog()}
             >
               <div
                 ref={(el) => {
                   operationDialogRef = el;
                 }}
                 class="file-list-operation-dialog"
+                classList={{
+                  "file-list-operation-dialog-batch-rename":
+                    operationDialog()?.kind === "batchRename",
+                }}
                 role="dialog"
                 aria-modal="true"
                 aria-label={operationDialogAriaLabel()}
@@ -4255,7 +4297,7 @@ export function FileListView(): JSX.Element {
                   if (e.key === "Tab" && operationDialogRef) {
                     const focusable = Array.from(
                       operationDialogRef.querySelectorAll<HTMLElement>(
-                        "button:not([disabled]), input:not([disabled])",
+                        "button:not([disabled]), input:not([disabled]), select:not([disabled])",
                       ),
                     );
                     if (focusable.length === 0) return;
@@ -4298,53 +4340,145 @@ export function FileListView(): JSX.Element {
 
                 <Show when={operationDialog()!.kind === "batchRename"}>
                   <div class="file-list-batch-rename-controls">
-                    <label
-                      class="file-list-operation-dialog-label"
-                      for="batch-find-input"
-                    >
-                      Find
-                    </label>
-                    <input
-                      id="batch-find-input"
-                      class="file-list-operation-dialog-input"
-                      value={batchRenameOptions().find}
-                      onInput={(event) =>
-                        setBatchRenameOptions((current) => ({
-                          ...current,
-                          find: event.currentTarget.value,
-                        }))
-                      }
-                    />
-                    <label
-                      class="file-list-operation-dialog-label"
-                      for="batch-replace-input"
-                    >
-                      Replace with
-                    </label>
-                    <input
-                      id="batch-replace-input"
-                      class="file-list-operation-dialog-input"
-                      value={batchRenameOptions().replace}
-                      onInput={(event) =>
-                        setBatchRenameOptions((current) => ({
-                          ...current,
-                          replace: event.currentTarget.value,
-                        }))
-                      }
-                    />
-                    <label class="file-list-batch-rename-check">
+                    <fieldset class="file-list-batch-rename-section">
+                      <legend>Insert text</legend>
                       <input
-                        type="checkbox"
-                        checked={batchRenameOptions().useRegex}
-                        onChange={(event) =>
+                        ref={(el) => {
+                          operationDialogInputRef = el;
+                        }}
+                        id="batch-insert-input"
+                        class="file-list-operation-dialog-input"
+                        value={batchRenameOptions().insertion.text}
+                        placeholder="_processed"
+                        aria-label="Text to insert"
+                        onInput={(event) =>
                           setBatchRenameOptions((current) => ({
                             ...current,
-                            useRegex: event.currentTarget.checked,
+                            insertion: {
+                              ...current.insertion,
+                              text: event.currentTarget.value,
+                            },
                           }))
                         }
                       />
-                      Use regular expression
-                    </label>
+                      <div
+                        class="file-list-batch-rename-position"
+                        role="radiogroup"
+                        aria-label="Insert position"
+                      >
+                        <For
+                          each={[
+                            ["prefix", "Beginning"],
+                            ["beforeExtension", "Before extension"],
+                            ["suffix", "End"],
+                          ] as const}
+                        >
+                          {([position, label]) => (
+                            <label>
+                              <input
+                                type="radio"
+                                name="batch-insert-position"
+                                value={position}
+                                checked={
+                                  batchRenameOptions().insertion.position ===
+                                  position
+                                }
+                                onChange={() =>
+                                  setBatchRenameOptions((current) => ({
+                                    ...current,
+                                    insertion: {
+                                      ...current.insertion,
+                                      position,
+                                    },
+                                  }))
+                                }
+                              />
+                              <span>{label}</span>
+                            </label>
+                          )}
+                        </For>
+                      </div>
+                      <div class="file-list-batch-rename-example">
+                        Example: {batchRenameInsertionExample()}
+                      </div>
+                    </fieldset>
+
+                    <fieldset class="file-list-batch-rename-section">
+                      <legend>Find and replace</legend>
+                      <label
+                        class="file-list-operation-dialog-label"
+                        for="batch-find-input"
+                      >
+                        Find
+                      </label>
+                      <input
+                        id="batch-find-input"
+                        class="file-list-operation-dialog-input"
+                        value={batchRenameOptions().find}
+                        onInput={(event) =>
+                          setBatchRenameOptions((current) => ({
+                            ...current,
+                            find: event.currentTarget.value,
+                          }))
+                        }
+                      />
+                      <label
+                        class="file-list-operation-dialog-label"
+                        for="batch-replace-input"
+                      >
+                        Replace with
+                      </label>
+                      <input
+                        ref={(el) => {
+                          batchReplaceInputRef = el;
+                        }}
+                        id="batch-replace-input"
+                        class="file-list-operation-dialog-input"
+                        value={batchRenameOptions().replace}
+                        onInput={(event) =>
+                          setBatchRenameOptions((current) => ({
+                            ...current,
+                            replace: event.currentTarget.value,
+                          }))
+                        }
+                      />
+                      <label class="file-list-batch-rename-check">
+                        <input
+                          type="checkbox"
+                          checked={batchRenameOptions().useRegex}
+                          onChange={(event) =>
+                            setBatchRenameOptions((current) => ({
+                              ...current,
+                              useRegex: event.currentTarget.checked,
+                            }))
+                          }
+                        />
+                        Use regular expression
+                      </label>
+                      <Show when={batchRenameOptions().useRegex}>
+                        <div class="file-list-batch-rename-regex-help">
+                          <span>
+                            Parentheses capture text. Insert a capture in the
+                            replacement:
+                          </span>
+                          <div class="file-list-batch-rename-tokens">
+                            <For each={["$1", "$2"]}>
+                              {(token) => (
+                                <button
+                                  type="button"
+                                  title={`Insert ${token} at the replacement cursor`}
+                                  onClick={() =>
+                                    insertBatchRenameReplacementToken(token)
+                                  }
+                                >
+                                  {token}
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </div>
+                      </Show>
+                    </fieldset>
                     <label
                       class="file-list-operation-dialog-label"
                       for="batch-case-select"
@@ -4470,13 +4604,28 @@ export function FileListView(): JSX.Element {
                       aria-label="Rename preview"
                     >
                       <For each={batchRenamePlan()?.items ?? []}>
-                        {(item) => (
-                          <div>
-                            <span>{item.entry.name}</span>
-                            <span aria-hidden="true">→</span>
-                            <strong>{item.nextName}</strong>
-                          </div>
-                        )}
+                        {(item) => {
+                          const parts = () =>
+                            getBatchRenameChangedParts(
+                              item.entry.name,
+                              item.nextName,
+                            );
+                          return (
+                            <div>
+                              <span title={item.entry.name}>
+                                {item.entry.name}
+                              </span>
+                              <span aria-hidden="true">→</span>
+                              <strong title={item.nextName}>
+                                {parts().prefix}
+                                <Show when={parts().changed}>
+                                  <mark>{parts().changed}</mark>
+                                </Show>
+                                {parts().suffix}
+                              </strong>
+                            </div>
+                          );
+                        }}
                       </For>
                     </div>
                   </div>
@@ -4551,7 +4700,6 @@ export function FileListView(): JSX.Element {
             <div
               class="file-list-operation-dialog-overlay"
               role="presentation"
-              onClick={() => setOpenWithDialog(null)}
             >
               <div
                 ref={(element) => {
@@ -4640,7 +4788,6 @@ export function FileListView(): JSX.Element {
             <div
               class="file-list-operation-dialog-overlay"
               role="presentation"
-              onClick={() => chooseConflictResolution("cancel")}
             >
               <div
                 ref={(element) => {

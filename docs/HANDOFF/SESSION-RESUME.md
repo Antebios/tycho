@@ -300,13 +300,20 @@ Read these before a non-trivial change:
   preview panes, plus workspace-profile management.
 - Phase 10 is complete. Both listers route batch rename through a shared,
   focused-pane command boundary to the primary-owned planner dialog, which
-  has conflict checks, rollback attempt, and one undo/history entry. Both
-  listers also route a one-file **Open With** request to the Linux GIO-backed
+  has conflict checks, rollback attempt, and one undo/history entry. The dialog
+  now exposes task-oriented text insertion with a default
+  before-extension position, contextual regex capture tokens, and highlighted
+  preview changes; its viewport-level surface is resizable even when invoked
+  from a narrow split pane. Both listers also route a one-file **Open With**
+  request to the Linux GIO-backed
   chooser, with profile-scoped remembered extension associations, OS-default
   fallback, and File Operations settings management. Native application IDs
   are revalidated by Rust before launch; other platforms continue to use the
   system default. Manual Linux acceptance passed July 31, including secondary
   multi-selection, a custom sequential-number separator, and Open With.
+- Modal task dialogs require explicit dismissal through X, Cancel, Escape, or a
+  successful action. Their backdrops are inert; transient menus, popovers, and
+  the Command Palette retain click-away dismissal.
 - Split-pane file workflows and internal file transfer are delivered. Linux
   external drag-out has passed documented manual Omarchy/Wayland validation.
 - Per-profile settings and theming are delivered: built-in themes, System

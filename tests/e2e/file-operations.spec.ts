@@ -1143,6 +1143,8 @@ test("Extract Here resolves collisions before writing archive output", async ({
 
   const dialog = page.getByRole("dialog", { name: "Resolve name conflicts" });
   await expect(dialog).toContainText('"notes.txt" already exists');
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Skip" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Keep Both" })).toBeVisible();

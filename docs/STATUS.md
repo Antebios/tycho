@@ -399,6 +399,16 @@
   extension associations, OS-default fallback, and File Operations management.
   User-reported manual Linux acceptance passed July 31, including secondary
   multi-selection, batch rename with a custom separator, and Open With.
+  Batch Rename now also exposes task-oriented text insertion at the beginning,
+  before the extension, or at the end; contextual regex capture tokens and
+  highlighted preview changes make common transformations discoverable without
+  requiring users to construct a regular expression. Its viewport-level dialog
+  is resizable so long names and larger previews remain inspectable, including
+  when invoked from a narrow split pane.
+  Modal task dialogs now use an explicit-dismissal policy: backdrop clicks are
+  inert, while X, Cancel, Escape, and successful actions retain their existing
+  behavior. Transient menus, popovers, and the Command Palette still dismiss on
+  click-away.
   The Windows Edge follow-up has passed and is now documented evidence rather
   than an open blocker.
 - The experimental copy-only macOS external drag-out bridge remains deferred

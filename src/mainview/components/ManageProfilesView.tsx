@@ -197,10 +197,7 @@ export function ManageProfilesView(): JSX.Element | null {
 
   return (
     <Show when={manageProfilesDialogState.isOpen()}>
-      <div
-        class="settings-dialog-overlay"
-        onClick={() => manageProfilesDialogState.close()}
-      >
+      <div class="settings-dialog-overlay">
         <div
           ref={(element) => {
             dialogRef = element;

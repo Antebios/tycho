@@ -40,6 +40,8 @@ test("saves a pane group, restores it to secondary, and preserves right-click ac
   await primary.getByRole("button", { name: "Primary tab actions" }).click();
   await page.getByRole("menuitem", { name: "Save Tab Group..." }).click();
   const saveDialog = page.getByRole("dialog", { name: "Save Tab Group" });
+  await saveDialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(saveDialog).toBeVisible();
   const groupNameInput = saveDialog.getByLabel("Group name");
   const cancelButton = saveDialog.getByRole("button", { name: "Cancel" });
   const saveButton = saveDialog.getByRole("button", { name: "Save", exact: true });

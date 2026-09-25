@@ -998,7 +998,6 @@ export function FileTreeView(): JSX.Element {
           <div
             class="file-list-operation-dialog-overlay"
             role="presentation"
-            onClick={closeLibraryDialog}
           >
             <div
               ref={(element) => {

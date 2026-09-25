@@ -216,6 +216,8 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
 
     const dialog = page.getByRole("dialog", { name: "Edit Button" });
     await expect(dialog).toBeVisible();
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
     await expect(dialog.locator(".toolbar-button-dialog-subtitle")).toHaveText(targetLabel!);
     await expect(dialog.getByLabel("Toolbar action target")).toContainText("Tycho command");
     await dialog.getByLabel("Toolbar action target").click();

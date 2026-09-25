@@ -129,6 +129,12 @@ hidden, and most can be rearranged.
 | **Bottom panel** | Terminal and other bottom-docked modules, shown as tabs |
 | **Status bar** | Selection counts, item counts, and other configurable segments |
 
+### Dialogs and transient surfaces
+
+Task dialogs stay open when you click outside them. Close them with their X or
+**Cancel** button, press `Escape`, or complete the action. Menus, popovers, and
+the Command Palette are transient surfaces and still close when you click away.
+
 ### Modules and docks
 
 A *module* is a self-contained view — Explorer, Search, Terminal, Metadata, and
@@ -408,12 +414,25 @@ shows a live before-and-after preview for every selected item.
 
 You can combine these transformations:
 
+- **Insert text** at the beginning, before the extension, or at the end of
+  every selected name. **Before extension** is the default: inserting
+  `_processed` changes `report.nc` to `report_processed.nc`. For folders,
+  dotfiles, extensionless names, and names ending in a dot, it appends the text
+  to the complete name.
 - **Find** and **Replace with** for a plain-text replacement
 - **Use regular expression** for patterns and capture groups such as
-  `$1` in the replacement
+  `$1` in the replacement. When enabled, the dialog explains capture groups
+  and provides `$1` and `$2` buttons that insert at the replacement cursor.
+  For example, finding `(\.nc)$` and replacing it with `_processed$1` keeps
+  the captured `.nc` extension.
 - **Case** to preserve, uppercase, lowercase, or title-case names
 - **Add sequential number** with a starting number, zero-padding, a custom
   separator, and a prefix or suffix position
+
+The preview highlights the part of each resulting name that changed. Review it
+before selecting **Rename Items**, especially when combining transformations.
+Drag the dialog's bottom-right corner to show more of long names or a larger
+preview list.
 
 Tycho keeps **Rename Items** disabled until the preview is safe. It blocks an
 invalid regular expression, duplicate target names, names already used by an

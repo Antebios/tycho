@@ -69,7 +69,7 @@ that are not backed up.
       created. Repeat Add and Replace in both panes.
 - [ ] Verify Save and Close retains one tab in a lone primary pane, promotes
       Secondary when closing Primary in a split, and closes the split when
-      invoked from Secondary.
+      invoked from Secondary. Each dialog should state that outcome first.
 - [ ] Rename, refresh, inspect, remove one tab, and delete a group in Settings.
       Confirm duplicate/blank names and removal of the final group tab fail.
 - [ ] Hide **Show Tab actions button in each tab bar**. Confirm both ellipses
@@ -587,6 +587,123 @@ replace them with Linux Chromium captures.
 
 - [ ] Review the changed `*-edge-win32.png` files before accepting them.
 
+## Custom Application Toolbar
+
+Use a disposable profile containing a three-level menu, a separator, a
+disabled or unavailable action, enough labeled buttons to overflow at a narrow
+width, and a separate 256-item boundary profile. Record the exact build,
+platform, webview, screen reader, display scale, and results. Packaged-process
+checks can launch local executables and must use only the disposable helper.
+
+### Keyboard and assistive technology
+
+- [x] With Narrator or NVDA on Windows, enter the named **Main toolbar** and
+      confirm each button and menu trigger has a useful name. Confirm expanded
+      and collapsed submenu state is announced at all three supported menu
+      levels.
+- [x] Confirm separators are not focus targets and an unavailable action
+      announces both its disabled state and concise reason.
+- [x] Traverse with Arrow keys, Home, and End. Use ArrowRight to enter each
+      submenu and ArrowLeft to return one level. Use Escape to dismiss the menu
+      and confirm focus returns to the toolbar trigger.
+- [ ] Repeat the same matrix with VoiceOver on macOS. Record narration and
+      focus observations separately; Windows results do not substitute for
+      VoiceOver acceptance.
+
+### Narrow and large configurations
+
+- [ ] At a 520 × 720 viewport, confirm later items move into **More toolbar
+      items**, the toolbar does not scroll horizontally, labels and pointer
+      targets do not clip or overlap, and Escape returns focus to overflow.
+- [ ] Load the 256-item boundary profile and repeat overflow opening at least
+      five times. Record each click-to-final-item-visible sample and the median;
+      do not apply a release threshold until representative machines establish
+      a baseline.
+- [ ] Capture a Playwright trace and inspect interaction spans, snapshots,
+      overlap, clipping, menu movement, and obvious repeated layout work. Keep
+      the trace with the test artifacts for the acceptance run.
+
+### Native release-app process helper
+
+The Windows release executable is sufficient; installing an MSI/NSIS is not
+required. Use a natively compiled disposable helper and an isolated profile on
+each OS. The default toolbar action uses `outputPolicy: "discard"`, so observe
+argv/cwd through the helper's output file, not its toast.
+
+- [ ] On Windows, invoke the helper through the release-app toolbar. Check
+      spaces, Unicode, empty arguments, quotes, trailing backslashes,
+      individually expanded selected paths, canonical cwd, non-zero exit,
+      timeout, cancellation, and Job Object descendant cleanup.
+- [ ] On Linux, repeat the release-app matrix with a native helper and verify
+      process-group descendant cleanup. Record OS, app/helper build, and results.
+- [ ] Confirm direct executable launch without shell parsing or implicit
+      `PATH` lookup using runner tests. Toolbar actions inherit the app
+      environment and discard output; verify separate stdout/stderr, 64 KiB
+      truncation flags, and the Lua `ProcessRun` minimal environment through
+      their respective focused tests, not the toolbar toast.
+
+Real-Mac native helper/process-group and VoiceOver results are a separate
+**blocking MVP3 macOS release gate**. Record them on a real Mac before an MVP3
+macOS release; neither Windows nor Linux results substitute for them.
+
+For the Linux matrix, use the Linux computer and the normal project toolchain:
+
+```bash
+rustc --edition=2021 src-tauri/tests/fixtures/toolbar_process_probe.rs -o /tmp/toolbar-process-probe
+cargo test --manifest-path src-tauri/Cargo.toml process_execution::tests -- --nocapture
+cargo test --manifest-path src-tauri/Cargo.toml --test toolbar_process_spike -- --nocapture
+bun run tauri build --no-bundle
+```
+
+Use an isolated app profile and a small disposable directory with two selected
+files. In Settings, map the capture action to the native Linux helper, set its
+working directory and `capture-file` output path there, and approve the Linux
+executable locally; imported Windows approvals do not transfer. The helper
+writes a UTF-8 cwd (little-endian `u64` byte length followed by bytes), an
+argument count (`u64`), then the same length-prefixed encoding for each argv
+entry. Check the empty, spaced, quoted, trailing-backslash, and Unicode
+arguments followed by two individual canonical selected paths. Test non-zero
+exit, timeout, cancellation, oversized discarded output, and process-group
+descendant exit separately. Record OS/kernel, app/helper build, webview, and
+each observed result; a passing raw-process spike is not release-app evidence.
+
+**Automated evidence (September 25, 2026):** On Windows, 11 focused production
+runner tests passed through the real private `run_process` boundary, including
+direct Unicode/argv and cwd fidelity, minimal environment, split bounded
+output, non-zero exit, timeout, asynchronous cancellation, and Job Object
+descendant termination. The portable raw-launch spike remained 2/2. Three
+focused Edge scenarios passed with all three menu depths, ARIA state and
+disabled-reason assertions, narrow overflow, and the 256-item boundary. Five
+traced 256-item samples were 123.2, 123.3, 152.8, 142.7, and 118.3 ms (median
+123.3 ms); trace action/assertion spans showed the final item becoming visible
+without a functional stall. Automated results alone are not screen-reader or
+release-app acceptance; the human observations below are separate.
+
+**Windows human evidence (September 25, 2026):** The user reported a Narrator
+pass for names, three-depth expansion, unavailable reason, separator skip,
+Arrow/Home/End traversal, Escape, and focus return. The release executable
+completed disposable-helper dispatch, non-zero exit, responsive discarded
+oversized output, timeout, cancellation, and independently observed Job Object
+descendant exit. The `capture-file` argv/cwd/list check was interrupted; its
+observation file was not written. MSI/NSIS installers were built, not installed
+or used for these observations. Display scale and full build metadata for the
+September 25 run were not recorded.
+
+**Windows retry (September 29, 2026):** Windows 11 Enterprise 10.0.26200,
+WebView2 154.0.4258.37, commit `003c77e`, release executable built September
+29 at 08:09 and disposable probe built at 08:15. The restored Temp tab showed
+Loading with zero entries; that directory has 10,553 top-level entries and
+the release-app `capture-file` observation was again not produced. The user
+also saw an Out of Memory error in a separate browser page. No matching Tycho
+crash event was found, and that browser failure is not attributable to Tycho
+from this evidence. Both isolated Tycho windows were closed. On the same day,
+11/11 production-runner and 2/2 direct-process tests, 21/21 full toolbar Edge
+tests, TypeScript, strict Rust library Clippy, and touched Rust formatting
+passed. Three traced Edge scenarios passed; a fresh set of five 256-item
+samples in the full spec had median 81.5 ms; the traced run had median
+117.3 ms. None of this closes the Windows argv or Linux
+native release-app checkboxes.
+
 ## Lua Contributions And Process Access
 
 This section is the manual acceptance checklist for the completed Phase 5 Lua
@@ -718,5 +835,6 @@ responsive, and theme-contrast problems.
 | Appearance style                 |        |                     |
 | Keyboard/accessibility           |        |                     |
 | Persistence/profiles             |        |                     |
+| Custom application toolbar       | Partial | Windows Narrator and partial release-app observations; argv/cwd/list and Linux native run open; Mac release gate blocked |
 | Lua contributions/process access |        |                     |
 | Windows Edge baselines           |        |                     |

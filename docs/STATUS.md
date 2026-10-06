@@ -74,10 +74,31 @@
   return, narrow measured overflow, and 256-item containment/final-item access
   are also covered. The focused Phase 4 slice passed 9 helper tests, 14 Edge
   workflows, and the 2-test portable direct-process harness on Linux. The
-  assistive-technology matrix, representative large-toolbar performance
-  evidence, and recorded disposable-helper evidence on Windows and macOS remain
-  open. **Phase 4 must not be marked complete until the native helper matrix
-  has passed and been recorded on both Windows and macOS.** Phase 5 Lua
+  Windows production process boundary now has 11 passing focused tests through
+  the real private runner, covering disposable-helper argv/cwd and minimal
+  environment fidelity, separate bounded streams, non-zero exit, timeout,
+  asynchronous cancellation, and Job Object descendant termination; the raw
+  portable spike remains 2/2. Three focused Edge scenarios pass full-depth
+  semantics and overflow acceptance. Five traced 256-item openings measured
+  123.2, 123.3, 152.8, 142.7, and 118.3 ms (median 123.3 ms) without a
+  functional stall. On September 25, a user-observed Windows Narrator pass
+  covered three menu depths, disabled reason, separator skip, keyboard
+  traversal, and focus return. The Windows release executable also completed
+  disposable-helper dispatch, non-zero exit, oversized discarded output,
+  timeout, cancellation, and observed Job Object descendant cleanup; its
+  argv/cwd/list file observation was interrupted and remains open. The Linux
+  release-app matrix has not run. **Phase 4 requires recorded passing Windows
+  and Linux native matrices; macOS helper/VoiceOver results instead block an
+  MVP3 macOS release under ADR-027 and the roadmap.** Toolbar actions inherit
+  the environment and discard output; capture/minimal-environment test results
+  are separate runner/Lua evidence. A September 29 Windows release-app retry
+  restored a Temp tab with 10,553 entries and remained in Loading; no argv
+  observation was produced. The user also reported an Out of Memory page in
+  another browser, with no matching Tycho crash event; causality is unknown.
+  Both isolated app windows were closed. The full 21-test toolbar Edge suite,
+  11 focused runner tests, 2 direct-process tests, TypeScript, strict Rust
+  library Clippy, and no-bundle release build passed, but neither the Windows
+  argv nor Linux native gate is closed. Phase 5 Lua
   contributions are complete: personal `init.lua` commands load lazily only
   after explicit local enablement, use the isolated helper's bounded protocol,
   publish validated metadata through the broker, invoke through opaque callback
@@ -164,10 +185,18 @@
   per pane and powers `Ctrl+Shift+T`. Tab-strip right-click, command-palette,
   Settings management, and a visible-by-default ellipsis share the same pane
   orchestration; Settings can hide the ellipsis without removing other access.
-  Workspace schema is v8 and Settings schema is v21. Validation passes:
-  TypeScript, production build, diagnostics, 700 frontend unit tests, and the
-  focused deterministic Edge save/restore/visibility workflow. Broader Edge
-  and manual interaction acceptance remain to be recorded.
+  Workspace schema is v8 and Settings schema is v21. Acceptance completed
+  October 6, 2026: Save-and-Close dialogs now state the resulting pane outcome,
+  expanded groups stay open in Settings while they are edited, and removing a
+  saved tab no longer reloads the web view. Seven deterministic Tab Groups
+  Edge workflows cover every pane invariant, Add/Replace, focused-pane
+  `Ctrl+W`/`Ctrl+Shift+T`, Settings management, hidden-ellipsis fallbacks,
+  and reload persistence; profile export/import covers groups and ellipsis
+  visibility. The full 195-test Edge suite, TypeScript, production build, and
+  diagnostics pass. A user-observed Windows 11 native pass covered restores,
+  pane lifecycle, Settings management, fallbacks, profile switching and
+  export/import, and restart persistence. Linux and macOS native passes were
+  not run.
 
 - Explorer section customization (September 10, 2026): implemented as a
   standalone post-MVP2 Explorer enhancement. Settings → Explorer can show,

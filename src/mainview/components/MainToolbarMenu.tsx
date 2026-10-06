@@ -102,6 +102,9 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (["ArrowDown", "ArrowUp", "Home", "End", "ArrowRight", "ArrowLeft", "Escape", "Tab"].includes(event.key)) {
+      event.stopPropagation();
+    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       focusAt(focusedIndex() + 1);

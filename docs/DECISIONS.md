@@ -61,12 +61,29 @@ On Windows it preserves empty arguments, spaces, embedded quotes, trailing
 backslashes, Unicode, and the selected working directory exactly. A second
 test proves that the owned child can be killed and reaped within a bounded
 deadline. The same harness is portable for Linux and macOS CI; full three-OS
-acceptance remains a Phase 4 requirement.
+acceptance was originally a Phase 4 requirement (amended below).
 
 Phase 3 production tests additionally exercise direct completion, bounded
 capture, cancellation, and timeout through the application runner. Frontend
 unit and Edge tests cover local approval IPC, current-platform mapping, and
-nested-menu routing. Full three-OS packaged acceptance remains a Phase 4 gate.
+nested-menu routing. The original three-OS packaged Phase 4 gate is amended
+below.
+
+### Acceptance Gate Amendment (September 28, 2026)
+
+Phase 4 requires recorded native release-app toolbar/helper acceptance on both
+Windows and Linux, plus Windows screen-reader and narrow/256-item UI evidence.
+The release executable is sufficient on Windows; installing the MSI or NSIS is
+not an additional requirement. Portable runner tests do not replace either
+native app run. Phase 4 stays open until both platform matrices pass.
+
+Real-Mac release-app process/helper acceptance and VoiceOver traversal and
+focus acceptance move to a separate **blocking MVP3 macOS release gate**. They
+are deferred from Phase 4, not waived or inferred from Windows/Linux results;
+no macOS release may pass that gate without recorded results on a real Mac.
+Toolbar actions inherit the app environment and discard output by default;
+the minimal environment, separated captured streams, and 64 KiB truncation
+flags belong to the distinct Lua/capture runner contracts, not toolbar toasts.
 
 ### Consequences
 

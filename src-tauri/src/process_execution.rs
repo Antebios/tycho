@@ -397,6 +397,138 @@ impl ProcessContainment {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        io::{Cursor, Read},
+        process::Command,
+        sync::OnceLock,
+    };
+
+    #[derive(Debug, Eq, PartialEq)]
+    struct ProcessObservation {
+        arguments: Vec<String>,
+        working_directory: String,
+    }
+
+    fn process_probe() -> &'static Path {
+        static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
+        EXECUTABLE.get_or_init(|| {
+            let directory = std::env::temp_dir().join(format!(
+                "tycho production process probe ünicode {}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&directory).expect("process probe directory should be created");
+            let executable = directory.join(if cfg!(windows) {
+                "toolbar-process-probe.exe"
+            } else {
+                "toolbar-process-probe"
+            });
+            let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/toolbar_process_probe.rs");
+            let output = Command::new("rustc")
+                .arg("--edition=2021")
+                .arg(source)
+                .arg("-o")
+                .arg(&executable)
+                .output()
+                .expect("rustc should compile the process probe fixture");
+            assert!(
+                output.status.success(),
+                "process probe fixture should compile: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            executable
+        })
+    }
+
+    fn run_probe(
+        arguments: Vec<String>,
+        working_directory: Option<PathBuf>,
+        environment: ProcessEnvironment,
+        timeout: Duration,
+        cancellation: Arc<AtomicBool>,
+    ) -> ProcessExecutionResult {
+        run_process(
+            process_probe().to_path_buf(),
+            arguments,
+            working_directory,
+            ProcessOutputPolicy::Capture,
+            environment,
+            timeout,
+            cancellation,
+        )
+    }
+
+    fn read_probe_value(cursor: &mut Cursor<&[u8]>) -> String {
+        let mut length = [0_u8; 8];
+        cursor
+            .read_exact(&mut length)
+            .expect("process probe value should include its length");
+        let mut value = vec![0_u8; u64::from_le_bytes(length) as usize];
+        cursor
+            .read_exact(&mut value)
+            .expect("process probe value should include its bytes");
+        String::from_utf8(value).expect("process probe values should be UTF-8")
+    }
+
+    fn decode_probe_observation(output: &[u8]) -> ProcessObservation {
+        let mut cursor = Cursor::new(output);
+        let working_directory = read_probe_value(&mut cursor);
+        let mut count = [0_u8; 8];
+        cursor
+            .read_exact(&mut count)
+            .expect("process probe should include its argument count");
+        let arguments = (0..u64::from_le_bytes(count))
+            .map(|_| read_probe_value(&mut cursor))
+            .collect();
+        assert_eq!(cursor.position() as usize, output.len());
+        ProcessObservation {
+            arguments,
+            working_directory,
+        }
+    }
+
+    fn descendant_id(output: &str) -> u32 {
+        output
+            .trim()
+            .strip_prefix("descendant=")
+            .and_then(|value| value.parse().ok())
+            .expect("process probe should report its descendant process ID")
+    }
+
+    fn assert_process_stops(process_id: u32) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while process_is_running(process_id) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            !process_is_running(process_id),
+            "contained descendant {process_id} should be terminated"
+        );
+    }
+
+    #[cfg(windows)]
+    fn process_is_running(process_id: u32) -> bool {
+        use windows::Win32::{
+            Foundation::CloseHandle,
+            System::Threading::{
+                GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+            },
+        };
+        let Ok(process) =
+            (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) })
+        else {
+            return false;
+        };
+        let mut exit_code = 0;
+        let result = unsafe { GetExitCodeProcess(process, &mut exit_code) };
+        let _ = unsafe { CloseHandle(process) };
+        result.is_ok() && exit_code == 259
+    }
+
+    #[cfg(unix)]
+    fn process_is_running(process_id: u32) -> bool {
+        unsafe { libc::kill(process_id as i32, 0) == 0 }
+    }
 
     #[test]
     fn output_capture_is_bounded() {
@@ -406,6 +538,132 @@ mod tests {
             .unwrap();
         assert_eq!(captured.len(), OUTPUT_LIMIT_BYTES);
         assert!(truncated);
+    }
+
+    #[test]
+    fn production_runner_preserves_arguments_and_canonical_working_directory() {
+        let working_directory = process_probe()
+            .parent()
+            .expect("process probe should have a parent directory")
+            .to_path_buf();
+        let expected_arguments = vec![
+            "".to_string(),
+            "two words".to_string(),
+            "embedded\"quote".to_string(),
+            "trailing-backslash\\".to_string(),
+            "路径-Δ".to_string(),
+        ];
+        let mut arguments = vec!["capture".to_string()];
+        arguments.extend(expected_arguments.clone());
+
+        let result = run_probe(
+            arguments,
+            Some(working_directory.clone()),
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Completed);
+        let observation = decode_probe_observation(result.stdout.as_bytes());
+        assert_eq!(observation.arguments, expected_arguments);
+        assert_eq!(
+            canonical_existing_path(Path::new(&observation.working_directory)).unwrap(),
+            canonical_existing_path(&working_directory).unwrap()
+        );
+    }
+
+    #[test]
+    fn production_runner_separates_and_bounds_output() {
+        let requested_bytes = (OUTPUT_LIMIT_BYTES + 100).to_string();
+        let result = run_probe(
+            vec![
+                "output".to_string(),
+                requested_bytes.clone(),
+                requested_bytes,
+            ],
+            None,
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Completed);
+        assert_eq!(result.stdout.len(), OUTPUT_LIMIT_BYTES);
+        assert!(result.stdout.bytes().all(|byte| byte == b'o'));
+        assert!(result.stdout_truncated);
+        assert_eq!(result.stderr.len(), OUTPUT_LIMIT_BYTES);
+        assert!(result.stderr.bytes().all(|byte| byte == b'e'));
+        assert!(result.stderr_truncated);
+    }
+
+    #[test]
+    fn production_runner_reports_probe_non_zero_exit() {
+        let result = run_probe(
+            vec!["exit".to_string(), "7".to_string()],
+            None,
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            Arc::new(AtomicBool::new(false)),
+        );
+
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Failed);
+        assert_eq!(result.exit_code, Some(7));
+    }
+
+    #[test]
+    fn production_runner_cancels_probe_and_its_descendant() {
+        let ready_path = std::env::temp_dir().join(format!(
+            "tycho-process-descendant-ready-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&ready_path);
+        let cancellation = Arc::new(AtomicBool::new(false));
+        let cancellation_signal = Arc::clone(&cancellation);
+        let ready_path_for_thread = ready_path.clone();
+        let cancellation_thread = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !ready_path_for_thread.exists() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(
+                ready_path_for_thread.exists(),
+                "process probe should signal descendant readiness"
+            );
+            cancellation_signal.store(true, Ordering::Release);
+        });
+        let started = Instant::now();
+
+        let result = run_probe(
+            vec![
+                "descendant".to_string(),
+                ready_path.to_string_lossy().into_owned(),
+            ],
+            None,
+            ProcessEnvironment::Minimal,
+            Duration::from_secs(5),
+            cancellation,
+        );
+        cancellation_thread.join().unwrap();
+
+        assert_eq!(result.outcome, ProcessExecutionOutcome::Cancelled);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_process_stops(descendant_id(&result.stdout));
+        let _ = fs::remove_file(ready_path);
+    }
+
+    #[test]
+    fn production_runner_times_out_waiting_probe() {
+        let result = run_probe(
+            vec!["wait".to_string()],
+            None,
+            ProcessEnvironment::Minimal,
+            Duration::from_millis(500),
+            Arc::new(AtomicBool::new(false)),
+        );
+
+        assert_eq!(result.outcome, ProcessExecutionOutcome::TimedOut);
+        assert_eq!(result.stdout.trim(), "ready");
     }
 
     #[cfg(windows)]
@@ -491,15 +749,9 @@ mod tests {
 
     #[test]
     fn minimal_environment_excludes_user_and_path_variables() {
-        #[cfg(windows)]
-        let (executable, arguments) = test_command("set");
-        #[cfg(unix)]
-        let (executable, arguments) = (PathBuf::from("/usr/bin/env"), Vec::new());
-        let result = run_process(
-            executable,
-            arguments,
+        let result = run_probe(
+            vec!["environment".to_string()],
             None,
-            ProcessOutputPolicy::Capture,
             ProcessEnvironment::Minimal,
             Duration::from_secs(5),
             Arc::new(AtomicBool::new(false)),

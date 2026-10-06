@@ -41,6 +41,13 @@ testing, intended to remain accurate as those surfaces evolve.
   `ARCHITECTURE.md`, and `STATUS.md`. The phase checklist, portable checkpoint,
   and detailed delivery evidence are retired with no remaining Help follow-up.
 
+## Retired On October 6, 2026
+
+- The completed Saved Tab Groups implementation plan. Its lasting contract
+  lives in ADR-025, `USER-MANUAL.md`, and `ARCHITECTURE.md`; acceptance
+  results are in `STATUS.md`, and `MANUAL-TESTING.md` keeps the reusable
+  checklist. Future Tab Groups enhancements need a new scoped plan.
+
 To recover a retired document, inspect the relevant commit through the version
 control history. Do not restore it to the active docs tree unless it becomes a
 maintained source of truth again.

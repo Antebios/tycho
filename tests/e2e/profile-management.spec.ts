@@ -217,6 +217,21 @@ test("delete requires confirmation and falls back to another profile when the ac
 test("export downloads a JSON file and import restores it under a de-duplicated name", async ({
   page,
 }) => {
+  const primary = page.locator('[data-pane="primary"]');
+  await primary.getByRole("button", { name: "Primary tab actions" }).click();
+  await page.getByRole("menuitem", { name: "Save Tab Group..." }).click();
+  const saveDialog = page.getByRole("dialog", { name: "Save Tab Group" });
+  await saveDialog.getByLabel("Group name").fill("Exported Work");
+  await saveDialog.getByRole("button", { name: "Save group", exact: true }).click();
+
+  await primary.getByRole("button", { name: "Primary tab actions" }).click();
+  await page.getByRole("menuitem", { name: "Manage Tab Groups..." }).click();
+  const settingsDialog = page.locator(".settings-dialog");
+  await settingsDialog
+    .getByRole("checkbox", { name: "Show Tab actions button in each tab bar" })
+    .uncheck();
+  await settingsDialog.getByRole("button", { name: "Close settings" }).click();
+
   await profileSwitcherBtn(page).click();
   await page
     .locator(".header-profile-switcher-menu-item", {
@@ -240,7 +255,13 @@ test("export downloads a JSON file and import restores it under a de-duplicated 
 
   const fs = await import("fs/promises");
   const exportedJson = await fs.readFile(exportPath!, "utf-8");
-  expect(JSON.parse(exportedJson).name).toBe("Work");
+  const exportedProfile = JSON.parse(exportedJson);
+  expect(exportedProfile.name).toBe("Work");
+  expect(exportedProfile.snapshot.tabGroups).toHaveLength(1);
+  expect(exportedProfile.snapshot.tabGroups[0]).toMatchObject({
+    name: "Exported Work",
+  });
+  expect(exportedProfile.settingsSnapshot.showTabActionsButton).toBe(false);
 
   // Re-importing the same export (profile "Work" already exists) should
   // create a de-duplicated "Work (2)" rather than silently overwriting it.
@@ -253,6 +274,22 @@ test("export downloads a JSON file and import restores it under a de-duplicated 
   );
   await expect(
     profileRow(dialog, "Work (2)"),
+  ).toBeVisible();
+
+  await profileRow(dialog, "Work (2)")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await dialog.locator(".settings-dialog-close").click();
+  await expect(
+    primary.getByRole("button", { name: "Primary tab actions" }),
+  ).toHaveCount(0);
+
+  await primary
+    .getByRole("button", { name: "New primary tab" })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Manage Tab Groups..." }).click();
+  await expect(
+    page.locator(".settings-dialog").getByText("Exported Work (1)"),
   ).toBeVisible();
 });
 

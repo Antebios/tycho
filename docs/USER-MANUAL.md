@@ -219,14 +219,17 @@ Closing the last tab is handled gracefully rather than leaving an empty pane.
 Use the **Tab actions** ellipsis or right-click empty tab-strip space to save
 every tab in that pane as a named group. **Save Tab Group and Close** also
 closes the source tabs; a lone primary pane retains one tab because Tycho has
-no empty-pane state. Open a group into Primary or Secondary and choose **Add
+no empty-pane state. Its dialog states what will happen to the pane before you
+save. Open a group into Primary or Secondary and choose **Add
 to existing tabs** or **Replace existing tabs**. Add is the default, and
 opening into Secondary creates a vertical split when needed.
 
 Manage names, contents, target panes, refresh, and deletion under **Settings →
 Tab Groups**. The same page can hide the ellipsis in both tab bars; tab-strip
-right-click and Command Palette actions remain available. Closed-tab history
-is retained only for the current session, up to ten entries per pane.
+right-click and Command Palette actions remain available. `Ctrl+W` closes the
+focused pane's active tab and `Ctrl+Shift+T` reopens its most recently closed
+tab. Closed-tab history is retained only for the current session, up to ten
+entries per pane.
 
 ### Split view
 

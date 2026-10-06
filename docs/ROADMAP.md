@@ -6,7 +6,7 @@
 day-to-day status. The standalone post-MVP2 **Saved Tab Groups** enhancement is
 implemented: named profile-scoped groups can be saved from and restored into
 either pane, with Add/Replace modes and session-only reopen history. Its
-contract is `docs/PLANS/TAB-GROUPS.md`. This does not start the planned
+contract is ADR-025 in `docs/DECISIONS.md`. This does not start the planned
 executable MVP3 plugin platform.
 
 ## MVP1: Shell Foundation + File Manager Baseline ✅
@@ -260,6 +260,26 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 - Ability to load ES modules dynamically
 - Plugin window context (access to PluginHost API)
 - File system events (chokidar integration already in place)
+
+### Blocking macOS Release Acceptance (ADR-027, September 28, 2026)
+
+Toolbar Phase 4 closes on recorded Windows and Linux native release-app
+acceptance. That does **not** authorize an MVP3 macOS release: the following
+checks must pass on a real Mac before shipping it.
+
+- [ ] Compile the disposable process probe for macOS and run focused production
+  runner tests, including bounded separate capture, truncation, direct launch,
+  cancellation, and process-group descendant cleanup.
+- [ ] Run a macOS release app with an isolated profile and the native helper.
+  Record argv/list expansion (empty, quoted, spaced, Unicode, trailing
+  backslash), canonical cwd, non-zero exit, timeout, cancellation, discarded
+  oversized output responsiveness, and process-group descendant exit.
+- [ ] Run the three-depth toolbar VoiceOver matrix for names, expanded state,
+  unavailable reason, separator skip, arrow/Home/End traversal, Escape, and
+  focus return. Record macOS version, webview, app/helper build, and results.
+
+No Windows/Linux result or portable test substitutes for these Mac results.
+Keep this release gate open until they are recorded and pass.
 
 ### Known Risks
 - Plugin isolation/sandboxing complexity

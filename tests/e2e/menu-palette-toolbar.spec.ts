@@ -721,12 +721,29 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
                 enabled: true,
                 children: [
                   {
-                    kind: "button",
-                    id: "tools.new-folder",
-                    label: "Create folder",
-                    icon: "new-folder",
+                    kind: "menu",
+                    id: "tools.more.advanced",
+                    label: "Advanced",
+                    icon: null,
                     enabled: true,
-                    action: { kind: "tychoCommand", commandId: "file.newFolder" },
+                    children: [
+                      {
+                        kind: "button",
+                        id: "tools.new-folder",
+                        label: "Create folder",
+                        icon: "new-folder",
+                        enabled: true,
+                        action: { kind: "tychoCommand", commandId: "file.newFolder" },
+                      },
+                      {
+                        kind: "button",
+                        id: "tools.missing-plugin",
+                        label: "Unavailable plugin action",
+                        icon: null,
+                        enabled: true,
+                        action: { kind: "pluginCommand", commandId: "plugin.missing" },
+                      },
+                    ],
                   },
                 ],
               },
@@ -755,8 +772,13 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     });
     await page.goto("/");
 
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await expect(toolbar).toBeVisible();
     const trigger = page.getByRole("button", { name: "Tools", exact: true });
+    await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
     const toolsMenu = page.getByRole("menu", { name: "Tools menu" });
     await expect(toolsMenu).toBeVisible();
     await expect(toolsMenu.getByRole("separator")).toHaveCount(1);
@@ -766,21 +788,44 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(page.getByText("Executable actions are available in the desktop app.")).toBeVisible();
 
     await trigger.click();
+  await page.mouse.move(0, 0);
+    const more = toolsMenu.getByRole("menuitem", { name: "More" });
+    await expect(more).toHaveAttribute("aria-haspopup", "menu");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("ArrowDown");
+    await expect(more).toBeFocused();
     await page.keyboard.press("ArrowRight");
+    await expect(more).toHaveAttribute("aria-expanded", "true");
     const moreMenu = page.getByRole("menu", { name: "More menu" });
     await expect(moreMenu).toBeVisible();
-    await page.keyboard.press("ArrowLeft");
-    await expect(moreMenu).toBeHidden();
-    await expect(toolsMenu.getByRole("menuitem", { name: "More" })).toBeFocused();
+    const advanced = moreMenu.getByRole("menuitem", { name: "Advanced" });
+    await expect(advanced).toBeFocused();
+    await expect(advanced).toHaveAttribute("aria-haspopup", "menu");
+    await expect(advanced).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("ArrowRight");
-    await moreMenu.getByRole("menuitem", { name: "Create folder" }).click();
+    await expect(advanced).toHaveAttribute("aria-expanded", "true");
+    const advancedMenu = page.getByRole("menu", { name: "Advanced menu" });
+    await expect(advancedMenu).toBeVisible();
+    const unavailable = advancedMenu.getByRole("menuitem", {
+      name: "Unavailable plugin action",
+    });
+    await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    await expect(unavailable).toHaveAttribute(
+      "aria-description",
+      "Plugin command is unavailable until its provider is loaded.",
+    );
+    await page.keyboard.press("ArrowLeft");
+    await expect(advancedMenu).toBeHidden();
+    await expect(advanced).toBeFocused();
+    await advanced.press("ArrowRight");
+    await advancedMenu.getByRole("menuitem", { name: "Create folder" }).click();
     await expect(page.locator(".file-list-operation-dialog")).toBeVisible();
     await page.keyboard.press("Escape");
 
     await trigger.click();
     await page.keyboard.press("Escape");
     await expect(toolsMenu).toBeHidden();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
   });
 
@@ -832,7 +877,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
 
   test("a 256-item toolbar remains contained and exposes final items through overflow", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize({ width: 520, height: 720 });
     await page.addInitScript(() => {
       localStorage.setItem("tycho:settings", JSON.stringify({
@@ -861,9 +906,32 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       await toolbar.evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBe(true);
 
-    await overflow.click();
-    await expect(
-      page.getByRole("menuitem", { name: "Maximum toolbar action 256" }),
-    ).toBeVisible();
+    const finalItem = page.getByRole("menuitem", {
+      name: "Maximum toolbar action 256",
+    });
+    const latencySamples: number[] = [];
+    for (let sample = 0; sample < 5; sample += 1) {
+      const started = await page.evaluate(() => performance.now());
+      await overflow.click();
+      await expect(finalItem).toBeVisible();
+      latencySamples.push(
+        await page.evaluate((start) => performance.now() - start, started),
+      );
+      await page.keyboard.press("Escape");
+      await expect(finalItem).toBeHidden();
+      await expect(overflow).toBeFocused();
+    }
+    const sortedSamples = [...latencySamples].sort((left, right) => left - right);
+    const median = sortedSamples[Math.floor(sortedSamples.length / 2)];
+    const telemetry = { latencySamplesMs: latencySamples, medianMs: median };
+    testInfo.annotations.push({
+      type: "toolbar-overflow-performance",
+      description: JSON.stringify(telemetry),
+    });
+    await testInfo.attach("toolbar-overflow-performance.json", {
+      body: JSON.stringify(telemetry, null, 2),
+      contentType: "application/json",
+    });
+    console.log("256-item toolbar overflow telemetry", telemetry);
   });
 });

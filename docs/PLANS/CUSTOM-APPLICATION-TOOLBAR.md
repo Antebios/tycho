@@ -215,7 +215,7 @@ for missing commands, icons, executables, or plugins.
 | 1. Configuration Model And Editor | ✅ Complete | Schema-v1 normalization, legacy migration, immutable tree edits, profile persistence, validation/preview, and the Settings editor pass focused unit and Edge acceptance |
 | 2. Toolbar And Menu Rendering | ✅ Complete | Recursive app-owned menus, command routing, keyboard/focus behavior, disabled reasons, and measured overflow pass focused Edge acceptance |
 | 3. Native Executable Actions | ✅ Complete | Rust expands templates, validates paths and local approvals, selects the current-platform mapping, and owns contained direct launch, cancellation, timeout, and bounded output |
-| 4. Persistence And Hardening | 🟡 In progress | Persistence/profile regression coverage and the 256-item overflow acceptance are complete; full assistive-technology/performance acceptance and recorded Windows/macOS native helper evidence remain. Phase 4 must not be marked complete until the native helper matrix passes on Windows and macOS. |
+| 4. Persistence And Hardening | 🟡 In progress | Persistence/profile regression coverage, full-depth semantic assertions, repeated 256-item telemetry, and Windows production-runner helper coverage are complete. Windows Narrator passed; the Windows release-app argv/list observation and Linux release-app helper matrix remain. Phase 4 requires passing Windows and Linux native results; the real-Mac helper/VoiceOver matrix blocks MVP3 macOS release separately. |
 | 5. Lua Contributions | ✅ Complete | Personal and local packaged Lua commands load through the isolated host, contribute through the broker, invoke through opaque callbacks, and revoke immediately on disable, removal, or helper failure. Capability-gated predicates, personal notifications, and selection snapshots remain bounded. Protocol v2 provides synchronous `ProcessRun` for personal Lua and explicitly opted-in packages after local exact-set approval; Rust owns direct launch, minimal environment, budgets, bounded output, cancellation, typed results, and no-replay failure handling. |
 
 Update this table and the corresponding checkboxes below in the same change
@@ -271,25 +271,46 @@ recorded in `docs/STATUS.md`.
 - [ ] Complete accessibility, narrow-layout, large-toolbar, and performance
   acceptance. Deterministic Edge coverage verifies nested keyboard traversal,
   focus return, measured overflow at a narrow viewport, and containment plus
-  final-item access at the 256-item boundary; the assistive-technology matrix
-  and representative large-toolbar performance evidence remain.
-- [ ] Validate Windows, Linux, and macOS argument/path behavior with disposable
-  helper executables. **Phase 4 must not be marked complete until this matrix
-  has recorded passing Windows and macOS results; Linux or automated portable
-  coverage cannot substitute for either platform.**
+  final-item access at the 256-item boundary. It now asserts all three menu
+  depths, semantic expansion/disabled state, separator behavior, and records
+  five non-gating overflow latency samples plus a trace. Windows Narrator has
+  passed; finish trace/layout inspection and record its platform metadata.
+- [ ] Validate Windows and Linux release-app argument/path behavior, failure,
+  timeout, cancellation, and descendant cleanup with disposable helpers.
+  **Phase 4 must not be marked complete until both native matrices pass.**
+  Real-Mac helper and VoiceOver acceptance remains a separate blocking MVP3
+  macOS release gate under ADR-027, not a Phase 4 checkbox.
 
 #### Phase 4 Entry Sequence
 
 Use this order so persistence defects are isolated before platform acceptance:
 
-**Recorded progress (September 13, 2026):** `mainToolbarConfigHelpers` and
+**Recorded progress (September 25, 2026):** `mainToolbarConfigHelpers` and
 workspace-profile helper tests cover normalization, cross-profile isolation,
 profile export/import, and approval stripping. Edge coverage verifies toolbar
 restart persistence, profile switching restoration, missing current-platform
 executable feedback, nested menus, narrow overflow, and the 256-item boundary.
-The focused Phase 4 slice passed 9 helper tests, 14 Edge workflows, and the
-2-test portable direct-process harness on Linux. This is not Windows/macOS
-native acceptance or assistive-technology evidence.
+The production process boundary now passes 11 focused tests on Windows using a
+disposable helper, including argv/cwd/environment fidelity, split bounded
+output, non-zero exit, timeout, asynchronous cancellation, and Job Object
+descendant termination; the 2-test portable raw-process harness also passes.
+Focused Edge acceptance passes three semantic/overflow scenarios. Its five
+traced 256-item samples measured 123.2, 123.3, 152.8, 142.7, and 118.3 ms
+(median 123.3 ms). This is not packaged Windows, macOS native, or real
+assistive-technology acceptance. Windows Narrator and most release-app process
+checks were observed separately on September 25; the argv/list observation
+was interrupted, and no Linux release-app result has been recorded.
+
+**September 29 retry:** The rebuilt Windows release app restored a Temp tab
+with 10,553 top-level entries and remained in Loading; no `capture-file`
+observation was produced. The user separately reported an Out of Memory page
+in another browser; no matching Tycho crash event was found, so do not
+attribute that failure to Tycho without further evidence. Both isolated app
+instances were closed. The full 21-test toolbar Edge spec, 11 focused runner
+tests, 2 direct-process tests, TypeScript, strict Rust library Clippy, touched
+Rust formatting, and the no-bundle release build passed. The new traced
+256-item median was 117.3 ms. Windows argv/cwd/list and all Linux release-app
+checks remain open; do not mark Phase 4 complete by inference.
 
 1. Extend pure helper coverage for schema-v1 restore and profile transitions.
   Verify restart, active-profile switching, export/import, malformed recursive
@@ -303,14 +324,18 @@ native acceptance or assistive-technology evidence.
   depth, then test narrow widths, measured overflow, the 256-item boundary,
   and representative large configurations without changing pointer-target
   dimensions or moving an open menu.
-4. Build disposable helper executables for each OS and record native packaged
-  evidence for spaces, Unicode, empty arguments, embedded quotes, trailing
-  separators, list expansion, working directories, timeout, cancellation,
-  descendant containment, and bounded/truncated output.
+4. Compile the disposable helper natively on Windows and Linux and record
+  release-app evidence for spaces, Unicode, empty arguments, embedded quotes,
+  trailing separators, list expansion, canonical working directories, non-zero
+  exit, timeout, cancellation, and descendant containment. The toolbar uses
+  inherited environment and discards output; separate streams, bounded
+  capture, and truncation belong to focused production-runner tests. Installed
+  MSI/NSIS execution is not required for the Windows release-app matrix.
 5. Update this checklist, `docs/STATUS.md`, and
   `docs/HANDOFF/SESSION-RESUME.md` only after all applicable automated and
-  platform-specific evidence is recorded. Keep an unavailable platform open
-  rather than marking the phase complete by inference.
+  Windows and Linux evidence is recorded. Keep an unavailable platform open
+  rather than marking the phase complete by inference. Track the real-Mac
+  release gate independently in `docs/ROADMAP.md`.
 
 Recommended first validation after each narrow change:
 

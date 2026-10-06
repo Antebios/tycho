@@ -118,6 +118,18 @@ export function TabGroupDialog() {
     return state ? paneStore.getTabsForPane(state.pane).state.tabs.length : 0;
   };
 
+  const closeOutcomeDescription = () => {
+    const state = tabGroupUiState.dialog();
+    if (!state || state.mode !== "save-and-close") return null;
+    if (state.pane === "secondary") {
+      return "The secondary pane will close after saving.";
+    }
+    if (paneStore.state.orientation !== "single") {
+      return "The secondary pane will become the primary pane after saving.";
+    }
+    return "The active tab will stay open because the primary pane cannot be empty.";
+  };
+
   createEffect(() => {
     const state = tabGroupUiState.dialog();
     if (!state) return;
@@ -197,6 +209,11 @@ export function TabGroupDialog() {
                     <p class="tab-group-dialog-description">
                       Save all {sourceTabCount()} tabs from the {dialog().pane} pane.
                     </p>
+                    <Show when={closeOutcomeDescription()}>
+                      {(description) => (
+                        <p class="tab-group-dialog-description">{description()}</p>
+                      )}
+                    </Show>
                     <label class="settings-dialog-field tab-group-dialog-field">
                       <span>Group name</span>
                       <input ref={nameInput} value={name()} placeholder="Enter a descriptive name" onInput={(event) => setName(event.currentTarget.value)} onKeyDown={(event) => event.key === "Enter" && submit()} />
@@ -230,7 +247,14 @@ export function TabGroupDialog() {
               <Show when={error()}><p class="settings-dialog-error tab-group-dialog-error" role="alert">{error()}</p></Show>
               <div class="tab-group-dialog-actions">
                 <button type="button" class="settings-dialog-secondary-button" onClick={() => tabGroupUiState.closeDialog()}>Cancel</button>
-                <button type="button" class="tab-group-dialog-primary-button" aria-label={dialog().mode === "open" ? "Open" : "Save"} onClick={submit}>{dialog().mode === "open" ? "Open group" : "Save group"}</button>
+                <button
+                  type="button"
+                  class="tab-group-dialog-primary-button"
+                  aria-label={dialog().mode === "open" ? "Open group" : dialog().mode === "save-and-close" ? "Save and close" : "Save group"}
+                  onClick={submit}
+                >
+                  {dialog().mode === "open" ? "Open group" : dialog().mode === "save-and-close" ? "Save and close" : "Save group"}
+                </button>
               </div>
             </div>
           </div>

@@ -68,17 +68,45 @@ approval stripping, visible unavailable feedback for a missing current-platform
 executable, nested keyboard traversal/focus return, narrow measured overflow,
 and 256-item containment/final-item access. The focused Phase 4 slice passed
 9 helper tests, 14 Edge workflows, and the 2-test portable direct-process
-harness on Linux.
+harness on Linux. On September 25, the real private production runner gained
+11 passing Windows disposable-helper tests for argv/cwd, minimal environment,
+split bounded output, non-zero exit, timeout, asynchronous cancellation, and
+Job Object descendant termination; the raw portable harness remains 2/2.
+Three focused Edge scenarios now assert all three menu depths and semantic
+state while preserving narrow and 256-item overflow behavior. Five traced
+boundary samples measured 123.2, 123.3, 152.8, 142.7, and 118.3 ms (median
+123.3 ms). This is automated evidence, not packaged or screen-reader
+acceptance. On September 25, a user-observed Windows Narrator pass covered all
+three menu depths, disabled reason, separator skip, traversal, and focus
+return. The Windows release executable passed helper dispatch, non-zero exit,
+discarded oversized output responsiveness, timeout, cancellation, and an
+observed Job Object descendant exit. Its argv/cwd/list file observation was
+interrupted; the Linux release-app matrix has not run. Toolbar actions inherit
+the app environment and discard output; minimal environment, split capture,
+and truncation are distinct runner/Lua contracts.
+
+The September 29 Windows retry used a freshly built release executable and
+native probe with an isolated profile. Its restored Temp tab (10,553 top-level
+entries) stayed in Loading, so `capture-file` was not invoked and no argv
+observation exists. The user also saw an Out of Memory page in another browser;
+there was no matching Tycho crash event, and causality is unproven. Both Tycho
+instances were closed. Headless checks passed: 11/11 focused runner, 2/2
+direct-process, 21/21 full toolbar Edge, TypeScript, strict Rust library
+Clippy, touched Rust formatting, and the no-bundle release build. The traced
+256-item median was 117.3 ms. Do not retry the visible app without fresh
+advance notice and approval; navigate away from the large Temp tab before
+attempting file selection. The Linux host is a separate computer, not this one.
 
 Remaining Phase 4 work is:
 
-1. Complete the screen-reader and representative large-toolbar
-  responsiveness/performance acceptance.
-2. Run disposable helper-executable argument/path/working-directory,
-   timeout/cancellation, and containment acceptance on Windows, Linux, and
-   macOS. Record platform evidence separately; do not infer three-platform
-  acceptance from unit tests. **Do not mark Phase 4 complete until passing
-  Windows and macOS native-helper results are recorded.**
+1. Inspect the maintained narrow/256-item trace and record Windows platform
+  metadata and the already observed Narrator/release-app results in the manual.
+2. Finish the Windows release-app argv/cwd/list observation through the
+  disposable helper's file output, then run the same native release-app matrix
+  on Linux. **Do not mark Phase 4 complete until both pass.**
+3. Keep the real-Mac native-helper and VoiceOver matrix open as a separate
+  blocking MVP3 macOS release gate (ADR-027 and the roadmap); neither Windows
+  nor Linux results substitute for a real-Mac run.
 
 **Phase 5 Lua Contributions completed (September 13, 2026):** The isolated helper
 now loads a generation-owned `init.lua` sandbox after explicit local enablement,
@@ -188,11 +216,15 @@ split. Save-and-close preserves the lone-primary invariant and existing split
 promotion rules. Recently closed history is session-only, bounded to ten per
 pane, and used by `Ctrl+Shift+T`. Shared right-click/ellipsis menus, command
 palette actions, save/open dialogs, tab context actions, and Settings → Tab
-Groups management are implemented. TypeScript, diagnostics, production build,
-and all 700 frontend unit tests pass. Focused deterministic Edge coverage
-passes for save, restore into an absent secondary pane, ellipsis visibility,
-and right-click fallback. Broader Edge and manual interaction acceptance
-remain; no headed or native UI validation was launched.
+Groups management are implemented. Acceptance completed October 6, 2026:
+7 Tab Groups Edge workflows, the extended profile export/import workflow, the
+full 195-test Edge suite, TypeScript, build, and diagnostics pass, and a
+user-observed Windows 11 native pass (including profile export/import and
+restart) passed. Linux and macOS native passes were not run. Unrelated to Tab
+Groups, `bun run test:ts` has four stale `settingsStoreHelpers` expectations
+that omit the Help Activity Bar item, and two Lua store suites fail to
+initialize Solid stores; `lua_host_protocol`'s
+`real_process_bridges_a_correlated_process_run` also fails.
 
 Implementation ownership is concentrated in `tabGroupHelpers.ts`,
 `closedTabsHelpers.ts`, `workspaceStore.ts`, `directoryTabsStore.ts`,
@@ -201,9 +233,10 @@ Implementation ownership is concentrated in `tabGroupHelpers.ts`,
 primary/secondary tab strips, workspace shell, Settings registration, default
 commands, and workspace/settings schema helpers contain the integration edits.
 Focused coverage is in `tabGroupHelpers.test.ts`, `tabGroupState.test.ts`, the
-workspace/settings/profile helper tests, and `tab-groups.spec.ts`. The durable
-contract and remaining acceptance scope are in
-`../PLANS/TAB-GROUPS.md` and `../MANUAL-TESTING.md`.
+workspace/settings/profile helper tests, `tab-groups.spec.ts`, and
+`profile-management.spec.ts`. The durable contract is ADR-025 and the user
+manual; `../MANUAL-TESTING.md` keeps the reusable checklist. The completed
+implementation plan is retired to Git history.
 
 **Local diagnostics (September 1):** a post-MVP2 hardening slice now writes
 only fixed warning/error event codes to the platform application log directory

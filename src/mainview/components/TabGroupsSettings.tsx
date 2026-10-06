@@ -8,6 +8,18 @@ export function TabGroupsSettings() {
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editingName, setEditingName] = createSignal("");
   const [error, setError] = createSignal("");
+  const [expandedGroupIds, setExpandedGroupIds] = createSignal<ReadonlySet<string>>(
+    new Set(),
+  );
+
+  const setGroupExpanded = (id: string, expanded: boolean) => {
+    setExpandedGroupIds((current) => {
+      const next = new Set(current);
+      if (expanded) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
 
   const beginRename = (id: string, name: string) => {
     setEditingId(id);
@@ -50,7 +62,13 @@ export function TabGroupsSettings() {
         >
           <For each={workspaceStore.state.tabGroups}>
             {(group) => (
-              <details class="settings-dialog-section">
+              <details
+                class="settings-dialog-section"
+                open={expandedGroupIds().has(group.id)}
+                onToggle={(event) =>
+                  setGroupExpanded(group.id, event.currentTarget.open)
+                }
+              >
                 <summary>
                   {group.name} ({group.tabs.length})
                 </summary>
@@ -125,7 +143,11 @@ export function TabGroupsSettings() {
                           type="button"
                           class="settings-dialog-secondary-button"
                           disabled={group.tabs.length <= 1}
-                          onClick={() => workspaceStore.removeTabFromGroup(group.id, index())}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            workspaceStore.removeTabFromGroup(group.id, index());
+                          }}
                         >
                           Remove
                         </button>

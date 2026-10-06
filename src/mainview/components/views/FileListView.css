@@ -2279,6 +2279,17 @@
   white-space: nowrap;
 }
 
+/* Only the icon + name start a file drag; the rest of the row starts a marquee. */
+.file-list-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  cursor: default;
+}
+
 /* Footer */
 .file-list-footer {
   padding: 5px 10px;

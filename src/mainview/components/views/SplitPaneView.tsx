@@ -42,6 +42,11 @@ import {
   type ColumnKey,
 } from "../../utils/columnLayoutController";
 import { isTauriRuntime } from "../../utils/tauri";
+import {
+  consumeMarqueeClick,
+  isFileDragStart,
+  startMarqueeSelection,
+} from "../../utils/marqueeSelection";
 import { FileIcon } from "../FileIcon";
 import { ProductIcon } from "../ProductIcon";
 import { ActionMenu } from "../ActionMenu";
@@ -232,13 +237,15 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       case "name":
         return (
           <td class="file-list-cell file-list-cell-name">
-            <FileIcon
-              name={entry.name}
-              isDirectory={entry.isDirectory}
-              size={14}
-              class="file-list-icon"
-            />
-            <span class="file-list-name">{entry.name}</span>
+            <span class="file-list-drag-handle" data-file-drag-handle>
+              <FileIcon
+                name={entry.name}
+                isDirectory={entry.isDirectory}
+                size={14}
+                class="file-list-icon"
+              />
+              <span class="file-list-name">{entry.name}</span>
+            </span>
           </td>
         );
       case "type":
@@ -412,7 +419,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     index: number,
     _entry: FileEntry,
   ) => {
-    if (fileDragState.consumeClick("secondary")) return;
+    if (fileDragState.consumeClick("secondary") || consumeMarqueeClick()) return;
     if (event.shiftKey) {
       actions.selectRange(index);
     } else if (event.ctrlKey || event.metaKey) {
@@ -426,59 +433,28 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     state.selectedIndices.includes(index);
 
   const handleMarqueePointerDown = (event: PointerEvent) => {
+    const target = event.target as Element;
     if (
       event.button !== 0 ||
-      (event.target as Element).closest("[data-file-entry], button, input")
+      target.closest("button, input") ||
+      isFileDragStart(target, settingsStore.state.fileDragFromWholeRow)
     ) {
       return;
     }
 
-    event.preventDefault();
+    const startedOnRow = target.closest("[data-file-entry]") !== null;
+    if (!startedOnRow) event.preventDefault();
     window.getSelection()?.removeAllRanges();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const container = event.currentTarget as HTMLElement;
-    let hasMoved = false;
-    setSelectionMarquee({ startX, startY, endX: startX, endY: startY });
-
-    const updateSelection = (endX: number, endY: number) => {
-      const left = Math.min(startX, endX);
-      const right = Math.max(startX, endX);
-      const top = Math.min(startY, endY);
-      const bottom = Math.max(startY, endY);
-      const indices = Array.from(
-        container.querySelectorAll<HTMLElement>(
-          "[data-file-entry][data-row-index]",
-        ),
-      )
-        .filter((element) => {
-          const bounds = element.getBoundingClientRect();
-          return bounds.right >= left && bounds.left <= right && bounds.bottom >= top && bounds.top <= bottom;
-        })
-        .map((element) => Number(element.dataset.rowIndex))
-        .filter(Number.isInteger);
-      actions.selectEntries(indices);
-    };
-
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      hasMoved ||= Math.abs(moveEvent.clientX - startX) > 3 || Math.abs(moveEvent.clientY - startY) > 3;
-      setSelectionMarquee({ startX, startY, endX: moveEvent.clientX, endY: moveEvent.clientY });
-      if (hasMoved) updateSelection(moveEvent.clientX, moveEvent.clientY);
-    };
-
-    const handlePointerUp = (upEvent: PointerEvent) => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      setSelectionMarquee(null);
-      if (hasMoved) {
-        updateSelection(upEvent.clientX, upEvent.clientY);
-      } else {
-        actions.clearSelection();
-      }
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp, { once: true });
+    startMarqueeSelection({
+      event,
+      container: event.currentTarget as HTMLElement,
+      baseline: state.selectedIndices,
+      onRect: setSelectionMarquee,
+      onSelect: actions.selectEntries,
+      onStationaryRelease: () => {
+        if (!startedOnRow) actions.clearSelection();
+      },
+    });
   };
 
   const beginFileDrag = (
@@ -486,6 +462,9 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     entry: FileEntry,
     index: number,
   ) => {
+    if (!isFileDragStart(event.target, settingsStore.state.fileDragFromWholeRow)) {
+      return;
+    }
     const selected = state.selectedIndices.includes(index)
       ? state.selectedIndices
           .map((selectedIndex) => filteredAndSortedEntries()[selectedIndex])
@@ -1115,6 +1094,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       handleRowClick(event, row.topLevelIndex, row.entry);
       return;
     }
+    if (consumeMarqueeClick()) return;
     actions.clearSelection();
     setTreeHighlightedPath(row.entry.path);
   };
@@ -1168,13 +1148,15 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             {isLoading() ? "…" : isExpanded() ? "▾" : "▸"}
           </button>
         </Show>
-        <FileIcon
-          name={row.entry.name}
-          isDirectory={row.entry.isDirectory}
-          size={14}
-          class="file-list-icon"
-        />
-        <span class="file-list-name">{row.entry.name}</span>
+        <span class="file-list-drag-handle" data-file-drag-handle>
+          <FileIcon
+            name={row.entry.name}
+            isDirectory={row.entry.isDirectory}
+            size={14}
+            class="file-list-icon"
+          />
+          <span class="file-list-name">{row.entry.name}</span>
+        </span>
       </td>
     );
   };
@@ -2361,6 +2343,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               }${entry.isDirectory ? " is-directory" : ""}`}
                               data-row-index={index()}
                               data-file-entry
+                              data-file-drag-handle
                               data-file-path={entry.path}
                               data-file-directory={entry.isDirectory}
                               classList={{
@@ -2439,6 +2422,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               }${entry.isDirectory ? " is-directory" : ""}`}
                               data-row-index={index()}
                               data-file-entry
+                              data-file-drag-handle
                               data-file-path={entry.path}
                               data-file-directory={entry.isDirectory}
                               classList={{

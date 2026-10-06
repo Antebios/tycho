@@ -163,6 +163,8 @@ export interface SettingsSnapshot {
    * lister is split. It is never rendered in single-pane mode.
    */
   paneFeedbackEnabled: boolean;
+  /** Legacy mode: any part of a table row starts a file drag instead of a marquee. */
+  fileDragFromWholeRow: boolean;
   /** Custom feedback color. `null` follows the active theme accent. */
   paneFeedbackColor: string | null;
   /**
@@ -519,6 +521,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     showSplitCloseButton: false,
     restoreSplitWorkspace: true,
     paneFeedbackEnabled: true,
+    fileDragFromWholeRow: false,
     paneFeedbackColor: null,
     terminalShellPath: null,
     terminalProfiles,
@@ -737,6 +740,10 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     typeof candidate.paneFeedbackEnabled === "boolean"
       ? candidate.paneFeedbackEnabled
       : fallback.paneFeedbackEnabled;
+  const fileDragFromWholeRow =
+    typeof candidate.fileDragFromWholeRow === "boolean"
+      ? candidate.fileDragFromWholeRow
+      : fallback.fileDragFromWholeRow;
   const paneFeedbackColor = normalizeHexColor(candidate.paneFeedbackColor);
   const terminalShellPath =
     typeof candidate.terminalShellPath === "string" &&
@@ -802,6 +809,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     showSplitCloseButton,
     restoreSplitWorkspace,
     paneFeedbackEnabled,
+    fileDragFromWholeRow,
     paneFeedbackColor,
     terminalShellPath,
     terminalProfiles,

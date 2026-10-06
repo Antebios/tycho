@@ -1280,6 +1280,103 @@ test("multi-select: dragging a selection area selects intersecting files", async
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
 });
 
+async function marqueeBetweenTypeCells(page: Page, from: Locator, to: Locator) {
+  const fromBox = await from.locator(".file-list-cell-type").boundingBox();
+  const toBox = await to.locator(".file-list-cell-type").boundingBox();
+  if (!fromBox || !toBox) throw new Error("Type cells must be visible");
+  await page.mouse.move(fromBox.x + 4, fromBox.y + fromBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(toBox.x + 20, toBox.y + toBox.height / 2, { steps: 5 });
+  await expect(page.locator(".file-drag-ghost")).toHaveCount(0);
+  await expect(page.locator(".file-list-selection-marquee")).toBeVisible();
+  await page.mouse.up();
+}
+
+test("multi-select: dragging from a non-name column draws a marquee instead of moving", async ({
+  page,
+}) => {
+  const docsRow = getRowByName(page, "docs");
+  const notesRow = getRowByName(page, "notes.txt");
+  const todoRow = getRowByName(page, "todo.txt");
+
+  await marqueeBetweenTypeCells(page, docsRow, todoRow);
+
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(3);
+  await expect(docsRow).toHaveClass(/selected/);
+  await expect(notesRow).toHaveClass(/selected/);
+  await expect(todoRow).toHaveClass(/selected/);
+  await expect(page.locator(".file-list-footer")).toContainText("3 selected");
+});
+
+test("multi-select: Ctrl-marquee toggles against the existing selection", async ({
+  page,
+}) => {
+  const docsRow = getRowByName(page, "docs");
+  const notesRow = getRowByName(page, "notes.txt");
+  const todoRow = getRowByName(page, "todo.txt");
+  await todoRow.locator(".file-list-cell-type").click();
+  await notesRow.locator(".file-list-cell-type").click({ modifiers: ["Control"] });
+
+  await page.keyboard.down("Control");
+  await marqueeBetweenTypeCells(page, docsRow, notesRow);
+  await page.keyboard.up("Control");
+
+  await expect(docsRow).toHaveClass(/selected/);
+  await expect(notesRow).not.toHaveClass(/selected/);
+  await expect(todoRow).toHaveClass(/selected/);
+});
+
+test("multi-select: a drag from the file name still starts a file drag", async ({
+  page,
+}) => {
+  const notesName = getRowByName(page, "notes.txt").locator(".file-list-name");
+  const box = await notesName.boundingBox();
+  if (!box) throw new Error("File name must be visible");
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + box.height * 3, { steps: 5 });
+  await expect(page.locator(".file-drag-ghost")).toContainText("notes.txt");
+  await expect(page.locator(".file-list-selection-marquee")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
+test("multi-select: whole-row drag setting restores legacy row drags", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const settingsKey = "tycho:settings";
+    const settings = {
+      ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}"),
+      fileDragFromWholeRow: true,
+    };
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
+    const profilesKey = "tycho:workspace-profiles";
+    const profilesState = JSON.parse(
+      localStorage.getItem(profilesKey) ?? '{"profiles":{}}',
+    );
+    for (const profile of Object.values(profilesState.profiles ?? {}) as Array<{
+      settingsSnapshot?: object;
+    }>) {
+      profile.settingsSnapshot = settings;
+    }
+    localStorage.setItem(profilesKey, JSON.stringify(profilesState));
+  });
+  await page.reload();
+  await expect(page.locator("tbody [data-file-entry]")).toHaveCount(3);
+
+  const typeCell = getRowByName(page, "notes.txt").locator(".file-list-cell-type");
+  const box = await typeCell.boundingBox();
+  if (!box) throw new Error("Type cell must be visible");
+  await page.mouse.move(box.x + 4, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + box.height * 3, { steps: 5 });
+  await expect(page.locator(".file-drag-ghost")).toContainText("notes.txt");
+  await expect(page.locator(".file-list-selection-marquee")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
 test("MVP2 Phase 4: delete moves to trash, toast Undo restores it, Ctrl+Z redo behavior via activity history", async ({
   page,
 }) => {

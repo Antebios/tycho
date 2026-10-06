@@ -18,6 +18,10 @@
 - Resume target: **continue remaining MVP3 work after completed Phase 5 Lua
   Contributions**, while preserving the independently open Phase 4
   cross-platform and assistive-technology acceptance gates.
+- **Next Linux session:** run the verification checklist in
+  [Marquee Selection](../PLANS/MARQUEE-SELECTION.md). The name-zone drag and
+  marquee selection change was implemented and validated on Windows on
+  October 6, 2026; WebKitGTK and Wayland drag-out behavior are unverified.
 - In-app Help delivery is complete in the current working tree: the full
   manual is searchable from **Help → User Manual**, uses a shared sanitized
   renderer, and exposes only the exact curated Lua 5.4 reference through the

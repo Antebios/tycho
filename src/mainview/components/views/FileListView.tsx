@@ -89,6 +89,11 @@ import {
 } from "../../state/directoryLoadCoordinator";
 import { isTauriRuntime } from "../../utils/tauri";
 import {
+  consumeMarqueeClick,
+  isFileDragStart,
+  startMarqueeSelection,
+} from "../../utils/marqueeSelection";
+import {
   buildChildPath,
   validateLeafName,
   buildErrorFeedbackMessage as buildErrorFeedbackMessagePure,
@@ -346,7 +351,7 @@ export function FileListView(): JSX.Element {
   };
 
   const handleRowClick = (e: MouseEvent, index: number, entry: FileEntry) => {
-    if (fileDragState.consumeClick("primary")) return;
+    if (fileDragState.consumeClick("primary") || consumeMarqueeClick()) return;
     if ((e.ctrlKey || e.metaKey) && entry.isDirectory) {
       e.preventDefault();
       const newTab = directoryTabsStore.openTab(entry.path);
@@ -371,6 +376,9 @@ export function FileListView(): JSX.Element {
     entry: FileEntry,
     index: number,
   ) => {
+    if (!isFileDragStart(event.target, settingsStore.state.fileDragFromWholeRow)) {
+      return;
+    }
     const selected = isRowSelected(index) ? getSelectedEntries() : [entry];
     // Every drag starts as an in-app drag so the ghost is always visible.
     // `fileDragState` promotes it to a native OS drag when the pointer leaves
@@ -397,59 +405,28 @@ export function FileListView(): JSX.Element {
     fileListStore.selectedIndices.includes(index);
 
   const handleMarqueePointerDown = (event: PointerEvent) => {
+    const target = event.target as Element;
     if (
       event.button !== 0 ||
-      (event.target as Element).closest("[data-file-entry], button, input")
+      target.closest("button, input") ||
+      isFileDragStart(target, settingsStore.state.fileDragFromWholeRow)
     ) {
       return;
     }
 
-    event.preventDefault();
+    const startedOnRow = target.closest("[data-file-entry]") !== null;
+    if (!startedOnRow) event.preventDefault();
     window.getSelection()?.removeAllRanges();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const container = event.currentTarget as HTMLElement;
-    let hasMoved = false;
-    setSelectionMarquee({ startX, startY, endX: startX, endY: startY });
-
-    const updateSelection = (endX: number, endY: number) => {
-      const left = Math.min(startX, endX);
-      const right = Math.max(startX, endX);
-      const top = Math.min(startY, endY);
-      const bottom = Math.max(startY, endY);
-      const indices = Array.from(
-        container.querySelectorAll<HTMLElement>(
-          "[data-file-entry][data-row-index]",
-        ),
-      )
-        .filter((element) => {
-          const bounds = element.getBoundingClientRect();
-          return bounds.right >= left && bounds.left <= right && bounds.bottom >= top && bounds.top <= bottom;
-        })
-        .map((element) => Number(element.dataset.rowIndex))
-        .filter(Number.isInteger);
-      fileListActions.selectEntries(indices);
-    };
-
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      hasMoved ||= Math.abs(moveEvent.clientX - startX) > 3 || Math.abs(moveEvent.clientY - startY) > 3;
-      setSelectionMarquee({ startX, startY, endX: moveEvent.clientX, endY: moveEvent.clientY });
-      if (hasMoved) updateSelection(moveEvent.clientX, moveEvent.clientY);
-    };
-
-    const handlePointerUp = (upEvent: PointerEvent) => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-      setSelectionMarquee(null);
-      if (hasMoved) {
-        updateSelection(upEvent.clientX, upEvent.clientY);
-      } else {
-        fileListActions.clearSelection();
-      }
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp, { once: true });
+    startMarqueeSelection({
+      event,
+      container: event.currentTarget as HTMLElement,
+      baseline: fileListStore.selectedIndices,
+      onRect: setSelectionMarquee,
+      onSelect: fileListActions.selectEntries,
+      onStationaryRelease: () => {
+        if (!startedOnRow) fileListActions.clearSelection();
+      },
+    });
   };
 
   const selectionCountLabel = () => {
@@ -659,6 +636,7 @@ export function FileListView(): JSX.Element {
       handleRowClick(e, row.topLevelIndex, row.entry);
       return;
     }
+    if (consumeMarqueeClick()) return;
     // Nested row: no multi-select/shift-range support yet (see note above) —
     // clear the top-level selection so Details/Preview/bulk actions don't
     // keep referencing a stale top-level row while a nested row looks
@@ -771,13 +749,15 @@ export function FileListView(): JSX.Element {
             {isLoading() ? "…" : isExpanded() ? "▾" : "▸"}
           </button>
         </Show>
-        <FileIcon
-          name={row.entry.name}
-          isDirectory={row.entry.isDirectory}
-          size={14}
-          class="file-list-icon"
-        />
-        <span class="file-list-name">{row.entry.name}</span>
+        <span class="file-list-drag-handle" data-file-drag-handle>
+          <FileIcon
+            name={row.entry.name}
+            isDirectory={row.entry.isDirectory}
+            size={14}
+            class="file-list-icon"
+          />
+          <span class="file-list-name">{row.entry.name}</span>
+        </span>
       </td>
     );
   };
@@ -3377,13 +3357,15 @@ export function FileListView(): JSX.Element {
       case "name":
         return (
           <td class="file-list-cell file-list-cell-name">
-            <FileIcon
-              name={entry.name}
-              isDirectory={entry.isDirectory}
-              size={14}
-              class="file-list-icon"
-            />
-            <span class="file-list-name">{entry.name}</span>
+            <span class="file-list-drag-handle" data-file-drag-handle>
+              <FileIcon
+                name={entry.name}
+                isDirectory={entry.isDirectory}
+                size={14}
+                class="file-list-icon"
+              />
+              <span class="file-list-name">{entry.name}</span>
+            </span>
           </td>
         );
       case "type":
@@ -5249,6 +5231,7 @@ export function FileListView(): JSX.Element {
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}
@@ -5402,6 +5385,7 @@ export function FileListView(): JSX.Element {
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}

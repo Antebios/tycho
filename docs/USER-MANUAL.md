@@ -460,6 +460,21 @@ directory that pane is showing.
 
 After a drop, the destination pane becomes the focused pane.
 
+### Drag versus selection rectangle
+
+In Details, List, and Tree views, start a file drag from the file's **icon or
+name**. Pressing and dragging anywhere else — another column, the empty space
+after a short name, or below the last row — draws a **selection rectangle**
+instead. In Icon and Grid views, drag a tile to move it and drag from the gaps
+between tiles to select.
+
+- **Shift**+rectangle adds to the current selection.
+- **Ctrl**/**Cmd**+rectangle toggles the items it covers.
+- Dragging the rectangle past the top or bottom edge scrolls the list.
+
+To restore whole-row drags, enable **Settings → File Lister → Mouse selection
+→ Start file drags from anywhere on a row**.
+
 ### Out to other applications
 
 Drag a file **past the window edge** and Tycho hands the gesture off to the

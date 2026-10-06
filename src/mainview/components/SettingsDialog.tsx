@@ -2458,6 +2458,26 @@ export function SettingsDialog(): JSX.Element | null {
 
               <Show when={activeCategory() === "fileLister"}>
                 <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Mouse selection</h3>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settingsStore.state.fileDragFromWholeRow}
+                      onChange={(event) =>
+                        settingsStore.setFileDragFromWholeRow(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                    Start file drags from anywhere on a row
+                  </label>
+                  <p class="settings-dialog-hint">
+                    When off, drag a file by its icon or name; dragging from
+                    other columns or empty space draws a selection rectangle.
+                  </p>
+                </section>
+
+                <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">
                     Workspace toolbar
                   </h3>

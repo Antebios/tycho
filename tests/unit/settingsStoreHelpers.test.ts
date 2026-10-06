@@ -78,6 +78,7 @@ describe("createDefaultSettingsSnapshot", () => {
       showSplitCloseButton: false,
       restoreSplitWorkspace: true,
       paneFeedbackEnabled: true,
+      fileDragFromWholeRow: false,
       paneFeedbackColor: null,
       terminalShellPath: null,
       terminalProfiles: [
@@ -564,6 +565,7 @@ describe("normalizeSettingsSnapshot", () => {
       showSplitCloseButton: false,
       restoreSplitWorkspace: true,
       paneFeedbackEnabled: true,
+      fileDragFromWholeRow: false,
       paneFeedbackColor: null,
       terminalShellPath: null,
       terminalProfiles: createDefaultSettingsSnapshot().terminalProfiles,

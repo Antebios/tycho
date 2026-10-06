@@ -291,6 +291,11 @@ export const settingsStore = {
     persist();
   },
 
+  setFileDragFromWholeRow(value: boolean) {
+    setState({ fileDragFromWholeRow: value });
+    persist();
+  },
+
   setPaneFeedbackColor(value: string | null) {
     setState({ paneFeedbackColor: normalizeHexColor(value) });
     persist();

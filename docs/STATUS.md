@@ -1,5 +1,16 @@
 # Tycho Status
 
+- Marquee selection versus file drag (October 6, 2026; Windows): table views
+  start file drags only from the icon/name; other cells, trailing whitespace,
+  and empty space draw a selection rectangle with Shift-add, Ctrl/Cmd-toggle,
+  and edge autoscroll in both panes. Icon/Grid tiles still drag and their gaps
+  select. **Start file drags from anywhere on a row** restores legacy row
+  drags. TypeScript, the production build, new unit/E2E coverage, and the
+  full Edge suite (one unrelated timing flake) pass on Windows, and a
+  user-observed manual pass in the Windows desktop build succeeded. **Linux
+  verification is pending** — see
+  [Marquee Selection](PLANS/MARQUEE-SELECTION.md).
+
 - In-app Help Phases 1A through 2 (September 24, 2026): **Help → User Manual**
   opens the publishable `docs/USER-MANUAL.md` source as a searchable,
   keyboard-contained dialog. A pure topic/search model and shared Solid

@@ -48,6 +48,11 @@ import {
   startMarqueeSelection,
 } from "../../utils/marqueeSelection";
 import { FileIcon } from "../FileIcon";
+import {
+  ThumbnailPreview,
+  ThumbnailSizeControl,
+  thumbnailCanvasStyle,
+} from "./ThumbnailView";
 import { ProductIcon } from "../ProductIcon";
 import { ActionMenu } from "../ActionMenu";
 import { ListerChrome } from "../ListerChrome";
@@ -2474,6 +2479,79 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           </div>
         </Show>
 
+        <Show when={activeViewMode() === "thumbnail"}>
+          <div
+            class="thumbnail-canvas-wrap"
+            style={thumbnailCanvasStyle()}
+            onPointerDown={handleMarqueePointerDown}
+          >
+            <For each={presentedEntries().sections}>
+              {(section, sectionIndex) => (
+                <section class="lister-section-content">
+                  <Show
+                    when={
+                      controller.activePresentation().itemSeparation ===
+                      "sections"
+                    }
+                  >
+                    <ListerSectionHeader
+                      section={section}
+                      collapsed={isSectionCollapsed(section.kind)}
+                      onToggle={() => toggleSectionCollapsed(section.kind)}
+                    />
+                  </Show>
+                  <Show when={!isSectionCollapsed(section.kind)}>
+                    <div class="thumbnail-canvas">
+                      <For each={section.entries}>
+                        {({ entry }, entryIndex) => {
+                          const index = () =>
+                            sectionRowIndex(sectionIndex(), entryIndex());
+                          return (
+                            <div
+                              class={`thumbnail-card${
+                                isRowSelected(index()) ? " selected" : ""
+                              }${entry.isDirectory ? " is-directory" : ""}`}
+                              data-row-index={index()}
+                              data-file-entry
+                              data-file-drag-handle
+                              data-file-path={entry.path}
+                              data-file-directory={entry.isDirectory}
+                              classList={{
+                                "is-file-drop-target": isFileDropTarget(
+                                  entry.path,
+                                ),
+                                "is-file-dragging": isDraggedFile(entry.path),
+                              }}
+                              onPointerDown={(event) =>
+                                beginFileDrag(event, entry, index())
+                              }
+                              onClick={(event) =>
+                                handleRowClick(event, index(), entry)
+                              }
+                              onDblClick={() => handleRowDblClick(entry)}
+                              onContextMenu={(e) =>
+                                handleRowContextMenu(e, entry)
+                              }
+                            >
+                              <ThumbnailPreview entry={entry} />
+                              <div
+                                class="thumbnail-card-title"
+                                title={entry.name}
+                              >
+                                {entry.name}
+                              </div>
+                            </div>
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </Show>
+                </section>
+              )}
+            </For>
+          </div>
+        </Show>
+
         <Show when={activeViewMode() === "tree"}>
           <div
             class="file-list-table-wrap content-tree-wrap"
@@ -2738,6 +2816,9 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           {state.selectedIndices.length > 0
             ? ` · ${state.selectedIndices.length} selected`
             : ""}
+          <Show when={activeViewMode() === "thumbnail"}>
+            <ThumbnailSizeControl />
+          </Show>
         </div>
       </Show>
     </section>

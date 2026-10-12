@@ -32,13 +32,19 @@ import { ContextualHelpButton } from "./ContextualHelpButton";
 const VIEW_MODES: ReadonlyArray<{
   value: ViewMode;
   label: string;
+  /** Full name for titles and accessible names when `label` is abbreviated. */
+  name?: string;
   icon: ProductIconId;
 }> = [
   { value: "list", label: "List", icon: "list-flat" },
   { value: "tree", label: "Tree", icon: "list-tree" },
   { value: "icon", label: "Icon", icon: "preview" },
   { value: "grid", label: "Grid", icon: "layout" },
+  { value: "thumbnail", label: "Thumbs", name: "Thumbnail", icon: "file-media" },
 ];
+
+const viewModeName = (mode: { label: string; name?: string }) =>
+  mode.name ?? mode.label;
 
 const SORT_OPTIONS: { value: SortBy; label: string }[] = [
   { value: "name", label: "Name" },
@@ -85,7 +91,8 @@ export function ListerPresentationControls(
             class="viewmode-btn"
             classList={{ "is-active": props.activeMode === mode.value }}
             aria-pressed={props.activeMode === mode.value}
-            title={`${mode.label} view`}
+            aria-label={mode.name ? `${mode.name} view` : undefined}
+            title={`${viewModeName(mode)} view`}
             onClick={() => {
               props.onActivate();
               props.onModeChange(mode.value);
@@ -127,6 +134,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
   const showCommonControls = () => props.visibility !== "minimal";
   const showExpandedControls = () => props.visibility === "expanded";
   const activeModeLabel = () =>
+    VIEW_MODES.find((mode) => mode.value === props.activeMode)?.name ??
     VIEW_MODES.find((mode) => mode.value === props.activeMode)?.label ??
     props.activeMode;
   const activeSortLabel = () =>
@@ -480,7 +488,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   <button
                     type="button"
                     class="lister-minimal-toggle"
-                    aria-label={`${mode.label} view`}
+                    aria-label={`${viewModeName(mode)} view`}
                     aria-pressed={props.activeMode === mode.value}
                     onClick={() => {
                       props.onActivate();
@@ -489,7 +497,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   >
                     <ProductIcon icon={mode.icon} />
                     <span class="lister-minimal-tooltip" role="tooltip">
-                      {mode.label} view
+                      {viewModeName(mode)} view
                     </span>
                   </button>
                 )}

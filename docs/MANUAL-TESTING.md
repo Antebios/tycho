@@ -154,7 +154,7 @@ tab's presentation state.
 - [ ] Select **Inspector** and confirm a vertical rail appears beside the file
       list rather than above it.
 - [ ] Select **Minimal** visibility and confirm Inspector becomes a slim tool
-      rail containing List, Tree, Icon, Grid, Sections, Folders First, Mixed,
+      rail containing List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed,
       Files First, hidden-item, and **More presentation options** icons in that
       order.
 - [ ] Confirm distinct side rules separate the View, Organize, and utility
@@ -184,7 +184,7 @@ tab's presentation state.
 Repeat the highest-risk checks in at least two layouts, including one narrow
 layout and split view.
 
-- [ ] List, Tree, Icon, and Grid views remain usable.
+- [ ] List, Tree, Icon, Grid, and Thumbnail views remain usable.
 - [ ] Sort by Name, Type, Modified, and Size; reverse direction at least once.
 - [ ] Test Sections, Folders first, Mixed, and Files first organization.
 - [ ] Apply a filter and confirm focus remains in the filter input while typing.

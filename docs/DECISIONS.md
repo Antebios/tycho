@@ -2,6 +2,33 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-028: File Lister Thumbnails Are Rust-Decoded Data URLs
+
+**Status:** DECIDED (implemented October 12, 2026)
+**Date:** 2026-10-12
+**Affected Components:** File Lister view modes, `thumbnails.rs`, settings
+
+### Problem
+
+Users need image previews in the File Lister. Options were full-size
+`read_file_preview` data URLs, widening the asset-protocol scope to arbitrary
+files, OS shell thumbnail services, or decoding in Rust.
+
+### Decision
+
+Add a fifth per-tab view mode, `thumbnail`, as a separate File Lister
+enhancement that does not reopen ADR-018. The Rust `get_thumbnail` command
+decodes PNG, JPEG, GIF (first frame), WebP, BMP, and ICO with the pure-Rust
+`image` crate under explicit limits, downscales to at most 256 px, and returns
+a data URL; SVG up to 1 MB passes through for `<img>`-only rendering. Caching
+is an in-memory, session-only LRU. The asset-protocol scope stays limited to
+extension assets. Tile size is one profile setting (64–256 px).
+
+### Deferred
+
+Video, PDF, and document thumbnails; OS thumbnail caches; a persistent disk
+cache; and list virtualization for very large folders.
+
 ## ADR-027: Application Toolbar Actions Use One Migrated Surface And Rust-Owned Process Execution
 
 **Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026)

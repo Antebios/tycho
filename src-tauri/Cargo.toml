@@ -53,6 +53,8 @@ ureq = { version = "3.1", default-features = false, features = ["rustls", "platf
 # backend and skip the bzip2/zstd/lzma/aes C dependencies.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2"
+# File Lister Thumbnail view: pure-Rust decoders only, no C codecs or rayon.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 # ADR-026 spike: vendored Lua 5.4 runs only in the isolated tycho-lua-host
 # process. No Lua state is created inside the Tauri application process.
 mlua = { version = "0.12.1", features = ["lua54", "vendored"] }

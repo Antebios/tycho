@@ -272,15 +272,27 @@ Both panes support the full set. Selection counts appear in the status bar.
 
 ## View Modes
 
-Each tab can use any of four layouts:
+Each tab can use any of five layouts:
 
 - **List** — rows with sortable, configurable columns
 - **Tree** — nested rows you can expand in place
-- **Icon** — a thumbnail grid
-- **Grid** — a denser card grid
+- **Icon** — compact tiles with large file-type icons
+- **Grid** — a denser card grid with size and modified details
+- **Thumbnail** (button label **Thumbs**) — image previews for PNG, JPEG, GIF
+  (first frame), WebP, BMP, ICO, and SVG files; folders and other files show
+  their themed icon
 
-The mode is per tab, so you can keep a detail-heavy List tab next to an Icon tab
-for a photo folder.
+The mode is per tab, so you can keep a detail-heavy List tab next to a
+Thumbnail tab for a photo folder. Switch modes from the lister controls or the
+Command Palette (**File Lister: Thumbnail View**).
+
+### Thumbnail size
+
+In Thumbnail view, drag the slider at the right of the lister footer to resize
+tiles from 64 to 256 pixels. The size is shared by every pane and saved with the
+workspace profile. Thumbnails load only for tiles near the visible area; very
+large images (over 64 MB, or SVGs over 1 MB) and files that cannot be decoded
+keep their icon.
 
 ### Density
 
@@ -299,7 +311,7 @@ active workspace profile:
 - **Section Focus** emphasizes the Directories and Files sections while keeping
   presentation actions available through overflow in narrow panes.
 - **Inspector** uses a pane-local side rail. Minimal is a slim icon strip with
-  List, Tree, Icon, Grid, Sections, Folders First, Mixed, Files First, Hidden,
+  List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed, Files First, Hidden,
   and **More presentation options** in that order. Colored side rules separate
   View, Organize, and utility actions, and hovering or focusing an icon reveals
   its label. Standard keeps View, Sort, and Organize directly visible;
@@ -508,7 +520,8 @@ either pane.
 bottom of the file list and the list scrolls in that direction. The closer to
 the edge, the faster it scrolls, so a small nudge creeps along and pinning the
 pointer to the edge covers a long list quickly. Move back toward the middle and
-scrolling stops. This works in every view mode — List, Tree, Icon, and Grid.
+scrolling stops. This works in every view mode — List, Tree, Icon, Grid, and
+Thumbnail.
 
 > Careful near the **very** bottom or side of the window: a few pixels further
 > and you have left the window, which hands the drag to the operating system

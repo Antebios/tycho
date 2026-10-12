@@ -39,6 +39,7 @@ const VIEW_MENU_GROUPS: ViewMenuGroup[] = [
       "view.fileLister.tree",
       "view.fileLister.icon",
       "view.fileLister.grid",
+      "view.fileLister.thumbnail",
     ],
   },
   {

@@ -182,7 +182,7 @@ export function isListerItemSeparation(
 
 function isViewMode(value: unknown): value is ViewMode {
   return (
-    value === "list" || value === "tree" || value === "icon" || value === "grid"
+    value === "list" || value === "tree" || value === "icon" || value === "grid" || value === "thumbnail"
   );
 }
 

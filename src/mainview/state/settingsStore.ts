@@ -1,5 +1,6 @@
 import { createStore, reconcile } from "solid-js/store";
 import {
+  clampThumbnailSize,
   createDefaultSettingsSnapshot,
   createDefaultIconThemeSettings,
   getViewModeForPath,
@@ -404,6 +405,11 @@ export const settingsStore = {
   setTerminalFontSize(value: number) {
     const clamped = Math.min(Math.max(Math.round(value), 8), 32);
     setState({ terminalFontSize: clamped });
+    persist();
+  },
+
+  setThumbnailSize(value: number) {
+    setState({ thumbnailSize: clampThumbnailSize(value) });
     persist();
   },
 

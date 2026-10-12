@@ -292,6 +292,13 @@ export function registerDefaultCommands(): void {
       handler: () => pane()?.setViewMode("grid"),
     },
     {
+      id: "view.fileLister.thumbnail",
+      label: "File Lister: Thumbnail View",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setViewMode("thumbnail"),
+    },
+    {
       id: "view.fileLister.sortByName",
       label: "File Lister: Sort by Name",
       category: "View",

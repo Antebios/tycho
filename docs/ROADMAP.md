@@ -316,7 +316,8 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 - Split view: horizontal or vertical divider
 - Each pane has its own tab set and file list
 - Cross-pane drag-and-drop (copy/move between panes)
-- Pane-specific view modes (one in details, one in thumbnails)
+- Pane-specific view modes (one in details, one in thumbnails); the Thumbnail
+  view mode itself shipped October 12, 2026 as a File Lister enhancement
 
 **Acceptance Criteria:**
 - Can split vertically and horizontally

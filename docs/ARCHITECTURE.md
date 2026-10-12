@@ -380,12 +380,22 @@ App.tsx
   Balanced prioritizes inline controls, Section Focus owns sort direction in
   its section headers, and Inspector is a pane-local sibling rail beside pane
   content. Inspector Minimal is a slim tool rail with direct icon toggles for
-  List, Tree, Icon, Grid, Sections, Folders First, Mixed, and Files First,
+  List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed, and Files First,
   followed by Hidden and complete presentation options. Standard groups View,
   Sort, and Organize; Expanded adds Filter and Columns in a scrollable section
   body. Hidden-item state and complete presentation options remain pinned in
   the Standard and Expanded rail footer, while narrow panes collapse those
   modes to the same tool-width edge until reopened.
+- Thumbnail view (`ThumbnailView.tsx`) requests previews through the Rust
+  `get_thumbnail` command (`thumbnails.rs`). Rust canonicalizes the path,
+  accepts only regular files, decodes raster images with the pure-Rust `image`
+  crate under explicit dimension and allocation limits, applies EXIF
+  orientation, downscales to at most 256 px, and returns a JPEG or PNG data URL.
+  SVG up to 1 MB is returned verbatim and rendered only through `<img>`. A
+  session-only LRU cache (about 64 MB, keyed by path, modified time, and size)
+  lives in Tauri managed state. The frontend `thumbnailLoader` queue limits
+  in-flight requests to four, loads only tiles near the viewport, and cancels
+  queued work when tiles unmount. The asset-protocol scope is unchanged.
 - Workspace schema v8 restores stable tab records, per-tab Explorer source IDs,
   an optional normalized split workspace, and profile-owned saved tab groups.
   A group stores paths, tab presentation, Explorer source, and active index but

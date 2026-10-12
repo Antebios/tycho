@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  clampThumbnailSize,
   createDefaultSettingsSnapshot,
+  DEFAULT_THUMBNAIL_SIZE,
   getViewModeForPath,
+  MAX_THUMBNAIL_SIZE,
+  MIN_THUMBNAIL_SIZE,
   normalizeSettingsSnapshot,
   SETTINGS_STATE_VERSION,
   setViewModeForPath,
@@ -73,6 +77,7 @@ describe("createDefaultSettingsSnapshot", () => {
         promotedActionLimit: 3,
       },
       viewModeByPath: {},
+      thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
       showPathActionButtons: true,
       showTabActionsButton: true,
       showSplitCloseButton: false,
@@ -560,6 +565,7 @@ describe("normalizeSettingsSnapshot", () => {
         "/home/docs": "icon",
         "/home/tree": "tree",
       },
+      thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
       showPathActionButtons: true,
       showTabActionsButton: true,
       showSplitCloseButton: false,
@@ -782,5 +788,47 @@ describe("setViewModeForPath / getViewModeForPath", () => {
   it("defaults to list when path is null", () => {
     const snapshot = createDefaultSettingsSnapshot();
     expect(getViewModeForPath(snapshot, null)).toBe("list");
+  });
+
+  it("persists the thumbnail view mode through normalization", () => {
+    const next = setViewModeForPath(
+      createDefaultSettingsSnapshot(),
+      "/photos",
+      "thumbnail",
+    );
+    const restored = normalizeSettingsSnapshot(
+      JSON.parse(JSON.stringify(next)),
+    );
+    expect(getViewModeForPath(restored, "/photos")).toBe("thumbnail");
+  });
+});
+
+describe("thumbnailSize", () => {
+  it("defaults to the medium size", () => {
+    expect(createDefaultSettingsSnapshot().thumbnailSize).toBe(
+      DEFAULT_THUMBNAIL_SIZE,
+    );
+    expect(normalizeSettingsSnapshot({}).thumbnailSize).toBe(
+      DEFAULT_THUMBNAIL_SIZE,
+    );
+  });
+
+  it("clamps persisted values into the supported range", () => {
+    expect(normalizeSettingsSnapshot({ thumbnailSize: 9999 }).thumbnailSize).toBe(
+      MAX_THUMBNAIL_SIZE,
+    );
+    expect(normalizeSettingsSnapshot({ thumbnailSize: 1 }).thumbnailSize).toBe(
+      MIN_THUMBNAIL_SIZE,
+    );
+    expect(normalizeSettingsSnapshot({ thumbnailSize: 150.6 }).thumbnailSize).toBe(
+      151,
+    );
+    expect(
+      normalizeSettingsSnapshot({ thumbnailSize: "big" }).thumbnailSize,
+    ).toBe(DEFAULT_THUMBNAIL_SIZE);
+  });
+
+  it("falls back to the default for non-finite values", () => {
+    expect(clampThumbnailSize(Number.NaN)).toBe(DEFAULT_THUMBNAIL_SIZE);
   });
 });

@@ -1,5 +1,21 @@
 # Tycho Status
 
+- Thumbnail view (October 12, 2026; Windows): a fifth per-tab File Lister
+  mode (**Thumbs** button, **File Lister: Thumbnail View** command) shows
+  Rust-decoded image previews for PNG, JPEG, GIF, WebP, BMP, ICO, and SVG, with
+  themed icons for everything else, lazy viewport loading, four concurrent
+  requests, a session LRU cache, and a profile-persisted 64–256 px footer size
+  slider in both panes (ADR-028). New Rust, Vitest, and Edge coverage pass;
+  strict Clippy (lib and bins), the production build, and all 202 Edge E2E
+  tests pass, and three layout screenshot baselines were refreshed for the
+  added button. Pre-existing unrelated failures remain: four
+  `settingsStoreHelpers` expectations missing the `help` Activity Bar module,
+  the `packagedLuaStore`/`personalLuaStore` suites, the
+  `lua_host_protocol` process-run test, and an unused import in
+  `tests/lua_host_supervisor.rs`. The View → File View menu also offers
+  **Thumbnail View**. A user-observed manual pass in the Windows desktop
+  build succeeded; the feature is complete.
+
 - Marquee selection versus file drag (October 6, 2026; Windows): table views
   start file drags only from the icon/name; other cells, trailing whitespace,
   and empty space draw a selection rectangle with Shift-add, Ctrl/Cmd-toggle,

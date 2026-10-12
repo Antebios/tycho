@@ -40,6 +40,11 @@ import {
 } from "../../utils/explorerLibrariesHelpers";
 import { isPathFavorited } from "../../utils/explorerFavoritesHelpers";
 import { FileIcon } from "../FileIcon";
+import {
+  ThumbnailPreview,
+  ThumbnailSizeControl,
+  thumbnailCanvasStyle,
+} from "./ThumbnailView";
 import { ProductIcon } from "../ProductIcon";
 import { ContextualHelpButton } from "../ContextualHelpButton";
 import { ActionMenu } from "../ActionMenu";
@@ -5456,6 +5461,152 @@ export function FileListView(): JSX.Element {
                 {filteredAndSortedEntries().length} item
                 {filteredAndSortedEntries().length !== 1 ? "s" : ""}
                 {selectionCountLabel()}
+              </div>
+            </Show>
+          </Show>
+
+          <Show when={activeViewMode() === "thumbnail"}>
+            <Show when={fileListStore.isLoading}>
+              <div class="file-list-loading" role="status">
+                <div class="file-list-spinner" />
+                <div class="file-list-loading-text">Loading...</div>
+              </div>
+            </Show>
+
+            <Show when={fileListStore.loadError}>
+              <div class="file-list-error" role="alert">
+                <ProductIcon
+                  icon="warning"
+                  size={40}
+                  class="file-list-error-icon"
+                />
+                <div class="file-list-error-title">
+                  Failed to load directory
+                </div>
+                <div class="file-list-error-message">
+                  {fileListStore.loadError}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length === 0
+              }
+            >
+              <div class="file-list-empty" role="status">
+                <ProductIcon
+                  icon={
+                    fileListStore.entries.length === 0 ? "folder" : "search"
+                  }
+                  size={48}
+                  class="file-list-empty-icon"
+                />
+                <div class="file-list-empty-title">
+                  {fileListStore.entries.length === 0
+                    ? "No files"
+                    : "No matches"}
+                </div>
+                <div class="file-list-empty-hint">
+                  {fileListStore.entries.length === 0
+                    ? explorerStore.state.selectedPath
+                      ? isTauriRuntime()
+                        ? "This directory is empty"
+                        : "File listing only available in Tauri desktop app"
+                      : "Select a directory to view files"
+                    : `No files match the filter pattern "${activeFileListPresentation().filterText}"`}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length > 0
+              }
+            >
+              <div
+                class="thumbnail-canvas-wrap"
+                style={thumbnailCanvasStyle()}
+                onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
+              >
+                <For each={presentedFileListEntries().sections}>
+                  {(section, sectionIndex) => (
+                    <section class="lister-section-content">
+                      <Show
+                        when={
+                          activeFileListPresentation().itemSeparation ===
+                          "sections"
+                        }
+                      >
+                        <ListerSectionHeader
+                          section={section}
+                          collapsed={isSectionCollapsed(section.kind)}
+                          onToggle={() => toggleSectionCollapsed(section.kind)}
+                        />
+                      </Show>
+                      <Show when={!isSectionCollapsed(section.kind)}>
+                        <div class="thumbnail-canvas">
+                          <For each={section.entries}>
+                            {({ entry }, entryIndex) => {
+                              const index = () =>
+                                sectionRowIndex(sectionIndex(), entryIndex());
+                              return (
+                                <div
+                                  data-row-index={index()}
+                                  data-file-entry
+                                  data-file-drag-handle
+                                  data-file-path={entry.path}
+                                  data-file-directory={entry.isDirectory}
+                                  aria-selected={isRowSelected(index())}
+                                  class={`thumbnail-card${
+                                    isRowSelected(index()) ? " selected" : ""
+                                  }${entry.isDirectory ? " is-directory" : ""}`}
+                                  classList={{
+                                    "is-file-drop-target": isFileDropTarget(
+                                      entry.path,
+                                    ),
+                                    "is-file-dragging": isDraggedFile(
+                                      entry.path,
+                                    ),
+                                  }}
+                                  onPointerDown={(e) =>
+                                    beginFileDrag(e, entry, index())
+                                  }
+                                  onClick={(e) =>
+                                    handleRowClick(e, index(), entry)
+                                  }
+                                  onDblClick={() => handleRowDblClick(entry)}
+                                  onContextMenu={(e) =>
+                                    handleRowContextMenu(e, entry, index())
+                                  }
+                                >
+                                  <ThumbnailPreview entry={entry} />
+                                  <div
+                                    class="thumbnail-card-title"
+                                    title={entry.name}
+                                  >
+                                    {entry.name}
+                                  </div>
+                                </div>
+                              );
+                            }}
+                          </For>
+                        </div>
+                      </Show>
+                    </section>
+                  )}
+                </For>
+              </div>
+              <div class="file-list-footer">
+                {filteredAndSortedEntries().length} item
+                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
+                {selectionCountLabel()}
+                <ThumbnailSizeControl />
               </div>
             </Show>
           </Show>

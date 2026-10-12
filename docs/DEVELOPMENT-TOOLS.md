@@ -111,6 +111,14 @@ Preferred:
 	contributions. Do not execute extension JavaScript or add a general plugin
 	host as part of this workflow.
 
+### File Lister Thumbnails
+
+- `image` 0.25 with default features disabled and only the pure-Rust `png`,
+	`jpeg`, `gif`, `webp`, `bmp`, and `ico` decoders. Keep decode `Limits` in
+	place, and do not add C codec features, `rayon`, or OS thumbnail services
+	without a new decision. Widening the asset-protocol scope for previews is
+	not preferred; thumbnails return as data URLs from Rust.
+
 ### Executable Extension Runtime Direction (MVP3)
 
 Preferred:

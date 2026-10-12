@@ -372,6 +372,16 @@ export type FilePreview =
   | { kind: "media"; dataUrl: string; mediaKind: "audio" | "video" }
   | { kind: "unsupported"; reason: string };
 
+/** Result of the `get_thumbnail` command; images are at most 256px on the long edge. */
+export type ThumbnailResult =
+  | {
+      kind: "image";
+      dataUrl: string;
+      width: number | null;
+      height: number | null;
+    }
+  | { kind: "unsupported"; reason: string };
+
 export interface DirTreeNode {
   id: string;
   name: string;

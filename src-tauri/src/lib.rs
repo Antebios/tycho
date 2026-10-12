@@ -30,6 +30,7 @@ mod process_execution;
 mod shell_host;
 mod sidebar_locations;
 mod terminal;
+mod thumbnails;
 pub mod toolbar_contracts;
 mod toolbar_execution;
 mod vsix;
@@ -1537,6 +1538,17 @@ async fn read_file_preview(path: String) -> Result<FilePreview, String> {
 }
 
 #[tauri::command]
+async fn get_thumbnail(
+    state: tauri::State<'_, thumbnails::ThumbnailState>,
+    path: String,
+) -> Result<thumbnails::ThumbnailResult, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.get_or_generate(&path))
+        .await
+        .map_err(|e| format!("Thumbnail task failed: {e}"))?
+}
+
+#[tauri::command]
 fn get_home_directory() -> Result<String, String> {
     dirs::home_dir()
         .ok_or_else(|| "Unable to determine home directory".to_string())
@@ -2975,6 +2987,7 @@ pub fn run() {
         .manage(lua_plugins::PackagedLuaPluginState::default())
         .manage(toolbar_execution::ToolbarExecutionState::default())
         .manage(linux_actions::LinuxActionState::default())
+        .manage(thumbnails::ThumbnailState::default())
         .setup(|app| {
             diagnostics::install_panic_hook();
             sidebar_locations::initialize_observer(app.handle());
@@ -2995,6 +3008,7 @@ pub fn run() {
             restore_from_trash,
             restore_trash_item,
             read_file_preview,
+            get_thumbnail,
             search_workspace,
             compute_path_metadata,
             cancel_path_metadata,

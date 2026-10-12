@@ -9,7 +9,7 @@ import {
 } from "./explorerSectionConfigHelpers";
 
 export type DensityPreset = "compact" | "comfortable" | "spacious";
-export type ViewMode = "list" | "tree" | "icon" | "grid";
+export type ViewMode = "list" | "tree" | "icon" | "grid" | "thumbnail";
 
 export interface TerminalProfile {
   id: string;
@@ -142,6 +142,8 @@ export interface SettingsSnapshot {
   contextMenu: ContextMenuSettings;
   /** Per-directory-tab view mode, keyed by directory path (mirrors workspaceStore.tabViewState). */
   viewModeByPath: Record<string, ViewMode>;
+  /** Thumbnail view tile edge in CSS pixels, shared by every pane. */
+  thumbnailSize: number;
   /**
    * Whether the "Copy Path" / "Edit Path" action buttons are shown next to
    * the breadcrumb trail, in both the primary pane and any split panes.
@@ -262,6 +264,17 @@ export const TERMINAL_DEFAULT_FONT_STACK =
 export const DEFAULT_ACTIVITY_HISTORY_RETENTION = 50;
 export const MIN_ACTIVITY_HISTORY_RETENTION = 5;
 export const MAX_ACTIVITY_HISTORY_RETENTION = 500;
+export const DEFAULT_THUMBNAIL_SIZE = 128;
+export const MIN_THUMBNAIL_SIZE = 64;
+export const MAX_THUMBNAIL_SIZE = 256;
+
+export function clampThumbnailSize(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_THUMBNAIL_SIZE;
+  return Math.min(
+    Math.max(Math.round(value), MIN_THUMBNAIL_SIZE),
+    MAX_THUMBNAIL_SIZE,
+  );
+}
 
 const REMOVED_WINDOWS_PRESET_PROFILE_IDS = new Set([
   "azure-cloud-shell",
@@ -280,7 +293,8 @@ function isViewMode(value: unknown): value is ViewMode {
     value === "list" ||
     value === "tree" ||
     value === "icon" ||
-    value === "grid"
+    value === "grid" ||
+    value === "thumbnail"
   );
 }
 
@@ -516,6 +530,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     openWithAssociations: {},
     contextMenu: createDefaultContextMenuSettings(),
     viewModeByPath: {},
+    thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
     showPathActionButtons: true,
     showTabActionsButton: true,
     showSplitCloseButton: false,
@@ -720,6 +735,10 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   );
   const contextMenu = normalizeContextMenuSettings(candidate.contextMenu);
   const viewModeByPath = normalizeViewModeByPath(candidate.viewModeByPath);
+  const thumbnailSize =
+    typeof candidate.thumbnailSize === "number"
+      ? clampThumbnailSize(candidate.thumbnailSize)
+      : fallback.thumbnailSize;
   const showPathActionButtons =
     typeof candidate.showPathActionButtons === "boolean"
       ? candidate.showPathActionButtons
@@ -804,6 +823,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     openWithAssociations,
     contextMenu,
     viewModeByPath,
+    thumbnailSize,
     showPathActionButtons,
     showTabActionsButton,
     showSplitCloseButton,

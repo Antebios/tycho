@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * MVP2 Phase 9: Workspace Profile Management UX (§4).
@@ -101,11 +102,7 @@ test("switching profiles restores each profile's main toolbar configuration", as
     .click();
   await profilesDialog.locator(".settings-dialog-close").click();
 
-  await page
-    .getByRole("navigation", { name: "Activity" })
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
-  await page.getByRole("button", { name: "More settings…", exact: true }).click();
+  await openSettings(page);
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("button", { name: "Main Toolbar" }).click();
   await settings.getByLabel("Main toolbar button display").click();

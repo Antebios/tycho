@@ -6,6 +6,7 @@ import {
   computeSetActiveDockModule,
   computeToggleModule,
   createDefaultPanelState,
+  fitSideDockWidths,
   isModuleDock,
   mergeStoredPanelState,
   modulePanelId,
@@ -55,80 +56,137 @@ describe("clampPanelSize", () => {
   });
 });
 
+describe("createDefaultPanelState", () => {
+  it("uses the VS Code layout: Explorer left, Secondary and bottom collapsed", () => {
+    const state = createDefaultPanelState();
+    expect(state.moduleDock).toEqual({
+      "file-tree": "left",
+      search: "left",
+      git: "right",
+      details: "right",
+      preview: "right",
+      tasks: "bottom",
+      history: "bottom",
+      help: "right",
+    });
+    expect(state.activeByDock).toEqual({
+      left: "file-tree",
+      right: "details",
+      bottom: "tasks",
+    });
+    expect(state.bottomTabOrder).toEqual(["tasks", "history"]);
+    expect(state.panels["left-sidebar"]).toMatchObject({
+      size: 260,
+      visible: true,
+      collapsed: false,
+    });
+    expect(state.panels["right-sidebar"].collapsed).toBe(true);
+    expect(state.panels.bottom.collapsed).toBe(true);
+  });
+});
+
+describe("fitSideDockWidths", () => {
+  it("keeps stored widths when the center has at least 420 px", () => {
+    expect(fitSideDockWidths(1488, 260, 320)).toEqual({ left: 260, right: 320 });
+  });
+
+  it("shrinks Secondary first, toward its minimum", () => {
+    expect(fitSideDockWidths(900, 260, 320)).toEqual({ left: 260, right: 220 });
+  });
+
+  it("then shrinks Primary toward its minimum", () => {
+    expect(fitSideDockWidths(800, 260, 320)).toEqual({ left: 200, right: 180 });
+  });
+
+  it("hides Secondary when both minimums do not fit, giving Primary the space back", () => {
+    expect(fitSideDockWidths(700, 260, 320)).toEqual({ left: 260, right: 0 });
+  });
+
+  it("hides Primary last", () => {
+    expect(fitSideDockWidths(500, 260, 0)).toEqual({ left: 0, right: 0 });
+  });
+
+  it("leaves closed docks closed", () => {
+    expect(fitSideDockWidths(700, 0, 320)).toEqual({ left: 0, right: 280 });
+  });
+});
+
 describe("computeMoveModule", () => {
   it("returns the same state instance for a same-dock move (no-op)", () => {
     const state = createDefaultPanelState();
-    const next = computeMoveModule(state, "file-tree", "right");
+    const next = computeMoveModule(state, "file-tree", "left");
     expect(next).toBe(state);
   });
 
   it("updates moduleDock for the moved module", () => {
     const state = createDefaultPanelState();
-    const next = computeMoveModule(state, "file-tree", "left");
-    expect(next.moduleDock["file-tree"]).toBe("left");
+    const next = computeMoveModule(state, "file-tree", "right");
+    expect(next.moduleDock["file-tree"]).toBe("right");
   });
 
   it("makes the destination panel visible and expanded", () => {
     const state = createDefaultPanelState();
-    state.panels["left-sidebar"].visible = false;
-    state.panels["left-sidebar"].collapsed = true;
+    state.panels["right-sidebar"].visible = false;
 
-    const next = computeMoveModule(state, "file-tree", "left");
+    const next = computeMoveModule(state, "file-tree", "right");
 
-    expect(next.panels["left-sidebar"].visible).toBe(true);
-    expect(next.panels["left-sidebar"].collapsed).toBe(false);
+    expect(next.panels["right-sidebar"].visible).toBe(true);
+    expect(next.panels["right-sidebar"].collapsed).toBe(false);
   });
 
   it("sets the moved module as active in its new dock", () => {
     const state = createDefaultPanelState();
-    const next = computeMoveModule(state, "search", "left");
-    expect(next.activeByDock.left).toBe("search");
+    const next = computeMoveModule(state, "details", "left");
+    expect(next.activeByDock.left).toBe("details");
   });
 
   it("reassigns the source dock's active module to a remaining module", () => {
     const state = createDefaultPanelState();
-    expect(state.activeByDock.right).toBe("file-tree");
+    expect(state.activeByDock.left).toBe("file-tree");
 
-    const next = computeMoveModule(state, "file-tree", "left");
+    const next = computeMoveModule(state, "file-tree", "right");
 
-    expect(next.activeByDock.right).not.toBe("file-tree");
-    expect(["search", "git", "details"]).toContain(next.activeByDock.right);
+    expect(next.activeByDock.left).toBe("search");
   });
 
   it("clears the source dock's active module when it becomes empty", () => {
-    const state = createDefaultPanelState();
+    const state = computeMoveModule(
+      createDefaultPanelState(),
+      "history",
+      "right",
+    );
     const next = computeMoveModule(state, "tasks", "left");
     expect(next.activeByDock.bottom).toBeNull();
   });
 
   it("adds the module to bottomTabOrder when moved into the bottom dock", () => {
     const state = createDefaultPanelState();
-    expect(state.bottomTabOrder).toEqual(["tasks"]);
+    expect(state.bottomTabOrder).toEqual(["tasks", "history"]);
 
     const next = computeMoveModule(state, "git", "bottom");
 
-    expect(next.bottomTabOrder).toEqual(["tasks", "git"]);
+    expect(next.bottomTabOrder).toEqual(["tasks", "history", "git"]);
   });
 
   it("removes the module from bottomTabOrder when moved out of the bottom dock", () => {
     const state = createDefaultPanelState();
     const next = computeMoveModule(state, "tasks", "right");
-    expect(next.bottomTabOrder).toEqual([]);
+    expect(next.bottomTabOrder).toEqual(["history"]);
   });
 
   it("keeps bottomTabOrder consistent across a move-in then move-out sequence", () => {
     const state = createDefaultPanelState();
     const afterMoveIn = computeMoveModule(state, "git", "bottom");
-    expect(afterMoveIn.bottomTabOrder).toEqual(["tasks", "git"]);
+    expect(afterMoveIn.bottomTabOrder).toEqual(["tasks", "history", "git"]);
 
     const afterMoveOut = computeMoveModule(afterMoveIn, "tasks", "right");
-    expect(afterMoveOut.bottomTabOrder).toEqual(["git"]);
+    expect(afterMoveOut.bottomTabOrder).toEqual(["history", "git"]);
   });
 
   it("does not mutate the input state", () => {
     const state = createDefaultPanelState();
     const snapshot = JSON.parse(JSON.stringify(state)) as PanelState;
-    computeMoveModule(state, "file-tree", "left");
+    computeMoveModule(state, "file-tree", "right");
     expect(state).toEqual(snapshot);
   });
 });
@@ -144,15 +202,15 @@ describe("computeToggleModule", () => {
   it("hides the panel when toggling the already-active, visible, expanded module", () => {
     const state = createDefaultPanelState();
     const next = computeToggleModule(state, "file-tree");
-    expect(next.panels["right-sidebar"].visible).toBe(false);
+    expect(next.panels["left-sidebar"].visible).toBe(false);
   });
 
   it("reopens and re-activates a hidden module when toggled again", () => {
     const state = createDefaultPanelState();
     const hidden = computeToggleModule(state, "file-tree");
     const reopened = computeToggleModule(hidden, "file-tree");
-    expect(reopened.panels["right-sidebar"].visible).toBe(true);
-    expect(reopened.activeByDock.right).toBe("file-tree");
+    expect(reopened.panels["left-sidebar"].visible).toBe(true);
+    expect(reopened.activeByDock.left).toBe("file-tree");
   });
 });
 
@@ -200,13 +258,13 @@ describe("mergeStoredPanelState", () => {
   it("preserves a valid persisted moduleDock assignment", () => {
     const persisted = {
       panels: createDefaultPanelState().panels,
-      moduleDock: { "file-tree": "left" },
-      activeByDock: { left: "file-tree" },
+      moduleDock: { "file-tree": "right" },
+      activeByDock: { right: "file-tree" },
       bottomTabOrder: [],
     };
     const merged = mergeStoredPanelState(persisted);
-    expect(merged.moduleDock["file-tree"]).toBe("left");
-    expect(merged.activeByDock.left).toBe("file-tree");
+    expect(merged.moduleDock["file-tree"]).toBe("right");
+    expect(merged.activeByDock.right).toBe("file-tree");
   });
 
   it("adds Help to a persisted layout created before the module existed", () => {
@@ -222,7 +280,7 @@ describe("mergeStoredPanelState", () => {
     });
 
     expect(merged.moduleDock.help).toBe("right");
-    expect(merged.activeByDock.right).toBe("file-tree");
+    expect(merged.activeByDock.right).toBe("details");
   });
 
   it("ignores an invalid moduleDock value and falls back to default", () => {
@@ -231,18 +289,18 @@ describe("mergeStoredPanelState", () => {
       moduleDock: { "file-tree": "not-a-real-dock" },
     };
     const merged = mergeStoredPanelState(persisted);
-    expect(merged.moduleDock["file-tree"]).toBe("right");
+    expect(merged.moduleDock["file-tree"]).toBe("left");
   });
 
   it("resets an activeByDock pointer that no longer matches its moduleDock", () => {
     const persisted = {
       panels: createDefaultPanelState().panels,
-      moduleDock: { "file-tree": "left" },
-      // stale: file-tree is no longer docked to "right"
-      activeByDock: { right: "file-tree" },
+      moduleDock: { "file-tree": "right" },
+      // stale: file-tree is no longer docked to "left"
+      activeByDock: { left: "file-tree" },
     };
     const merged = mergeStoredPanelState(persisted);
-    expect(merged.activeByDock.right).not.toBe("file-tree");
+    expect(merged.activeByDock.left).not.toBe("file-tree");
   });
 
   it("always forces the center panel's activeView back to file-list", () => {
@@ -265,6 +323,6 @@ describe("mergeStoredPanelState", () => {
       bottomTabOrder: ["tasks", "not-a-real-module"],
     };
     const merged = mergeStoredPanelState(persisted);
-    expect(merged.bottomTabOrder).toEqual(["tasks"]);
+    expect(merged.bottomTabOrder).toEqual(["tasks", "history"]);
   });
 });

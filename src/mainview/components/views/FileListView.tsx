@@ -120,8 +120,17 @@ import {
 } from "../../utils/columnLayoutController";
 import {
   buildCopyPathText,
+  trimTrailingSeparator,
   type CopyPathVariant,
 } from "../../utils/copyPathHelpers";
+import {
+  copyPathSuccessMessage,
+  copyTextWithToast,
+} from "../../utils/pathClipboard";
+import {
+  PathRowContextMenu,
+  type PathRowMenuTarget,
+} from "./PathRowContextMenu";
 import {
   createBatchRenamePlan,
   DEFAULT_BATCH_RENAME_OPTIONS,
@@ -257,8 +266,8 @@ export function FileListView(): JSX.Element {
 
   const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
-  const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
-    "idle",
+  const [pathRowMenu, setPathRowMenu] = createSignal<PathRowMenuTarget | null>(
+    null,
   );
 
   /**
@@ -310,7 +319,6 @@ export function FileListView(): JSX.Element {
     createSignal<ConflictDialogState | null>(null);
   let conflictResolve: ((choice: ConflictChoice) => void) | null = null;
 
-  let copyStateTimeout: number | undefined;
   let operationFeedbackTimeout: number | undefined;
   let disposeDirectoryChanges: (() => void) | null = null;
   let directoryWatcherDisposed = false;
@@ -319,9 +327,6 @@ export function FileListView(): JSX.Element {
   onCleanup(() => {
     cancelProviderRequest?.();
     columnLayout.dispose();
-    if (copyStateTimeout !== undefined) {
-      window.clearTimeout(copyStateTimeout);
-    }
     if (operationFeedbackTimeout !== undefined) {
       window.clearTimeout(operationFeedbackTimeout);
     }
@@ -420,7 +425,13 @@ export function FileListView(): JSX.Element {
     }
 
     const startedOnRow = target.closest("[data-file-entry]") !== null;
-    if (!startedOnRow) event.preventDefault();
+    if (!startedOnRow) {
+      event.preventDefault();
+      // preventDefault suppresses mousedown, so take focus here instead.
+      paneStore.setFocusedPane("primary");
+      typeAheadState.reset();
+      containerRef?.focus({ preventScroll: true });
+    }
     window.getSelection()?.removeAllRanges();
     startMarqueeSelection({
       event,
@@ -3554,42 +3565,8 @@ export function FileListView(): JSX.Element {
     document.addEventListener("mouseup", handleMouseUp);
   };
 
-  const setCopyFeedback = (state: "idle" | "copied" | "error") => {
-    setCopyState(state);
-    if (copyStateTimeout !== undefined) {
-      window.clearTimeout(copyStateTimeout);
-    }
-    if (state !== "idle") {
-      copyStateTimeout = window.setTimeout(() => setCopyState("idle"), 1400);
-    }
-  };
-
-  const writeTextToClipboard = async (text: string) => {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return;
-    }
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    document.execCommand("copy");
-    document.body.removeChild(textarea);
-  };
-
-  const copyPathToClipboard = async () => {
-    const path = currentPath();
-    if (!path) return;
-
-    try {
-      await writeTextToClipboard(path);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
-  };
+  const copyTextToClipboard = (text: string) =>
+    void copyTextWithToast(text, copyPathSuccessMessage(text));
 
   // Copy Path / Copy Relative Path / Copy as Name for the current row
   // context-menu selection (§16). Multi-selection joins one path per line.
@@ -3602,13 +3579,7 @@ export function FileListView(): JSX.Element {
 
     const text = buildCopyPathText(entries, variant, currentPath());
     if (!text) return;
-
-    try {
-      await writeTextToClipboard(text);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
+    copyTextToClipboard(text);
   };
 
   // Same as above, but driven by the current file-list selection rather
@@ -3616,22 +3587,20 @@ export function FileListView(): JSX.Element {
   const copySelectedEntriesPath = async (variant: CopyPathVariant) => {
     const isSecondary = paneStore.state.focusedPane === "secondary";
     const entries = focusedPaneSelection();
-    if (entries.length === 0) return;
 
     // Relative paths are relative to the pane's own directory, so the base
     // has to follow the focused pane too.
     const base = isSecondary
       ? (paneStore.state.secondaryPath ?? "")
       : currentPath();
+    if (entries.length === 0) {
+      // With nothing selected, Copy Path copies the focused pane's folder.
+      if (variant === "absolute" && base) copyTextToClipboard(base);
+      return;
+    }
     const text = buildCopyPathText(entries, variant, base);
     if (!text) return;
-
-    try {
-      await writeTextToClipboard(text);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
+    copyTextToClipboard(text);
   };
 
   const rowMenuActions = (): ActionDescriptor[] => {
@@ -3874,8 +3843,7 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  const enterPathEditMode = () => {
-    const path = currentPath();
+  const enterPathEditMode = (path: string = currentPath()) => {
     if (!path) return;
     setPathDraft(path);
     setIsPathEditMode(true);
@@ -3899,12 +3867,35 @@ export function FileListView(): JSX.Element {
     const target = event.target as HTMLElement;
     if (
       target.closest(".file-list-breadcrumb-segment") ||
-      target.closest(".file-list-breadcrumb-action") ||
+      target.closest(".file-list-breadcrumb-copy") ||
       target.closest(".file-list-breadcrumb-input")
     ) {
       return;
     }
     enterPathEditMode();
+  };
+
+  const handleBreadcrumbContextMenu: JSX.EventHandler<HTMLElement, MouseEvent> = (
+    event,
+  ) => {
+    const target = event.target as HTMLElement;
+    // The edit field keeps the native text menu for cut/paste.
+    if (target.closest(".file-list-breadcrumb-input")) return;
+    const segments = breadcrumbSegments();
+    const crumb = target.closest<HTMLElement>("[data-crumb-index]");
+    const segment =
+      segments[crumb ? Number(crumb.dataset.crumbIndex) : segments.length - 1];
+    if (!segment) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissContextMenus();
+    paneStore.setFocusedPane("primary");
+    setPathRowMenu({
+      x: event.clientX,
+      y: event.clientY,
+      path: crumb ? trimTrailingSeparator(segment.path) : currentPath(),
+      name: segment.label,
+    });
   };
 
   createEffect(() => {
@@ -4982,6 +4973,7 @@ export function FileListView(): JSX.Element {
               class="file-list-breadcrumb"
               aria-label="Current directory path"
               onClick={handleBreadcrumbAreaClick}
+              onContextMenu={handleBreadcrumbContextMenu}
             >
               <div
                 class="pane-nav-buttons"
@@ -5060,6 +5052,7 @@ export function FileListView(): JSX.Element {
                             type="button"
                             class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
                             disabled={isLast()}
+                            data-crumb-index={index()}
                             onClick={() => handleBreadcrumbClick(segment.path)}
                             title={segment.path}
                             aria-label={`Navigate to ${segment.path}`}
@@ -5078,6 +5071,15 @@ export function FileListView(): JSX.Element {
                       );
                     }}
                   </For>
+                  <button
+                    type="button"
+                    class="file-list-breadcrumb-copy"
+                    title="Copy Path"
+                    aria-label="Copy Path"
+                    onClick={() => copyTextToClipboard(currentPath())}
+                  >
+                    <ProductIcon icon="copy" />
+                  </button>
                 </div>
               </Show>
 
@@ -5113,31 +5115,17 @@ export function FileListView(): JSX.Element {
                 />
               </Show>
 
-              <Show when={settingsStore.state.showPathActionButtons}>
-                <div class="file-list-breadcrumb-actions">
-                  <button
-                    type="button"
-                    class="file-list-breadcrumb-action"
-                    onClick={() => void copyPathToClipboard()}
-                    title="Copy full path"
-                  >
-                    {copyState() === "copied"
-                      ? "Copied"
-                      : copyState() === "error"
-                        ? "Copy failed"
-                        : "Copy Path"}
-                  </button>
-                  <button
-                    type="button"
-                    class="file-list-breadcrumb-action"
-                    onClick={enterPathEditMode}
-                    title="Edit full path"
-                  >
-                    Edit Path
-                  </button>
-                </div>
-              </Show>
             </nav>
+          </Show>
+          <Show when={pathRowMenu()}>
+            {(target) => (
+              <PathRowContextMenu
+                target={target()}
+                onCopy={copyTextToClipboard}
+                onEditPath={(path) => enterPathEditMode(path)}
+                onDismiss={() => setPathRowMenu(null)}
+              />
+            )}
           </Show>
           <Show when={activeViewMode() === "icon"}>
             <Show when={fileListStore.isLoading}>

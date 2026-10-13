@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
   test("status bar renders selection/sort/activity segments", async ({
@@ -9,8 +10,12 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
 
     const statusBar = page.locator(".status-bar");
     await expect(statusBar).toBeVisible();
-    // Default: 1 selection + 2 sort/view + 1 activity + 1 git = 5 segments.
-    await expect(statusBar.locator(".status-item")).toHaveCount(5);
+    // Default: 1 selection + 2 sort/view + 1 activity = 4 segments; Git is off
+    // until the MVP3 Git plugin exists.
+    await expect(statusBar.locator(".status-item")).toHaveCount(4);
+    await expect(
+      page.locator('.activity-btn[aria-label="Git"]'),
+    ).toHaveCount(0);
   });
 
   test("Activity Bar highlights only modules with a visible panel", async ({
@@ -20,18 +25,40 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
     const explorerBtn = page.locator('.activity-btn[aria-label="Explorer"]');
-      const explorerPanel = page.locator(".grid-right");
+    const explorerPanel = page.locator(".grid-left");
+    const detailsBtn = page.locator('.activity-btn[aria-label="Details"]');
 
-      await expect(explorerPanel).not.toHaveClass(/is-closed/);
+    await expect(explorerPanel).not.toHaveClass(/is-closed/);
     await expect(explorerBtn).toHaveClass(/is-active/);
+    // Details is the Secondary dock's active module, but the dock starts collapsed.
+    await expect(page.locator(".grid-right")).toHaveClass(/is-closed/);
+    await expect(detailsBtn).not.toHaveClass(/is-active/);
 
     await explorerBtn.click();
-      await expect(explorerPanel).toHaveClass(/is-closed/);
+    await expect(explorerPanel).toHaveClass(/is-closed/);
     await expect(explorerBtn).not.toHaveClass(/is-active/);
 
     await explorerBtn.click();
-      await expect(explorerPanel).not.toHaveClass(/is-closed/);
+    await expect(explorerPanel).not.toHaveClass(/is-closed/);
     await expect(explorerBtn).toHaveClass(/is-active/);
+  });
+
+  test("narrow windows shrink side docks to keep the center at least 420 px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.goto("/");
+    await page.locator('.activity-btn[aria-label="Details"]').click();
+    await expect(page.locator(".grid-right")).not.toHaveClass(/is-closed/);
+
+    const width = (selector: string) =>
+      page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
+    await expect.poll(() => width(".grid-right")).toBeLessThan(320);
+    expect(await width(".grid-center")).toBeGreaterThanOrEqual(420);
+    expect(await width(".grid-left")).toBe(260);
+
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await expect.poll(() => width(".grid-right")).toBe(320);
   });
 
   test("Help opens responsively, docks at Bottom, and persists", async ({
@@ -82,9 +109,8 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     const searchBtn = page.locator('.activity-btn[aria-label="Search"]');
     await expect(searchBtn).toBeVisible();
 
-    // Open Settings via the gutter gear icon.
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    // Open Settings via the gutter gear's Manage menu.
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     await expect(dialog).toBeVisible();
 
@@ -96,8 +122,7 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await expect(searchBtn).toBeHidden();
 
     // Reopen settings and reset to defaults.
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     await dialog.getByText("Activity Bar", { exact: true }).click();
     await dialog.getByText("Reset to Defaults").click();
     await dialog.locator(".settings-dialog-close").click();
@@ -111,8 +136,7 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     await dialog.getByText("Activity Bar", { exact: true }).click();
 
@@ -132,8 +156,7 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     await dialog.getByText("Status Bar", { exact: true }).click();
 
@@ -143,6 +166,6 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await dialog.locator(".settings-dialog-close").click();
 
     const statusBar = page.locator(".status-bar");
-    await expect(statusBar.locator(".status-item")).toHaveCount(4);
+    await expect(statusBar.locator(".status-item")).toHaveCount(3);
   });
 });

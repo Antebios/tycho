@@ -272,11 +272,6 @@ export const settingsStore = {
     persist();
   },
 
-  setShowPathActionButtons(value: boolean) {
-    setState({ showPathActionButtons: value });
-    persist();
-  },
-
   setShowSplitCloseButton(value: boolean) {
     setState({ showSplitCloseButton: value });
     persist();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 async function installRegistryMock(page: Page) {
   await page.addInitScript(() => {
@@ -56,8 +57,7 @@ async function installRegistryMock(page: Page) {
 }
 
 async function openExtensionsSettings(page: Page) {
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByText("Extensions", { exact: true }).click();

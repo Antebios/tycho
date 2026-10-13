@@ -146,7 +146,8 @@ export function registerDefaultCommands(): void {
       id: "edit.copyPath",
       label: "Copy Path",
       category: "Edit",
-      when: () => pane()?.hasSelection() ?? false,
+      // With nothing selected, the pane copies its own folder.
+      when: () => pane() !== null,
       handler: () => pane()?.copyPath("absolute"),
     },
     {
@@ -244,6 +245,20 @@ export function registerDefaultCommands(): void {
       category: "View",
       keybinding: "Ctrl+J",
       handler: () => panelStore.toggleCollapse("bottom"),
+    },
+    {
+      id: "view.toggleTerminal",
+      label: "Toggle Terminal",
+      category: "View",
+      keybinding: "Ctrl+`",
+      handler: () => {
+        panelStore.toggleModule("tasks");
+        requestAnimationFrame(() =>
+          document
+            .querySelector<HTMLElement>(".xterm-helper-textarea")
+            ?.focus(),
+        );
+      },
     },
     {
       id: "view.toggleSplit",

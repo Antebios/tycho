@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * ADR-016: the Explorer sidebar renders whatever section catalog the platform
@@ -262,8 +263,7 @@ test.describe("Windows explorer sidebar", () => {
   }) => {
     await installWindowsMockTauri(page);
     await page.goto("/");
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
 
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: "Explorer", exact: true }).click();
@@ -316,8 +316,7 @@ test.describe("Windows explorer sidebar", () => {
       page.locator('.file-tree [data-tree-id^="section:"]').first(),
     ).toHaveAttribute("data-tree-id", "section:trash");
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     await dialog.getByRole("button", { name: "Explorer", exact: true }).click();
     await dialog.getByRole("button", { name: "Reset to Defaults" }).click();
     await expect(page.locator('[data-tree-id="section:recent"]')).toBeVisible();

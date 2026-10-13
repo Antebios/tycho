@@ -144,12 +144,6 @@ export interface SettingsSnapshot {
   viewModeByPath: Record<string, ViewMode>;
   /** Thumbnail view tile edge in CSS pixels, shared by every pane. */
   thumbnailSize: number;
-  /**
-   * Whether the "Copy Path" / "Edit Path" action buttons are shown next to
-   * the breadcrumb trail, in both the primary pane and any split panes.
-   * Defaults to on (matches the pre-existing primary-pane behavior).
-   */
-  showPathActionButtons: boolean;
   /** Shows the Tab actions ellipsis in both primary and secondary tab bars. */
   showTabActionsButton: boolean;
   /**
@@ -218,7 +212,7 @@ export interface SettingsSnapshot {
   workspaceToolbarConfig: WorkspaceToolbarConfig;
   /**
    * Individually toggleable status-bar segments (MVP2 Phase 5, §13).
-   * Missing keys default to visible (see `DEFAULT_STATUS_BAR_SEGMENTS`).
+   * Missing keys use `DEFAULT_STATUS_BAR_SEGMENTS`.
    */
   statusBarSegments: StatusBarSegmentVisibility;
   /**
@@ -249,7 +243,8 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   selection: true,
   sortView: true,
   activity: true,
-  git: true,
+  // Off until the MVP3 Git plugin provides real data.
+  git: false,
 };
 
 export const SETTINGS_STATE_VERSION = 21;
@@ -531,7 +526,6 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     contextMenu: createDefaultContextMenuSettings(),
     viewModeByPath: {},
     thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
-    showPathActionButtons: true,
     showTabActionsButton: true,
     showSplitCloseButton: false,
     restoreSplitWorkspace: true,
@@ -739,10 +733,6 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     typeof candidate.thumbnailSize === "number"
       ? clampThumbnailSize(candidate.thumbnailSize)
       : fallback.thumbnailSize;
-  const showPathActionButtons =
-    typeof candidate.showPathActionButtons === "boolean"
-      ? candidate.showPathActionButtons
-      : fallback.showPathActionButtons;
   const showTabActionsButton =
     typeof candidate.showTabActionsButton === "boolean"
       ? candidate.showTabActionsButton
@@ -824,7 +814,6 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     contextMenu,
     viewModeByPath,
     thumbnailSize,
-    showPathActionButtons,
     showTabActionsButton,
     showSplitCloseButton,
     restoreSplitWorkspace,

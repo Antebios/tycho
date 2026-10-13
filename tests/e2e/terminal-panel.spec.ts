@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 async function installTerminalMock(
   page: Page,
@@ -14,6 +15,7 @@ async function installTerminalMock(
     const invoke = async (command: string) => {
       if (command === "terminal_spawn") {
         terminalNumber += 1;
+        (window as any).__terminalSpawns = terminalNumber;
         return `terminal-${terminalNumber}`;
       }
       if (command === "terminal_snapshot") {
@@ -41,9 +43,26 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    // The bottom dock defaults to the Tasks (terminal) module, already
-    // visible without any extra navigation.
+    await page.keyboard.press("Control+Backquote");
     await expect(page.getByText("Terminal is only available in the desktop app.")).toBeVisible();
+  });
+
+  test("starts no shell until the Terminal is first shown, then Ctrl+` toggles it", async ({
+    page,
+  }) => {
+    await installTerminalMock(page);
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    await expect(page.locator(".grid-bottom")).toHaveClass(/is-closed/);
+    expect(await page.evaluate(() => (window as any).__terminalSpawns ?? 0)).toBe(0);
+
+    await page.keyboard.press("Control+Backquote");
+    await expect(page.getByRole("button", { name: "Close Terminal 1" })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__terminalSpawns)).toBe(1);
+
+    await page.keyboard.press("Control+Backquote");
+    await expect(page.locator(".grid-bottom")).toHaveClass(/is-closed/);
   });
 
   test("closes the Terminal panel after closing its final tab by default", async ({
@@ -51,6 +70,7 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
   }) => {
     await installTerminalMock(page);
     await page.goto("/");
+    await page.keyboard.press("Control+Backquote");
 
     await expect(page.getByRole("button", { name: "Close Terminal 1" })).toBeVisible();
     await page.getByRole("button", { name: "Close Terminal 1" }).click();
@@ -64,8 +84,7 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
     await installTerminalMock(page);
     await page.goto("/");
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const settingsDialog = page.locator(".settings-dialog");
     await settingsDialog.getByRole("button", { name: "Terminal" }).click();
     await settingsDialog
@@ -75,6 +94,7 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
       .uncheck();
     await settingsDialog.getByRole("button", { name: "Close settings" }).click();
 
+    await page.keyboard.press("Control+Backquote");
     await expect(page.getByRole("button", { name: "Close Terminal 1" })).toBeVisible();
     await page.getByRole("button", { name: "Close Terminal 1" }).click();
 

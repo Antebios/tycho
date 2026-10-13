@@ -60,8 +60,17 @@ import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
 import {
   buildCopyPathText,
+  trimTrailingSeparator,
   type CopyPathVariant,
 } from "../../utils/copyPathHelpers";
+import {
+  copyPathSuccessMessage,
+  copyTextWithToast,
+} from "../../utils/pathClipboard";
+import {
+  PathRowContextMenu,
+  type PathRowMenuTarget,
+} from "./PathRowContextMenu";
 import {
   createListerTreeItems,
   type ListerTreeItem,
@@ -296,8 +305,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
-  const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
-    "idle",
+  const [pathRowMenu, setPathRowMenu] = createSignal<PathRowMenuTarget | null>(
+    null,
   );
   const [tabContextMenu, setTabContextMenu] = createSignal<{
     x: number;
@@ -344,8 +353,6 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     width: number;
   } | null>(null);
   const tabRefs: Record<string, HTMLButtonElement> = {};
-
-  let copyStateTimeout: number | undefined;
 
   const currentPath = () => paneStore.state.secondaryPath ?? "";
 
@@ -448,7 +455,13 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     }
 
     const startedOnRow = target.closest("[data-file-entry]") !== null;
-    if (!startedOnRow) event.preventDefault();
+    if (!startedOnRow) {
+      event.preventDefault();
+      // preventDefault suppresses mousedown, so take focus here instead.
+      paneStore.setFocusedPane("secondary");
+      typeAheadState.reset();
+      containerRef?.focus({ preventScroll: true });
+    }
     window.getSelection()?.removeAllRanges();
     startMarqueeSelection({
       event,
@@ -1213,42 +1226,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     if (path) loadDirectory(path, "background");
   };
 
-  const setCopyFeedback = (next: "idle" | "copied" | "error") => {
-    setCopyState(next);
-    if (copyStateTimeout !== undefined) {
-      window.clearTimeout(copyStateTimeout);
-    }
-    if (next !== "idle") {
-      copyStateTimeout = window.setTimeout(() => setCopyState("idle"), 1400);
-    }
-  };
-
-  const copyPathToClipboard = async () => {
-    const path = currentPath();
-    if (!path) return;
-
-    try {
-      await writeTextToClipboard(path);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
-  };
-
-  const writeTextToClipboard = async (text: string) => {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return;
-    }
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    document.execCommand("copy");
-    document.body.removeChild(textarea);
-  };
+  const copyTextToClipboard = (text: string) =>
+    void copyTextWithToast(text, copyPathSuccessMessage(text));
 
   // Copy Path / Copy Relative Path / Copy as Name for the row that opened
   // the tab-strip context menu (§16). Secondary pane doesn't support
@@ -1262,17 +1241,10 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     const entries = selected.length > 0 ? selected : [current.entry];
     const text = buildCopyPathText(entries, variant, currentPath());
     if (!text) return;
-
-    try {
-      await writeTextToClipboard(text);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
+    copyTextToClipboard(text);
   };
 
-  const enterPathEditMode = () => {
-    const path = currentPath();
+  const enterPathEditMode = (path: string = currentPath()) => {
     if (!path) return;
     setPathDraft(path);
     setIsPathEditMode(true);
@@ -1294,7 +1266,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     const target = event.target as HTMLElement;
     if (
       target.closest(".file-list-breadcrumb-segment") ||
-      target.closest(".file-list-breadcrumb-action") ||
+      target.closest(".file-list-breadcrumb-copy") ||
       target.closest(".file-list-breadcrumb-input") ||
       target.closest(".pane-nav-buttons") ||
       target.closest(".viewmode-selector")
@@ -1302,6 +1274,29 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       return;
     }
     enterPathEditMode();
+  };
+
+  const handleBreadcrumbContextMenu = (event: MouseEvent) => {
+    const target = event.target as HTMLElement;
+    // The edit field keeps the native text menu for cut/paste.
+    if (target.closest(".file-list-breadcrumb-input")) return;
+    const segments = breadcrumbSegments();
+    const crumb = target.closest<HTMLElement>("[data-crumb-index]");
+    const segment =
+      segments[crumb ? Number(crumb.dataset.crumbIndex) : segments.length - 1];
+    if (!segment) return;
+    event.preventDefault();
+    event.stopPropagation();
+    paneStore.setFocusedPane("secondary");
+    setTabContextMenu(null);
+    setTabStripContextMenu(null);
+    setBackgroundContextMenu(null);
+    setPathRowMenu({
+      x: event.clientX,
+      y: event.clientY,
+      path: crumb ? trimTrailingSeparator(segment.path) : currentPath(),
+      name: segment.label,
+    });
   };
 
   let breadcrumbInputRef: HTMLInputElement | undefined;
@@ -1398,6 +1393,20 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
    * stop here so they cannot bubble into FileListView's primary-pane handler.
    */
   const handleContainerKeyDown = (e: KeyboardEvent) => {
+    // Ctrl+L: path edit for this pane; stop it reaching the primary pane's handler.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      e.stopPropagation();
+      paneStore.setFocusedPane("secondary");
+      if (isPathEditMode() && breadcrumbInputRef) {
+        breadcrumbInputRef.focus();
+        breadcrumbInputRef.select();
+        return;
+      }
+      enterPathEditMode();
+      return;
+    }
+
     if ((e.target as HTMLElement).tagName === "INPUT") return;
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
@@ -2103,6 +2112,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           class="file-list-breadcrumb"
           aria-label="Split pane current directory path"
           onClick={handleBreadcrumbAreaClick}
+          onContextMenu={handleBreadcrumbContextMenu}
         >
           <div
             class="pane-nav-buttons"
@@ -2181,6 +2191,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                         type="button"
                         class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
                         disabled={isLast()}
+                        data-crumb-index={index()}
                         onClick={() => handleBreadcrumbClick(segment.path)}
                         title={segment.path}
                         aria-label={`Navigate to ${segment.path}`}
@@ -2199,6 +2210,15 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                   );
                 }}
               </For>
+              <button
+                type="button"
+                class="file-list-breadcrumb-copy"
+                title="Copy Path"
+                aria-label="Copy Path"
+                onClick={() => copyTextToClipboard(currentPath())}
+              >
+                <ProductIcon icon="copy" />
+              </button>
             </div>
           </Show>
 
@@ -2230,31 +2250,6 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             />
           </Show>
 
-          <Show when={settingsStore.state.showPathActionButtons}>
-            <div class="file-list-breadcrumb-actions">
-              <button
-                type="button"
-                class="file-list-breadcrumb-action"
-                onClick={() => void copyPathToClipboard()}
-                title="Copy full path"
-              >
-                {copyState() === "copied"
-                  ? "Copied"
-                  : copyState() === "error"
-                    ? "Copy failed"
-                    : "Copy Path"}
-              </button>
-              <button
-                type="button"
-                class="file-list-breadcrumb-action"
-                onClick={enterPathEditMode}
-                title="Edit full path"
-              >
-                Edit Path
-              </button>
-            </div>
-          </Show>
-
           <Show when={settingsStore.state.showSplitCloseButton}>
             <button
               type="button"
@@ -2266,6 +2261,16 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             </button>
           </Show>
         </nav>
+      </Show>
+      <Show when={pathRowMenu()}>
+        {(target) => (
+          <PathRowContextMenu
+            target={target()}
+            onCopy={copyTextToClipboard}
+            onEditPath={(path) => enterPathEditMode(path)}
+            onDismiss={() => setPathRowMenu(null)}
+          />
+        )}
       </Show>
 
       <Show when={state.isLoading}>

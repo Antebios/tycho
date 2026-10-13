@@ -2811,51 +2811,21 @@ html[data-density="spacious"] {
   }
 }
 
-/* Settings popover (ActivityBar Settings button) */
-.settings-popover {
-  min-width: 260px;
-  padding: 10px;
-  gap: 8px;
+/* Manage menu (Activity Bar gear): opens beside the gear and grows upward. */
+.dropdown-menu.manage-menu {
+  position: fixed;
+  top: auto;
+  z-index: 9999;
+  width: 280px;
 }
 
-.settings-popover-title {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--dpu-text-dim, var(--on-surface));
-  padding: 0 2px 4px;
-  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+.dropdown-menu.manage-menu:focus {
+  outline: none;
 }
 
-.settings-popover-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--on-surface);
-  cursor: pointer;
-  padding: 4px 2px;
-}
-
-.settings-popover-item input[type="checkbox"] {
-  cursor: pointer;
-}
-
-.settings-popover-more {
-  margin-top: 4px;
-  padding: 6px 2px 2px;
-  border: none;
-  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
-  background: transparent;
-  color: var(--primary);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.settings-popover-more:hover {
-  text-decoration: underline;
+.dropdown-menu-item[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Settings dialog (MVP2 Phase 0 shell) */

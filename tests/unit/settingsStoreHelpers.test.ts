@@ -78,7 +78,6 @@ describe("createDefaultSettingsSnapshot", () => {
       },
       viewModeByPath: {},
       thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
-      showPathActionButtons: true,
       showTabActionsButton: true,
       showSplitCloseButton: false,
       restoreSplitWorkspace: true,
@@ -115,8 +114,9 @@ describe("createDefaultSettingsSnapshot", () => {
           "preview",
           "tasks",
           "history",
+          "help",
         ],
-        hidden: [],
+        hidden: ["git"],
         icons: {},
       },
       mainToolbarConfig: {
@@ -143,7 +143,7 @@ describe("createDefaultSettingsSnapshot", () => {
         selection: true,
         sortView: true,
         activity: true,
-        git: true,
+        git: false,
       },
       fileListColumns: ["name", "type", "modified", "size"],
     });
@@ -566,7 +566,6 @@ describe("normalizeSettingsSnapshot", () => {
         "/home/tree": "tree",
       },
       thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
-      showPathActionButtons: true,
       showTabActionsButton: true,
       showSplitCloseButton: false,
       restoreSplitWorkspace: true,
@@ -590,8 +589,9 @@ describe("normalizeSettingsSnapshot", () => {
           "preview",
           "tasks",
           "history",
+          "help",
         ],
-        hidden: [],
+        hidden: ["git"],
         icons: {},
       },
       mainToolbarConfig: createDefaultSettingsSnapshot().mainToolbarConfig,
@@ -600,7 +600,7 @@ describe("normalizeSettingsSnapshot", () => {
         selection: true,
         sortView: true,
         activity: true,
-        git: true,
+        git: false,
       },
       fileListColumns: ["name", "type", "modified", "size"],
     });
@@ -609,6 +609,15 @@ describe("normalizeSettingsSnapshot", () => {
   it("ignores a non-object viewModeByPath", () => {
     const result = normalizeSettingsSnapshot({ viewModeByPath: ["nope"] });
     expect(result.viewModeByPath).toEqual({});
+  });
+
+  it("drops the retired showPathActionButtons setting from stored snapshots", () => {
+    const result = normalizeSettingsSnapshot({
+      showPathActionButtons: false,
+      showSplitCloseButton: true,
+    });
+    expect(result).not.toHaveProperty("showPathActionButtons");
+    expect(result.showSplitCloseButton).toBe(true);
   });
 
   it("normalizes split-pane feedback preferences", () => {
@@ -721,8 +730,9 @@ describe("normalizeSettingsSnapshot", () => {
         "preview",
         "tasks",
         "history",
+        "help",
       ],
-      hidden: [],
+      hidden: ["git"],
       icons: {},
     });
   });
@@ -743,6 +753,7 @@ describe("normalizeSettingsSnapshot", () => {
       "preview",
       "tasks",
       "history",
+      "help",
     ]);
     expect(result.activityBarConfig.hidden).toEqual(["search"]);
     expect(result.activityBarConfig.icons).toEqual({ search: "star-full" });
@@ -754,7 +765,7 @@ describe("normalizeSettingsSnapshot", () => {
       selection: true,
       sortView: true,
       activity: true,
-      git: true,
+      git: false,
     });
   });
 
@@ -766,8 +777,15 @@ describe("normalizeSettingsSnapshot", () => {
       selection: false,
       sortView: true,
       activity: true,
-      git: true,
+      git: false,
     });
+  });
+
+  it("keeps a stored Git segment choice", () => {
+    const result = normalizeSettingsSnapshot({
+      statusBarSegments: { git: true },
+    });
+    expect(result.statusBarSegments.git).toBe(true);
   });
 });
 

@@ -37,14 +37,20 @@ At launch, Tycho briefly shows a compact loading window before the main file
 manager is ready. It closes automatically once the main window appears; no
 action is required.
 
+The first time, the main window opens centered at about 80% of your screen.
+After that, Tycho reopens at the size and position you left it, maximized if
+it was maximized. If that position is on a monitor that is no longer
+connected, it opens centered on a connected one instead.
+
 ### Your first two minutes
 
-1. The window opens on a file lister showing your starting directory.
+1. The window opens on a file lister showing your starting directory, with
+   the Explorer on the left.
 2. Press `Ctrl+Shift+P` to open the Command Palette — this is the fastest way to
    discover everything Tycho can do.
 3. Press `Ctrl+B` to show or hide the primary side bar.
-4. Press `Ctrl+J` to show or hide the bottom panel, which is where the terminal
-   lives.
+4. Press `` Ctrl+` `` to open the terminal, or `Ctrl+J` to show or hide the
+   bottom panel it lives in. Both start closed.
 
 ---
 
@@ -57,10 +63,10 @@ hidden, and most can be rearranged.
 | --- | --- |
 | **Title bar** | Window controls, menu bar, and the active profile switcher |
 | **Activity bar** | Icons that show a module in its dock; select an active icon again to hide its panel |
-| **Primary side bar** | Explorer sections — Home, Favorites, Tree, Recent |
+| **Primary side bar** | Explorer and Search; the Explorer has sections — Home, Favorites, Tree, Recent |
 | **Center** | The file lister (or two of them in split view) |
-| **Secondary side bar** | A second dock for modules such as metadata or preview |
-| **Bottom panel** | Terminal and other bottom-docked modules, shown as tabs |
+| **Secondary side bar** | Details, Preview, and Help; collapsed until you open one |
+| **Bottom panel** | Terminal and Activity History, shown as tabs; collapsed until you open one |
 | **Status bar** | Selection counts, item counts, and other configurable segments |
 
 ### Dialogs and transient surfaces
@@ -84,12 +90,21 @@ leaving the workspace. Help starts in the Secondary side bar and can be moved
 to Primary or Bottom like other modules. **Help → User Manual** remains
 available when you want the full dialog instead.
 
+### The Manage menu
+
+The gear at the bottom of the Activity bar opens the **Manage** menu:
+**Command Palette…**, **Settings**, **Keyboard Shortcuts**, **Extensions**,
+**Themes…** (Settings → Appearance), and **Manage Profiles…**. Use the arrow
+keys, `Home`, and `End` to move, `Enter` or `Space` to choose, and `Escape` to
+close it and return to the gear. `Ctrl+,` still opens Settings directly.
+
 ### Panel shortcuts
 
 | Action | Shortcut |
 | --- | --- |
 | Toggle Primary Side Bar | `Ctrl+B` |
 | Toggle Panel (bottom) | `Ctrl+J` |
+| Toggle Terminal | `` Ctrl+` `` |
 | Toggle Secondary Side Bar | Command Palette |
 | Toggle Split Pane | Command Palette |
 
@@ -132,6 +147,17 @@ source** to pause visible following until you expand that section. Turn
 **Scroll highlighted directory into the visible tree area** off to keep the
 Explorer viewport stationary while Tycho continues updating the highlighted
 directory node.
+
+### The path row
+
+Each pane shows its folder as a breadcrumb; click a crumb to go there. To type
+a path, click the empty part of the breadcrumb or press `Ctrl+L` in either
+pane. The field opens with the whole path selected: `Enter` goes there,
+`Escape` or clicking away cancels, and `Ctrl+C` copies the path.
+
+Right-click the breadcrumb, or a single crumb, for **Copy Path**, **Copy as
+Name**, and **Edit Path** for that folder. Hovering the path row also shows a
+copy button at its right end.
 
 ### Type-ahead find
 
@@ -431,6 +457,10 @@ Three variants, all in the Command Palette and the context menu:
 - **Copy Relative Path** — relative to the current directory
 - **Copy as Name** — the file name only
 
+**Edit → Copy Path** with nothing selected copies the focused pane's folder.
+To copy a folder from the path row, see [The path row](#the-path-row). Every
+copy shows a notification confirming what was copied, or that it failed.
+
 ### When names collide
 
 If a transfer would overwrite something, Tycho shows a conflict dialog instead of
@@ -556,8 +586,10 @@ including filters such as modified-date range.
 
 ## Terminal
 
-Tycho embeds a real terminal in the bottom panel. **New Terminal** opens one.
-`Ctrl+J` shows and hides the panel.
+Tycho embeds a real terminal in the bottom panel. `` Ctrl+` `` shows and
+focuses it, or hides it when it is already showing; **New Terminal** opens
+another. `Ctrl+J` shows and hides the whole bottom panel. No shell starts until
+you first open the Terminal.
 
 On Windows, the built-in terminal profiles are PowerShell and Command Prompt.
 On macOS and Linux, Tycho uses the platform's default shell. You can add and
@@ -752,10 +784,14 @@ integrations and approve only code you trust.
 
 ## Customizing the Layout
 
-- **Activity bar** — hide, reorder, and change the icon for each entry.
+- **Activity bar** — hide, reorder, and change the icon for each entry. The
+  Git entry and the Git status-bar segment are hidden by default until Git
+  support ships; you can turn them on here and under **Status bar**.
 - **Explorer** — show, hide, and reorder platform sections.
 - **Status bar** — choose which segments appear.
 - **Module docking** — move any module between the left, right, and bottom docks.
+  In a narrow window, Tycho narrows the side bars, and then hides them, so the
+  file lister keeps at least 420 px; widen the window to get them back.
 - **Density** — Compact, Comfortable, or Spacious.
 - **File Operations** — activity-history retention and remembered Open With
   choices for the active profile.
@@ -941,6 +977,7 @@ Retention is configurable.
 | --- | --- |
 | `Ctrl+B` | Toggle Primary Side Bar |
 | `Ctrl+J` | Toggle Panel |
+| `` Ctrl+` `` | Toggle Terminal |
 | `Ctrl+Shift+P` | Show All Commands |
 | `Ctrl+,` | Open Settings |
 
@@ -948,6 +985,7 @@ Retention is configurable.
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+L` | Edit the focused pane's path |
 | `Ctrl+Alt+<key>` | Jump to hotlist favorite |
 | Type while hovering a pane | Type-ahead find |
 

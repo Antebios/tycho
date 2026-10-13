@@ -34,6 +34,7 @@ mod thumbnails;
 pub mod toolbar_contracts;
 mod toolbar_execution;
 mod vsix;
+mod window_geometry;
 use directory_watcher::DirectoryWatcherState;
 use platform_theme::PlatformThemeWatcherState;
 use terminal::{
@@ -2944,6 +2945,7 @@ fn finish_startup_splash(app: tauri::AppHandle) -> Result<(), String> {
     main_window
         .show()
         .map_err(|error| format!("Could not show the main application window: {error}"))?;
+    window_geometry::apply_pending_maximize(&main_window.as_ref().window());
 
     if let Some(splash_window) = app.get_webview_window("splashscreen") {
         splash_window
@@ -2988,8 +2990,13 @@ pub fn run() {
         .manage(toolbar_execution::ToolbarExecutionState::default())
         .manage(linux_actions::LinuxActionState::default())
         .manage(thumbnails::ThumbnailState::default())
+        .manage(window_geometry::WindowGeometryState::default())
+        .on_window_event(window_geometry::handle_window_event)
         .setup(|app| {
             diagnostics::install_panic_hook();
+            if let Some(main_window) = app.get_webview_window(window_geometry::MAIN_WINDOW_LABEL) {
+                window_geometry::restore(&main_window.as_ref().window());
+            }
             sidebar_locations::initialize_observer(app.handle());
             schedule_startup_splash_failsafe(app.handle().clone());
             Ok(())

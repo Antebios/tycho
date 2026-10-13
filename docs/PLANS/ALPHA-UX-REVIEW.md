@@ -1,7 +1,9 @@
 # Alpha UX Review
 
-> **Workstream status:** DESIGN-ONLY — RENDER SERIES COMPLETE ON WINDOWS;
-> R5 AND R21 ADOPTED; LINUX REVIEW AND REMAINING ADOPTION DECISIONS PENDING
+> **Workstream status:** RENDER SERIES COMPLETE ON WINDOWS; ALL P0
+> RECOMMENDATIONS (R1–R6, R21) ADOPTED WITH GROUP PLANS; PATH ROW AND MANAGE
+> MENU ACCEPTED AND FIRST-RUN DEFAULTS IMPLEMENTED ON WINDOWS; TWO P0 GROUPS,
+> LINUX REVIEW, AND P1/P2 ADOPTION DECISIONS PENDING
 >
 > Drafted October 12, 2026 on Windows 11 from commit `433d9cc` on
 > `feature/cleanup-ux`; adoption decisions began October 13. This workstream
@@ -114,12 +116,12 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 
 | ID | Recommendation | Priority | Size | Findings | ADR or doc impact | Render | Decision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Window geometry: first run uses about 80% of the monitor work area, centered; persist size, position, and maximized state; minimum about 720 × 480; collapse side docks when the center would fall below about 420 px. | P0 | M | F1 | [DEVELOPMENT-TOOLS](../DEVELOPMENT-TOOLS.md) if a window-state plugin is chosen | 01 | — |
-| R2 | VS Code docking defaults: Explorer and Search in the left Primary dock (260 px); Details, Preview, and Help in the right Secondary dock, collapsed; Terminal and Activity History in the bottom dock, collapsed. The terminal starts only when first opened; add `` Ctrl+` `` beside `Ctrl+J`. | P0 | M | F2, F3, F4 | Panel-state default change; [USER-MANUAL](../USER-MANUAL.md) | 01, 02 | — |
-| R3 | Hide unfinished surfaces by default — the Git module and Git status segment — until the MVP3 Git plugin exists. | P0 | S | F5 | None | 01, 02 | — |
-| R4 | Menus show unavailable items greyed out with shortcut hints. Populate **Go**: Back, Forward, Up, Home, Go to Path, Go to Anything, Recent ▸, Favorites ▸. | P0 | S | F6 | Aligns code with [MVP2 §1](../MVP2/README.md) | 02, 03 | — |
-| R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons) |
-| R6 | Keyboard basics: Enter opens files; Backspace and Alt+↑ go to the parent; Alt+←/→ move through history; PageUp/PageDown move the cursor (Shift extends); Ctrl+Arrow moves the cursor without selecting and Ctrl+Space toggles; the cursor outline differs from the selection fill; Ctrl+Tab follows the focused pane; both panes support Shift range keys. | P0 | M | F8 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) shortcut tables | 04 | — |
+| R1 | Window geometry: first run uses about 80% of the monitor work area, centered; persist size, position, and maximized state; minimum about 720 × 480; collapse side docks when the center would fall below about 420 px. | P0 | M | F1 | [DEVELOPMENT-TOOLS](../DEVELOPMENT-TOOLS.md) if a window-state plugin is chosen | 01 | **Adopted** October 13 — [plan](FIRST-RUN-DEFAULTS.md) |
+| R2 | VS Code docking defaults: Explorer and Search in the left Primary dock (260 px); Details, Preview, and Help in the right Secondary dock, collapsed; Terminal and Activity History in the bottom dock, collapsed. The terminal starts only when first opened; add `` Ctrl+` `` beside `Ctrl+J`. | P0 | M | F2, F3, F4 | Panel-state default change; [USER-MANUAL](../USER-MANUAL.md) | 01, 02 | **Adopted** October 13 — [plan](FIRST-RUN-DEFAULTS.md) |
+| R3 | Hide unfinished surfaces by default — the Git module and Git status segment — until the MVP3 Git plugin exists. | P0 | S | F5 | None | 01, 02 | **Adopted** October 13 — [plan](FIRST-RUN-DEFAULTS.md) |
+| R4 | Menus show unavailable items greyed out with shortcut hints. Populate **Go**: Back, Forward, Up, Home, Go to Path, Go to Anything, Recent ▸, Favorites ▸. | P0 | S | F6 | Aligns code with [MVP2 §1](../MVP2/README.md) | 02, 03 | **Adopted** October 13 — [plan](MENU-AVAILABILITY-AND-GO.md) |
+| R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
+| R6 | Keyboard basics: Enter opens files; Backspace and Alt+↑ go to the parent; Alt+←/→ move through history; PageUp/PageDown move the cursor (Shift extends); Ctrl+Arrow moves the cursor without selecting and Ctrl+Space toggles; the cursor outline differs from the selection fill; Ctrl+Tab follows the focused pane; both panes support Shift range keys. | P0 | M | F8 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) shortcut tables | 04 | **Adopted** October 13 — [plan](KEYBOARD-BASICS.md) |
 | R7 | Remove the workspace display toolbar row by default. Layout, Control Visibility, Density, and New-tab Organization move into a title-bar Layout popover and the View menu; Split becomes a segmented control at the end of the main toolbar. | P1 | M | F3 | Amends ADR-023 in [DECISIONS](../DECISIONS.md) | 02 | — |
 | R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists Favorites and groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. A focused terminal keeps `Ctrl+P`. | P1 | L | F6, F9 | New ADR for the quick-open contract | 03 | — |
 | R9 | Dual-pane commands: **Copy To…** and **Move To…** (destination prefilled with the other pane's folder, existing conflict policy), Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane. Each pane footer shows items, selection size, and free space; the status bar becomes global (operations, notifications, profile) and hides selection/sort segments by default. | P1 | M | F12 | [ARCHITECTURE](../ARCHITECTURE.md) for a free-space query | 04 | — |
@@ -134,7 +136,7 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R18 | Quick Look (Space in the VS Code keymap, F3 in Commander), a reserved row slot for Git decorations, and file nesting/compact folders. Slot: MVP3 Preview and Git plugins, MVP4. | P2 | L | — | MVP3 plugin scope | — | — |
 | R19 | Group Activity Bar icons by dock (Primary, Secondary, Bottom) so users learn where a module opens. Slot: MVP4 Explorer UX redesign. | P2 | S | F2 | None | 02 | — |
 | R20 | Converge FileListView and SplitPaneView keyboard and path-row handling into one pane controller before Commander work. Prerequisite for R6, R9, and R15. | P2 | L | F8 | ARCHITECTURE | — | — |
-| R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu) |
+| R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
 
 ## Adopted Designs
 
@@ -176,12 +178,12 @@ default widths they wrap to two lines (F7).
   drift.
 - **Stored profiles:** settings normalization rebuilds the snapshot field by
   field, so a stored `showPathActionButtons` value is dropped on load and no
-  migration is needed. Bumping `SETTINGS_STATE_VERSION` (now 21) is optional:
-  earlier settings changes bumped it, but older builds reset any newer
-  version to defaults. Decide in the group plan; a bump also updates the
-  schema line in [ARCHITECTURE](../ARCHITECTURE.md#L404).
-- **Optional:** a copy icon at the right end of the path field that appears
-  only on hover or keyboard focus ([Open Question 6](#open-questions)).
+  migration is needed. `SETTINGS_STATE_VERSION` stays at 21 (owner,
+  October 13): older builds reset any newer version to defaults, so a bump
+  would only cost downgrades.
+- **Copy icon:** a copy icon at the right end of the path row that appears
+  only on hover or keyboard focus (owner, October 13;
+  [Open Question 6](#open-questions)).
 
 ### R21: Manage Menu
 
@@ -232,8 +234,9 @@ The existing commands are registered in
   submenu arrow, about 280 px wide;
   [DropdownMenu.tsx](../../src/mainview/components/DropdownMenu.tsx) already
   handles submenu keyboard navigation.
-- Placement: the gear stays above the profile switcher or moves to the very
-  bottom, as in VS Code ([Open Question 5](#open-questions)).
+- Placement: the gear moves to the very bottom of the Activity Bar, below
+  the profile switcher, as in VS Code (owner, October 13;
+  [Open Question 5](#open-questions)).
 
 ### Group Impact: Path Row And Manage Menu
 
@@ -393,12 +396,21 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 - [ ] The owner fills the **Decision** column for every recommendation.
   - [x] October 13: R5, revised to remove the buttons and their setting, and
         the new R21 Manage menu; see [Adopted Designs](#adopted-designs).
+  - [x] October 13: the remaining P0 items R1, R2, R3, R4, and R6.
+  - [ ] P1 and P2 items.
 - [ ] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
       change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
       new ADRs for R8 and R15) before any code changes.
-  - [ ] Path Row And Manage Menu (R5 + R21): write its plan from the
-        [work order](#group-work-order-path-row-and-manage-menu); no ADR
+  - [x] [Path Row And Manage Menu](PATH-ROW-AND-MANAGE-MENU.md) (R5 + R21);
+        no ADR change. Implemented and accepted on Windows October 13.
+  - [x] [First-Run Defaults](FIRST-RUN-DEFAULTS.md) (R1 + R2 + R3); no ADR
+        change. Implemented on Windows October 13; manual pass pending.
+  - [x] [Keyboard Basics](KEYBOARD-BASICS.md) (R6); no ADR change.
+  - [x] [Menu Availability And Go](MENU-AVAILABILITY-AND-GO.md) (R4); no ADR
         change.
+  - P0 implementation order: Path Row And Manage Menu, First-Run Defaults,
+    Keyboard Basics, then Menu Availability And Go, which needs the pane
+    navigation commands Keyboard Basics adds.
 - [ ] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
       has a decision and adopted groups have their own plans.
 
@@ -426,12 +438,10 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 4. **No-admin distribution.** Ship the per-user NSIS installer (Tauri's
    current-user default) and/or a portable archive; the per-machine MSI needs
    administrator rights.
-5. **Manage menu placement.** Keep the gear above the gutter profile switcher
-   (today's order) or move it to the very bottom, as in VS Code. Recommended:
-   VS Code order, so the gear is always the last Activity Bar icon.
-6. **Path-field copy icon.** Show a copy icon at the right end of the path
-   field on hover or keyboard focus, or omit it for zero extra chrome. The 02
-   render shows it faintly for review. Recommended: hover or focus only.
+5. **Manage menu placement.** *Resolved October 13:* VS Code order — the
+   gear is the last Activity Bar icon, below the profile switcher.
+6. **Path-field copy icon.** *Resolved October 13:* show it on hover or
+   keyboard focus only.
 
 ## Documentation Debt Found During Review
 

@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 async function openAppearanceSettings(page: Page) {
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
   await dialog.getByText("Appearance", { exact: true }).click();
@@ -21,8 +21,7 @@ test.describe("Settings navigation", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     const closeButton = dialog.getByRole("button", {
       name: "Close settings",
@@ -47,8 +46,7 @@ test.describe("Settings navigation", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     const categories = dialog.locator(".settings-dialog-categories");
     await expect(dialog).toBeVisible();
@@ -88,8 +86,7 @@ test.describe("Settings navigation", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     const categories = dialog.locator(".settings-dialog-categories");
     await expect(dialog).toBeVisible();
@@ -120,8 +117,7 @@ test.describe("Settings navigation", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
 
     await dialog.getByRole("button", { name: "Context Menu" }).click();
@@ -144,8 +140,7 @@ test.describe("Settings navigation", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     await dialog.evaluate((element) => {
       element.style.width = "900px";
@@ -232,8 +227,7 @@ test.describe("Appearance themes", () => {
     expect(resizedBox?.height).toBeGreaterThan(initialBox.height + 20);
 
     await dialog.getByRole("button", { name: "Close settings" }).click();
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const reopenedBox = await dialog.boundingBox();
     expect(reopenedBox?.width).toBeGreaterThan(initialBox.width + 40);
     expect(reopenedBox?.height).toBeGreaterThan(initialBox.height + 20);
@@ -252,8 +246,7 @@ test.describe("Appearance themes", () => {
     expect(movedBox?.y).toBeGreaterThan(reopenedBox!.y + 30);
 
     await dialog.getByRole("button", { name: "Close settings" }).click();
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const repositionedBox = await dialog.boundingBox();
     expect(repositionedBox?.x).toBeGreaterThan(reopenedBox!.x + 60);
     expect(repositionedBox?.y).toBeGreaterThan(reopenedBox!.y + 30);

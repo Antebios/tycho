@@ -19,9 +19,13 @@
   [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md) — findings, ranked
   recommendations, and the static render series
   [12-Alpha-UX-Review](../renderings/12-Alpha-UX-Review/). It changes no
-  application code. On October 13 the owner adopted R5 (revised) and the new
-  R21 Manage menu as the first group, Path Row And Manage Menu; the other
-  recommendations await decisions.
+  application code. On October 13 the owner adopted every P0 recommendation
+  (R1–R6, R21) as four group plans. The first,
+  [Path Row And Manage Menu](../PLANS/PATH-ROW-AND-MANAGE-MENU.md), is
+  implemented and accepted on Windows; the second,
+  [First-Run Defaults](../PLANS/FIRST-RUN-DEFAULTS.md) (R1–R3), is
+  implemented on Windows with its manual desktop pass pending; Keyboard
+  Basics and Menu Availability And Go are planned but not started.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -85,7 +89,10 @@ consolidation.
 9. **Omarchy theme sync:** live dark/light switching, an open follow-up since
    July (MVP2 Phase 8 in [STATUS](../STATUS.md)); confirm or close it.
 10. **Alpha UX Review:**
-    [Phase E](../PLANS/ALPHA-UX-REVIEW.md#phase-e-linux-review).
+    [Phase E](../PLANS/ALPHA-UX-REVIEW.md#phase-e-linux-review), then the
+    [Path Row And Manage Menu Linux checklist](../PLANS/PATH-ROW-AND-MANAGE-MENU.md#linux-verification-checklist),
+    and the Linux rows of
+    [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry).
 
 Record each result in [STATUS](../STATUS.md) and in the owning plan or
 checklist.
@@ -100,6 +107,8 @@ checklist.
 | External filesystem refresh | Native smoke open | Native smoke open | Native smoke open | [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh) |
 | Saved tab groups | Accepted October 6 | Not run | Not run | [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups) |
 | Thumbnail view | Accepted October 12 | Not run | Not run | [STATUS](../STATUS.md) |
+| Path Row And Manage Menu | Accepted October 13 | Pending | Not run | [Path Row And Manage Menu](../PLANS/PATH-ROW-AND-MANAGE-MENU.md) |
+| First-Run Defaults (window geometry, docking) | Implemented; manual pass open | Not run | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |
@@ -116,10 +125,9 @@ and Linux results never substitute for it.
 
 These predate the current work; do not treat them as regressions:
 
-- four `settingsStoreHelpers` expectations missing the `help` Activity Bar
-  module;
 - the `packagedLuaStore` and `personalLuaStore` suites failing at Solid
-  `createStore` import;
+  `createStore` import (the four stale `settingsStoreHelpers` `help`
+  expectations were fixed October 13);
 - the `lua_host_protocol` process-run test and an unused import in
   `tests/lua_host_supervisor.rs`;
 - an occasional `metadata-panel-columns` folder-size timing flake in the full

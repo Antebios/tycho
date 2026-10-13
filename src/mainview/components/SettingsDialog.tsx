@@ -1022,18 +1022,6 @@ export function SettingsDialog(): JSX.Element | null {
                     <label class="settings-dialog-checkbox">
                       <input
                         type="checkbox"
-                        checked={settingsStore.state.showPathActionButtons}
-                        onChange={(e) =>
-                          settingsStore.setShowPathActionButtons(
-                            e.currentTarget.checked,
-                          )
-                        }
-                      />
-                      Show copy/edit path action buttons
-                    </label>
-                    <label class="settings-dialog-checkbox">
-                      <input
-                        type="checkbox"
                         checked={settingsStore.state.showSplitCloseButton}
                         onChange={(e) =>
                           settingsStore.setShowSplitCloseButton(

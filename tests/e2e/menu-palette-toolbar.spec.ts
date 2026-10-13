@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   test("missing current-platform executable mappings stay visible but unavailable", async ({
@@ -257,11 +258,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
 
   test("Settings contextual Help follows the active category", async ({ page }) => {
     await page.goto("/");
-    await page
-      .getByRole("navigation", { name: "Activity" })
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
-    await page.getByRole("button", { name: "More settings…", exact: true }).click();
+    await openSettings(page);
 
     const settings = page.getByRole("dialog", { name: "Settings" });
     const helpButton = settings.getByRole("button", {
@@ -571,11 +568,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   }) => {
     await page.goto("/");
 
-    await page
-      .getByRole("navigation", { name: "Activity" })
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
-    await page.getByRole("button", { name: "More settings…", exact: true }).click();
+    await openSettings(page);
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
     await settings.getByRole("button", { name: "Main Toolbar" }).click();

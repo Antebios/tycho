@@ -45,6 +45,7 @@ import { workspaceStore } from "../state/workspaceStore";
 import { buildHotkeyFromKey } from "../utils/explorerFavoritesHelpers";
 import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
 import { isTauriRuntime } from "../utils/tauri";
+import { fitSideDockWidths } from "../state/panelStoreHelpers";
 import type {
   ModuleDock,
   ModuleId,
@@ -52,6 +53,8 @@ import type {
   ViewId,
 } from "../state/panelStore";
 import type { PersonalLuaNotificationEvent } from "../../types/tauri.types";
+
+const ACTIVITY_BAR_WIDTH = 48;
 
 const moduleTitles: Record<ModuleId, string> = {
   "file-tree": "Explorer",
@@ -275,6 +278,18 @@ export function WorkspaceShell(): JSX.Element {
       typeAheadState.reset();
 
       const key = e.key.toLowerCase();
+
+      if (key === "," && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        commandRegistry.execute("view.openSettings");
+        return;
+      }
+
+      if (e.code === "Backquote" && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        commandRegistry.execute("view.toggleTerminal");
+        return;
+      }
 
       if (key === "z") {
         // Ctrl+Z / Ctrl+Shift+Z: undo/redo the most recent reversible file
@@ -550,16 +565,32 @@ export function WorkspaceShell(): JSX.Element {
   // module drag is in progress we reveal a slim drop target for closed
   // regions so users can redock into a currently hidden/collapsed sidebar
   // or panel, not just ones that are already open.
-  const leftClosed = () => !left().visible || left().collapsed;
-  const rightClosed = () => !right().visible || right().collapsed;
+  const leftDockClosed = () => !left().visible || left().collapsed;
+  const rightDockClosed = () => !right().visible || right().collapsed;
   const bottomClosed = () => !bottom().visible || bottom().collapsed;
+
+  const [viewportWidth, setViewportWidth] = createSignal(window.innerWidth);
+  onMount(() => {
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", handleResize);
+    onCleanup(() => window.removeEventListener("resize", handleResize));
+  });
+  const fittedSideDocks = () =>
+    fitSideDockWidths(
+      viewportWidth() - ACTIVITY_BAR_WIDTH,
+      leftDockClosed() ? 0 : left().size,
+      rightDockClosed() ? 0 : right().size,
+    );
+  // A dock squeezed out by a narrow window renders closed; its stored state is unchanged.
+  const leftClosed = () => leftDockClosed() || fittedSideDocks().left === 0;
+  const rightClosed = () => rightDockClosed() || fittedSideDocks().right === 0;
 
   const closedDockSize = (isClosed: boolean, openSize: number) =>
     isClosed ? (dragState.isActive() ? 10 : 0) : openSize;
 
   const style = () => ({
-    "--left-width": `${closedDockSize(leftClosed(), left().size)}px`,
-    "--right-width": `${closedDockSize(rightClosed(), right().size)}px`,
+    "--left-width": `${closedDockSize(leftClosed(), fittedSideDocks().left)}px`,
+    "--right-width": `${closedDockSize(rightClosed(), fittedSideDocks().right)}px`,
     "--bottom-height": `${closedDockSize(bottomClosed(), bottom().size)}px`,
     "--main-toolbar-height": settingsStore.state.mainToolbarConfig.enabled
       ? "32px"

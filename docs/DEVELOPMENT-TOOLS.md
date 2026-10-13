@@ -99,6 +99,10 @@ Preferred:
 - `tauri-plugin-log` for bounded, OS-standard local diagnostic files. Keep an
 	app-owned target filter and stable event codes; do not forward arbitrary
 	frontend messages or dependency logs.
+- Main-window geometry persistence is app-owned Rust (`window_geometry.rs`),
+	not `tauri-plugin-window-state` (decided October 13, 2026): first-run
+	sizing from the monitor work area and off-monitor fallback needed custom
+	code either way, and the app-owned version adds no dependency.
 
 ### Declarative Theme Extensions (MVP2)
 

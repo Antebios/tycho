@@ -83,7 +83,8 @@ export interface ActivityBarConfig {
 export function createDefaultActivityBarConfig(): ActivityBarConfig {
   return {
     order: [...MODULE_IDS],
-    hidden: [],
+    // Git is a placeholder until the MVP3 Git plugin exists.
+    hidden: ["git"],
     icons: {},
   };
 }
@@ -124,7 +125,7 @@ export function normalizeActivityBarConfig(value: unknown): ActivityBarConfig {
 
   const hidden = Array.isArray(candidate.hidden)
     ? candidate.hidden.filter(isModuleId)
-    : [];
+    : defaults.hidden;
 
   const icons: Partial<Record<ModuleId, ProductIconId>> = {};
   if (candidate.icons && typeof candidate.icons === "object") {

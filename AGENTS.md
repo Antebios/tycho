@@ -76,10 +76,12 @@ debugging detail.
   ordered
   [Next Linux Session](docs/HANDOFF/SESSION-RESUME.md#next-linux-session)
   checklist.
-4. **Alpha UX Review (design-only):** R5 and R21 (Path Row And Manage Menu)
-  were adopted on October 13; the other recommendations await the owner's
-  adopt/defer decisions. An adopted group needs its own plan, plus any ADR
-  change it requires, before any code; do not implement recommendations
+4. **Alpha UX Review:** every P0 recommendation (R1–R6, R21) was adopted on
+  October 13 and split into four group plans under `docs/PLANS/`. Path Row
+  And Manage Menu (R5 + R21) is accepted on Windows (Linux pending);
+  First-Run Defaults (R1–R3) is implemented on Windows (manual pass pending);
+  Keyboard Basics, then Menu Availability And Go remain. P1/P2
+  items still await the owner's decisions; do not implement them
   incidentally.
 
 Do not pull deferred MVP3–MVP5 work into these items. Consult

@@ -245,11 +245,11 @@ test("add and replace restore fresh tabs with newest-first closed-tab recovery",
   await dialog.getByRole("button", { name: "Save group", exact: true }).click();
 
   await primary.locator(".file-list-tab").nth(1).click();
-  await primary.getByTitle("Edit full path").click();
+  await page.keyboard.press("Control+L");
   await primary.getByLabel("Edit current path").fill("/delta");
   await primary.getByLabel("Edit current path").press("Enter");
   await primary.locator(".file-list-tab").first().click();
-  await primary.getByTitle("Edit full path").click();
+  await page.keyboard.press("Control+L");
   await primary.getByLabel("Edit current path").fill("/gamma");
   await primary.getByLabel("Edit current path").press("Enter");
   await expect(primary.locator('.file-list-tab[title="/gamma"]')).toHaveCount(1);

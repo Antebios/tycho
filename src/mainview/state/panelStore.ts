@@ -109,7 +109,14 @@ export const panelStore = {
     persist();
   },
   toggleCollapse(panelId: PanelId) {
-    setState("panels", panelId, "collapsed", (value) => !value);
+    const panel = state.panels[panelId];
+    // A dock hidden through the Activity Bar is also "closed", so reopen it fully.
+    if (!panel.visible || panel.collapsed) {
+      setState("panels", panelId, "visible", true);
+      setState("panels", panelId, "collapsed", false);
+    } else {
+      setState("panels", panelId, "collapsed", true);
+    }
     persist();
   },
   setSize(panelId: PanelId, size: number, shouldPersist = true) {

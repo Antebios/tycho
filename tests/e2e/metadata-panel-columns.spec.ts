@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * MVP2 Phase 7: Metadata Panel (§6) + Extra File List Columns (§19).
@@ -99,8 +100,7 @@ test("Details panel shows file metadata for a single selection", async ({
 });
 
 test("Attributes column renders native display attributes", async ({ page }) => {
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await dialog.getByRole("button", { name: "File List Columns" }).click();
   await dialog.getByRole("checkbox", { name: "Attributes" }).check();
@@ -169,8 +169,7 @@ test("Settings > File List Columns toggles a column on/off", async ({
   await expect(primary.locator(".file-list-table")).toBeVisible();
   await expect(secondary.locator(".file-list-table")).toBeVisible();
 
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
 

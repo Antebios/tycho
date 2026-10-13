@@ -67,8 +67,53 @@ export function clampPanelSize(size: number): number {
   return Math.max(MIN_PANEL_SIZE, Math.min(size, MAX_PANEL_SIZE));
 }
 
+export const MIN_CENTER_WIDTH = 420;
+
+/**
+ * Rendered side-dock widths that keep the center at least `MIN_CENTER_WIDTH`
+ * wide. Shrinks Secondary, then Primary, toward `MIN_PANEL_SIZE`; only when
+ * both minimums still do not fit does it hide Secondary, then Primary. A
+ * closed dock is passed as 0. Stored sizes are never changed.
+ */
+export function fitSideDockWidths(
+  availableWidth: number,
+  left: number,
+  right: number,
+): { left: number; right: number } {
+  const budget = Math.max(0, availableWidth - MIN_CENTER_WIDTH);
+  let fittedLeft = left;
+  let fittedRight = right;
+  let overflow = fittedLeft + fittedRight - budget;
+  if (overflow <= 0) return { left, right };
+
+  if (fittedRight > 0) {
+    const shrink = Math.min(overflow, Math.max(0, fittedRight - MIN_PANEL_SIZE));
+    fittedRight -= shrink;
+    overflow -= shrink;
+  }
+  if (overflow > 0 && fittedLeft > 0) {
+    const shrink = Math.min(overflow, Math.max(0, fittedLeft - MIN_PANEL_SIZE));
+    fittedLeft -= shrink;
+    overflow -= shrink;
+  }
+  if (overflow > 0 && fittedRight > 0) {
+    overflow -= fittedRight;
+    fittedRight = 0;
+    if (overflow < 0 && fittedLeft > 0) {
+      fittedLeft = Math.min(left, fittedLeft - overflow);
+      overflow = 0;
+    }
+  }
+  if (overflow > 0 && fittedLeft > 0) {
+    fittedLeft = 0;
+  }
+  return { left: fittedLeft, right: fittedRight };
+}
+
 // Returns a fresh deep copy each call so callers (including tests) can never
-// accidentally share/mutate a single default instance.
+// accidentally share/mutate a single default instance. Mirrors VS Code:
+// Explorer on the left; Secondary and the bottom panel start collapsed, so
+// the terminal shell is not spawned until the panel is first shown.
 export function createDefaultPanelState(): PanelState {
   return {
     panels: {
@@ -78,7 +123,7 @@ export function createDefaultPanelState(): PanelState {
         dockSide: "left",
         visible: true,
         collapsed: false,
-        size: 280,
+        size: 260,
         activeView: "file-tree",
       },
       center: {
@@ -95,7 +140,7 @@ export function createDefaultPanelState(): PanelState {
         title: "Details",
         dockSide: "right",
         visible: true,
-        collapsed: false,
+        collapsed: true,
         size: 320,
         activeView: "details",
       },
@@ -104,27 +149,27 @@ export function createDefaultPanelState(): PanelState {
         title: "Terminal",
         dockSide: "bottom",
         visible: true,
-        collapsed: false,
+        collapsed: true,
         size: 220,
         activeView: "tasks",
       },
     },
     moduleDock: {
-      "file-tree": "right",
-      search: "right",
+      "file-tree": "left",
+      search: "left",
       git: "right",
       details: "right",
       preview: "right",
       tasks: "bottom",
-      history: "right",
+      history: "bottom",
       help: "right",
     },
     activeByDock: {
-      left: null,
-      right: "file-tree",
+      left: "file-tree",
+      right: "details",
       bottom: "tasks",
     },
-    bottomTabOrder: ["tasks"],
+    bottomTabOrder: ["tasks", "history"],
   };
 }
 

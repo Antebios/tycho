@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 async function installMockTauri(page: Page, initialPath = "/") {
   await page.addInitScript((path: string) => {
@@ -305,8 +306,7 @@ test("Settings layout cards update selected state and live chrome without changi
   await page.goto("/");
 
   await expect(page.locator(".lister-section-header-row")).toHaveCount(2);
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await dialog.getByRole("button", { name: "File Lister" }).click();
 
@@ -351,8 +351,7 @@ test("Settings layout cards support keyboard selection", async ({ page }) => {
   await installMockTauri(page, "/workspace");
   await page.goto("/");
 
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await dialog.getByRole("button", { name: "File Lister" }).click();
 
@@ -376,8 +375,7 @@ test("File Lister profiles restore chrome and tab presentation through export/im
   await installMockTauri(page, "/workspace");
   await page.goto("/");
 
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const settingsDialog = page.locator(".settings-dialog");
   await settingsDialog.getByRole("button", { name: "File Lister" }).click();
   await settingsDialog.getByRole("radio", { name: "Inspector" }).check();
@@ -1537,6 +1535,8 @@ for (const layout of [
 
     const lister = page.locator(".file-list-container");
     await expect(lister).toBeVisible();
+    // With the bottom panel collapsed by default, toasts overlap the lister.
+    await page.addStyleTag({ content: ".toast-container { display: none; }" });
     await expect(lister).toHaveScreenshot(`selected-${layout.value}-layout.png`, {
       animations: "disabled",
       maxDiffPixels: 3,

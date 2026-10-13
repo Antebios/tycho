@@ -64,6 +64,17 @@ renderer treats unavailable native IPC as a no-op outside Tauri or in partial
 web-mode test doubles. This keeps startup window sequencing portable across
 Windows, macOS, and Linux and out of application state initialization.
 
+Main-window geometry is Rust-owned in `window_geometry.rs`. During `setup`,
+while `main` is still hidden, Rust restores the last size and position from
+`window-state.json` in the app config directory, or sizes a first run to about
+80% of the primary monitor's work area, centered. Stored bounds that no longer
+overlap a connected monitor's work area fall back to first-run geometry;
+oversized bounds shrink to fit. `Moved`/`Resized` events track the last normal
+(not maximized or minimized) bounds, `CloseRequested` writes them with the
+maximized flag, and a stored maximized state is applied right after
+`finish_startup_splash` shows the window. Geometry is stored in physical
+pixels; tiling compositors may ignore positions.
+
 ### Commands (IPC Endpoints)
 The frontend communicates with Rust via tagged IPC commands:
 
@@ -465,6 +476,15 @@ interface PanelStoreState {
 ```
 
 **Persistence:** panelStore serializes to `localStorage` on every change; restored on app boot with validation.
+
+**Defaults and fitting:** a fresh profile follows VS Code: Explorer and Search
+in the left Primary dock (260 px); Details, Preview, Help, and Git in the right
+Secondary dock, collapsed; Terminal and Activity History in the bottom dock,
+collapsed. Closed docks do not mount their views, so the Terminal starts its
+shell only when first shown. `WorkspaceShell` keeps the center at least
+420 px wide with `fitSideDockWidths`: it shrinks Secondary, then Primary,
+toward their minimum, and only then renders Secondary, then Primary, closed.
+Stored sizes and visibility are not changed by fitting.
 
 #### workspaceStore
 Tracks active file system location, open tabs, selection, view modes, filters, and saved workspaces.

@@ -1,5 +1,44 @@
 # Tycho Status
 
+- First-Run Defaults (October 13, 2026; Windows): Alpha UX R1–R3 are
+  implemented per [First-Run Defaults](PLANS/FIRST-RUN-DEFAULTS.md). The main
+  window opens centered at about 80% of the monitor work area on first run,
+  then restores its size, position, and maximized state (app-owned Rust,
+  off-monitor fallback, 720 × 480 minimum). Fresh profiles use the VS Code
+  layout: Explorer and Search on the left, Secondary and bottom panels
+  collapsed, so no shell starts until the Terminal is first shown; new
+  `` Ctrl+` `` toggles the Terminal. Side docks narrow, then hide, to keep
+  the center at least 420 px. The Git module and status segment are hidden
+  by default. TypeScript, the build, all 774 unit tests (only the known Lua
+  store suites fail; the old `help` expectations are now fixed), 226 Rust
+  library tests, strict Clippy, and all 215 Edge E2E tests pass; four lister
+  layout baselines were refreshed. A manual desktop pass and Linux
+  verification are pending.
+
+- Alpha UX P0 adoption and Path Row And Manage Menu (October 13, 2026;
+  Windows): the owner adopted every P0 recommendation of the
+  [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md), split into four group plans.
+  The first group, [Path Row And Manage Menu](PLANS/PATH-ROW-AND-MANAGE-MENU.md)
+  (R5 + R21), is implemented: the text **Copy Path**/**Edit Path** buttons and
+  their setting are gone; `Ctrl+L` now works in the secondary pane too; the
+  path row has a Copy Path/Copy as Name/Edit Path context menu and a
+  hover/focus copy icon; **Edit → Copy Path** with nothing selected copies the
+  focused pane's folder; every copy route reports through a toast; the gear is
+  the last Activity Bar item and opens a keyboard-navigable **Manage** menu in
+  place of the Pane display popover; and `Ctrl+,`, previously advertised but
+  unbound, opens Settings. TypeScript, the production build, new unit and
+  E2E coverage, and all 212 Edge E2E tests pass after three intentionally
+  changed lister layout baselines were refreshed; the known
+  `settingsStoreHelpers` `help` expectations and Lua store suites still fail.
+  A follow-up fixed empty-space clicks not focusing a pane (so `Ctrl+L`
+  targeted the previous pane); all 213 Edge E2E tests pass, and a
+  user-observed manual pass in the Windows desktop build succeeded, so the
+  group is **accepted on Windows**. Linux verification is pending. The other
+  three P0 groups are planned but not started:
+  [First-Run Defaults](PLANS/FIRST-RUN-DEFAULTS.md),
+  [Keyboard Basics](PLANS/KEYBOARD-BASICS.md), then
+  [Menu Availability And Go](PLANS/MENU-AVAILABILITY-AND-GO.md).
+
 - Thumbnail view (October 12, 2026; Windows): a fifth per-tab File Lister
   mode (**Thumbs** button, **File Lister: Thumbnail View** command) shows
   Rust-decoded image previews for PNG, JPEG, GIF, WebP, BMP, ICO, and SVG, with

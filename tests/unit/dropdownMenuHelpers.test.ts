@@ -1,8 +1,35 @@
 import { describe, expect, it } from "vitest";
 import {
   clampHighlightIndex,
+  moveEnabledHighlightIndex,
   moveHighlightIndex,
 } from "../../src/mainview/utils/dropdownMenuHelpers";
+
+describe("moveEnabledHighlightIndex", () => {
+  const enabled = [true, false, true, true, false];
+
+  it("skips disabled items and wraps in both directions", () => {
+    expect(moveEnabledHighlightIndex(enabled, 0, 1)).toBe(2);
+    expect(moveEnabledHighlightIndex(enabled, 3, 1)).toBe(0);
+    expect(moveEnabledHighlightIndex(enabled, 0, -1)).toBe(3);
+    expect(moveEnabledHighlightIndex(enabled, 2, -1)).toBe(0);
+  });
+
+  it("starts from either end when nothing is highlighted", () => {
+    expect(moveEnabledHighlightIndex(enabled, null, 1)).toBe(0);
+    expect(moveEnabledHighlightIndex(enabled, null, -1)).toBe(3);
+  });
+
+  it("jumps to the first or last enabled item", () => {
+    expect(moveEnabledHighlightIndex(enabled, 3, 0)).toBe(0);
+    expect(moveEnabledHighlightIndex(enabled, 0, "end")).toBe(3);
+  });
+
+  it("returns null when nothing is enabled", () => {
+    expect(moveEnabledHighlightIndex([false, false], null, 1)).toBeNull();
+    expect(moveEnabledHighlightIndex([], 0, 0)).toBeNull();
+  });
+});
 
 describe("dropdownMenuHelpers", () => {
   describe("moveHighlightIndex", () => {

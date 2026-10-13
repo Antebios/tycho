@@ -864,35 +864,40 @@
   font-size: 11px;
 }
 
-.file-list-breadcrumb-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* Copy icon at the end of the path trail: shown only on hover or keyboard focus. */
+.file-list-breadcrumb-copy {
+  position: sticky;
+  right: 0;
   flex-shrink: 0;
-}
-
-.file-list-breadcrumb-action {
-  width: 24px;
-  height: 24px;
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--outline);
-  background: var(--dpu-panel);
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--dpu-table);
   color: var(--dpu-text-dim);
-  font-size: 11px;
-  line-height: 1;
-  border-radius: 4px;
   cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
 }
 
-.file-list-breadcrumb-action:hover {
+.file-list-breadcrumb:hover .file-list-breadcrumb-copy,
+.file-list-breadcrumb-copy:focus-visible {
+  opacity: 1;
+}
+
+.file-list-breadcrumb-copy:hover {
   background: var(--dpu-row-hover);
   color: var(--on-surface);
 }
 
-.file-list-breadcrumb-action:active {
-  background: var(--surface-container-high);
+.file-list-breadcrumb-copy .tycho-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .viewmode-selector {

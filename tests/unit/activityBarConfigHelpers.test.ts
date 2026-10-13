@@ -22,10 +22,10 @@ const DEFAULT_ORDER = [
 ];
 
 describe("createDefaultActivityBarConfig", () => {
-  it("returns every module id in default order, nothing hidden, no icon overrides", () => {
+  it("returns every module id in default order, only Git hidden, no icon overrides", () => {
     const config = createDefaultActivityBarConfig();
     expect(config.order).toEqual(DEFAULT_ORDER);
-    expect(config.hidden).toEqual([]);
+    expect(config.hidden).toEqual(["git"]);
     expect(config.icons).toEqual({});
   });
 });
@@ -80,6 +80,10 @@ describe("normalizeActivityBarConfig", () => {
       hidden: ["search", "not-a-module", 42],
     });
     expect(result.hidden).toEqual(["search"]);
+  });
+
+  it("keeps a stored empty hidden list, so Git stays visible for existing profiles", () => {
+    expect(normalizeActivityBarConfig({ hidden: [] }).hidden).toEqual([]);
   });
 
   it("keeps only valid icon overrides (valid module id + valid icon choice)", () => {
@@ -138,9 +142,9 @@ describe("resolveActivityBarIcon", () => {
 });
 
 describe("visibleActivityBarModules", () => {
-  it("returns all modules in order when none are hidden", () => {
+  it("returns all modules except the default-hidden Git, in order", () => {
     expect(visibleActivityBarModules(createDefaultActivityBarConfig())).toEqual(
-      DEFAULT_ORDER,
+      DEFAULT_ORDER.filter((id) => id !== "git"),
     );
   });
 
@@ -151,7 +155,6 @@ describe("visibleActivityBarModules", () => {
     );
     expect(visibleActivityBarModules(config)).toEqual([
       "file-tree",
-      "git",
       "details",
       "preview",
       "tasks",
@@ -165,17 +168,16 @@ describe("toggleActivityBarModuleHidden", () => {
   it("hides a visible module", () => {
     const config = toggleActivityBarModuleHidden(
       createDefaultActivityBarConfig(),
-      "git",
+      "search",
     );
-    expect(config.hidden).toEqual(["git"]);
+    expect(config.hidden).toEqual(["git", "search"]);
   });
 
   it("unhides a hidden module", () => {
-    const hidden = toggleActivityBarModuleHidden(
+    const shown = toggleActivityBarModuleHidden(
       createDefaultActivityBarConfig(),
       "git",
     );
-    const shown = toggleActivityBarModuleHidden(hidden, "git");
     expect(shown.hidden).toEqual([]);
   });
 });

@@ -108,6 +108,25 @@ passed on Omarchy/Hyprland 0.56.2 at 1.6 display scale: compositor event order
 and monitor video captured the painted splash, its close, and the mapped,
 focused main window. Linux reduced motion and macOS remain open.
 
+## Main Window Geometry
+
+This check opens visible native windows. Use a packaged or `tauri dev` build.
+To simulate a first run, close Tycho and delete `window-state.json` from the
+app config directory.
+
+- [ ] First run: the window is centered and fills about 80% of the monitor's
+      work area; it cannot be resized below about 720 × 480.
+- [ ] Move and resize it, close, and reopen: size and position are restored.
+- [ ] Maximize, close, and reopen: it reopens maximized, and un-maximizing
+      returns to the earlier normal size.
+- [ ] Close on a secondary monitor, disconnect that monitor, and reopen: the
+      window appears on a connected monitor at first-run geometry.
+- [ ] Fresh profile: Explorer is on the left, the Secondary dock and bottom
+      panel are collapsed, and no Git icon or Git status segment shows. No
+      shell process starts until the Terminal is first shown (`` Ctrl+` ``).
+- [ ] Linux/Hyprland: tiled windows ignore geometry without errors; floating
+      windows restore their size.
+
 ## 1. File Lister Layouts
 
 Open **Settings → File Lister** and test all four control layouts. Layout
@@ -462,7 +481,8 @@ pairs rather than every possible combination.
 
 ## 3. Settings Dialog Shell
 
-Open the Activity Bar Settings popover and choose **More settings…**.
+Open the Activity Bar gear's **Manage** menu and choose **Settings**, or press
+`Ctrl+,`.
 
 ### Navigation And Search
 

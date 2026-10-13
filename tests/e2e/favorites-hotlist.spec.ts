@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * MVP2 Phase 6: real Favorites + Recent sections, and
@@ -267,8 +268,7 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     const dialog = page.locator(".settings-dialog");
     const scrollSetting = dialog.getByRole("checkbox", {
       name: "Scroll highlighted directory into the visible tree area",
@@ -298,8 +298,7 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
       )
       .toMatchObject({ explorerTreeScrollIntoView: false });
 
-    await page.locator('.activity-btn[aria-label="Settings"]').click();
-    await page.getByText("More settings…").click();
+    await openSettings(page);
     await scrollSetting.check();
     await dialog.locator(".settings-dialog-close").click();
     await expect

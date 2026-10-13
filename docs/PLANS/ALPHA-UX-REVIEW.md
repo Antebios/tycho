@@ -146,7 +146,9 @@ both ship together. Neither needs an ADR change.
 ### R5: Path Row Without Text Buttons
 
 Adopted by the owner on October 13, 2026. This replaces the earlier "off by
-default" wording: the buttons and their setting are removed, not hidden.
+default" wording: the buttons and their setting are removed, not hidden. The
+buttons duplicate click-to-edit, `Ctrl+L`, and the Copy Path commands, and at
+default widths they wrap to two lines (F7).
 
 - **Remove** the **Copy Path** and **Edit Path** buttons from both panes, the
   `showPathActionButtons` setting, and its checkboxes in the gear popover and
@@ -155,21 +157,29 @@ default" wording: the buttons and their setting are removed, not hidden.
   (R11), and the view-mode control in the path row.
 - **Edit the path:** click the empty breadcrumb area or press `Ctrl+L` in
   either pane; **Go → Go to Path…** (R4) is the menu route. The field selects
-  the whole path when it gains focus.
+  the whole path when it gains focus; `Enter` navigates, and `Escape` or
+  moving focus away leaves edit mode, as today.
 - **Copy the path:**
   - `Ctrl+L`, then `Ctrl+C` — the Windows Explorer address-bar habit.
   - Right-click the path field or a crumb for **Copy Path**, **Copy as Name**,
-    and **Edit Path** (`Ctrl+L`) for that folder.
+    and **Edit Path** (`Ctrl+L`) for that folder. This menu is new; the path
+    row has no context menu today. **Copy Relative Path** is left out because
+    a pane's folder relative to itself is an empty string.
   - **Edit → Copy Path** with nothing selected copies the focused pane's
     folder instead of being unavailable.
 - **Feedback:** every copy route, including the row context menu, reports
   success or failure through the existing toast store, whose container is an
-  `aria-live="polite"` region. This replaces the button relabel (F15).
+  `aria-live="polite"` region. This replaces the button relabel and its
+  `copyState` signal in both panes (F15).
 - **Prerequisite:** add `Ctrl+L` to the secondary pane before removing the
   buttons (F15). R20's shared pane controller would prevent this kind of
   drift.
 - **Stored profiles:** settings normalization rebuilds the snapshot field by
-  field, so a stored `showPathActionButtons` value is dropped on load.
+  field, so a stored `showPathActionButtons` value is dropped on load and no
+  migration is needed. Bumping `SETTINGS_STATE_VERSION` (now 21) is optional:
+  earlier settings changes bumped it, but older builds reset any newer
+  version to defaults. Decide in the group plan; a bump also updates the
+  schema line in [ARCHITECTURE](../ARCHITECTURE.md#L404).
 - **Optional:** a copy icon at the right end of the path field that appears
   only on hover or keyboard focus ([Open Question 6](#open-questions)).
 
@@ -245,14 +255,56 @@ Inputs for the group's implementation plan:
 - **E2E:** 26 steps in 10 specs open Settings by clicking the gear
   (`.activity-btn[aria-label="Settings"]` or the button named **Settings**)
   and then **More settings…**. Replace them with one shared helper that opens
-  Settings through the Manage menu or `Ctrl+,`. Add coverage for the menu's
-  keyboard model, secondary-pane `Ctrl+L`, the path context menu, and copy
-  feedback.
+  Settings through the Manage menu or `Ctrl+,`. Two steps in
+  [tab-groups.spec.ts](../../tests/e2e/tab-groups.spec.ts#L248-L252) click
+  **Edit Path** by its `Edit full path` title; switch them to `Ctrl+L`. Add
+  coverage for the menu's keyboard model, secondary-pane `Ctrl+L`, the path
+  context menu, and copy feedback.
 - **Unit:** the two `showPathActionButtons` fixtures in
   `tests/unit/settingsStoreHelpers.test.ts`.
 - **Docs:** the gear step in [MANUAL-TESTING](../MANUAL-TESTING.md#L465), and
   the Manage menu and `Ctrl+L` in the
   [user manual](../USER-MANUAL.md#keyboard-reference).
+
+### Group Work Order: Path Row And Manage Menu
+
+The group's plan should keep this order so that no route disappears before
+its replacement exists. Answer Open Questions 5 and 6 first.
+
+1. **Add the replacements** without removing anything:
+   - `Ctrl+L` in the secondary pane, matching the primary pane: enter edit
+     mode, or refocus and reselect the field when it is already open.
+   - Toast feedback for every copy route in both panes.
+   - `edit.copyPath` available whenever a pane has focus, copying the pane's
+     folder when nothing is selected.
+   - The path-field and crumb context menu.
+2. **Remove the path buttons and their setting** from both panes, the gear
+   popover, Settings, the settings store and helpers, the unit fixtures, and
+   the two `tab-groups.spec.ts` steps.
+3. **Replace the gear popover with the Manage menu,** and move the 26 E2E
+   steps to the shared helper.
+4. **Update the docs** — the user manual, MANUAL-TESTING, and a STATUS entry —
+   and **validate** with `bun run typecheck`, `bun run test:ts`,
+   `bun run build`, and `bun run test:e2e` (Edge on Windows). Compare failures
+   with
+   [Known Pre-Existing Failures](../HANDOFF/SESSION-RESUME.md#known-pre-existing-failures),
+   then repeat the E2E pass on Linux with Chromium as described in
+   [Next Linux Session](../HANDOFF/SESSION-RESUME.md#next-linux-session).
+
+**Acceptance**
+
+- Neither pane shows **Copy Path** or **Edit Path** buttons, and Settings has
+  no option for them. A profile saved with the old setting loads without
+  error.
+- In both panes, clicking the empty breadcrumb area or pressing `Ctrl+L`
+  opens path editing with the whole path selected; `Ctrl+C` then copies it.
+- Right-clicking the path field or a crumb offers **Copy Path**, **Copy as
+  Name**, and **Edit Path** for that folder.
+- **Edit → Copy Path** copies the focused pane's folder when nothing is
+  selected, and the selected items' paths otherwise.
+- Every copy route shows a success or failure toast.
+- The gear opens the Manage menu with the items and keyboard behavior in
+  [R21](#r21-manage-menu); `Ctrl+,` still opens Settings directly.
 
 ## Render Series Specification
 
@@ -344,7 +396,9 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 - [ ] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
       change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
       new ADRs for R8 and R15) before any code changes.
-  - [ ] Path Row And Manage Menu (R5 + R21): write its plan; no ADR change.
+  - [ ] Path Row And Manage Menu (R5 + R21): write its plan from the
+        [work order](#group-work-order-path-row-and-manage-menu); no ADR
+        change.
 - [ ] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
       has a decision and adopted groups have their own plans.
 

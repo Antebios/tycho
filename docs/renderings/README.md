@@ -27,6 +27,15 @@ and side-panel behaviors explored in these references.
   It retains Clean as the default and does not commit Git, diff, remote, or
   terminal-protocol capabilities.
 
+## Proposed Alpha UX Review
+
+- [12-Alpha-UX-Review/](12-Alpha-UX-Review/) — a design-only review of the
+  first-run shell and File Lister at 1536 × 864: an annotated current
+  baseline, the recommended compact shell, Go to Anything, a Commander
+  workflow, and an Extensions hub. Findings, ranked recommendations, and
+  adoption decisions live in
+  [../PLANS/ALPHA-UX-REVIEW.md](../PLANS/ALPHA-UX-REVIEW.md).
+
 ## Application Icon Exploration
 
 - [11-Application-Icon-Concepts/](11-Application-Icon-Concepts/) — a static

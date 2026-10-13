@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho — Alpha UX Review — 02 Compact Alpha Shell</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <div id="demo"></div>
+    <script src="../concepts.js"></script>
+    <script>
+      const { icon, PLATFORMS, fixtures, terminalLines } = TychoAlpha;
+
+      function previewBody() {
+        const header = fixtures.COMPONENTS.find((entry) => entry.name === "Header.tsx");
+        const lines = [
+          '<span class="k">import</span> { JSX, createSignal } <span class="k">from</span> <span class="s">"solid-js"</span>;',
+          '<span class="k">import</span> { DropdownMenu } <span class="k">from</span> <span class="s">"./DropdownMenu"</span>;',
+          '<span class="k">import</span> { WindowControls } <span class="k">from</span> <span class="s">"./WindowControls"</span>;',
+          "",
+          '<span class="c">// Fixture source shown by the Preview module.</span>',
+          '<span class="k">export function</span> <span class="f">Header</span>(): JSX.Element {',
+          '  <span class="k">const</span> [menu, setMenu] = <span class="f">createSignal</span>&lt;<span class="k">string</span> | <span class="k">null</span>&gt;(<span class="k">null</span>);',
+          "",
+          '  <span class="k">return</span> (',
+          '    &lt;<span class="f">header</span> class=<span class="s">"workspace-header"</span>&gt;',
+          '      &lt;<span class="f">Brand</span> /&gt;',
+          '      &lt;<span class="f">MenuBar</span> open={menu()} onOpen={setMenu} /&gt;',
+          '      &lt;<span class="f">CommandCenter</span> shortcut=<span class="s">"Ctrl+P"</span> /&gt;',
+          '      &lt;<span class="f">LayoutToggles</span> /&gt;',
+          '      &lt;<span class="f">WindowControls</span> /&gt;',
+          "    &lt;/<span class=\"f\">header</span>&gt;",
+          "  );",
+          "}",
+        ];
+        const code = lines
+          .map((line, index) => `<span class="n">${index + 1}</span>${line}`)
+          .join("\n");
+        return `<div style="display:flex;align-items:center;gap:8px;padding:6px 12px 8px;border-bottom:1px solid var(--border)"><span class="ft tsx">TSX</span><strong>Header.tsx</strong><span class="note" style="margin-left:auto">${header.size} · ${header.date}</span></div><div class="code">${code}</div>`;
+      }
+
+      function terminalPanel(platform) {
+        const dir = platform.join(platform.crumbs.components);
+        const prompt = `<span class="p">${platform.prompt(dir)}</span>`;
+        const output = `${prompt} git status -sb\n<span class="d">## feature/cleanup-ux...origin/feature/cleanup-ux</span>\n<span class="y"> M</span> Header.tsx\n`;
+        return {
+          tabs: [{ label: "Terminal", on: true }, { label: "Activity History" }],
+          sessions: [{ label: `${platform.shell} · components`, on: true }],
+          lines: terminalLines(platform, platform.crumbs.components, output),
+        };
+      }
+
+      function layoutPopover(platform) {
+        const select = (label, value) =>
+          `<div class="pop-row">${label}<span class="ws-select">${value}${icon("chev-down", 10)}</span></div>`;
+        const right = platform.windowControls ? 108 : 6;
+        return `<div class="popover" style="top:32px;right:${right}px"><p class="pop-title">Layout</p><div class="pop-row"><span class="check on">${icon("check", 11)}</span>Primary side bar<kbd style="margin-left:auto">Ctrl+B</kbd></div><div class="pop-row"><span class="check"></span>Secondary side bar</div><div class="pop-row"><span class="check"></span>Panel<kbd style="margin-left:auto">Ctrl+J</kbd></div><div class="pop-row">Split<span class="segmented" style="margin-left:auto"><span class="on">${icon("single", 14)}</span><span>${icon("split-v", 14)}</span><span>${icon("split-h", 14)}</span></span></div><div class="pop-group"><p class="pop-title">File Lister</p>${select("Control layout", "Clean")}${select("Control visibility", "Standard")}${select("Density", "Compact")}${select("New tabs", "Folders first")}</div><div class="pop-group"><div class="pop-row"><span class="check"></span>Show workspace toolbar row</div><div class="pop-row"><span class="link">More layout settings…</span><kbd style="margin-left:auto">Ctrl+,</kbd></div></div></div>`;
+      }
+
+      const BUDGET = `<div class="budget-card"><h3>Space budget at 1536 × 864</h3><table><tr><td></td><td>Current</td><td>Proposed</td></tr><tr class="total"><td>Fixed chrome</td><td>446 px</td><td class="better">194 px</td></tr><tr><td>List viewport</td><td>418 px</td><td class="better">670 px</td></tr><tr><td>Visible entries</td><td>~16</td><td class="better">~30</td></tr><tr><td>Center width</td><td>888 px</td><td class="better">1228 px</td></tr><tr><td>Split pane width</td><td>~441 px</td><td class="better">~611 px</td></tr></table><p class="note">Removed by default: the workspace toolbar row (30 px), the terminal panel (220 px), and the empty 280 px Primary dock.</p></div>`;
+
+      TychoAlpha.mount({
+        title: "02 · Compact Alpha Shell",
+        note: "Proposed default layout — design only, not implemented.",
+        platforms: true,
+        states: [
+          { id: "default", label: "Default" },
+          { id: "split", label: "Split" },
+          { id: "secondary", label: "Secondary: Preview" },
+          { id: "terminal", label: "Terminal Here" },
+          { id: "layout", label: "Layout popover" },
+          { id: "budget", label: "Space budget" },
+        ],
+        render: (context) => {
+          const platform = PLATFORMS[context.platform];
+          switch (context.state) {
+            case "split":
+              return TychoAlpha.compactShell(context, { split: "vertical" });
+            case "secondary":
+              return TychoAlpha.compactShell(context, {
+                secondary: {
+                  module: "preview",
+                  tabs: [{ label: "Preview", on: true }, { label: "Details" }, { label: "Help" }],
+                  body: previewBody(),
+                },
+              });
+            case "terminal":
+              return TychoAlpha.compactShell(context, { bottom: terminalPanel(platform) });
+            case "layout":
+              return TychoAlpha.compactShell(context, {
+                layoutPopover: true,
+                overlay: layoutPopover(platform),
+              });
+            case "budget":
+              return TychoAlpha.compactShell(context, { overlay: BUDGET });
+            default:
+              return TychoAlpha.compactShell(context);
+          }
+        },
+        after: (context, frame) => {
+          if (context.state !== "budget") return;
+          TychoAlpha.placeRulers(frame, [
+            [".titlebar"],
+            [".toolbar"],
+            [".tabs"],
+            [".pathrow"],
+            [".colhead"],
+            [".rows"],
+            [".footer"],
+            [".statusbar"],
+          ]);
+        },
+      });
+    </script>
+  </body>
+</html>

@@ -1,28 +1,33 @@
 # Tycho Session Resume Guide
 
-> **Current as of September 25, 2026.** This document is the concise handoff for
+> **Current as of October 13, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
 ## Portable Resume Checkpoint
 
 - Branch: `feature/cleanup-ux`
-- Current clean baseline and upstream before the uncommitted working-tree work:
-  `9714532ac2b4ced8ee6ae553021d1c4444fb5115`
-  (`feat: enhance batch rename functionality with insertion options and improved previews`)
-- Phase 3 implementation commit: `af968cc7bc868df29f692900e68c333494b944e3`
-  (`feat(toolbar): implement executable actions with platform-specific support`)
-- Remote state at handoff: `origin/feature/cleanup-ux` points to `9714532`.
-  Current working-tree changes must be committed and pushed before they can be
-  recovered on another computer.
-- Resume target: **continue remaining MVP3 work after completed Phase 5 Lua
-  Contributions**, while preserving the independently open Phase 4
+- Last pushed commit when the October 12 Windows session started:
+  `433d9ccc210a6fc785ed0da15c3343acbe18e027`
+  (`feat: add thumbnail view mode for file lister`). The working tree was
+  clean, and `origin/feature/cleanup-ux` pointed to the same commit.
+- Reference commits: Phase 3 toolbar `af968cc`, in-app Help `003c77e`,
+  process probe tests `479cfcf`, and marquee selection `248b607`.
+- The owner reviews, commits, and pushes each session's work before switching
+  computers. Agents do not commit, push, or discard changes.
+- **Current Windows session (October 12):** the design-only
+  [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md) — findings, ranked
+  recommendations, and the static render series
+  [12-Alpha-UX-Review](../renderings/12-Alpha-UX-Review/). It changes no
+  application code. On October 13 the owner adopted R5 (revised) and the new
+  R21 Manage menu as the first group, Path Row And Manage Menu; the other
+  recommendations await decisions.
+- **Next session: Linux (Omarchy/Hyprland).** Work through
+  [Next Linux Session](#next-linux-session) in order.
+- Implementation resume target: **remaining MVP3 work after completed Phase 5
+  Lua Contributions**, while preserving the independently open Phase 4
   cross-platform and assistive-technology acceptance gates.
-- **Next Linux session:** run the verification checklist in
-  [Marquee Selection](../PLANS/MARQUEE-SELECTION.md). The name-zone drag and
-  marquee selection change was implemented and validated on Windows on
-  October 6, 2026; WebKitGTK and Wayland drag-out behavior are unverified.
-- In-app Help delivery is complete in the current working tree: the full
+- In-app Help delivery is complete and committed: the full
   manual is searchable from **Help → User Manual**, uses a shared sanitized
   renderer, and exposes only the exact curated Lua 5.4 reference through the
   native opener. Every rendered popup except the User Manual itself has a
@@ -45,10 +50,94 @@ git rev-parse HEAD
 bun install
 ```
 
-Verify that `HEAD` includes the checkpoint above or a descendant. For the
-independent MVP3 workstream, read
+Verify that `HEAD` is the owner's latest pushed commit, a descendant of
+`433d9cc`. For the independent MVP3 workstream, read
 [Configurable Application Toolbar](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md).
-Do not restore documents retired by the documentation consolidation.
+Do not restore documents retired by the September documentation
+consolidation.
+
+### Next Linux Session
+
+1. Restore the checkpoint above. For Playwright, run
+   `bun run test:e2e:install` to download Chromium and set
+   `PLAYWRIGHT_EXECUTABLE_PATH` to that Chromium binary;
+   [playwright.config.ts](../../playwright.config.ts) otherwise requests the
+   Microsoft Edge channel. Never replace the committed `*-edge-win32.png`
+   baselines with Linux captures.
+2. **Marquee selection:** run the
+   [Linux Verification Checklist](../PLANS/MARQUEE-SELECTION.md#linux-verification-checklist),
+   then retire that plan if it passes.
+3. **Toolbar Phase 4:** run the Linux release-app matrix in
+   [Native release-app process helper](../MANUAL-TESTING.md#native-release-app-process-helper);
+   it includes the bash build and probe commands. Phase 4 stays open until
+   Windows and Linux both pass.
+4. **Startup splash:** the Linux development-launch and reduced-motion checks
+   in [Startup Splash Screen](../MANUAL-TESTING.md#startup-splash-screen).
+5. **External filesystem refresh:** the native smoke in
+   [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh).
+6. **Saved tab groups:** a native pass with
+   [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups).
+7. **Thumbnail view:** a native WebKitGTK pass of the October 12 feature
+   (Thumbs mode, lazy loading, and the footer size slider in both panes); no
+   Linux record exists yet.
+8. **Lua process access:** the Linux row of
+   [Platform evidence](../MANUAL-TESTING.md#platform-evidence).
+9. **Omarchy theme sync:** live dark/light switching, an open follow-up since
+   July (MVP2 Phase 8 in [STATUS](../STATUS.md)); confirm or close it.
+10. **Alpha UX Review:**
+    [Phase E](../PLANS/ALPHA-UX-REVIEW.md#phase-e-linux-review).
+
+Record each result in [STATUS](../STATUS.md) and in the owning plan or
+checklist.
+
+### Open Platform Gates
+
+| Item | Windows | Linux | macOS | Steps |
+| --- | --- | --- | --- | --- |
+| Toolbar Phase 4 release-app matrix | argv/cwd/list `capture-file` observation open; narrow, 256-item, and trace inspection open | Not run | Separate ADR-027 release gate: native helper plus VoiceOver | [Custom Application Toolbar](../MANUAL-TESTING.md#custom-application-toolbar) |
+| Marquee selection | Accepted October 6 | Pending | Not run | [Marquee Selection](../PLANS/MARQUEE-SELECTION.md) |
+| Startup splash | Development and package accepted | Package accepted; development and reduced motion open | Open | [Startup Splash Screen](../PLANS/STARTUP-SPLASH-SCREEN.md) |
+| External filesystem refresh | Native smoke open | Native smoke open | Native smoke open | [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh) |
+| Saved tab groups | Accepted October 6 | Not run | Not run | [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups) |
+| Thumbnail view | Accepted October 12 | Not run | Not run | [STATUS](../STATUS.md) |
+| Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
+| Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
+| External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |
+| Context-menu providers | Accepted | GIO and KDE accepted August 31 | macOS Services unimplemented | [Action Providers](../PLANS/ACTION-PROVIDERS.md) |
+| Omarchy theme sync | — | Live dark/light switching open since July | — | [STATUS](../STATUS.md) |
+
+The Windows large-folder issue also remains open: on September 29 a restored
+Temp tab with 10,553 entries stayed in Loading, and causality is unknown. Use
+an isolated profile and do not restore that tab when retrying release-app
+checks. Every macOS item stays blocked until a real Mac is available; Windows
+and Linux results never substitute for it.
+
+### Known Pre-Existing Failures
+
+These predate the current work; do not treat them as regressions:
+
+- four `settingsStoreHelpers` expectations missing the `help` Activity Bar
+  module;
+- the `packagedLuaStore` and `personalLuaStore` suites failing at Solid
+  `createStore` import;
+- the `lua_host_protocol` process-run test and an unused import in
+  `tests/lua_host_supervisor.rs`;
+- an occasional `metadata-panel-columns` folder-size timing flake in the full
+  Edge suite;
+- Node-type diagnostics (`fs/promises`, `Buffer`) in untouched E2E specs
+  during a global typecheck;
+- repository-wide `cargo fmt --check` drift in untouched Rust files.
+
+### Superseded Notes Below
+
+- Notes in **Next Work** asking to refresh and approve the four Edge/Windows
+  selected-layout baselines are superseded: Clean and Section Focus were
+  refreshed August 25 (36/36 focused lister tests), and the layout baselines
+  were refreshed again October 12 for the Thumbs button.
+- References to an uncommitted working tree or documentation consolidation
+  are historical; the tree was clean at `433d9cc`.
+
+### MVP3 Toolbar And Lua Detail
 
 Phase 3 is complete. Executable toolbar actions use direct executable-plus-argv
 launch through Rust, never a shell. Settings shows an inline **Local approval

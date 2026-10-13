@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho — Alpha UX Review — 04 Commander Workflow</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <div id="demo"></div>
+    <script src="../concepts.js"></script>
+    <script>
+      const { icon, folderIcon, fileIcon, fixtures, PLATFORMS, st, sumSize } = TychoAlpha;
+
+      const MARKED = ["CommandPalette.tsx", "DropdownMenu.tsx", "Header.tsx"];
+
+      const COMMANDER_KEYS = [
+        ["F2", "Rename"],
+        ["F3", "View"],
+        ["F4", "Edit"],
+        ["F5", "Copy"],
+        ["F6", "Move"],
+        ["F7", "New Folder"],
+        ["F8", "Delete"],
+        ["F9", "Terminal"],
+        ["Tab", "Other Pane"],
+        ["Ctrl+U", "Swap"],
+      ];
+
+      const SHIFT_KEYS = [
+        ["⇧F2", "—", true],
+        ["⇧F3", "View With…"],
+        ["⇧F4", "New File"],
+        ["⇧F5", "Copy Here"],
+        ["⇧F6", "Rename in Place"],
+        ["⇧F7", "—", true],
+        ["⇧F8", "Delete Permanently"],
+        ["⇧F9", "—", true],
+        ["⇧Tab", "Other Pane"],
+        ["Ctrl+U", "Swap"],
+      ];
+
+      function copyDialog(platform) {
+        const sep = platform.id === "windows" ? "\\" : "/";
+        const sources = fixtures.COMPONENTS.filter((entry) => MARKED.includes(entry.name))
+          .map((entry) => `<span class="chip">${fileIcon(entry)}${entry.name}</span>`)
+          .join("");
+        return `<div class="backdrop"></div><div class="dialog" role="dialog" aria-label="Copy"><div class="dlg-head">${icon("copy-to", 16)}Copy 3 items<span class="x">${icon("close", 14)}</span></div><div class="dlg-body"><div><div class="dlg-label">From ${platform.join(platform.crumbs.components)}</div><div class="chips">${sources}<span class="note" style="align-self:center">${sumSize(fixtures.COMPONENTS, MARKED)}</span></div></div><div><div class="dlg-label">To — prefilled with the other pane's folder; editable</div><div class="field focus">${folderIcon(14)}<span>${platform.join(platform.crumbs.scratch)}${sep}</span><span class="caret" style="width:1px;height:15px;background:var(--text)"></span><span class="hint"><kbd>Tab</kbd> completes</span></div></div><div><div class="dlg-label">If a name already exists</div><div class="chips"><span class="chip on">Ask each time</span><span class="chip">Skip</span><span class="chip">Keep both</span><span class="chip">Overwrite</span></div></div><p class="note" style="margin:0">Uses the existing transfer, conflict, and undo handling. Background queueing arrives with the MVP4 File Operation Queue.</p></div><div class="dlg-foot"><span class="btn disabled">Queue (MVP4)</span><span style="flex:1"></span><span class="btn">Cancel <kbd>Esc</kbd></span><span class="btn primary">Copy <kbd>Enter</kbd></span></div></div>`;
+      }
+
+      function editMenu() {
+        const row = (label, shortcut = "", extra = "") =>
+          `<div class="menu-row${extra}">${label}${shortcut ? `<span class="short">${shortcut}</span>` : ""}</div>`;
+        const sep = '<div class="menu-sep"></div>';
+        return `<div class="menu-pop" style="top:29px;left:107px">${row("Undo", "Ctrl+Z")}${row("Redo", "Ctrl+Y", " disabled")}${sep}${row("Cut", "Ctrl+X")}${row("Copy", "Ctrl+C")}${row("Paste", "Ctrl+V", " disabled")}${sep}${row("Copy To…", "", " hl")}${row("Move To…")}${row("Swap Panes")}${row("Mirror Folder to Other Pane")}${sep}${row("Batch Rename…", "F2")}${row("Delete", "Delete")}${sep}${row("Select by Pattern…")}${row("Invert Selection")}${row("Select Same Extension")}<div class="menu-note">Unavailable items stay visible and greyed out: nothing to redo, and the clipboard is empty.</div></div>`;
+      }
+
+      TychoAlpha.mount({
+        title: "04 · Commander Workflow",
+        note: "Proposed dual-pane commands and optional Commander keymap — design only.",
+        platforms: true,
+        states: [
+          { id: "commander", label: "Commander keymap" },
+          { id: "shift", label: "Shift held" },
+          { id: "copy", label: "F5 Copy" },
+          { id: "vscode", label: "VS Code keymap" },
+        ],
+        render: (context) => {
+          const platform = PLATFORMS[context.platform];
+          const base = {
+            split: "vertical",
+            chips: true,
+            secondaryPane: {
+              crumbs: platform.crumbs.scratch,
+              tabs: [{ label: "ui-review", on: true }],
+              listing: fixtures.SCRATCH,
+            },
+          };
+          if (context.state === "vscode") {
+            return TychoAlpha.compactShell(context, {
+              ...base,
+              openMenu: "Edit",
+              primary: { selected: MARKED, cursor: "Header.tsx" },
+              statusExtra: [st("keyboard", "VS Code keymap")],
+              overlay: editMenu(),
+            });
+          }
+          return TychoAlpha.compactShell(context, {
+            ...base,
+            primary: { selected: [], marked: MARKED, cursor: "MainToolbar.tsx" },
+            fkeys: context.state === "shift" ? SHIFT_KEYS : COMMANDER_KEYS,
+            statusExtra: [
+              st("keyboard", context.state === "shift" ? "Commander keymap · Shift" : "Commander keymap"),
+            ],
+            overlay: context.state === "copy" ? copyDialog(platform) : "",
+          });
+        },
+      });
+    </script>
+  </body>
+</html>

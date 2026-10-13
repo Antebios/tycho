@@ -1,0 +1,401 @@
+# Alpha UX Review
+
+> **Workstream status:** DESIGN-ONLY — RENDER SERIES COMPLETE ON WINDOWS;
+> R5 AND R21 ADOPTED; LINUX REVIEW AND REMAINING ADOPTION DECISIONS PENDING
+>
+> Drafted October 12, 2026 on Windows 11 from commit `433d9cc` on
+> `feature/cleanup-ux`; adoption decisions began October 13. This workstream
+> changes documentation and static renderings only; it does not change
+> application code. Resume on Linux with [Phase E](#phase-e-linux-review)
+> after the owner commits and pushes this session's work.
+
+## Goal
+
+Review Tycho's shell and File Lister against the alpha persona, record
+evidence-backed findings, rank recommendations, and illustrate the most
+valuable changes in the static render series
+[12-Alpha-UX-Review](../renderings/12-Alpha-UX-Review/). Adoption happens
+later, one recommendation group at a time, through separate plans and ADR
+amendments.
+
+## Persona
+
+- A power developer working on corporate Windows 11 without administrator
+  rights and on Linux (Omarchy/Hyprland). macOS is a supported target, but the
+  owner has no Mac for validation.
+- Comes from Directory Opus, Total Commander, and the VS Code Explorer; expects
+  keyboard-first dual-pane work, a VS Code-like workspace, and Open VSX
+  extensibility.
+- Primary display: 1920 × 1080 at 125% scaling, which is 1536 × 864 CSS
+  pixels. Every measurement and screenshot in this review uses that viewport.
+
+## Decisions
+
+Confirmed by the owner on October 12, 2026:
+
+| Topic | Decision |
+| --- | --- |
+| Deliverable | Static renders and written recommendations only; no application code changes in this workstream. |
+| Docking default | VS Code default: Explorer in the left **Primary** side bar (`Ctrl+B`); Details and Preview in the right **Secondary** side bar, collapsed by default. This matches the existing [user manual](../USER-MANUAL.md#tour-of-the-interface). |
+| Keymap | VS Code-style default, with an optional Commander (Total Commander/Directory Opus) preset as later work. |
+| Target display | 1536 × 864 CSS pixels. |
+| Render scope | 01 Current Baseline (annotated), 02 Compact Alpha Shell, 03 Go to Anything, 04 Commander Workflow, 05 Extensions Hub. Quick Look and small-laptop fit remain written recommendations. |
+| Alpha milestone | Not defined yet. P0/P1 are relative to the first external preview; [ROADMAP](../ROADMAP.md) is unchanged. |
+| Git | The owner reviews, commits, and pushes. Agents do not commit, push, or discard changes. |
+
+## Method
+
+Measurements come from source CSS and TypeScript at `433d9cc`, assuming a fresh
+profile with no stored layout. The only real capture of the current UI is the
+lister-only Windows baseline
+[selected-clean-layout-edge-win32.png](../../tests/e2e/lister-sections.spec.ts-snapshots/selected-clean-layout-edge-win32.png);
+the full-shell baseline in the render series is a reconstruction from those
+measured values.
+
+## Findings
+
+| ID | Finding | Evidence |
+| --- | --- | --- |
+| F1 | The main window opens at 800 × 600, uncentered, and never restores its size or position. With default docks, the File Lister is about 152 px wide at that size. | [tauri.conf.json](../../src-tauri/tauri.conf.json#L14-L21); [`finish_startup_splash`](../../src-tauri/src/lib.rs#L2939) only shows the window |
+| F2 | Every side module docks right by default. The left **Primary** dock stays visible but empty ("No modules docked to Primary.") in a 280 px column, and the right strip shows three tabs plus "+4", hiding Details and Preview. The user manual says Explorer lives in Primary. | [`createDefaultPanelState`](../../src/mainview/state/panelStoreHelpers.ts#L72); [`RIGHT_TABS_VISIBLE_MAX`](../../src/mainview/components/WorkspaceShell.tsx#L533); [empty dock](../../src/mainview/components/WorkspaceShell.tsx#L604) |
+| F3 | At 1536 × 864, fixed chrome uses 446 px: title 28, main toolbar 32, workspace toolbar 30, pane tabs 27, path row 35, column header 26, pane footer 26, bottom panel 220, status bar 22. About 16 entries remain visible below two section headers. | [shell grid](../../src/App.css#L230-L245); [panel header](../../src/App.css#L1543); [tabs](../../src/mainview/components/views/FileListView.css#L656), [path row](../../src/mainview/components/views/FileListView.css#L786), [column header](../../src/mainview/components/views/FileListView.css#L1933), [footer](../../src/mainview/components/views/FileListView.css#L2391) |
+| F4 | The bottom panel opens at 220 px, and the Terminal view starts a shell when it mounts, so every launch spawns a shell. | [TasksView.tsx](../../src/mainview/components/views/TasksView.tsx#L32) |
+| F5 | Unfinished surfaces ship visible: the Git module is a text placeholder, and the status-bar Git segment defaults on and shows "—". | [GitView.tsx](../../src/mainview/components/views/GitView.tsx#L3); [`DEFAULT_STATUS_BAR_SEGMENTS`](../../src/mainview/utils/settingsStoreHelpers.ts#L248) |
+| F6 | Menus list only enabled commands, so unavailable items disappear instead of greying out, contrary to the [MVP2 §1](../MVP2/README.md) acceptance text. No command uses the `Go` category, so the Go menu shows "No commands available". | [DropdownMenu.tsx](../../src/mainview/components/DropdownMenu.tsx#L109-L111); [`listEnabledCommands`](../../src/mainview/utils/commandRegistryHelpers.ts#L43); [registerDefaultCommands.ts](../../src/mainview/state/registerDefaultCommands.ts) |
+| F7 | The path row uses Unicode ‹ › ⟳ buttons and has no Up button. Text **Copy Path** and **Edit Path** buttons are on by default and wrap to two lines, as the committed baseline shows. Breadcrumb separators are plain `/` with no sibling-folder dropdowns or completion. | [nav buttons](../../src/mainview/components/views/FileListView.tsx#L4990-L5020); [path actions](../../src/mainview/components/views/FileListView.tsx#L5116-L5139); [`showPathActionButtons`](../../src/mainview/utils/settingsStoreHelpers.ts#L534) |
+| F8 | Keyboard gaps: Enter opens only folders (files open only on double-click); there is no Backspace or Alt+↑ parent and no Alt+←/→ history; PageUp/PageDown do not move the cursor; Ctrl+Arrow behaves like Arrow and there is no Ctrl+Space toggle; the secondary pane ignores Shift with Arrow/Home/End; Ctrl+Tab cycles the primary pane's tabs regardless of focus. Command keybindings are display-only strings, so presets and rebinding are not possible yet. | [`handleRowDblClick`](../../src/mainview/components/views/FileListView.tsx#L473); [primary keys](../../src/mainview/components/views/FileListView.tsx#L3166-L3240); [secondary keys](../../src/mainview/components/views/SplitPaneView.tsx#L1511-L1565); [Ctrl+Tab](../../src/mainview/components/WorkspaceShell.tsx#L385); [keybinding field](../../src/mainview/utils/commandRegistryHelpers.ts#L6) |
+| F9 | There is no quick jump to folders. The title bar's spacer is reserved for a search box whose stub is hidden, and the Command Palette lists commands only. | [`SHOW_FIND_IN_PROJECT`](../../src/mainview/components/Header.tsx#L16); [header spacer](../../src/mainview/components/Header.tsx#L141); [commandPaletteHelpers.ts](../../src/mainview/utils/commandPaletteHelpers.ts) |
+| F10 | Custom window controls render identically on every OS: macOS expects native traffic lights on the left, and tiling compositors such as Hyprland make them redundant. | [WindowControls.tsx](../../src/mainview/components/WindowControls.tsx#L12) |
+| F11 | Default toolbar buttons repeat keyboard and context-menu basics (New File, New Folder, Refresh, Rename, Delete, Copy, Cut, Paste, Toggle Split) instead of dual-pane or developer actions. | [`MAIN_TOOLBAR_COMMANDS`](../../src/mainview/utils/mainToolbarConfigHelpers.ts#L35-L45) |
+| F12 | The status bar repeats the pane footer (selection and sort/view) and shows "Idle" when nothing runs. | [status segments](../../src/mainview/utils/settingsStoreHelpers.ts#L241-L253) |
+| F13 | Settings search filters category names only; it cannot find an individual setting. | [`visibleCategories`](../../src/mainview/components/SettingsDialog.tsx#L355-L362) |
+| F14 | The Activity Bar gear opens a **Pane display settings** popover. Its two checkboxes (Copy/Edit Path buttons and the split-pane close button) duplicate **Settings → General → Pane display**, and its only other control, **More settings…**, opens Settings. | [gear popover](../../src/mainview/components/ActivityBar.tsx#L104-L161); [Pane display](../../src/mainview/components/SettingsDialog.tsx#L1019-L1058) |
+| F15 | The path buttons carry hidden duties. Every Copy Path route — the row context menu, the Edit menu, and the Command Palette — reports "Copied" or "Copy failed" only by relabeling the **Copy Path** button, so it gives no feedback while the buttons are hidden. The secondary pane has no `Ctrl+L`; its path can be edited only by clicking the empty breadcrumb area or the **Edit Path** button. | [copy routes](../../src/mainview/components/views/FileListView.tsx#L3582-L3635); [only feedback](../../src/mainview/components/views/FileListView.tsx#L5124-L5128); [primary `Ctrl+L`](../../src/mainview/components/views/FileListView.tsx#L3019-L3029); [secondary path edit](../../src/mainview/components/views/SplitPaneView.tsx#L1293-L1305) |
+
+## Strengths To Keep
+
+- Focused-pane feedback: accent frame, tinted footer, and tab accent
+  ([FileListView.css](../../src/mainview/components/views/FileListView.css#L2461)).
+- Directory tabs, saved tab groups, and `Ctrl+Shift+T` reopen.
+- Marquee selection versus name-zone file drag.
+- Favorites with the `Ctrl+Alt+<key>` Directory Hotlist, plus Libraries.
+- Batch rename with preview and the conflict dialog's deterministic Keep Both
+  names.
+- The Search module's regex, content, and metadata filters.
+- The declarative theme pipeline with opt-in Open VSX browsing.
+- Recursive toolbar customization, Lua contributions, and local executable
+  approval.
+
+## Space Budget At 1536 × 864
+
+| Region | Current | Proposed |
+| --- | ---: | ---: |
+| Title bar | 28 | 30 (hosts the Command Center) |
+| Main toolbar | 32 | 32 |
+| Workspace display toolbar | 30 | 0 (Layout popover) |
+| Pane tab strip | 27 | 27 |
+| Path row | 35 | 33 |
+| Column header | 26 | 26 |
+| Pane footer | 26 | 24 |
+| Bottom panel | 220 | 0 (collapsed) |
+| Status bar | 22 | 22 |
+| **Fixed chrome** | **446** | **194** |
+| List viewport | 418 | 670 |
+| Visible 22 px entries | ~16 (two section headers) | ~30 folders-first, ~27 with sections |
+| Center width | 888 (empty 280 px Primary + 320 px Secondary) | 1228 (260 px Explorer, Secondary collapsed) |
+| Split pane width | ~441 each | ~611 each; ~451 with Preview open |
+
+## Recommendations
+
+Priority: **P0** is a first-external-preview blocker and is mostly a default
+change; **P1** is preview polish that reuses existing capabilities; **P2**
+follows the preview and belongs in the noted milestone. Size is relative:
+S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-review).
+
+| ID | Recommendation | Priority | Size | Findings | ADR or doc impact | Render | Decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R1 | Window geometry: first run uses about 80% of the monitor work area, centered; persist size, position, and maximized state; minimum about 720 × 480; collapse side docks when the center would fall below about 420 px. | P0 | M | F1 | [DEVELOPMENT-TOOLS](../DEVELOPMENT-TOOLS.md) if a window-state plugin is chosen | 01 | — |
+| R2 | VS Code docking defaults: Explorer and Search in the left Primary dock (260 px); Details, Preview, and Help in the right Secondary dock, collapsed; Terminal and Activity History in the bottom dock, collapsed. The terminal starts only when first opened; add `` Ctrl+` `` beside `Ctrl+J`. | P0 | M | F2, F3, F4 | Panel-state default change; [USER-MANUAL](../USER-MANUAL.md) | 01, 02 | — |
+| R3 | Hide unfinished surfaces by default — the Git module and Git status segment — until the MVP3 Git plugin exists. | P0 | S | F5 | None | 01, 02 | — |
+| R4 | Menus show unavailable items greyed out with shortcut hints. Populate **Go**: Back, Forward, Up, Home, Go to Path, Go to Anything, Recent ▸, Favorites ▸. | P0 | S | F6 | Aligns code with [MVP2 §1](../MVP2/README.md) | 02, 03 | — |
+| R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons) |
+| R6 | Keyboard basics: Enter opens files; Backspace and Alt+↑ go to the parent; Alt+←/→ move through history; PageUp/PageDown move the cursor (Shift extends); Ctrl+Arrow moves the cursor without selecting and Ctrl+Space toggles; the cursor outline differs from the selection fill; Ctrl+Tab follows the focused pane; both panes support Shift range keys. | P0 | M | F8 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) shortcut tables | 04 | — |
+| R7 | Remove the workspace display toolbar row by default. Layout, Control Visibility, Density, and New-tab Organization move into a title-bar Layout popover and the View menu; Split becomes a segmented control at the end of the main toolbar. | P1 | M | F3 | Amends ADR-023 in [DECISIONS](../DECISIONS.md) | 02 | — |
+| R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists Favorites and groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. A focused terminal keeps `Ctrl+P`. | P1 | L | F6, F9 | New ADR for the quick-open contract | 03 | — |
+| R9 | Dual-pane commands: **Copy To…** and **Move To…** (destination prefilled with the other pane's folder, existing conflict policy), Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane. Each pane footer shows items, selection size, and free space; the status bar becomes global (operations, notifications, profile) and hides selection/sort segments by default. | P1 | M | F12 | [ARCHITECTURE](../ARCHITECTURE.md) for a free-space query | 04 | — |
+| R10 | Developer toolbar defaults: New Folder and New File; Copy To… and Move To…; **Terminal Here** (the built-in terminal at the folder); a suggested **Open in VS Code** that detects a per-user install and requires one-time local approval under ADR-027; Rename and Delete; Split and Swap. | P1 | M | F11 | ADR-027 approval flow unchanged | 02 | — |
+| R11 | Breadcrumb: chevron separators that open sibling-folder lists, native separators and drive roots on Windows, and Tab completion in edit mode. | P1 | M | F7 | None | 02, 03 | — |
+| R12 | Selection tools: Select by Pattern…, Invert Selection, and Select Same Extension. | P1 | S | — | Completes [MVP2 §1](../MVP2/README.md) leftovers | 04 | — |
+| R13 | Setting-level search that matches individual setting labels and descriptions, not only category names. | P1 | M | F13 | None | — | — |
+| R14 | Platform title bars: native traffic lights through an overlay title bar on macOS (real-Mac validation required); a Linux **Window controls: Auto / Show / Hide** setting whose Auto mode hides them on tiling compositors such as Hyprland. | P1 | M | F10 | ARCHITECTURE; macOS stays behind a real-Mac gate | 02 (Linux state) | — |
+| R15 | Central keybinding service with `when` contexts, enabling keymap presets — VS Code default; Commander with F3 View, F4 Edit, F5 Copy, F6 Move, Shift+F6 Rename, F7 New Folder, F8 Delete, Tab switch pane, Ctrl+U swap, Insert/Space select, Ctrl+R refresh — plus an optional function-key bar and user rebinding. Slot: MVP3 Settings ("Keyboard shortcuts customization"). | P2 | L | F8 | New ADR; [ROADMAP MVP3 Settings UI](../ROADMAP.md#settings-ui) | 04 | — |
+| R16 | Extensions as an Activity Bar module: installed color, file-icon, and product-icon themes, Lua packages, and personal `init.lua`; opt-in Open VSX browsing; capability badges; and an honest "contains code — not supported yet" label for executable VSIX. Settings keeps configuration. Slot: MVP3 plugin settings UI. | P2 | L | — | ADR-017 and ADR-026 boundaries unchanged | 05 | — |
+| R17 | Folder sizes on demand in the Size column (reusing `compute_path_metadata`) and a date-format option (Locale, ISO, Relative). Slot: MVP4 File Lister refinements. | P2 | M | — | None | — | — |
+| R18 | Quick Look (Space in the VS Code keymap, F3 in Commander), a reserved row slot for Git decorations, and file nesting/compact folders. Slot: MVP3 Preview and Git plugins, MVP4. | P2 | L | — | MVP3 plugin scope | — | — |
+| R19 | Group Activity Bar icons by dock (Primary, Secondary, Bottom) so users learn where a module opens. Slot: MVP4 Explorer UX redesign. | P2 | S | F2 | None | 02 | — |
+| R20 | Converge FileListView and SplitPaneView keyboard and path-row handling into one pane controller before Commander work. Prerequisite for R6, R9, and R15. | P2 | L | F8 | ARCHITECTURE | — | — |
+| R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu) |
+
+## Adopted Designs
+
+Adoption fixes a design; code still waits for the group's own plan (see
+[Phase F](#phase-f-adoption-review)). R5 and R21 form one group, **Path Row
+And Manage Menu**: removing the path buttons empties the gear popover, so
+both ship together. Neither needs an ADR change.
+
+### R5: Path Row Without Text Buttons
+
+Adopted by the owner on October 13, 2026. This replaces the earlier "off by
+default" wording: the buttons and their setting are removed, not hidden.
+
+- **Remove** the **Copy Path** and **Edit Path** buttons from both panes, the
+  `showPathActionButtons` setting, and its checkboxes in the gear popover and
+  in **Settings → General → Pane display**.
+- **Keep** the icon Back, Forward, Up, and Refresh buttons, the breadcrumb
+  (R11), and the view-mode control in the path row.
+- **Edit the path:** click the empty breadcrumb area or press `Ctrl+L` in
+  either pane; **Go → Go to Path…** (R4) is the menu route. The field selects
+  the whole path when it gains focus.
+- **Copy the path:**
+  - `Ctrl+L`, then `Ctrl+C` — the Windows Explorer address-bar habit.
+  - Right-click the path field or a crumb for **Copy Path**, **Copy as Name**,
+    and **Edit Path** (`Ctrl+L`) for that folder.
+  - **Edit → Copy Path** with nothing selected copies the focused pane's
+    folder instead of being unavailable.
+- **Feedback:** every copy route, including the row context menu, reports
+  success or failure through the existing toast store, whose container is an
+  `aria-live="polite"` region. This replaces the button relabel (F15).
+- **Prerequisite:** add `Ctrl+L` to the secondary pane before removing the
+  buttons (F15). R20's shared pane controller would prevent this kind of
+  drift.
+- **Stored profiles:** settings normalization rebuilds the snapshot field by
+  field, so a stored `showPathActionButtons` value is dropped on load.
+- **Optional:** a copy icon at the right end of the path field that appears
+  only on hover or keyboard focus ([Open Question 6](#open-questions)).
+
+### R21: Manage Menu
+
+Adopted by the owner on October 13, 2026. After R5, the gear popover would
+hold one checkbox that already lives in Settings (F14), so the popover is
+retired and the gear opens a VS Code-style **Manage** menu.
+
+| Item | Shortcut | Runs |
+| --- | --- | --- |
+| Command Palette… | `Ctrl+Shift+P` | `view.openCommandPalette` |
+| Settings | `Ctrl+,` | `view.openSettings` |
+| Keyboard Shortcuts | — | `help.keyboardShortcuts`; the R15 editor later |
+| Extensions | — | Settings → Extensions; the Extensions module after R16 |
+| Themes ▸ Color Theme…, File Icon Theme…, Product Icon Theme… | — | Until theme pickers exist, a single **Themes…** item opens Settings → Appearance |
+| Layout… | — | The Layout popover; hidden until R7 exists |
+| Manage Profiles… | — | `profile.manage` |
+
+The existing commands are registered in
+[registerDefaultCommands.ts](../../src/mainview/state/registerDefaultCommands.ts#L411-L469).
+
+**Behavior**
+
+- Click, `Enter`, or `Space` toggles the menu. It opens beside the Activity
+  Bar, bottom-aligned with the gear, so it grows upward.
+- Arrow keys, `Home`, and `End` move between items; `Right` opens **Themes**
+  and `Left` closes it. `Escape` closes the menu and returns focus to the
+  gear; `Tab` or a click outside also closes it. Opening from the keyboard
+  focuses the first item.
+- Items run registered commands, so labels and shortcut hints match the real
+  bindings. Unavailable items stay visible and greyed out (R4).
+- `Ctrl+,` still opens Settings directly; the menu is never the only route.
+- The split-pane close toggle remains only in **Settings → General → Pane
+  display**. R7's Split control makes it largely redundant; revisit it with
+  R7.
+- A small dot on the gear appears only when something needs action — for
+  example, a Lua package awaiting local approval or an installed theme that
+  failed to load — and the matching item explains it. Informational events
+  never set the dot.
+
+**Appearance**
+
+- The same `settings-gear` icon in the same 40 × 40 Activity Bar slot. While
+  the menu is open, the button shows the active module's accent bar and
+  background.
+- Tooltip and accessible name **Manage**, with `aria-haspopup="menu"` and
+  `aria-expanded`, like the gutter profile switcher.
+- The menu reuses the menu bar's rows, separators, shortcut column, and
+  submenu arrow, about 280 px wide;
+  [DropdownMenu.tsx](../../src/mainview/components/DropdownMenu.tsx) already
+  handles submenu keyboard navigation.
+- Placement: the gear stays above the profile switcher or moves to the very
+  bottom, as in VS Code ([Open Question 5](#open-questions)).
+
+### Group Impact: Path Row And Manage Menu
+
+Inputs for the group's implementation plan:
+
+- **Code:** the gear and popover in
+  [ActivityBar.tsx](../../src/mainview/components/ActivityBar.tsx#L104-L161);
+  Pane display in
+  [SettingsDialog.tsx](../../src/mainview/components/SettingsDialog.tsx#L1019-L1058);
+  the path-action blocks in
+  [FileListView.tsx](../../src/mainview/components/views/FileListView.tsx#L5116-L5139)
+  and
+  [SplitPaneView.tsx](../../src/mainview/components/views/SplitPaneView.tsx#L2233-L2256);
+  the setting in
+  [settingsStore.ts](../../src/mainview/state/settingsStore.ts#L275-L278) and
+  [settingsStoreHelpers.ts](../../src/mainview/utils/settingsStoreHelpers.ts#L152);
+  and the `edit.copyPath` availability rule in
+  [registerDefaultCommands.ts](../../src/mainview/state/registerDefaultCommands.ts#L145-L151).
+- **E2E:** 26 steps in 10 specs open Settings by clicking the gear
+  (`.activity-btn[aria-label="Settings"]` or the button named **Settings**)
+  and then **More settings…**. Replace them with one shared helper that opens
+  Settings through the Manage menu or `Ctrl+,`. Add coverage for the menu's
+  keyboard model, secondary-pane `Ctrl+L`, the path context menu, and copy
+  feedback.
+- **Unit:** the two `showPathActionButtons` fixtures in
+  `tests/unit/settingsStoreHelpers.test.ts`.
+- **Docs:** the gear step in [MANUAL-TESTING](../MANUAL-TESTING.md#L465), and
+  the Manage menu and `Ctrl+L` in the
+  [user manual](../USER-MANUAL.md#keyboard-reference).
+
+## Render Series Specification
+
+The series lives in
+[docs/renderings/12-Alpha-UX-Review/](../renderings/12-Alpha-UX-Review/). Its
+README holds the state and screenshot manifest plus the Windows and Linux
+capture commands.
+
+- Static HTML, CSS, and JavaScript only: no build step, network access, CDN,
+  or vendored fonts. Icons are inline SVG.
+- Shared `concepts.css` uses the production Dense Power User tokens from
+  [App.css](../../src/App.css) (accent `#4ea1ff`), compact density metrics,
+  and cross-platform font fallbacks (`Inter`, `Segoe UI`, `Noto Sans`,
+  `DejaVu Sans`; monospace `JetBrains Mono`, `Cascadia Mono`,
+  `Noto Sans Mono`, `DejaVu Sans Mono`).
+- Shared `concepts.js` provides deterministic Windows and Linux fixtures, the
+  current and compact shell builders, and a URL-hash state router such as
+  `#state=split&platform=linux`. Adding `&capture` hides the review controls so
+  a screenshot contains only the application frame.
+- Concepts:
+  - **01 Current Baseline** — today's first-run layout with numbered callouts
+    (states `annotated`, `clean`, `first-launch` at 800 × 600).
+  - **02 Compact Alpha Shell** — the recommended default (states `default`,
+    `split`, `secondary`, `terminal`, `layout`, `budget`, and the Linux
+    platform variant).
+  - **03 Go to Anything** — the quick-open overlay and a populated Go menu
+    (states `empty`, `fuzzy`, `commands`, `favorites`, `path`, `go-menu`).
+  - **04 Commander Workflow** — dual-pane commands and the optional Commander
+    keymap (states `commander`, `shift`, `copy`, `vscode`).
+  - **05 Extensions Hub** — the Extensions module (states `installed`,
+    `browse`, `theme`, `lua`, `offline`).
+
+## Execution Checklist
+
+### Phase 0: Handoff Documentation (Windows)
+
+- [x] Read-only git check on October 12: clean working tree at `433d9cc`, in
+      sync with `origin/feature/cleanup-ux`.
+- [x] Create this plan.
+- [x] Refresh the [session resume](../HANDOFF/SESSION-RESUME.md) checkpoint
+      with the open platform gates and the ordered Linux checklist.
+- [x] Refresh the [agent entry](../../AGENTS.md).
+
+### Phase A: Shared Foundation (Windows)
+
+- [x] `concepts.css` with production tokens, metrics, and font fallbacks.
+- [x] `concepts.js` with fixtures, shell builders, state router, and capture
+      mode.
+
+### Phase B: Concepts (Windows)
+
+- [x] 01 Current Baseline.
+- [x] 02 Compact Alpha Shell.
+- [x] 03 Go to Anything.
+- [x] 04 Commander Workflow.
+- [x] 05 Extensions Hub.
+
+### Phase C: Series Documentation (Windows)
+
+- [x] Series README with findings summary, review order, boundaries, state
+      manifest, and capture commands.
+- [x] A `DESIGN.md` for each concept.
+- [x] Index entry in [renderings/README.md](../renderings/README.md).
+
+### Phase D: Capture And Verify (Windows)
+
+- [x] Capture the 25 canonical screenshots headlessly with Microsoft Edge
+      155.0.4283.45 (Playwright 1.59.1, Windows 11 Enterprise 10.0.26200).
+- [x] Confirm no console errors, no network references, and expected image
+      sizes; run `git diff --check`.
+
+### Phase E: Linux Review
+
+Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
+
+- [ ] Open each concept in a Linux browser at Omarchy's display scale and
+      check readability and font fallbacks.
+- [ ] Record Linux-specific observations here: Hyprland tiling and window
+      controls (R14); compositor bindings that could intercept proposed
+      shortcuts such as `` Ctrl+` ``, `Ctrl+P`, or Alt+arrows; and GTK dialogs.
+- [ ] Optionally capture review screenshots to `/tmp` with Chromium. Never
+      overwrite the Windows captures.
+
+### Phase F: Adoption Review
+
+- [ ] The owner fills the **Decision** column for every recommendation.
+  - [x] October 13: R5, revised to remove the buttons and their setting, and
+        the new R21 Manage menu; see [Adopted Designs](#adopted-designs).
+- [ ] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
+      change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
+      new ADRs for R8 and R15) before any code changes.
+  - [ ] Path Row And Manage Menu (R5 + R21): write its plan; no ADR change.
+- [ ] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
+      has a decision and adopted groups have their own plans.
+
+## Platform Notes
+
+- **Windows:** canonical screenshots come from headless Microsoft Edge. The
+  custom maximize button forgoes the Windows 11 Snap Layouts flyout; Win+Z and
+  Win+arrow snapping still work.
+- **Linux:** Hyprland manages tiled window geometry, so R1 matters mostly for
+  floating windows, while R14 matters most. Confirm that proposed shortcuts are
+  not bound by the compositor.
+- **macOS:** no validation host. Any title-bar change (R14) or keymap work
+  needs real-Mac acceptance, in the same spirit as the ADR-027 release gate.
+
+## Open Questions
+
+1. **Secondary side bar shortcut.** VS Code uses `Ctrl+Alt+B`, which collides
+   with the `Ctrl+Alt+<key>` Directory Hotlist namespace. Options: reserve `B`
+   in the hotlist (recommended), use `Ctrl+Shift+B`, or leave it unbound.
+2. **New-tab organization default.** The renders show folders-first with a
+   hairline divider, which saves two rows; Sections remains one click away.
+   Changing the default amends ADR-018's seed value.
+3. **Toolbar placement.** Keep the separate main toolbar row (ADR-027's single
+   migrated surface) or offer an optional toolbar-in-title-bar compact mode.
+4. **No-admin distribution.** Ship the per-user NSIS installer (Tauri's
+   current-user default) and/or a portable archive; the per-machine MSI needs
+   administrator rights.
+5. **Manage menu placement.** Keep the gear above the gutter profile switcher
+   (today's order) or move it to the very bottom, as in VS Code. Recommended:
+   VS Code order, so the gear is always the last Activity Bar icon.
+6. **Path-field copy icon.** Show a copy icon at the right end of the path
+   field on hover or keyboard focus, or omit it for zero extra chrome. The 02
+   render shows it faintly for review. Recommended: hover or focus only.
+
+## Documentation Debt Found During Review
+
+Recorded here rather than fixed, to keep this workstream's edits small:
+
+- [ACTION-PROVIDERS](ACTION-PROVIDERS.md#L147) still says the Windows
+  file-type matrix is pending, although the August 17 failure matrix accepted
+  ZIP, text, and folder selections.
+- The [ROADMAP](../ROADMAP.md) MVP4 File Lister section still asks for a
+  baseline refresh that happened August 25 (and again October 12), and its
+  Current Status heading is dated August 2026.
+- [SESSION-RESUME](../HANDOFF/SESSION-RESUME.md) Next Work keeps the same stale
+  baseline-refresh note.
+- [MVP2 §1](../MVP2/README.md) says unavailable menu items render disabled; the
+  code hides them (F6).
+
+## Out Of Scope
+
+- Application code, settings migrations, new dependencies, native
+  capabilities, and ADR edits.
+- Claims that proposed features exist. Renders label proposed surfaces.

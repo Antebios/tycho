@@ -1,10 +1,11 @@
 # Tycho Agent Entry
 
-> **Session briefing — last reviewed September 11, 2026.** Inspect `git status`
+> **Session briefing — last reviewed October 13, 2026.** Inspect `git status`
 > and preserve the existing working tree before editing or restoring docs.
 > This file is a concise entry point, not a competing source of truth; confirm
 > current details in [docs/STATUS.md](docs/STATUS.md) and
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> [docs/ROADMAP.md](docs/ROADMAP.md). The owner reviews, commits, and pushes;
+> agents never commit, push, or discard changes.
 
 ## Project Context
 
@@ -26,14 +27,19 @@ privileged APIs before their Rust-owned boundaries exist.
 
 ## Work Completed Recently
 
-- **Latest session — documentation consolidation:** stale baseline reports,
-  the MVP1-only test ledger, accumulated historical session snapshots, the
-  completed icon-theming plan, and unselected rendering experiments were
-  retired to Git history. The completed ADR-018 File Lister implementation
-  plan and manual acceptance artifacts are also retired; their maintained
-  contracts remain in Status, Architecture, Decisions, MVP2, and the user
-  manual. These changes are intentionally uncommitted; do not restore retired
-  files unless they become maintained sources of truth again.
+- **Latest session (October 12, 2026; Windows) — Alpha UX Review:** a
+  design-only review of the shell and File Lister. Findings, ranked
+  recommendations, and the static render series are tracked in
+  [docs/PLANS/ALPHA-UX-REVIEW.md](docs/PLANS/ALPHA-UX-REVIEW.md); no
+  application code changed.
+- **October 6–12, 2026 (Windows):** marquee selection versus file drag
+  (Windows accepted, Linux pending), saved tab groups acceptance, and the
+  Thumbnail view mode. Their Linux and macOS passes are listed in the session
+  resume guide's open platform gates.
+- **September documentation consolidation (committed):** stale reports,
+  ledgers, session snapshots, and completed plans were retired to Git history;
+  do not restore retired files unless they become maintained sources of truth
+  again.
 - All 11 MVP2 phases are complete, including batch/multi-rename, customizable
   Open With, settings-driven main-toolbar customization, accessibility, final
   polish, and regression validation.
@@ -45,10 +51,11 @@ privileged APIs before their Rust-owned boundaries exist.
 - Theme support includes built-in themes, System mode, local data-only theme
   packs, and read-only Omarchy synchronization on Linux. Appearance and
   complete settings snapshots persist per workspace profile.
-- Current documented validation baseline is clean: TypeScript, production
-  desktop build, diagnostics, strict Clippy, full MSI/NSIS packaging, and
-  `git diff --check`; 703 frontend unit tests, 149 `solid-tree` tests, 201 Rust
-  tests, and 172 deterministic Edge E2E tests.
+- The latest recorded validation is the October 12 Thumbnail view entry in
+  [docs/STATUS.md](docs/STATUS.md): all 202 Edge E2E tests, strict Clippy, and
+  the production build pass, with its list of known pre-existing failures.
+  The September 11 baseline recorded 703 frontend unit tests, 149
+  `solid-tree` tests, 201 Rust tests, and 172 Edge E2E tests.
 
 Use [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) for the
 current handoff and surviving constraints, [docs/HISTORY.md](docs/HISTORY.md)
@@ -65,6 +72,15 @@ debugging detail.
   multi-file drag, and cancellation) before describing it as supported.
   Windows OLE drag-out is established; Linux GTK/Wayland has passed manual
   Omarchy/Hyprland validation.
+3. **Linux acceptance backlog:** on the Omarchy/Hyprland computer, run the
+  ordered
+  [Next Linux Session](docs/HANDOFF/SESSION-RESUME.md#next-linux-session)
+  checklist.
+4. **Alpha UX Review (design-only):** R5 and R21 (Path Row And Manage Menu)
+  were adopted on October 13; the other recommendations await the owner's
+  adopt/defer decisions. An adopted group needs its own plan, plus any ADR
+  change it requires, before any code; do not implement recommendations
+  incidentally.
 
 Do not pull deferred MVP3–MVP5 work into these items. Consult
 [docs/ROADMAP.md](docs/ROADMAP.md) and Git history when older context is needed.
@@ -105,8 +121,9 @@ Then consult the applicable source of truth:
   with error handling instead.
 - Preserve the declarative extension security boundary: no extension
   JavaScript, native code, webviews, arbitrary redirects, or TLS bypass.
-- Never discard, reset, or overwrite unrelated working-tree changes. The
-  current documentation consolidation is intentionally uncommitted.
+- Never discard, reset, or overwrite unrelated working-tree changes, and never
+  commit or push; the owner reviews, commits, and pushes before switching
+  computers.
 
 Project-specific instruction files must remain thin adapters to the shared
 markdown documentation above, rather than separate sources of truth.

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho — Alpha UX Review — 05 Extensions Hub</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <div id="demo"></div>
+    <script src="../concepts.js"></script>
+    <script>
+      const { icon, PLATFORMS } = TychoAlpha;
+
+      const badge = (text, kind = "") => `<span class="badge ${kind}">${text}</span>`;
+      const install =
+        '<span class="btn" style="height:18px;margin-left:auto;padding:0 7px;font-size:10.5px">Install</span>';
+      const head = (label) => `<div class="ex-head" style="padding-left:10px">${label}</div>`;
+
+      function extItem(logo, background, name, sub, badges, selected) {
+        return `<div class="ext-item${selected ? " on" : ""}"><span class="ext-logo" style="background:${background}">${logo}</span><span class="ext-name">${name}</span><span class="ext-sub">${sub}</span><span class="badges">${badges}</span></div>`;
+      }
+
+      function chips(active) {
+        return `<div class="chips ext-chips">${["Installed", "Themes", "Icon themes", "Lua", "Open VSX"]
+          .map(
+            (label) =>
+              `<span class="chip${active === label ? " on" : ""}">${label === "Open VSX" ? icon("globe", 11) : ""}${label}</span>`,
+          )
+          .join("")}</div>`;
+      }
+
+      function search(text) {
+        return `<div class="ext-search${text ? " typed" : ""}">${icon("search", 13)}<span>${text || "Search extensions or Open VSX…"}</span></div>`;
+      }
+
+      function installedList(selected) {
+        return (
+          search() +
+          chips("Installed") +
+          head("Installed · themes") +
+          extItem("OD", "#61afef", "One Dark Pro", "binaryify · Color theme", badge("Declarative", "ok") + badge("Active", "ok")) +
+          extItem("C", "#cba6f7", "Catppuccin for VSCode", "Catppuccin · 4 color themes", badge("Declarative", "ok"), selected === "theme") +
+          extItem("VI", "#42a5f5", "vscode-icons", "vscode-icons-team · File icon theme", badge("Declarative", "ok") + badge("Active", "ok")) +
+          extItem("FI", "#8ab4f8", "Fluent Icons", "miguelsolorio · Product icon theme", badge("Declarative", "ok")) +
+          head("Installed · Lua") +
+          extItem(icon("package", 18), "#6fd3a6", "git-shortcuts", "Local package · 3 commands, 1 toolbar menu", badge("Lua") + badge("ProcessRun needs approval", "warn"), selected === "lua") +
+          extItem("λ", "#e7c76c", "Personal init.lua", "Personal script · 2 commands", badge("Lua") + badge("Enabled", "ok")) +
+          head("Not supported yet") +
+          extItem("GL", "#5d6878", "GitLens", "GitKraken · VS Code extension that needs a code runtime", badge("Needs code runtime — MVP3 bridge", "off"))
+        );
+      }
+
+      function browseList() {
+        return (
+          search("theme") +
+          chips("Open VSX") +
+          '<div class="ext-sub" style="padding:0 12px 6px">Open VSX · 6 results for “theme” · browsing enabled in Settings</div>' +
+          extItem("TN", "#7aa2f7", "Tokyo Night", "enkia · Color theme", badge("Declarative", "ok") + install) +
+          extItem("GH", "#c9d1d9", "GitHub Theme", "GitHub · Color themes", badge("Declarative", "ok") + install) +
+          extItem("GB", "#d79921", "Gruvbox Theme", "jdinhlife · Color themes", badge("Declarative", "ok") + install) +
+          extItem("MI", "#42a5f5", "Material Icon Theme", "PKief · File icon theme", badge("Declarative", "ok") + install) +
+          extItem("C", "#cba6f7", "Catppuccin for VSCode", "Catppuccin · 4 color themes", badge("Installed", "ok")) +
+          extItem("RC", "#5d6878", "Rainbow CSV", "mechatroner · Language support", badge("Needs code runtime — MVP3 bridge", "off"))
+        );
+      }
+
+      function offlineList() {
+        return (
+          search() +
+          chips("Open VSX") +
+          `<div class="empty-state">${icon("globe", 34, "big")}<strong>Open VSX browsing is off</strong><br />Tycho never contacts a registry until you turn it on.<br /><span class="btn primary">Enable Open VSX browsing</span><br /><span class="btn">Install from .vsix…</span><br /><span class="btn">Install Lua package from folder…</span></div>`
+        );
+      }
+
+      function swatchRow(name, tone, colors) {
+        return `<div class="pop-row"><span class="swatches">${colors
+          .map((color) => `<i style="background:${color}"></i>`)
+          .join("")}</span>${name}<span class="note" style="margin-left:auto">${tone}</span></div>`;
+      }
+
+      function themeDetail() {
+        return `<div class="detail"><div class="detail-head"><span class="ext-logo" style="background:#cba6f7">C</span><div><h3>Catppuccin for VSCode</h3><div class="ext-sub">Catppuccin · installed from Open VSX</div><div class="badges" style="margin-top:4px">${badge("Declarative", "ok")}${badge("4 color themes")}</div></div></div><div class="actions"><span class="btn primary">${icon("palette", 13)}Apply · Mocha${icon("chev-down", 10)}</span><span class="btn">Disable</span><span class="btn">Uninstall</span></div><p class="pop-title" style="margin-top:4px">Contributions</p>${swatchRow("Catppuccin Latte", "light", ["#eff1f5", "#dc8a78", "#1e66f5", "#40a02b", "#4c4f69"])}${swatchRow("Catppuccin Frappé", "dark", ["#303446", "#f2d5cf", "#8caaee", "#a6d189", "#c6d0f5"])}${swatchRow("Catppuccin Macchiato", "dark", ["#24273a", "#f4dbd6", "#8aadf4", "#a6da95", "#cad3f5"])}${swatchRow("Catppuccin Mocha", "dark", ["#1e1e2e", "#f5e0dc", "#89b4fa", "#a6e3a1", "#cdd6f4"])}<p>Tycho imports only color, file-icon, and product-icon theme contributions. If a package also ships code, that code is never run.</p></div>`;
+      }
+
+      function luaDetail(platform) {
+        const source =
+          platform.id === "windows"
+            ? "C:\\Users\\richard\\tycho-plugins\\git-shortcuts"
+            : "~/tycho-plugins/git-shortcuts";
+        return `<div class="detail"><div class="detail-head"><span class="ext-logo" style="background:#6fd3a6">${icon("package", 26)}</span><div><h3>git-shortcuts</h3><div class="ext-sub">Local Lua package · tycho-plugin.json · API v1</div><div class="badges" style="margin-top:4px">${badge("Lua")}${badge("Enabled", "ok")}</div></div></div><div class="cap-card"><h4>${icon("shield", 13)}Requests ProcessRun</h4><p style="margin:0 0 8px">Runs local programs you approve — here <b>git</b> — by absolute path with argv only, a minimal environment, a timeout, and bounded output.</p><div class="actions" style="margin:0"><span class="btn warn">Allow for this profile</span><span class="btn">Keep blocked</span></div></div><p class="pop-title" style="margin-top:10px">Contributes</p><div class="kv"><span>Commands</span><b>Git: Status in Terminal · Git: Stage Selected · Git: Open Repository Root</b><span>Toolbar</span><b>“Git” menu with 3 items</b><span>Installed from</span><b>${source}</b></div><p>Approval is local to this profile and package, and it is never exported with profiles.</p></div>`;
+      }
+
+      TychoAlpha.mount({
+        title: "05 · Extensions Hub",
+        note: "Proposed Extensions module — design only; fixture packages are illustrative.",
+        platforms: true,
+        states: [
+          { id: "installed", label: "Installed" },
+          { id: "browse", label: "Browse Open VSX" },
+          { id: "theme", label: "Theme detail" },
+          { id: "lua", label: "Lua approval" },
+          { id: "offline", label: "Browsing off" },
+        ],
+        render: (context) => {
+          const platform = PLATFORMS[context.platform];
+          const common = {
+            leftModule: "extensions",
+            leftTitle: "Extensions",
+            leftTools: ["filter", "ellipsis"],
+          };
+          switch (context.state) {
+            case "browse":
+              return TychoAlpha.compactShell(context, { ...common, leftBody: browseList() });
+            case "theme":
+              return TychoAlpha.compactShell(context, {
+                ...common,
+                leftBody: installedList("theme"),
+                secondary: { module: "extensions", tabs: [{ label: "Extension", on: true }], body: themeDetail() },
+              });
+            case "lua":
+              return TychoAlpha.compactShell(context, {
+                ...common,
+                leftBody: installedList("lua"),
+                secondary: { module: "extensions", tabs: [{ label: "Extension", on: true }], body: luaDetail(platform) },
+              });
+            case "offline":
+              return TychoAlpha.compactShell(context, { ...common, leftBody: offlineList() });
+            default:
+              return TychoAlpha.compactShell(context, { ...common, leftBody: installedList() });
+          }
+        },
+      });
+    </script>
+  </body>
+</html>

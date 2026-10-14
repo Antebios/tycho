@@ -23,9 +23,9 @@ export type { SortBy };
 
 export interface FileListState {
   entries: FileEntry[];
-  /** The focused/active row — target for keyboard nav, rename, and single-item actions. */
+  /** The focused/active row (cursor) — target for keyboard nav, rename, and single-item actions. Usually selected; Ctrl+Arrow can move it off the selection. */
   selectedIndex: number | null;
-  /** Full multi-selection. Always includes `selectedIndex` when it is non-null. */
+  /** Full multi-selection. Includes `selectedIndex` except after a Ctrl+Arrow cursor move. */
   selectedIndices: number[];
   /** Anchor row for Shift range-select; set on plain (non-shift) selection changes. */
   selectionAnchor: number | null;
@@ -55,6 +55,8 @@ export interface FileListController {
     toggleSortDir: () => void;
     selectEntry: (index: number | null) => void;
     toggleEntrySelection: (index: number) => void;
+    moveCursor: (index: number) => void;
+    toggleCursorSelection: () => void;
     selectRange: (toIndex: number) => void;
     selectEntries: (indices: number[]) => void;
     selectAll: (count: number) => void;
@@ -199,6 +201,21 @@ export function createFileListController(
           selectedIndex: focus,
           selectionAnchor: index,
         };
+      });
+    },
+
+    moveCursor: (index) => {
+      setState({ selectedIndex: index });
+    },
+
+    toggleCursorSelection: () => {
+      setState((prev) => {
+        const cursor = prev.selectedIndex;
+        if (cursor === null) return {};
+        const selectedIndices = prev.selectedIndices.includes(cursor)
+          ? prev.selectedIndices.filter((index) => index !== cursor)
+          : [...prev.selectedIndices, cursor].sort((left, right) => left - right);
+        return { selectedIndices, selectionAnchor: cursor };
       });
     },
 

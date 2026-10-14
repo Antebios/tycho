@@ -1,6 +1,6 @@
 # Tycho Agent Entry
 
-> **Session briefing — last reviewed October 13, 2026.** Inspect `git status`
+> **Session briefing — last reviewed October 14, 2026.** Inspect `git status`
 > and preserve the existing working tree before editing or restoring docs.
 > This file is a concise entry point, not a competing source of truth; confirm
 > current details in [docs/STATUS.md](docs/STATUS.md) and
@@ -27,11 +27,16 @@ privileged APIs before their Rust-owned boundaries exist.
 
 ## Work Completed Recently
 
-- **Latest session (October 12, 2026; Windows) — Alpha UX Review:** a
-  design-only review of the shell and File Lister. Findings, ranked
-  recommendations, and the static render series are tracked in
-  [docs/PLANS/ALPHA-UX-REVIEW.md](docs/PLANS/ALPHA-UX-REVIEW.md); no
-  application code changed.
+- **Latest sessions (October 13–14, 2026; Windows) — Alpha UX P0 done on
+  Windows:** every P0 recommendation of the
+  [Alpha UX Review](docs/PLANS/ALPHA-UX-REVIEW.md) is implemented and passed
+  the owner's Windows manual testing: Path Row And Manage Menu, First-Run
+  Defaults (window geometry, VS Code docking, Git hidden), Keyboard Basics
+  (including the Tree view cursor), and Menu Availability And Go. Only Linux
+  verification remains; the latest validation is all 225 Edge E2E tests.
+- **October 12, 2026 (Windows) — Alpha UX Review:** a design-only review of
+  the shell and File Lister with ranked recommendations and a static render
+  series.
 - **October 6–12, 2026 (Windows):** marquee selection versus file drag
   (Windows accepted, Linux pending), saved tab groups acceptance, and the
   Thumbnail view mode. Their Linux and macOS passes are listed in the session
@@ -51,9 +56,9 @@ privileged APIs before their Rust-owned boundaries exist.
 - Theme support includes built-in themes, System mode, local data-only theme
   packs, and read-only Omarchy synchronization on Linux. Appearance and
   complete settings snapshots persist per workspace profile.
-- The latest recorded validation is the October 12 Thumbnail view entry in
-  [docs/STATUS.md](docs/STATUS.md): all 202 Edge E2E tests, strict Clippy, and
-  the production build pass, with its list of known pre-existing failures.
+- The latest recorded validation is the October 14 Alpha UX P0 entry in
+  [docs/STATUS.md](docs/STATUS.md): all 225 Edge E2E tests, 785 unit tests
+  (only the known Lua store suites fail), and the production build pass.
   The September 11 baseline recorded 703 frontend unit tests, 149
   `solid-tree` tests, 201 Rust tests, and 172 Edge E2E tests.
 
@@ -76,13 +81,10 @@ debugging detail.
   ordered
   [Next Linux Session](docs/HANDOFF/SESSION-RESUME.md#next-linux-session)
   checklist.
-4. **Alpha UX Review:** every P0 recommendation (R1–R6, R21) was adopted on
-  October 13 and split into four group plans under `docs/PLANS/`. Path Row
-  And Manage Menu (R5 + R21) is accepted on Windows (Linux pending);
-  First-Run Defaults (R1–R3) is implemented on Windows (manual pass pending);
-  Keyboard Basics, then Menu Availability And Go remain. P1/P2
-  items still await the owner's decisions; do not implement them
-  incidentally.
+4. **Alpha UX Review:** the P0 work effort (R1–R6, R21, four group plans
+  under `docs/PLANS/`) is done on Windows as of October 14; only the Linux
+  passes remain. P1/P2 items still await the owner's decisions; do not
+  implement them incidentally.
 
 Do not pull deferred MVP3–MVP5 work into these items. Consult
 [docs/ROADMAP.md](docs/ROADMAP.md) and Git history when older context is needed.

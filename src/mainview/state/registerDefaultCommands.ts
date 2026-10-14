@@ -1,6 +1,9 @@
 import { createEffect } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import { commandRegistry } from "./commandRegistry";
 import { paneCommandHandlers } from "./paneCommandHandlers";
+import { paneNavigationHandlers } from "./paneNavigationHandlers";
+import { toastStore } from "./toastStore";
 import { panelStore } from "./panelStore";
 import { paneStore } from "./paneStore";
 import { explorerStore } from "./explorerStore";
@@ -22,6 +25,23 @@ import { tabGroupUiState } from "./tabGroupUiState";
 let registered = false;
 let profileCommandsWired = false;
 const PROFILE_SWITCH_COMMAND_PREFIX = "profile.switchTo:";
+
+async function goHome(): Promise<void> {
+  const navigation = paneNavigationHandlers.focused();
+  if (!navigation) return;
+  if (!isTauriRuntime()) {
+    navigation.navigate("/");
+    return;
+  }
+  try {
+    navigation.navigate(await invoke<string>("get_home_directory"));
+  } catch (error) {
+    toastStore.show({
+      message: `Couldn't find the home folder: ${String(error)}`,
+      variant: "error",
+    });
+  }
+}
 
 /**
  * Registers MVP2's default command set into the shared `commandRegistry`
@@ -180,6 +200,47 @@ export function registerDefaultCommands(): void {
       category: "Selection",
       when: () => pane()?.hasSelection() ?? false,
       handler: () => pane()?.clearSelection(),
+    },
+
+    // ---- Go (Alpha UX R4): act on the focused pane ----
+    {
+      id: "go.back",
+      label: "Back",
+      category: "Go",
+      keybinding: "Alt+Left",
+      when: () => paneNavigationHandlers.focused()?.canGoBack() ?? false,
+      handler: () => paneNavigationHandlers.focused()?.back(),
+    },
+    {
+      id: "go.forward",
+      label: "Forward",
+      category: "Go",
+      keybinding: "Alt+Right",
+      when: () => paneNavigationHandlers.focused()?.canGoForward() ?? false,
+      handler: () => paneNavigationHandlers.focused()?.forward(),
+    },
+    {
+      id: "go.up",
+      label: "Up",
+      category: "Go",
+      keybinding: "Alt+Up",
+      when: () => paneNavigationHandlers.focused()?.canGoUp() ?? false,
+      handler: () => paneNavigationHandlers.focused()?.up(),
+    },
+    {
+      id: "go.home",
+      label: "Home",
+      category: "Go",
+      when: () => paneNavigationHandlers.focused() !== undefined,
+      handler: () => void goHome(),
+    },
+    {
+      id: "go.toPath",
+      label: "Go to Path...",
+      category: "Go",
+      keybinding: "Ctrl+L",
+      when: () => paneNavigationHandlers.focused() !== undefined,
+      handler: () => paneNavigationHandlers.focused()?.editPath(),
     },
 
     // ---- Terminal (§2) ----

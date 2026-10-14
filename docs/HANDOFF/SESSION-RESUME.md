@@ -25,7 +25,9 @@
   implemented and accepted on Windows; the second,
   [First-Run Defaults](../PLANS/FIRST-RUN-DEFAULTS.md) (R1–R3), is
   implemented on Windows with its manual desktop pass pending; Keyboard
-  Basics and Menu Availability And Go are planned but not started.
+  Basics (R6) and Menu Availability And Go (R4) were implemented on Windows
+  on October 14. On October 14 the owner accepted all P0 groups on Windows;
+  Linux passes remain.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -108,7 +110,8 @@ checklist.
 | Saved tab groups | Accepted October 6 | Not run | Not run | [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups) |
 | Thumbnail view | Accepted October 12 | Not run | Not run | [STATUS](../STATUS.md) |
 | Path Row And Manage Menu | Accepted October 13 | Pending | Not run | [Path Row And Manage Menu](../PLANS/PATH-ROW-AND-MANAGE-MENU.md) |
-| First-Run Defaults (window geometry, docking) | Implemented; manual pass open | Not run | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
+| First-Run Defaults (window geometry, docking) | Accepted October 14 | Not run | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
+| Keyboard Basics and Go menu | Accepted October 14, including the Tree view cursor | Not run (check Hyprland `Alt+arrows`, `Ctrl+Space`) | Not run | [Keyboard Basics](../PLANS/KEYBOARD-BASICS.md) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |

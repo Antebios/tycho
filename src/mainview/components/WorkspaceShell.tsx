@@ -398,11 +398,17 @@ export function WorkspaceShell(): JSX.Element {
       }
 
       if (e.key === "Tab") {
-        const tabs = directoryTabsStore.state.tabs;
+        const secondaryFocused =
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.focusedPane === "secondary";
+        const store = secondaryFocused
+          ? paneStore.getSecondaryTabs()
+          : directoryTabsStore;
+        const tabs = store.state.tabs;
         if (tabs.length <= 1) return;
         e.preventDefault();
         const currentIdx = tabs.findIndex(
-          (t) => t.id === directoryTabsStore.state.activeTabId,
+          (t) => t.id === store.state.activeTabId,
         );
         const nextIdx = e.shiftKey
           ? currentIdx <= 0
@@ -413,8 +419,9 @@ export function WorkspaceShell(): JSX.Element {
             : currentIdx + 1;
         const nextTab = tabs[nextIdx];
         if (nextTab) {
-          directoryTabsStore.activateTab(nextTab.id);
-          fileListNavigation.navigate(nextTab.path);
+          // Matches a tab click: the secondary pane follows its active tab.
+          store.activateTab(nextTab.id);
+          if (!secondaryFocused) fileListNavigation.navigate(nextTab.path);
         }
       }
     };

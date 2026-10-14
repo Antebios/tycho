@@ -1,7 +1,6 @@
 # First-Run Defaults
 
-> **Workstream status:** IMPLEMENTED ON WINDOWS — MANUAL DESKTOP PASS AND
-> LINUX VERIFICATION PENDING
+> **Workstream status:** WINDOWS ACCEPTED — LINUX VERIFICATION PENDING
 >
 > Adopted October 13, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md)
 > as R1, R2, and R3 (findings F1–F5). No ADR change. Implement after
@@ -128,8 +127,9 @@ Windows 11, October 13, 2026:
   baselines were refreshed for the wider default lister, and those captures
   now hide toasts, which overlap the lister once the bottom panel is
   collapsed.
-- Not yet done: the [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry)
-  manual pass on Windows (multi-monitor and 125% scaling), and the Linux pass.
+- Not yet done: the Linux pass. The owner reported the Windows manual pass,
+  including [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry),
+  as passing on October 14.
 
 ## Platform Gates
 

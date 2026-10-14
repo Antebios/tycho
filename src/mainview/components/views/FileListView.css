@@ -175,6 +175,11 @@
   cursor: default;
 }
 
+.pane-nav-btn .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
 .file-list-search-input {
   flex: 1;
   min-width: 0;
@@ -320,13 +325,16 @@
   color: var(--dpu-text-dim);
 }
 
+/* Red is an accent only: theme error colors can be too dark (or too light) to
+   read as text, so the text keeps the theme foreground. */
 .file-list-operation-dialog-message.danger {
-  color: var(--dpu-red);
+  color: var(--on-surface);
   font-weight: 500;
-  background: color-mix(in srgb, var(--dpu-red) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--dpu-red) 30%, var(--outline));
+  background: color-mix(in srgb, var(--dpu-red) 14%, var(--dpu-panel));
+  border: 1px solid color-mix(in srgb, var(--dpu-red) 35%, var(--outline));
+  border-left: 3px solid var(--dpu-red);
   border-radius: 6px;
-  padding: 8px;
+  padding: 8px 10px;
 }
 
 .file-list-operation-dialog-label {
@@ -632,9 +640,10 @@
 }
 
 .file-list-op-dialog-confirm.danger {
-  background: color-mix(in srgb, var(--dpu-red) 18%, var(--dpu-panel));
-  border-color: color-mix(in srgb, var(--dpu-red) 45%, var(--outline));
-  color: var(--dpu-red);
+  background: color-mix(in srgb, var(--dpu-red) 32%, var(--dpu-panel));
+  border-color: var(--dpu-red);
+  color: var(--on-surface);
+  font-weight: 600;
 }
 
 .file-list-op-dialog-cancel:hover,
@@ -643,7 +652,7 @@
 }
 
 .file-list-op-dialog-confirm.danger:hover {
-  background: color-mix(in srgb, var(--dpu-red) 26%, var(--surface-container-high));
+  background: color-mix(in srgb, var(--dpu-red) 44%, var(--surface-container-high));
 }
 
 .file-list-op-dialog-cancel:disabled,
@@ -2127,6 +2136,15 @@
 
 .file-list-row.selected.is-directory .file-list-cell-name {
   text-decoration: none;
+}
+
+/* Keyboard cursor: an outline, distinct from the selection fill, shown only
+   while the lister has keyboard focus and only in the active pane. */
+.file-list-container:focus-within
+  .pane[data-pane-active="true"]
+  [data-cursor="true"] {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
 }
 
 .file-list-row.is-file-dragging,

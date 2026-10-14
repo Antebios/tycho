@@ -2828,6 +2828,10 @@ html[data-density="spacious"] {
   cursor: default;
 }
 
+.dropdown-menu-item[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
 /* Settings dialog (MVP2 Phase 0 shell) */
 .settings-dialog-overlay {
   position: fixed;

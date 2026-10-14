@@ -1,11 +1,11 @@
 import { createSignal, createMemo, For, Show, onMount, onCleanup } from "solid-js";
 import type { JSX } from "solid-js";
 import { commandRegistry } from "../state/commandRegistry";
+import { paneNavigationHandlers } from "../state/paneNavigationHandlers";
+import { workspaceStore } from "../state/workspaceStore";
 import type { Command } from "../utils/commandRegistryHelpers";
-import {
-  moveHighlightIndex,
-  clampHighlightIndex,
-} from "../utils/dropdownMenuHelpers";
+import { moveEnabledHighlightIndex } from "../utils/dropdownMenuHelpers";
+import { formatHotkeyLabel } from "../utils/explorerFavoritesHelpers";
 
 interface DropdownMenuProps {
   /** Command category this menu lists (e.g. "File", "Edit", "View"). */
@@ -100,117 +100,259 @@ function viewMenuLabel(command: Command): string {
  * (MVP2 Phase 2, §1/§12). Generic over category so the same component
  * backs every menu-bar item (File/Edit/Selection/View/Go).
  */
+interface MenuLeaf {
+  kind: "item";
+  id: string;
+  label: string;
+  title?: string;
+  keybinding?: string;
+  enabled: boolean;
+  separatorBefore?: boolean;
+  run: () => void;
+}
+
+interface MenuSubmenu {
+  kind: "submenu";
+  id: string;
+  label: string;
+  ariaLabel: string;
+  items: MenuLeaf[];
+  separatorBefore?: boolean;
+}
+
+type MenuEntry = MenuLeaf | MenuSubmenu;
+
+const GO_MENU_SUBMENU_LIMIT = 15;
+
+function commandLeaf(command: Command, label = command.label): MenuLeaf {
+  return {
+    kind: "item",
+    id: command.id,
+    label,
+    keybinding: command.keybinding,
+    enabled: command.when ? command.when() : true,
+    run: () => commandRegistry.execute(command.id),
+  };
+}
+
+function navigateLeaf(id: string, label: string, path: string, keybinding?: string): MenuLeaf {
+  return {
+    kind: "item",
+    id,
+    label,
+    title: path,
+    keybinding,
+    enabled: true,
+    run: () => paneNavigationHandlers.focused()?.navigate(path),
+  };
+}
+
+function folderName(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return (cut >= 0 ? trimmed.slice(cut + 1) : trimmed) || path;
+}
+
+function isEntryEnabled(entry: MenuEntry): boolean {
+  return entry.kind === "item" ? entry.enabled : entry.items.some((item) => item.enabled);
+}
+
+/**
+ * Keyboard-navigable dropdown menu populated from `commandRegistry`
+ * (MVP2 Phase 2, §1/§12). Generic over category so the same component
+ * backs every menu-bar item. Unavailable commands stay visible, greyed out,
+ * and skipped by the arrow keys (MVP2 §1, Alpha UX R4).
+ */
 export function DropdownMenu(props: DropdownMenuProps): JSX.Element {
   const [highlight, setHighlight] = createSignal<number | null>(null);
-  const [expandedGroupId, setExpandedGroupId] = createSignal<string | null>(null);
+  const [openSubmenuId, setOpenSubmenuId] = createSignal<string | null>(null);
   const [submenuHighlight, setSubmenuHighlight] = createSignal<number | null>(null);
   let rootRef: HTMLDivElement | undefined;
 
-  const items = createMemo(() =>
-    commandRegistry.listEnabled().filter((c) => c.category === props.category),
+  const commands = createMemo(() =>
+    commandRegistry.commands().filter((c) => c.category === props.category),
   );
-  const viewGroups = createMemo(() => {
-    const commandsById = new Map(items().map((command) => [command.id, command]));
-    return VIEW_MENU_GROUPS.map((group) => ({
-      ...group,
-      commands: group.commandIds
-        .map((commandId) => commandsById.get(commandId))
-        .filter((command): command is Command => command !== undefined),
-    })).filter((group) => group.commands.length > 0);
+
+  const entries = createMemo((): MenuEntry[] => {
+    if (props.category === "View") {
+      const commandsById = new Map(commands().map((command) => [command.id, command]));
+      return VIEW_MENU_GROUPS.map((group): MenuSubmenu => ({
+        kind: "submenu",
+        id: group.id,
+        label: group.label,
+        ariaLabel: `${group.label} View menu`,
+        items: group.commandIds
+          .map((commandId) => commandsById.get(commandId))
+          .filter((command): command is Command => command !== undefined)
+          .map((command) => ({
+            ...commandLeaf(command, viewMenuLabel(command)),
+            separatorBefore:
+              command.id === "view.fileLister.toggleSortDirection" ||
+              command.id === "view.fileLister.toggleHiddenItems",
+          })),
+      })).filter((group) => group.items.length > 0);
+    }
+
+    const leaves: MenuEntry[] = commands().map((command) => commandLeaf(command));
+    if (props.category !== "Go") return leaves;
+
+    const recent = workspaceStore.state.recentLocations
+      .slice(0, GO_MENU_SUBMENU_LIMIT)
+      .map((path) => navigateLeaf(`recent:${path}`, folderName(path), path));
+    const favorites = workspaceStore.state.favorites
+      .slice(0, GO_MENU_SUBMENU_LIMIT)
+      .map((favorite) =>
+        navigateLeaf(
+          `favorite:${favorite.path}`,
+          favorite.label,
+          favorite.path,
+          favorite.hotkey ? formatHotkeyLabel(favorite.hotkey) : undefined,
+        ),
+      );
+    return [
+      ...leaves,
+      {
+        kind: "submenu",
+        id: "recent",
+        label: "Recent",
+        ariaLabel: "Recent Go menu",
+        items: recent,
+        separatorBefore: true,
+      },
+      {
+        kind: "submenu",
+        id: "favorites",
+        label: "Favorites",
+        ariaLabel: "Favorites Go menu",
+        items: favorites,
+      },
+    ];
   });
 
-  const expandedGroup = () =>
-    viewGroups().find((group) => group.id === expandedGroupId()) ?? null;
-
-  const openGroup = (groupId: string) => {
-    const group = viewGroups().find((candidate) => candidate.id === groupId);
-    setExpandedGroupId(group?.id ?? null);
-    setSubmenuHighlight(clampHighlightIndex(group?.commands.length ?? 0, 0));
+  const openSubmenu = () => {
+    const entry = entries().find((candidate) => candidate.id === openSubmenuId());
+    return entry?.kind === "submenu" ? entry : null;
   };
 
-  const runHighlighted = () => {
-    const list = items();
-    const index = highlight();
-    if (index === null) return;
-    const command = list[index];
-    if (command) {
-      commandRegistry.execute(command.id);
-      props.onClose();
-    }
+  const showSubmenu = (entry: MenuSubmenu, highlightFirst: boolean) => {
+    if (!isEntryEnabled(entry)) return;
+    setOpenSubmenuId(entry.id);
+    setSubmenuHighlight(
+      highlightFirst
+        ? moveEnabledHighlightIndex(entry.items.map((item) => item.enabled), null, 0)
+        : null,
+    );
+  };
+
+  const closeSubmenu = () => {
+    setOpenSubmenuId(null);
+    setSubmenuHighlight(null);
+  };
+
+  const runLeaf = (leaf: MenuLeaf) => {
+    if (!leaf.enabled) return;
+    leaf.run();
+    props.onClose();
+  };
+
+  const activateTop = (index: number | null) => {
+    const entry = index === null ? undefined : entries()[index];
+    if (!entry) return;
+    if (entry.kind === "submenu") showSubmenu(entry, true);
+    else runLeaf(entry);
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (props.category === "View") {
-      const group = expandedGroup();
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        if (group) {
-          setSubmenuHighlight(
-            moveHighlightIndex(group.commands.length, submenuHighlight(), 1),
-          );
-        } else {
-          setHighlight(moveHighlightIndex(viewGroups().length, highlight(), 1));
-        }
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        if (group) {
-          setSubmenuHighlight(
-            moveHighlightIndex(group.commands.length, submenuHighlight(), -1),
-          );
-        } else {
-          setHighlight(moveHighlightIndex(viewGroups().length, highlight(), -1));
-        }
-      } else if (e.key === "ArrowRight" || e.key === "Enter") {
-        e.preventDefault();
-        if (group) {
-          const command = group.commands[submenuHighlight() ?? 0];
-          if (command) {
-            commandRegistry.execute(command.id);
-            props.onClose();
-          }
-        } else {
-          const target = viewGroups()[highlight() ?? 0];
-          if (target) openGroup(target.id);
-        }
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        setExpandedGroupId(null);
-        setSubmenuHighlight(null);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        props.onClose();
+    const submenu = openSubmenu();
+    const subFlags = () => submenu?.items.map((item) => item.enabled) ?? [];
+    const topFlags = () => entries().map(isEntryEnabled);
+    const move = (direction: 1 | -1 | 0 | "end") => {
+      if (submenu) {
+        setSubmenuHighlight(
+          moveEnabledHighlightIndex(subFlags(), submenuHighlight(), direction),
+        );
+      } else {
+        setHighlight(moveEnabledHighlightIndex(topFlags(), highlight(), direction));
       }
-      return;
+    };
+
+    switch (e.key) {
+      case "ArrowDown":
+        move(1);
+        break;
+      case "ArrowUp":
+        move(-1);
+        break;
+      case "Home":
+        move(0);
+        break;
+      case "End":
+        move("end");
+        break;
+      case "ArrowRight": {
+        if (submenu) break;
+        const entry = entries()[highlight() ?? -1];
+        if (entry?.kind === "submenu") showSubmenu(entry, true);
+        break;
+      }
+      case "ArrowLeft":
+        closeSubmenu();
+        break;
+      case "Enter": {
+        if (submenu) {
+          const leaf = submenu.items[submenuHighlight() ?? -1];
+          if (leaf) runLeaf(leaf);
+        } else {
+          activateTop(highlight());
+        }
+        break;
+      }
+      case "Escape":
+        props.onClose();
+        break;
+      default:
+        return;
     }
-    const list = items();
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setHighlight(moveHighlightIndex(list.length, highlight(), 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlight(moveHighlightIndex(list.length, highlight(), -1));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      runHighlighted();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      props.onClose();
-    }
+    e.preventDefault();
   };
 
   onMount(() => {
-    setHighlight(
-      clampHighlightIndex(
-        props.category === "View" ? viewGroups().length : items().length,
-        0,
-      ),
-    );
+    setHighlight(moveEnabledHighlightIndex(entries().map(isEntryEnabled), null, 0));
     rootRef?.focus({ preventScroll: true });
     window.addEventListener("keydown", handleKeyDown, true);
   });
   onCleanup(() => {
     window.removeEventListener("keydown", handleKeyDown, true);
   });
+
+  const renderLeaf = (
+    leaf: MenuLeaf,
+    isHighlighted: () => boolean,
+    onHover: () => void,
+  ): JSX.Element => (
+    <>
+      <Show when={leaf.separatorBefore}>
+        <div class="dropdown-menu-separator" role="separator" />
+      </Show>
+      <button
+        type="button"
+        class="dropdown-menu-item"
+        classList={{ "is-highlighted": isHighlighted() }}
+        role="menuitem"
+        title={leaf.title}
+        aria-disabled={!leaf.enabled}
+        onMouseEnter={() => {
+          if (leaf.enabled) onHover();
+        }}
+        onClick={() => runLeaf(leaf)}
+      >
+        <span class="dropdown-menu-item-label">{leaf.label}</span>
+        <Show when={leaf.keybinding}>
+          <span class="dropdown-menu-item-key">{leaf.keybinding}</span>
+        </Show>
+      </button>
+    </>
+  );
 
   return (
     <div
@@ -225,91 +367,62 @@ export function DropdownMenu(props: DropdownMenuProps): JSX.Element {
       // listener (owned by Header.tsx) immediately re-closing it.
       onClick={(e) => e.stopPropagation()}
     >
-      <Show
-        when={props.category === "View"}
-        fallback={
-          <For
-            each={items()}
-            fallback={<div class="dropdown-menu-empty">No commands available</div>}
-          >
-            {(command, index) => (
-              <button
-                type="button"
-                class={`dropdown-menu-item ${highlight() === index() ? "is-highlighted" : ""}`}
-                role="menuitem"
-                onMouseEnter={() => setHighlight(index())}
-                onClick={() => {
-                  commandRegistry.execute(command.id);
-                  props.onClose();
-                }}
-              >
-                <span class="dropdown-menu-item-label">{command.label}</span>
-                {command.keybinding && (
-                  <span class="dropdown-menu-item-key">{command.keybinding}</span>
-                )}
-              </button>
-            )}
-          </For>
-        }
+      <For
+        each={entries()}
+        fallback={<div class="dropdown-menu-empty">No commands available</div>}
       >
-        <For
-          each={viewGroups()}
-          fallback={<div class="dropdown-menu-empty">No commands available</div>}
-        >
-          {(group, index) => (
-            <div class="dropdown-menu-group">
-              <button
-                type="button"
-                class={`dropdown-menu-item dropdown-menu-item--submenu ${highlight() === index() ? "is-highlighted" : ""}`}
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={expandedGroupId() === group.id}
-                onMouseEnter={() => {
-                  setHighlight(index());
-                  openGroup(group.id);
-                }}
-                onClick={() => openGroup(group.id)}
-              >
-                <span class="dropdown-menu-item-label">{group.label}</span>
-                <span aria-hidden="true">›</span>
-              </button>
-              <Show when={expandedGroupId() === group.id}>
-                <div class="dropdown-menu-submenu" role="menu" aria-label={`${group.label} View menu`}>
-                  <For each={group.commands}>
-                    {(command, commandIndex) => (
-                      <>
-                        <Show
-                          when={
-                            (group.id === "sort" && command.id === "view.fileLister.toggleSortDirection") ||
-                            (group.id === "organization" && command.id === "view.fileLister.toggleHiddenItems")
-                          }
-                        >
-                          <div class="dropdown-menu-separator" role="separator" />
-                        </Show>
-                        <button
-                          type="button"
-                          class={`dropdown-menu-item ${submenuHighlight() === commandIndex() ? "is-highlighted" : ""}`}
-                          role="menuitem"
-                          onMouseEnter={() => setSubmenuHighlight(commandIndex())}
-                          onClick={() => {
-                            commandRegistry.execute(command.id);
-                            props.onClose();
-                          }}
-                        >
-                          <span class="dropdown-menu-item-label">{viewMenuLabel(command)}</span>
-                          <Show when={command.keybinding}>
-                            <span class="dropdown-menu-item-key">{command.keybinding}</span>
-                          </Show>
-                        </button>
-                      </>
-                    )}
-                  </For>
-                </div>
+        {(entry, index) =>
+          entry.kind === "item" ? (
+            renderLeaf(
+              entry,
+              () => highlight() === index(),
+              () => {
+                setHighlight(index());
+                closeSubmenu();
+              },
+            )
+          ) : (
+            <>
+              <Show when={entry.separatorBefore}>
+                <div class="dropdown-menu-separator" role="separator" />
               </Show>
-            </div>
-          )}
-        </For>
-      </Show>
+              <div class="dropdown-menu-group">
+                <button
+                  type="button"
+                  class="dropdown-menu-item dropdown-menu-item--submenu"
+                  classList={{ "is-highlighted": highlight() === index() }}
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={openSubmenuId() === entry.id}
+                  aria-disabled={!isEntryEnabled(entry)}
+                  onMouseEnter={() => {
+                    if (!isEntryEnabled(entry)) return;
+                    setHighlight(index());
+                    showSubmenu(entry, false);
+                  }}
+                  onClick={() => showSubmenu(entry, false)}
+                >
+                  <span class="dropdown-menu-item-label">{entry.label}</span>
+                  <span aria-hidden="true">›</span>
+                </button>
+                <Show when={openSubmenuId() === entry.id}>
+                  <div class="dropdown-menu-submenu" role="menu" aria-label={entry.ariaLabel}>
+                    <For each={entry.items}>
+                      {(item, itemIndex) =>
+                        renderLeaf(
+                          item,
+                          () => submenuHighlight() === itemIndex(),
+                          () => setSubmenuHighlight(itemIndex()),
+                        )
+                      }
+                    </For>
+                  </div>
+                </Show>
+              </div>
+            </>
+          )
+        }
+      </For>
     </div>
   );
 }

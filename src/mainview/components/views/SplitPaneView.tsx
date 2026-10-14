@@ -20,11 +20,16 @@ import { workspaceStore } from "../../state/workspaceStore";
 import {
   formatSize,
   formatModified,
-  getNextSelectionIndex,
   resolveTypeAheadMatch,
   type SortBy,
 } from "../../state/fileListStore";
 import { sortEntries } from "../../utils/fileListStoreHelpers";
+import {
+  measurePageStep,
+  parentDirectory,
+  resolvePaneKey,
+} from "../../utils/paneKeyboard";
+import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
 import { settingsStore, type ViewMode } from "../../state/settingsStore";
 import {
   openWithApplication,
@@ -443,6 +448,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   const isRowSelected = (index: number) =>
     state.selectedIndices.includes(index);
+  const cursorAttr = (index: number) =>
+    state.selectedIndex === index ? "true" : undefined;
 
   const handleMarqueePointerDown = (event: PointerEvent) => {
     const target = event.target as Element;
@@ -969,6 +976,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const [treeHighlightedPath, setTreeHighlightedPath] = createSignal<
     string | null
   >(null);
+  // Tree view keyboard cursor after Ctrl+Arrow; null means it follows the selection.
+  const [treeCursorPath, setTreeCursorPath] = createSignal<string | null>(null);
   const [treeAnnouncement, setTreeAnnouncement] = createSignal("");
 
   createEffect(() => {
@@ -977,6 +986,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     setTreeChildrenCache({});
     setTreeLoadingPaths(new Set<string>());
     setTreeHighlightedPath(null);
+    setTreeCursorPath(null);
     setTreeAnnouncement("");
   });
 
@@ -1082,6 +1092,12 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       ? isRowSelected(row.topLevelIndex)
       : row.type === "entry" && treeHighlightedPath() === row.entry.path;
 
+  const treeCursorAttr = (row: Extract<TreeRow, { type: "entry" }>) => {
+    const cursorPath = treeCursorPath();
+    if (cursorPath === null) return cursorAttr(row.topLevelIndex);
+    return cursorPath === row.entry.path ? "true" : undefined;
+  };
+
   // Spring-loaded folders for this pane — mirrors the primary pane: tree view
   // expands the hovered row in place, every other view mode navigates into it.
   const disposeHoverExpand = fileDragState.configureHoverExpand(
@@ -1107,6 +1123,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const handleTreeRowClick = (event: MouseEvent, row: TreeRow) => {
     if (row.type === "group") return;
     if (fileDragState.consumeClick("secondary")) return;
+    setTreeCursorPath(null);
     if (row.topLevelIndex >= 0) {
       setTreeHighlightedPath(null);
       handleRowClick(event, row.topLevelIndex, row.entry);
@@ -1221,6 +1238,49 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       paneStore.navigateSecondary(path, { recordHistory: false });
   };
 
+  // After Up, the folder just left becomes the cursor item once the parent loads.
+  let pendingUpCursor: { parent: string; child: string } | null = null;
+  const canGoUp = () => parentDirectory(currentPath()) !== null;
+  const goUp = () => {
+    const child = currentPath();
+    const parent = parentDirectory(child);
+    if (!parent) return;
+    pendingUpCursor = { parent, child };
+    actions.setFilterText("");
+    paneStore.navigateSecondary(parent);
+  };
+  createEffect(() => {
+    const entries = filteredAndSortedEntries();
+    const pending = pendingUpCursor;
+    if (!pending) return;
+    if (currentPath() !== pending.parent) return;
+    const index = entries.findIndex(
+      (entry) => trimTrailingSeparator(entry.path) === trimTrailingSeparator(pending.child),
+    );
+    if (index < 0) return;
+    pendingUpCursor = null;
+    actions.selectEntry(index);
+    queueMicrotask(() => scrollRowIntoView(index));
+  });
+  onCleanup(
+    paneNavigationHandlers.register("secondary", {
+      canGoBack,
+      canGoForward,
+      canGoUp,
+      back: goBack,
+      forward: goForward,
+      up: goUp,
+      editPath: () => {
+        paneStore.setFocusedPane("secondary");
+        enterPathEditMode();
+      },
+      navigate: (path) => {
+        actions.setFilterText("");
+        paneStore.navigateSecondary(path);
+      },
+    }),
+  );
+
   const reload = () => {
     const path = currentPath();
     if (path) loadDirectory(path, "background");
@@ -1304,8 +1364,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   let containerRef!: HTMLElement;
 
   const scrollRowIntoView = (index: number) => {
-    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-index="${index}"]`,
+    const row = containerRef?.querySelector<HTMLElement>(
+      `[data-row-index="${index}"]`,
     );
     row?.scrollIntoView({ block: "nearest" });
   };
@@ -1325,6 +1385,13 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
    * row list) — see FileListView.tsx's `treeActiveRowIndex` for the full
    * rationale behind the top-level-index-vs-nested-highlight split. */
   const treeActiveRowIndex = (rows: TreeRow[]): number | null => {
+    const cursorPath = treeCursorPath();
+    if (cursorPath !== null) {
+      const idx = rows.findIndex(
+        (row) => row.type === "entry" && row.entry.path === cursorPath,
+      );
+      if (idx >= 0) return idx;
+    }
     const highlighted = treeHighlightedPath();
     if (highlighted !== null) {
       const idx = rows.findIndex(
@@ -1359,6 +1426,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const selectTreeRowAt = (rows: TreeRow[], idx: number) => {
     const row = rows[idx];
     if (!row || row.type === "group") return;
+    setTreeCursorPath(null);
     if (row.topLevelIndex >= 0) {
       setTreeHighlightedPath(null);
       actions.selectEntry(row.topLevelIndex);
@@ -1368,6 +1436,45 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     }
     scrollTreeRowIntoView(row.entry.path);
     setTreeAnnouncement(`Selected ${row.entry.name}`);
+  };
+
+  /** Ctrl+Arrow in Tree view: moves the keyboard cursor, leaving the selection. */
+  const moveTreeCursorTo = (rows: TreeRow[], idx: number) => {
+    const row = rows[idx];
+    if (!row || row.type === "group") return;
+    setTreeCursorPath(row.entry.path);
+    if (row.topLevelIndex >= 0) actions.moveCursor(row.topLevelIndex);
+    scrollTreeRowIntoView(row.entry.path);
+    setTreeAnnouncement(`Cursor on ${row.entry.name}`);
+  };
+
+  /** Tree view Enter and Ctrl+Space act on the cursor row, nested or not. */
+  const handleTreeCursorKey = (e: KeyboardEvent): boolean => {
+    if (activeViewMode() !== "tree" || e.altKey || e.shiftKey) return false;
+    const mod = e.ctrlKey || e.metaKey;
+    const isEnter = e.key === "Enter" && !mod;
+    const isToggle = e.key === " " && mod;
+    if (!isEnter && !isToggle) return false;
+    const rows = treeRows();
+    const idx = treeActiveRowIndex(rows);
+    const row = idx === null ? undefined : rows[idx];
+    if (!row || row.type !== "entry") return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (isEnter) {
+      handleRowDblClick(row.entry);
+    } else if (row.topLevelIndex >= 0) {
+      setTreeHighlightedPath(null);
+      actions.moveCursor(row.topLevelIndex);
+      actions.toggleCursorSelection();
+    } else if (treeHighlightedPath() === row.entry.path) {
+      setTreeHighlightedPath(null);
+    } else {
+      // Nested rows support only a single highlight, as with clicks.
+      actions.clearSelection();
+      setTreeHighlightedPath(row.entry.path);
+    }
+    return true;
   };
 
   const getSelectedEntries = (): FileEntry[] => {
@@ -1408,6 +1515,13 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     }
 
     if ((e.target as HTMLElement).tagName === "INPUT") return;
+    // A focused button or select handles its own Enter/Space.
+    if (
+      (e.key === "Enter" || e.key === " ") &&
+      (e.target as HTMLElement).closest("button, select, textarea")
+    ) {
+      return;
+    }
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
       e.stopPropagation();
@@ -1468,12 +1582,15 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       return;
     }
 
+    if (handleTreeCursorKey(e)) return;
+
     // Tree view: Up/Down move within the flattened (expansion-aware) tree
     // row list; Right/Left expand/collapse the active directory node
     // (no-op on files, or if already expanded/collapsed). See
     // FileListView.tsx's matching block for the full rationale.
     if (
       activeViewMode() === "tree" &&
+      !e.altKey &&
       (e.key === "ArrowUp" ||
         e.key === "ArrowDown" ||
         e.key === "ArrowLeft" ||
@@ -1482,6 +1599,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       const rows = treeRows();
       if (rows.length === 0) return;
       e.preventDefault();
+      e.stopPropagation();
       const activeIdx = treeActiveRowIndex(rows);
 
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1493,7 +1611,9 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           startIndex = activeIdx + direction;
         }
         const nextIdx = findTreeEntryRowIndex(rows, startIndex, direction);
-        if (nextIdx !== null) selectTreeRowAt(rows, nextIdx);
+        if (nextIdx === null) return;
+        if (e.ctrlKey || e.metaKey) moveTreeCursorTo(rows, nextIdx);
+        else selectTreeRowAt(rows, nextIdx);
         return;
       }
 
@@ -1514,64 +1634,47 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     const entries = filteredAndSortedEntries();
     const current = state.selectedIndex;
 
-    if (entries.length === 0) return;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      actions.selectEntry(null);
+      return;
+    }
 
-    switch (e.key) {
-      case "ArrowDown": {
-        e.preventDefault();
-        const next = getNextSelectionIndex(
-          current,
-          entries.length,
-          "ArrowDown",
-        );
-        if (next !== null) {
-          actions.selectEntry(next);
-          scrollRowIntoView(next);
-        }
+    const action = resolvePaneKey(
+      e,
+      current,
+      entries.length,
+      e.key === "PageUp" || e.key === "PageDown"
+        ? measurePageStep(containerRef)
+        : 1,
+    );
+    if (!action) return;
+    e.preventDefault();
+    e.stopPropagation();
+    switch (action.kind) {
+      case "move":
+        if (action.mode === "extend") actions.selectRange(action.index);
+        else if (action.mode === "cursor") actions.moveCursor(action.index);
+        else actions.selectEntry(action.index);
+        scrollRowIntoView(action.index);
+        break;
+      case "toggleCursor":
+        actions.toggleCursorSelection();
+        break;
+      case "open": {
+        const entry = current === null ? undefined : entries[current];
+        if (entry) handleRowDblClick(entry);
         break;
       }
-      case "ArrowUp": {
-        e.preventDefault();
-        const prev = getNextSelectionIndex(current, entries.length, "ArrowUp");
-        if (prev !== null) {
-          actions.selectEntry(prev);
-          scrollRowIntoView(prev);
-        }
+      case "parent":
+        goUp();
         break;
-      }
-      case "Home": {
-        e.preventDefault();
-        const home = getNextSelectionIndex(current, entries.length, "Home");
-        if (home !== null) {
-          actions.selectEntry(home);
-          scrollRowIntoView(home);
-        }
+      case "back":
+        goBack();
         break;
-      }
-      case "End": {
-        e.preventDefault();
-        const end = getNextSelectionIndex(current, entries.length, "End");
-        if (end !== null) {
-          actions.selectEntry(end);
-          scrollRowIntoView(end);
-        }
+      case "forward":
+        goForward();
         break;
-      }
-      case "Enter": {
-        if (current !== null) {
-          e.preventDefault();
-          const entry = entries[current];
-          if (entry?.isDirectory) {
-            actions.setFilterText("");
-            paneStore.navigateSecondary(entry.path);
-          }
-        }
-        break;
-      }
-      case "Escape": {
-        actions.selectEntry(null);
-        break;
-      }
     }
   };
 
@@ -2124,30 +2227,40 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
               type="button"
               class="pane-nav-btn"
               disabled={!canGoBack()}
-              title="Back"
+              title="Back (Alt+Left)"
               aria-label="Back"
               onClick={goBack}
             >
-              ‹
+              <ProductIcon icon="arrow-left" />
             </button>
             <button
               type="button"
               class="pane-nav-btn"
               disabled={!canGoForward()}
-              title="Forward"
+              title="Forward (Alt+Right)"
               aria-label="Forward"
               onClick={goForward}
             >
-              ›
+              <ProductIcon icon="arrow-right" />
             </button>
             <button
               type="button"
               class="pane-nav-btn"
-              title="Reload"
-              aria-label="Reload"
+              disabled={!canGoUp()}
+              title="Up (Alt+Up)"
+              aria-label="Up"
+              onClick={goUp}
+            >
+              <ProductIcon icon="arrow-up" />
+            </button>
+            <button
+              type="button"
+              class="pane-nav-btn"
+              title="Refresh (F5)"
+              aria-label="Refresh"
               onClick={reload}
             >
-              ⟳
+              <ProductIcon icon="refresh" />
             </button>
           </div>
 
@@ -2348,6 +2461,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             sectionRowIndex(sectionIndex(), entryIndex());
                           return (
                             <div
+                              data-cursor={cursorAttr(index())}
                               class={`icon-item${
                                 isRowSelected(index()) ? " selected" : ""
                               }${entry.isDirectory ? " is-directory" : ""}`}
@@ -2427,6 +2541,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             sectionRowIndex(sectionIndex(), entryIndex());
                           return (
                             <div
+                              data-cursor={cursorAttr(index())}
                               class={`grid-card${
                                 isRowSelected(index()) ? " selected" : ""
                               }${entry.isDirectory ? " is-directory" : ""}`}
@@ -2513,6 +2628,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             sectionRowIndex(sectionIndex(), entryIndex());
                           return (
                             <div
+                              data-cursor={cursorAttr(index())}
                               class={`thumbnail-card${
                                 isRowSelected(index()) ? " selected" : ""
                               }${entry.isDirectory ? " is-directory" : ""}`}
@@ -2640,6 +2756,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             : undefined
                         }
                         aria-selected={isTreeRowSelected(row)}
+                        data-cursor={treeCursorAttr(row)}
                         class={`file-list-row content-tree-row${
                           isTreeRowSelected(row) ? " selected" : ""
                         }${row.entry.isDirectory ? " is-directory" : ""}`}
@@ -2762,6 +2879,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               sectionRowIndex(sectionIndex(), entryIndex());
                             return (
                               <tr
+                                data-cursor={cursorAttr(index())}
                                 class={`file-list-row${
                                   isRowSelected(index()) ? " selected" : ""
                                 }${entry.isDirectory ? " is-directory" : ""}`}

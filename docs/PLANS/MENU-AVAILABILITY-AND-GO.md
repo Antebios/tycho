@@ -1,6 +1,6 @@
 # Menu Availability And Go
 
-> **Workstream status:** PLANNED — NOT STARTED
+> **Workstream status:** WINDOWS ACCEPTED — LINUX VERIFICATION PENDING
 >
 > Adopted October 13, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md)
 > as R4 (finding F6). Aligns the code with
@@ -59,3 +59,23 @@ New `Go` category commands that act on the focused pane:
   inert, and skipped by arrow keys.
 - The Go menu is populated and acts on the focused pane.
 - The Command Palette is unchanged.
+
+## Implementation Notes (October 14, 2026)
+
+- [DropdownMenu.tsx](../../src/mainview/components/DropdownMenu.tsx) now
+  builds one menu model of items and submenus for every category, so the View
+  groups, the Go submenus, and plain menus share rendering and the keyboard
+  model (`moveEnabledHighlightIndex`). A submenu with no items is greyed.
+- Go commands (`go.back`, `go.forward`, `go.up`, `go.home`, `go.toPath`) run
+  through `paneNavigationHandlers.focused()`. **Home** asks Rust's existing
+  `get_home_directory` command; web mode uses `/`.
+- **Recent** lists up to 15 recent locations by folder name (full path as the
+  tooltip); **Favorites** lists up to 15 favorites with their hotlist keys.
+- The Command Palette still lists only available commands.
+
+## Validation Record
+
+Windows 11, October 14, 2026: covered by the Keyboard Basics record — all
+223 Edge E2E tests pass, including greyed Edit items and Go menu navigation
+in both panes. The owner's manual pass in the Windows desktop build
+succeeded the same day. The Linux pass is pending.

@@ -1,9 +1,8 @@
 # Alpha UX Review
 
 > **Workstream status:** RENDER SERIES COMPLETE ON WINDOWS; ALL P0
-> RECOMMENDATIONS (R1–R6, R21) ADOPTED WITH GROUP PLANS; PATH ROW AND MANAGE
-> MENU ACCEPTED AND FIRST-RUN DEFAULTS IMPLEMENTED ON WINDOWS; TWO P0 GROUPS,
-> LINUX REVIEW, AND P1/P2 ADOPTION DECISIONS PENDING
+> RECOMMENDATIONS (R1–R6, R21) ACCEPTED ON WINDOWS; LINUX REVIEW AND P1/P2
+> ADOPTION DECISIONS PENDING
 >
 > Drafted October 12, 2026 on Windows 11 from commit `433d9cc` on
 > `feature/cleanup-ux`; adoption decisions began October 13. This workstream
@@ -404,10 +403,11 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
   - [x] [Path Row And Manage Menu](PATH-ROW-AND-MANAGE-MENU.md) (R5 + R21);
         no ADR change. Implemented and accepted on Windows October 13.
   - [x] [First-Run Defaults](FIRST-RUN-DEFAULTS.md) (R1 + R2 + R3); no ADR
-        change. Implemented on Windows October 13; manual pass pending.
+        change. Implemented on Windows October 13; accepted October 14.
   - [x] [Keyboard Basics](KEYBOARD-BASICS.md) (R6); no ADR change.
+        Accepted on Windows October 14.
   - [x] [Menu Availability And Go](MENU-AVAILABILITY-AND-GO.md) (R4); no ADR
-        change.
+        change. Accepted on Windows October 14.
   - P0 implementation order: Path Row And Manage Menu, First-Run Defaults,
     Keyboard Basics, then Menu Availability And Go, which needs the pane
     navigation commands Keyboard Basics adds.
@@ -455,8 +455,8 @@ Recorded here rather than fixed, to keep this workstream's edits small:
   Current Status heading is dated August 2026.
 - [SESSION-RESUME](../HANDOFF/SESSION-RESUME.md) Next Work keeps the same stale
   baseline-refresh note.
-- [MVP2 §1](../MVP2/README.md) says unavailable menu items render disabled; the
-  code hides them (F6).
+- ~~[MVP2 §1](../MVP2/README.md) says unavailable menu items render disabled;
+  the code hides them (F6).~~ Resolved October 14 by R4.
 
 ## Out Of Scope
 

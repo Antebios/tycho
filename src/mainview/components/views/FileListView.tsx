@@ -18,7 +18,6 @@ import {
   presentedFileListEntries,
   treeFileListEntries,
   filteredAndSortedEntries,
-  getNextSelectionIndex,
   resolveTypeAheadMatch,
   formatSize,
   formatModified,
@@ -108,6 +107,12 @@ import {
   suppressMiddleClickAutoscroll,
 } from "../../utils/fileListViewHelpers";
 import { sortEntries } from "../../utils/fileListStoreHelpers";
+import {
+  measurePageStep,
+  parentDirectory,
+  resolvePaneKey,
+} from "../../utils/paneKeyboard";
+import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
 import {
   createListerTreeItems,
   type ListerItemSeparation,
@@ -353,9 +358,12 @@ export function FileListView(): JSX.Element {
     endY: number;
   } | null>(null);
 
+  const primaryPaneElement = () =>
+    containerRef?.querySelector<HTMLElement>('[data-pane="primary"]') ?? undefined;
+
   const scrollRowIntoView = (index: number) => {
-    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-index="${index}"]`,
+    const row = primaryPaneElement()?.querySelector<HTMLElement>(
+      `[data-row-index="${index}"]`,
     );
     row?.scrollIntoView({ block: "nearest" });
   };
@@ -413,6 +421,8 @@ export function FileListView(): JSX.Element {
   /** True when `index` is part of the current (possibly multi-row) selection. */
   const isRowSelected = (index: number) =>
     fileListStore.selectedIndices.includes(index);
+  const cursorAttr = (index: number) =>
+    fileListStore.selectedIndex === index ? "true" : undefined;
 
   const handleMarqueePointerDown = (event: PointerEvent) => {
     const target = event.target as Element;
@@ -520,6 +530,8 @@ export function FileListView(): JSX.Element {
   const [treeHighlightedPath, setTreeHighlightedPath] = createSignal<
     string | null
   >(null);
+  // Tree view keyboard cursor after Ctrl+Arrow; null means it follows the selection.
+  const [treeCursorPath, setTreeCursorPath] = createSignal<string | null>(null);
   const [treeAnnouncement, setTreeAnnouncement] = createSignal("");
 
   // Collapse/reset all tree state whenever the displayed directory changes —
@@ -532,6 +544,7 @@ export function FileListView(): JSX.Element {
     setTreeChildrenCache({});
     setTreeLoadingPaths(new Set<string>());
     setTreeHighlightedPath(null);
+    setTreeCursorPath(null);
     setTreeAnnouncement("");
   });
 
@@ -642,11 +655,18 @@ export function FileListView(): JSX.Element {
       ? isRowSelected(row.topLevelIndex)
       : row.type === "entry" && treeHighlightedPath() === row.entry.path;
 
+  const treeCursorAttr = (row: Extract<TreeRow, { type: "entry" }>) => {
+    const cursorPath = treeCursorPath();
+    if (cursorPath === null) return cursorAttr(row.topLevelIndex);
+    return cursorPath === row.entry.path ? "true" : undefined;
+  };
+
   const handleTreeRowClick = (
     e: MouseEvent,
     row: TreeRow,
   ) => {
     if (row.type === "group") return;
+    setTreeCursorPath(null);
     if (row.topLevelIndex >= 0) {
       setTreeHighlightedPath(null);
       handleRowClick(e, row.topLevelIndex, row.entry);
@@ -795,6 +815,13 @@ export function FileListView(): JSX.Element {
    * for a top-level row. Returns null when nothing is selected/highlighted
    * or it's no longer present in `rows` (e.g. its parent got collapsed). */
   const treeActiveRowIndex = (rows: TreeRow[]): number | null => {
+    const cursorPath = treeCursorPath();
+    if (cursorPath !== null) {
+      const idx = rows.findIndex(
+        (row) => row.type === "entry" && row.entry.path === cursorPath,
+      );
+      if (idx >= 0) return idx;
+    }
     const highlighted = treeHighlightedPath();
     if (highlighted !== null) {
       const idx = rows.findIndex(
@@ -830,6 +857,7 @@ export function FileListView(): JSX.Element {
   const selectTreeRowAt = (rows: TreeRow[], idx: number) => {
     const row = rows[idx];
     if (!row || row.type === "group") return;
+    setTreeCursorPath(null);
     if (row.topLevelIndex >= 0) {
       setTreeHighlightedPath(null);
       fileListActions.selectEntry(row.topLevelIndex);
@@ -839,6 +867,44 @@ export function FileListView(): JSX.Element {
     }
     scrollTreeRowIntoView(row.entry.path);
     setTreeAnnouncement(`Selected ${row.entry.name}`);
+  };
+
+  /** Ctrl+Arrow in Tree view: moves the keyboard cursor, leaving the selection. */
+  const moveTreeCursorTo = (rows: TreeRow[], idx: number) => {
+    const row = rows[idx];
+    if (!row || row.type === "group") return;
+    setTreeCursorPath(row.entry.path);
+    if (row.topLevelIndex >= 0) fileListActions.moveCursor(row.topLevelIndex);
+    scrollTreeRowIntoView(row.entry.path);
+    setTreeAnnouncement(`Cursor on ${row.entry.name}`);
+  };
+
+  /** Tree view Enter and Ctrl+Space act on the cursor row, nested or not. */
+  const handleTreeCursorKey = (e: KeyboardEvent): boolean => {
+    if (activeViewMode() !== "tree" || e.altKey || e.shiftKey) return false;
+    const mod = e.ctrlKey || e.metaKey;
+    const isEnter = e.key === "Enter" && !mod;
+    const isToggle = e.key === " " && mod;
+    if (!isEnter && !isToggle) return false;
+    const rows = treeRows();
+    const idx = treeActiveRowIndex(rows);
+    const row = idx === null ? undefined : rows[idx];
+    if (!row || row.type !== "entry") return false;
+    e.preventDefault();
+    if (isEnter) {
+      handleRowDblClick(row.entry);
+    } else if (row.topLevelIndex >= 0) {
+      setTreeHighlightedPath(null);
+      fileListActions.moveCursor(row.topLevelIndex);
+      fileListActions.toggleCursorSelection();
+    } else if (treeHighlightedPath() === row.entry.path) {
+      setTreeHighlightedPath(null);
+    } else {
+      // Nested rows support only a single highlight, as with clicks.
+      fileListActions.clearSelection();
+      setTreeHighlightedPath(row.entry.path);
+    }
+    return true;
   };
 
   const loadDirectoryEntries = (
@@ -3046,9 +3112,18 @@ export function FileListView(): JSX.Element {
 
     // Don't intercept when focus is inside the search input
     if ((e.target as HTMLElement).tagName === "INPUT") return;
+    // A focused button or select handles its own Enter/Space.
+    if (
+      (e.key === "Enter" || e.key === " ") &&
+      (e.target as HTMLElement).closest("button, select, textarea")
+    ) {
+      return;
+    }
 
     const entries = filteredAndSortedEntries();
     const current = fileListStore.selectedIndex;
+
+    if (handleTreeCursorKey(e)) return;
 
     // Tree view: Up/Down move the active row within the flattened
     // (expanded-aware) tree row list; Right/Left expand/collapse the
@@ -3058,6 +3133,7 @@ export function FileListView(): JSX.Element {
     // about the flat top-level `entries` array, not nested tree rows.
     if (
       activeViewMode() === "tree" &&
+      !e.altKey &&
       (e.key === "ArrowUp" ||
         e.key === "ArrowDown" ||
         e.key === "ArrowLeft" ||
@@ -3077,7 +3153,9 @@ export function FileListView(): JSX.Element {
           startIndex = activeIdx + direction;
         }
         const nextIdx = findTreeEntryRowIndex(rows, startIndex, direction);
-        if (nextIdx !== null) selectTreeRowAt(rows, nextIdx);
+        if (nextIdx === null) return;
+        if (e.ctrlKey || e.metaKey) moveTreeCursorTo(rows, nextIdx);
+        else selectTreeRowAt(rows, nextIdx);
         return;
       }
 
@@ -3165,86 +3243,51 @@ export function FileListView(): JSX.Element {
       return;
     }
 
-    if (entries.length === 0) return;
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
+    if (entries.length > 0 && (e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
       e.preventDefault();
       fileListActions.selectAll(entries.length);
       return;
     }
 
-    switch (e.key) {
-      case "ArrowDown": {
-        e.preventDefault();
-        const next = getNextSelectionIndex(
-          current,
-          entries.length,
-          "ArrowDown",
-        );
-        if (next !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(next);
-          } else {
-            fileListActions.selectEntry(next);
-          }
-          scrollRowIntoView(next);
-        }
+    if (e.key === "Escape") {
+      fileListActions.clearSelection();
+      return;
+    }
+
+    const action = resolvePaneKey(
+      e,
+      current,
+      entries.length,
+      e.key === "PageUp" || e.key === "PageDown"
+        ? measurePageStep(primaryPaneElement())
+        : 1,
+    );
+    if (!action) return;
+    e.preventDefault();
+    switch (action.kind) {
+      case "move":
+        if (action.mode === "extend") fileListActions.selectRange(action.index);
+        else if (action.mode === "cursor") fileListActions.moveCursor(action.index);
+        else fileListActions.selectEntry(action.index);
+        scrollRowIntoView(action.index);
+        break;
+      case "toggleCursor":
+        fileListActions.toggleCursorSelection();
+        break;
+      case "open": {
+        const entry = current === null ? undefined : entries[current];
+        if (entry) handleRowDblClick(entry);
         break;
       }
-      case "ArrowUp": {
-        e.preventDefault();
-        const prev = getNextSelectionIndex(current, entries.length, "ArrowUp");
-        if (prev !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(prev);
-          } else {
-            fileListActions.selectEntry(prev);
-          }
-          scrollRowIntoView(prev);
-        }
+      case "parent":
+        goUp();
         break;
-      }
-      case "Home": {
-        e.preventDefault();
-        const home = getNextSelectionIndex(current, entries.length, "Home");
-        if (home !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(home);
-          } else {
-            fileListActions.selectEntry(home);
-          }
-          scrollRowIntoView(home);
-        }
+      case "back":
+        goBack();
         break;
-      }
-      case "End": {
-        e.preventDefault();
-        const end = getNextSelectionIndex(current, entries.length, "End");
-        if (end !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(end);
-          } else {
-            fileListActions.selectEntry(end);
-          }
-          scrollRowIntoView(end);
-        }
+      case "forward":
+        goForward();
         break;
-      }
-      case "Enter": {
-        if (current !== null) {
-          e.preventDefault();
-          const entry = entries[current];
-          if (entry?.isDirectory) {
-            fileListActions.setFilterText("");
-            fileListNavigation.navigate(entry.path);
-          }
-        }
-        break;
-      }
-      case "Escape": {
-        fileListActions.clearSelection();
-        break;
-      }
     }
   };
 
@@ -3449,6 +3492,49 @@ export function FileListView(): JSX.Element {
     const path = directoryTabsStore.goForward();
     if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
   };
+
+  // After Up, the folder just left becomes the cursor item once the parent loads.
+  let pendingUpCursor: { parent: string; child: string } | null = null;
+  const canGoUp = () => parentDirectory(currentPath()) !== null;
+  const goUp = () => {
+    const child = currentPath();
+    const parent = parentDirectory(child);
+    if (!parent) return;
+    pendingUpCursor = { parent, child };
+    fileListActions.setFilterText("");
+    fileListNavigation.navigate(parent);
+  };
+  createEffect(() => {
+    const entries = filteredAndSortedEntries();
+    const pending = pendingUpCursor;
+    if (!pending) return;
+    if (currentPath() !== pending.parent) return;
+    const index = entries.findIndex(
+      (entry) => trimTrailingSeparator(entry.path) === trimTrailingSeparator(pending.child),
+    );
+    if (index < 0) return;
+    pendingUpCursor = null;
+    fileListActions.selectEntry(index);
+    queueMicrotask(() => scrollRowIntoView(index));
+  });
+  onCleanup(
+    paneNavigationHandlers.register("primary", {
+      canGoBack,
+      canGoForward,
+      canGoUp,
+      back: goBack,
+      forward: goForward,
+      up: goUp,
+      editPath: () => {
+        paneStore.setFocusedPane("primary");
+        enterPathEditMode();
+      },
+      navigate: (path) => {
+        fileListActions.setFilterText("");
+        fileListNavigation.navigate(path);
+      },
+    }),
+  );
 
   const reload = () => {
     void refreshActiveDirectory();
@@ -4985,30 +5071,40 @@ export function FileListView(): JSX.Element {
                   type="button"
                   class="pane-nav-btn"
                   disabled={!canGoBack()}
-                  title="Back"
+                  title="Back (Alt+Left)"
                   aria-label="Back"
                   onClick={goBack}
                 >
-                  ‹
+                  <ProductIcon icon="arrow-left" />
                 </button>
                 <button
                   type="button"
                   class="pane-nav-btn"
                   disabled={!canGoForward()}
-                  title="Forward"
+                  title="Forward (Alt+Right)"
                   aria-label="Forward"
                   onClick={goForward}
                 >
-                  ›
+                  <ProductIcon icon="arrow-right" />
                 </button>
                 <button
                   type="button"
                   class="pane-nav-btn"
-                  title="Reload"
-                  aria-label="Reload"
+                  disabled={!canGoUp()}
+                  title="Up (Alt+Up)"
+                  aria-label="Up"
+                  onClick={goUp}
+                >
+                  <ProductIcon icon="arrow-up" />
+                </button>
+                <button
+                  type="button"
+                  class="pane-nav-btn"
+                  title="Refresh (F5)"
+                  aria-label="Refresh"
                   onClick={reload}
                 >
-                  ⟳
+                  <ProductIcon icon="refresh" />
                 </button>
               </div>
 
@@ -5228,6 +5324,7 @@ export function FileListView(): JSX.Element {
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}
+                                  data-cursor={cursorAttr(index())}
                                   class={`icon-item${
                                     isRowSelected(index()) ? " selected" : ""
                                   }${entry.isDirectory ? " is-directory" : ""}`}
@@ -5382,6 +5479,7 @@ export function FileListView(): JSX.Element {
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}
+                                  data-cursor={cursorAttr(index())}
                                   class={`grid-card${
                                     isRowSelected(index()) ? " selected" : ""
                                   }${entry.isDirectory ? " is-directory" : ""}`}
@@ -5551,6 +5649,7 @@ export function FileListView(): JSX.Element {
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}
+                                  data-cursor={cursorAttr(index())}
                                   class={`thumbnail-card${
                                     isRowSelected(index()) ? " selected" : ""
                                   }${entry.isDirectory ? " is-directory" : ""}`}
@@ -5749,6 +5848,7 @@ export function FileListView(): JSX.Element {
                                 : undefined
                             }
                             aria-selected={isTreeRowSelected(row)}
+                            data-cursor={treeCursorAttr(row)}
                             class={`file-list-row content-tree-row${
                               isTreeRowSelected(row) ? " selected" : ""
                             }${row.entry.isDirectory ? " is-directory" : ""}`}
@@ -5977,6 +6077,7 @@ export function FileListView(): JSX.Element {
                                     data-file-path={entry.path}
                                     data-file-directory={entry.isDirectory}
                                     aria-selected={isRowSelected(index())}
+                                    data-cursor={cursorAttr(index())}
                                     class={`file-list-row${
                                       isRowSelected(index()) ? " selected" : ""
                                     }${entry.isDirectory ? " is-directory" : ""}`}

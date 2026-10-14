@@ -1,5 +1,37 @@
 # Tycho Status
 
+- Delete dialog readability (October 14, 2026; Windows): the warning line and
+  **Delete** button no longer draw text in the theme's error red, which was
+  hard to read on dark themes. Red stays as the accent (left bar, border,
+  tint) and the text uses the theme foreground. The file-operations Edge
+  suite passes.
+
+- Alpha UX P0 complete on Windows (October 14, 2026): the owner's manual
+  pass in the Windows desktop build succeeded for every P0 group — First-Run
+  Defaults, Keyboard Basics, and Menu Availability And Go (Path Row And
+  Manage Menu was accepted October 13). A follow-up gave Tree view its own
+  keyboard cursor, so `Ctrl+↑/↓` no longer moves the selection there,
+  including on nested rows; all 225 Edge E2E tests, Vitest, and the build
+  pass, and the owner's Windows manual pass of it also succeeded. The Windows
+  P0 work effort is done; only Linux verification of the four groups
+  remains.
+
+- Keyboard Basics and Menu Availability And Go (October 14, 2026; Windows):
+  Alpha UX R6 and R4 are implemented, completing every P0 group on Windows.
+  Both panes share a pure keyboard model: `Enter` opens files and folders,
+  `Backspace`/`Alt+↑` go to the parent (the folder just left becomes the
+  cursor), `Alt+←/→` move through history, `PageUp`/`PageDown` page, `Shift`
+  extends and `Ctrl` moves an outlined cursor without selecting,
+  `Ctrl+Space` toggles, and `Ctrl+Tab` follows the focused pane. The path row
+  has icon Back, Forward, Up, and Refresh buttons. Menus keep unavailable
+  commands visible, greyed, and skipped, and the Go menu offers Back,
+  Forward, Up, Home, Go to Path, Recent, and Favorites for the focused pane.
+  TypeScript, the build, all 785 unit tests (only the known Lua store suites
+  fail), and all 223 Edge E2E tests pass; four lister layout baselines were
+  refreshed. See [Keyboard Basics](PLANS/KEYBOARD-BASICS.md) and
+  [Menu Availability And Go](PLANS/MENU-AVAILABILITY-AND-GO.md). Manual
+  desktop and Linux passes are pending.
+
 - First-Run Defaults (October 13, 2026; Windows): Alpha UX R1–R3 are
   implemented per [First-Run Defaults](PLANS/FIRST-RUN-DEFAULTS.md). The main
   window opens centered at about 80% of the monitor work area on first run,

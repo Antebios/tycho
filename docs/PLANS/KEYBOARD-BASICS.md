@@ -1,6 +1,6 @@
 # Keyboard Basics
 
-> **Workstream status:** PLANNED — NOT STARTED
+> **Workstream status:** WINDOWS ACCEPTED — LINUX VERIFICATION PENDING
 >
 > Adopted October 13, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md)
 > as R6 (finding F8). No ADR change. Implement after
@@ -57,6 +57,49 @@ toward R20's shared pane controller, not that refactor.
 - The cursor outline is visible and distinct from the selection fill in
   every built-in theme.
 - Existing keyboard E2E specs still pass.
+
+## Implementation Notes (October 14, 2026)
+
+- [paneKeyboard.ts](../../src/mainview/utils/paneKeyboard.ts) holds the pure
+  model: `resolvePaneKey`, `nextCursorIndex`, `parentDirectory` (POSIX,
+  drive, UNC; `tycho://` locations have no parent), and `measurePageStep`.
+  Both panes' keydown handlers only dispatch its actions.
+- **Cursor:** `selectedIndex` remains the cursor; new controller actions
+  `moveCursor` and `toggleCursorSelection` let it leave the selection. Rows
+  and tiles carry `data-cursor`, outlined only while the lister has keyboard
+  focus and only in the active pane, so screenshots of an unfocused lister
+  are unchanged.
+- **Up** restores the folder just left as the cursor item once the parent
+  loads. Tree view keeps its own Up/Down/Left/Right; `Alt+arrows` bypass it.
+- `Enter`/`Space` on a focused button or select are left to that control.
+  Secondary-pane keys the pane handles now stop propagation, so they no
+  longer also reach the primary pane's handler.
+- Each pane registers its navigation with
+  [paneNavigationHandlers.ts](../../src/mainview/state/paneNavigationHandlers.ts)
+  for the Go menu.
+- **Tree view cursor (October 14 follow-up):** Tree view keeps a separate
+  `treeCursorPath`, so `Ctrl+↑/↓` moves the cursor without changing the
+  selection, including onto nested rows. `Ctrl+Space` toggles the cursor
+  row: top-level rows join the multi-selection; nested rows keep their single
+  highlight, as with clicks. `Enter` opens the cursor row, nested rows
+  included. A plain arrow key or a click returns the cursor to the selection.
+- Not done: Commander-style keymaps and rebinding (R15).
+
+## Validation Record
+
+Windows 11, October 14, 2026: TypeScript and the production build pass;
+Vitest passes all 785 tests (only the known Lua store suites fail), including
+11 new `paneKeyboard` tests; all 223 Edge E2E tests pass, including
+[keyboard-and-go-menu.spec.ts](../../tests/e2e/keyboard-and-go-menu.spec.ts).
+The four lister layout baselines were refreshed for the icon path-row
+buttons. Manual desktop and Linux passes are pending; on Linux, confirm
+Hyprland does not bind `Alt+arrows` or `Ctrl+Space`.
+
+October 14, later: the owner's manual pass in the Windows desktop build
+succeeded. The Tree view cursor follow-up was then added (2 new Tree view
+E2E tests; all 225 Edge E2E tests, Vitest, and the build pass) and also
+passed the owner's Windows manual pass the same day. The Windows work is
+done; only the Linux pass remains.
 
 ## Platform Gates
 

@@ -150,6 +150,9 @@ directory node.
 
 ### The path row
 
+The path row starts with **Back**, **Forward**, **Up**, and **Refresh**
+buttons; Up is unavailable at a drive or file-system root.
+
 Each pane shows its folder as a breadcrumb; click a crumb to go there. To type
 a path, click the empty part of the breadcrumb or press `Ctrl+L` in either
 pane. The field opens with the whole path selected: `Enter` goes there,
@@ -287,12 +290,17 @@ remembered across restarts.
 | --- | --- |
 | Select one | Click |
 | Add or remove one | `Ctrl`/`Cmd`+click |
-| Select a range | `Shift`+click |
+| Select a range | `Shift`+click, or `Shift` with the arrow keys, `Home`, `End`, `PageUp`, or `PageDown` |
+| Move the cursor without changing the selection | `Ctrl` with the arrow keys, `Home`, `End`, `PageUp`, or `PageDown` |
+| Add or remove the cursor item | `Ctrl+Space` |
 | Select nearby entries | Drag across empty space around them |
 | Select all | `Ctrl+A` |
-| Clear selection | Command Palette → **Clear Selection** |
+| Clear selection | `Escape`, or Command Palette → **Clear Selection** |
 
-Both panes support the full set. Selection counts appear in the status bar.
+The *cursor* is the item the keyboard acts on. While a file lister has
+keyboard focus, the cursor item in the focused pane has an outline, separate
+from the selection highlight. Both panes support the full set. Selection
+counts appear in the status bar.
 
 ---
 
@@ -628,7 +636,12 @@ The title-bar menu bar exposes the same command registry, so menus, the palette,
 and the toolbar can never drift apart. Choose **Help → About** to view the
 Tycho version, source commit, build time, target platform, and build profile.
 The **View** menu groups its commands into Layout, File View, Sort,
-Organization, Appearance, and Settings submenus.
+Organization, Appearance, and Settings submenus. Commands that cannot run right
+now — for example **Rename** with nothing selected — stay in their menu,
+greyed out, and the arrow keys skip them.
+
+The **Go** menu acts on the focused pane: **Back**, **Forward**, **Up**,
+**Home**, and **Go to Path…**, plus **Recent** and **Favorites** submenus.
 
 ### File context menus
 
@@ -961,6 +974,11 @@ Retention is configurable.
 | `Ctrl+A` | Select All |
 | `Ctrl`+click | Toggle one entry |
 | `Shift`+click | Select range |
+| `Shift`+`↑`/`↓`/`Home`/`End`/`PageUp`/`PageDown` | Extend the selection |
+| `Ctrl`+`↑`/`↓`/`Home`/`End`/`PageUp`/`PageDown` | Move the cursor only |
+| `Ctrl+Space` | Toggle the cursor item |
+| `PageUp` / `PageDown` | Move by one page |
+| `Escape` | Clear selection |
 
 ### Tabs shortcuts
 
@@ -968,7 +986,7 @@ Retention is configurable.
 | --- | --- |
 | `Ctrl+T` | New tab |
 | `Ctrl+W` | Close tab |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab in the focused pane |
 | Middle-click | Open folder in new tab |
 
 ### View and panels
@@ -985,6 +1003,9 @@ Retention is configurable.
 
 | Shortcut | Action |
 | --- | --- |
+| `Enter` | Open the cursor item: folders open in the pane, files in their application |
+| `Backspace` or `Alt+↑` | Parent folder |
+| `Alt+←` / `Alt+→` | Back / Forward |
 | `Ctrl+L` | Edit the focused pane's path |
 | `Ctrl+Alt+<key>` | Jump to hotlist favorite |
 | Type while hovering a pane | Type-ahead find |

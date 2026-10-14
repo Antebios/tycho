@@ -33,7 +33,11 @@ privileged APIs before their Rust-owned boundaries exist.
   the owner's Windows manual testing: Path Row And Manage Menu, First-Run
   Defaults (window geometry, VS Code docking, Git hidden), Keyboard Basics
   (including the Tree view cursor), and Menu Availability And Go. Only Linux
-  verification remains; the latest validation is all 225 Edge E2E tests.
+  verification remains.
+- **October 14, 2026 (Windows) — Alpha UX P1 started:** R7–R14 adopted
+  with one plan per group under `docs/PLANS/`. The first,
+  [Selection Tools](docs/PLANS/SELECTION-TOOLS.md) (R12), is done on
+  Windows; the latest validation is all 228 Edge E2E tests.
 - **October 12, 2026 (Windows) — Alpha UX Review:** a design-only review of
   the shell and File Lister with ranked recommendations and a static render
   series.
@@ -56,8 +60,8 @@ privileged APIs before their Rust-owned boundaries exist.
 - Theme support includes built-in themes, System mode, local data-only theme
   packs, and read-only Omarchy synchronization on Linux. Appearance and
   complete settings snapshots persist per workspace profile.
-- The latest recorded validation is the October 14 Alpha UX P0 entry in
-  [docs/STATUS.md](docs/STATUS.md): all 225 Edge E2E tests, 785 unit tests
+- The latest recorded validation is the October 14 Selection Tools entry in
+  [docs/STATUS.md](docs/STATUS.md): all 228 Edge E2E tests, 793 unit tests
   (only the known Lua store suites fail), and the production build pass.
   The September 11 baseline recorded 703 frontend unit tests, 149
   `solid-tree` tests, 201 Rust tests, and 172 Edge E2E tests.
@@ -83,8 +87,10 @@ debugging detail.
   checklist.
 4. **Alpha UX Review:** the P0 work effort (R1–R6, R21, four group plans
   under `docs/PLANS/`) is done on Windows as of October 14; only the Linux
-  passes remain. P1/P2 items still await the owner's decisions; do not
-  implement them incidentally.
+  passes remain. P1 (R7–R14) is adopted and in progress in the owner's
+  order: R12 (done on Windows) → R13 → R11 → R9 → R10 → R7 → R14 → R8;
+  R7 and R8 need their ADR work first. P2 items still await the owner's
+  decisions; do not implement them incidentally.
 
 Do not pull deferred MVP3–MVP5 work into these items. Consult
 [docs/ROADMAP.md](docs/ROADMAP.md) and Git history when older context is needed.

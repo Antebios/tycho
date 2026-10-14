@@ -114,6 +114,11 @@ import {
 } from "../../utils/paneKeyboard";
 import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
 import {
+  invertSelection,
+  selectByPattern,
+  selectSameExtension,
+} from "../../utils/selectionTools";
+import {
   createListerTreeItems,
   type ListerItemSeparation,
   type ListerTreeItem,
@@ -3007,6 +3012,50 @@ export function FileListView(): JSX.Element {
     fileListActions.clearSelection();
   };
 
+  /** Visible entries, selection, and setter of the focused pane, in selection-index order. */
+  const focusedSelectionTarget = () => {
+    if (
+      paneStore.state.orientation !== "single" &&
+      paneStore.state.focusedPane === "secondary"
+    ) {
+      const secondary = paneStore.getSecondaryController();
+      const tree = paneStore.getSecondaryTabs().getActiveViewMode() === "tree";
+      return {
+        entries: tree ? secondary.treeEntries() : secondary.filteredAndSortedEntries(),
+        selected: secondary.state.selectedIndices,
+        select: secondary.actions.selectEntries,
+      };
+    }
+    return {
+      entries:
+        activeViewMode() === "tree" ? treeFileListEntries() : filteredAndSortedEntries(),
+      selected: fileListStore.selectedIndices,
+      select: fileListActions.selectEntries,
+    };
+  };
+
+  const invertSelectionCommand = () => {
+    const target = focusedSelectionTarget();
+    target.select(invertSelection(target.entries.length, target.selected));
+  };
+
+  const selectSameExtensionCommand = () => {
+    const target = focusedSelectionTarget();
+    target.select(selectSameExtension(target.entries, target.selected));
+  };
+
+  const selectByPatternCommand = (pattern: string, addToSelection: boolean) => {
+    const target = focusedSelectionTarget();
+    const matches = selectByPattern(target.entries, pattern, []);
+    if (matches === null) return null;
+    // Leave the selection untouched when nothing matches so the dialog can report it.
+    if (matches.length === 0) return 0;
+    target.select(
+      addToSelection ? selectByPattern(target.entries, pattern, target.selected) ?? matches : matches,
+    );
+    return matches.length;
+  };
+
   const setFocusedPaneViewMode = (mode: ViewMode) => {
     if (paneStore.state.focusedPane === "secondary") {
       const secondaryTabs = paneStore.getSecondaryTabs();
@@ -3071,6 +3120,10 @@ export function FileListView(): JSX.Element {
       refresh: () => void refreshActiveDirectory(),
       selectAll: selectAllCommand,
       clearSelection: clearSelectionCommand,
+      hasEntries: () => focusedSelectionTarget().entries.length > 0,
+      invertSelection: invertSelectionCommand,
+      selectSameExtension: selectSameExtensionCommand,
+      selectByPattern: selectByPatternCommand,
       copyPath: (variant: "absolute" | "relative" | "name") =>
         void copySelectedEntriesPath(variant),
       setViewMode: setFocusedPaneViewMode,

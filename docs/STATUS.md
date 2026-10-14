@@ -1,5 +1,15 @@
 # Tycho Status
 
+- Alpha UX P1 started; Selection Tools (October 14, 2026; Windows): R7–R14
+  are adopted with plans under `docs/PLANS/`. R12 is implemented: the
+  Selection menu gains **Invert Selection**, **Select Same Extension**, and
+  **Select by Pattern...** (`;`-separated, case-insensitive globs, optional
+  add-to-selection), acting on the focused pane in both panes. TypeScript,
+  the build, 793 unit tests (only the known Lua store suites fail), and all
+  228 Edge E2E tests pass, and the owner's Windows manual pass succeeded.
+  See [Selection Tools](PLANS/SELECTION-TOOLS.md). A Linux pass remains;
+  Settings Search (R13) is next.
+
 - Delete dialog readability (October 14, 2026; Windows): the warning line and
   **Delete** button no longer draw text in the theme's error red, which was
   hard to read on dark themes. Red stays as the accent (left bar, border,

@@ -296,6 +296,16 @@ remembered across restarts.
 | Select nearby entries | Drag across empty space around them |
 | Select all | `Ctrl+A` |
 | Clear selection | `Escape`, or Command Palette → **Clear Selection** |
+| Invert the selection | **Selection → Invert Selection** |
+| Add files with the same extension | **Selection → Select Same Extension** (folders match folders) |
+| Select by name pattern | **Selection → Select by Pattern...** |
+
+**Select by Pattern** accepts wildcards (`*` for any characters, `?` for one)
+and several patterns separated by `;`, such as `*.ts;*.tsx`. Matching ignores
+case. Select **Add to the current selection** to keep what is already
+selected. If nothing matches, the selection is left unchanged and the dialog
+says so. The Selection commands act on the focused pane and have no default
+shortcuts; they are also available from the Command Palette.
 
 The *cursor* is the item the keyboard acts on. While a file lister has
 keyboard focus, the cursor item in the focused pane has an outline, separate

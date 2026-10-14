@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of October 13, 2026.** This document is the concise handoff for
+> **Current as of October 14, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -27,7 +27,10 @@
   implemented on Windows with its manual desktop pass pending; Keyboard
   Basics (R6) and Menu Availability And Go (R4) were implemented on Windows
   on October 14. On October 14 the owner accepted all P0 groups on Windows;
-  Linux passes remain.
+  Linux passes remain. The same day P1 (R7–R14) was adopted with eight group
+  plans; [Selection Tools](../PLANS/SELECTION-TOOLS.md) (R12) is done on
+  Windows, and [Settings Search](../PLANS/SETTINGS-SEARCH.md) (R13) is the
+  next Windows implementation target.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -93,8 +96,9 @@ consolidation.
 10. **Alpha UX Review:**
     [Phase E](../PLANS/ALPHA-UX-REVIEW.md#phase-e-linux-review), then the
     [Path Row And Manage Menu Linux checklist](../PLANS/PATH-ROW-AND-MANAGE-MENU.md#linux-verification-checklist),
-    and the Linux rows of
-    [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry).
+    the Linux rows of
+    [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry), and a
+    WebKitGTK pass of [Selection Tools](../PLANS/SELECTION-TOOLS.md).
 
 Record each result in [STATUS](../STATUS.md) and in the owning plan or
 checklist.
@@ -112,6 +116,7 @@ checklist.
 | Path Row And Manage Menu | Accepted October 13 | Pending | Not run | [Path Row And Manage Menu](../PLANS/PATH-ROW-AND-MANAGE-MENU.md) |
 | First-Run Defaults (window geometry, docking) | Accepted October 14 | Not run | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
 | Keyboard Basics and Go menu | Accepted October 14, including the Tree view cursor | Not run (check Hyprland `Alt+arrows`, `Ctrl+Space`) | Not run | [Keyboard Basics](../PLANS/KEYBOARD-BASICS.md) |
+| Selection Tools (R12) | Accepted October 14 | Not run | Not run | [Selection Tools](../PLANS/SELECTION-TOOLS.md) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { commandRegistry } from "./commandRegistry";
 import { paneCommandHandlers } from "./paneCommandHandlers";
 import { paneNavigationHandlers } from "./paneNavigationHandlers";
+import { selectByPatternDialogState } from "./selectByPatternDialogState";
 import { toastStore } from "./toastStore";
 import { panelStore } from "./panelStore";
 import { paneStore } from "./paneStore";
@@ -200,6 +201,27 @@ export function registerDefaultCommands(): void {
       category: "Selection",
       when: () => pane()?.hasSelection() ?? false,
       handler: () => pane()?.clearSelection(),
+    },
+    {
+      id: "selection.invert",
+      label: "Invert Selection",
+      category: "Selection",
+      when: () => pane()?.hasEntries() ?? false,
+      handler: () => pane()?.invertSelection(),
+    },
+    {
+      id: "selection.sameExtension",
+      label: "Select Same Extension",
+      category: "Selection",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.selectSameExtension(),
+    },
+    {
+      id: "selection.byPattern",
+      label: "Select by Pattern...",
+      category: "Selection",
+      when: () => pane()?.hasEntries() ?? false,
+      handler: () => selectByPatternDialogState.open(),
     },
 
     // ---- Go (Alpha UX R4): act on the focused pane ----

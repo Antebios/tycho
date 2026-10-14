@@ -209,6 +209,54 @@ test.describe("keyboard basics", () => {
 });
 
 test.describe("menus", () => {
+  const runSelectionCommand = async (page: Page, name: string) => {
+    await page.getByRole("button", { name: "Selection", exact: true }).click();
+    await page
+      .locator('.dropdown-menu[aria-label="Selection menu"]')
+      .getByRole("menuitem", { name })
+      .click();
+  };
+
+  test("Selection menu inverts and selects the same extension", async ({ page }) => {
+    await row(page, "primary", "a.txt").click();
+    await runSelectionCommand(page, "Invert Selection");
+    await expect(selectedRows(page, "primary")).toHaveCount(4);
+    await expect(row(page, "primary", "a.txt")).not.toHaveClass(/selected/);
+
+    await row(page, "primary", "a.txt").click();
+    await runSelectionCommand(page, "Select Same Extension");
+    await expect(selectedRows(page, "primary")).toHaveCount(4);
+    await expect(row(page, "primary", "src")).not.toHaveClass(/selected/);
+  });
+
+  test("Select by Pattern selects matching names and reports no match", async ({
+    page,
+  }) => {
+    await runSelectionCommand(page, "Select by Pattern...");
+    const dialog = page.getByRole("dialog", { name: "Select by Pattern" });
+    const input = dialog.getByLabel("Pattern");
+    await expect(input).toBeFocused();
+    await input.fill("b*; C*");
+    await input.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(selectedRows(page, "primary")).toHaveCount(2);
+
+    await runSelectionCommand(page, "Select by Pattern...");
+    await input.fill("*.zip");
+    await input.press("Enter");
+    await expect(dialog.getByRole("alert")).toHaveText("No items match this pattern.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(selectedRows(page, "primary")).toHaveCount(2);
+  });
+
+  test("selection tools act on the focused secondary pane", async ({ page }) => {
+    await page.getByTitle("Split vertically").click();
+    await row(page, "secondary", "a.txt").click();
+    await runSelectionCommand(page, "Invert Selection");
+    await expect(selectedRows(page, "secondary")).toHaveCount(4);
+    await expect(selectedRows(page, "primary")).toHaveCount(0);
+  });
   test("unavailable items stay visible, greyed, and are skipped", async ({ page }) => {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const menu = page.locator('.dropdown-menu[aria-label="Edit menu"]');

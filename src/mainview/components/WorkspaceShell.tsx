@@ -20,6 +20,7 @@ import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
+import { SelectByPatternDialog } from "./SelectByPatternDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
@@ -914,6 +915,7 @@ export function WorkspaceShell(): JSX.Element {
       <SettingsDialog />
       <TabActionsMenu />
       <TabGroupDialog />
+      <SelectByPatternDialog />
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />

@@ -1,7 +1,8 @@
 # Alpha UX Review
 
 > **Workstream status:** RENDER SERIES COMPLETE ON WINDOWS; ALL P0
-> RECOMMENDATIONS (R1–R6, R21) ACCEPTED ON WINDOWS; LINUX REVIEW AND P1/P2
+> RECOMMENDATIONS (R1–R6, R21) ACCEPTED ON WINDOWS; ALL P1 RECOMMENDATIONS
+> (R7–R14) ADOPTED OCTOBER 14 WITH GROUP PLANS; LINUX REVIEW AND P2
 > ADOPTION DECISIONS PENDING
 >
 > Drafted October 12, 2026 on Windows 11 from commit `433d9cc` on
@@ -121,14 +122,14 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R4 | Menus show unavailable items greyed out with shortcut hints. Populate **Go**: Back, Forward, Up, Home, Go to Path, Go to Anything, Recent ▸, Favorites ▸. | P0 | S | F6 | Aligns code with [MVP2 §1](../MVP2/README.md) | 02, 03 | **Adopted** October 13 — [plan](MENU-AVAILABILITY-AND-GO.md) |
 | R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
 | R6 | Keyboard basics: Enter opens files; Backspace and Alt+↑ go to the parent; Alt+←/→ move through history; PageUp/PageDown move the cursor (Shift extends); Ctrl+Arrow moves the cursor without selecting and Ctrl+Space toggles; the cursor outline differs from the selection fill; Ctrl+Tab follows the focused pane; both panes support Shift range keys. | P0 | M | F8 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) shortcut tables | 04 | **Adopted** October 13 — [plan](KEYBOARD-BASICS.md) |
-| R7 | Remove the workspace display toolbar row by default. Layout, Control Visibility, Density, and New-tab Organization move into a title-bar Layout popover and the View menu; Split becomes a segmented control at the end of the main toolbar. | P1 | M | F3 | Amends ADR-023 in [DECISIONS](../DECISIONS.md) | 02 | — |
-| R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists Favorites and groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. A focused terminal keeps `Ctrl+P`. | P1 | L | F6, F9 | New ADR for the quick-open contract | 03 | — |
-| R9 | Dual-pane commands: **Copy To…** and **Move To…** (destination prefilled with the other pane's folder, existing conflict policy), Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane. Each pane footer shows items, selection size, and free space; the status bar becomes global (operations, notifications, profile) and hides selection/sort segments by default. | P1 | M | F12 | [ARCHITECTURE](../ARCHITECTURE.md) for a free-space query | 04 | — |
-| R10 | Developer toolbar defaults: New Folder and New File; Copy To… and Move To…; **Terminal Here** (the built-in terminal at the folder); a suggested **Open in VS Code** that detects a per-user install and requires one-time local approval under ADR-027; Rename and Delete; Split and Swap. | P1 | M | F11 | ADR-027 approval flow unchanged | 02 | — |
-| R11 | Breadcrumb: chevron separators that open sibling-folder lists, native separators and drive roots on Windows, and Tab completion in edit mode. | P1 | M | F7 | None | 02, 03 | — |
-| R12 | Selection tools: Select by Pattern…, Invert Selection, and Select Same Extension. | P1 | S | — | Completes [MVP2 §1](../MVP2/README.md) leftovers | 04 | — |
-| R13 | Setting-level search that matches individual setting labels and descriptions, not only category names. | P1 | M | F13 | None | — | — |
-| R14 | Platform title bars: native traffic lights through an overlay title bar on macOS (real-Mac validation required); a Linux **Window controls: Auto / Show / Hide** setting whose Auto mode hides them on tiling compositors such as Hyprland. | P1 | M | F10 | ARCHITECTURE; macOS stays behind a real-Mac gate | 02 (Linux state) | — |
+| R7 | Remove the workspace display toolbar row by default. Layout, Control Visibility, Density, and New-tab Organization move into a title-bar Layout popover and the View menu; Split becomes a segmented control at the end of the main toolbar. | P1 | M | F3 | Amends ADR-023 in [DECISIONS](../DECISIONS.md) | 02 | **Adopted** October 14 — [plan](LAYOUT-POPOVER.md) |
+| R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists Favorites and groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. A focused terminal keeps `Ctrl+P`. | P1 | L | F6, F9 | New ADR for the quick-open contract | 03 | **Adopted** October 14 — [plan](GO-TO-ANYTHING.md) |
+| R9 | Dual-pane commands: **Copy To…** and **Move To…** (destination prefilled with the other pane's folder, existing conflict policy), Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane. Each pane footer shows items, selection size, and free space; the status bar becomes global (operations, notifications, profile) and hides selection/sort segments by default. | P1 | M | F12 | [ARCHITECTURE](../ARCHITECTURE.md) for a free-space query | 04 | **Adopted** October 14 — [plan](DUAL-PANE-COMMANDS.md) |
+| R10 | Developer toolbar defaults: New Folder and New File; Copy To… and Move To…; **Terminal Here** (the built-in terminal at the folder); a suggested **Open in VS Code** that detects a per-user install and requires one-time local approval under ADR-027; Rename and Delete; Split and Swap. | P1 | M | F11 | ADR-027 approval flow unchanged | 02 | **Adopted** October 14 — [plan](DEVELOPER-TOOLBAR.md) |
+| R11 | Breadcrumb: chevron separators that open sibling-folder lists, native separators and drive roots on Windows, and Tab completion in edit mode. | P1 | M | F7 | None | 02, 03 | **Adopted** October 14 — [plan](BREADCRUMB-NAVIGATION.md) |
+| R12 | Selection tools: Select by Pattern…, Invert Selection, and Select Same Extension. | P1 | S | — | Completes [MVP2 §1](../MVP2/README.md) leftovers | 04 | **Adopted** October 14 — [plan](SELECTION-TOOLS.md); done on Windows October 14 |
+| R13 | Setting-level search that matches individual setting labels and descriptions, not only category names. | P1 | M | F13 | None | — | **Adopted** October 14 — [plan](SETTINGS-SEARCH.md) |
+| R14 | Platform title bars: native traffic lights through an overlay title bar on macOS (real-Mac validation required); a Linux **Window controls: Auto / Show / Hide** setting whose Auto mode hides them on tiling compositors such as Hyprland. | P1 | M | F10 | ARCHITECTURE; macOS stays behind a real-Mac gate | 02 (Linux state) | **Adopted** October 14 — [plan](PLATFORM-TITLE-BARS.md) |
 | R15 | Central keybinding service with `when` contexts, enabling keymap presets — VS Code default; Commander with F3 View, F4 Edit, F5 Copy, F6 Move, Shift+F6 Rename, F7 New Folder, F8 Delete, Tab switch pane, Ctrl+U swap, Insert/Space select, Ctrl+R refresh — plus an optional function-key bar and user rebinding. Slot: MVP3 Settings ("Keyboard shortcuts customization"). | P2 | L | F8 | New ADR; [ROADMAP MVP3 Settings UI](../ROADMAP.md#settings-ui) | 04 | — |
 | R16 | Extensions as an Activity Bar module: installed color, file-icon, and product-icon themes, Lua packages, and personal `init.lua`; opt-in Open VSX browsing; capability badges; and an honest "contains code — not supported yet" label for executable VSIX. Settings keeps configuration. Slot: MVP3 plugin settings UI. | P2 | L | — | ADR-017 and ADR-026 boundaries unchanged | 05 | — |
 | R17 | Folder sizes on demand in the Size column (reusing `compute_path_metadata`) and a date-format option (Locale, ISO, Relative). Slot: MVP4 File Lister refinements. | P2 | M | — | None | — | — |
@@ -396,7 +397,8 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
   - [x] October 13: R5, revised to remove the buttons and their setting, and
         the new R21 Manage menu; see [Adopted Designs](#adopted-designs).
   - [x] October 13: the remaining P0 items R1, R2, R3, R4, and R6.
-  - [ ] P1 and P2 items.
+  - [x] October 14: all P1 items, R7–R14.
+  - [ ] P2 items.
 - [ ] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
       change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
       new ADRs for R8 and R15) before any code changes.
@@ -411,6 +413,16 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
   - P0 implementation order: Path Row And Manage Menu, First-Run Defaults,
     Keyboard Basics, then Menu Availability And Go, which needs the pane
     navigation commands Keyboard Basics adds.
+  - [x] P1 group plans (October 14), in the owner's quick-wins-first order:
+        [Selection Tools](SELECTION-TOOLS.md) (R12),
+        [Settings Search](SETTINGS-SEARCH.md) (R13),
+        [Breadcrumb Navigation](BREADCRUMB-NAVIGATION.md) (R11),
+        [Dual-Pane Commands](DUAL-PANE-COMMANDS.md) (R9),
+        [Developer Toolbar](DEVELOPER-TOOLBAR.md) (R10),
+        [Layout Popover](LAYOUT-POPOVER.md) (R7; amends ADR-023),
+        [Platform Title Bars](PLATFORM-TITLE-BARS.md) (R14), and
+        [Go to Anything](GO-TO-ANYTHING.md) (R8; new ADR). ADR edits are
+        written at the start of their group, before its code.
 - [ ] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
       has a decision and adopted groups have their own plans.
 
@@ -427,14 +439,16 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 
 ## Open Questions
 
-1. **Secondary side bar shortcut.** VS Code uses `Ctrl+Alt+B`, which collides
-   with the `Ctrl+Alt+<key>` Directory Hotlist namespace. Options: reserve `B`
-   in the hotlist (recommended), use `Ctrl+Shift+B`, or leave it unbound.
+1. **Secondary side bar shortcut.** *Resolved October 14:* `Ctrl+Alt+B`
+   toggles the Secondary side bar, and `B` is reserved in the Directory
+   Hotlist.
 2. **New-tab organization default.** The renders show folders-first with a
    hairline divider, which saves two rows; Sections remains one click away.
    Changing the default amends ADR-018's seed value.
-3. **Toolbar placement.** Keep the separate main toolbar row (ADR-027's single
-   migrated surface) or offer an optional toolbar-in-title-bar compact mode.
+3. **Toolbar placement.** *Resolved October 14:* a user setting offers both —
+   the separate main toolbar row (default; R7 removes only the workspace
+   display row) or an optional compact toolbar-in-title-bar mode. Delivered
+   with [Layout Popover](LAYOUT-POPOVER.md).
 4. **No-admin distribution.** Ship the per-user NSIS installer (Tauri's
    current-user default) and/or a portable archive; the per-machine MSI needs
    administrator rights.

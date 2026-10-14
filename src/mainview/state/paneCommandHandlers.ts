@@ -33,6 +33,11 @@ export interface PaneFileCommands {
   refresh: () => void;
   selectAll: () => void;
   clearSelection: () => void;
+  hasEntries: () => boolean;
+  invertSelection: () => void;
+  selectSameExtension: () => void;
+  /** Returns how many entries are selected afterwards, or `null` for an empty pattern. */
+  selectByPattern: (pattern: string, addToSelection: boolean) => number | null;
   copyPath: (variant: "absolute" | "relative" | "name") => void;
   setViewMode: (mode: ViewMode) => void;
   setSortBy: (sortBy: SortBy) => void;

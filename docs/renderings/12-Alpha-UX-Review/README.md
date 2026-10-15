@@ -29,6 +29,10 @@ this folder holds the artwork and each concept's rationale.
    bar.
 5. [Extensions Hub](05-Extensions-Hub/) — an Activity Bar module for
    declarative themes, Lua packages, and opt-in Open VSX browsing.
+6. [Pane Action Bar](06-Pane-Action-Bar/) — added October 15 for R22: a
+   toolbar between split panes with directional transfers, folder and file
+   comparison, and custom tools such as Beyond Compare, plus its Settings
+   page.
 
 ## Review Order
 
@@ -78,6 +82,10 @@ application frame. The review bar's buttons switch the same states.
 | 04 | `state=vscode` | [screen-vscode-keymap.png](04-Commander-Workflow/screen-vscode-keymap.png) | 1536 × 864 |
 | 05 | `state=installed` | [screen-installed.png](05-Extensions-Hub/screen-installed.png) | 1536 × 864 |
 | 05 | `state=browse` | [screen-browse.png](05-Extensions-Hub/screen-browse.png) | 1536 × 864 |
+| 06 | `state=vertical` | [screen-vertical.png](06-Pane-Action-Bar/screen-vertical.png) | 1536 × 864 |
+| 06 | `state=horizontal` | [screen-horizontal.png](06-Pane-Action-Bar/screen-horizontal.png) | 1536 × 864 |
+| 06 | `state=compare` | [screen-compare.png](06-Pane-Action-Bar/screen-compare.png) | 1536 × 864 |
+| 06 | `state=settings` | [screen-settings.png](06-Pane-Action-Bar/screen-settings.png) | 1536 × 864 |
 | 05 | `state=theme` | [screen-theme-detail.png](05-Extensions-Hub/screen-theme-detail.png) | 1536 × 864 |
 | 05 | `state=lua` | [screen-lua-approval.png](05-Extensions-Hub/screen-lua-approval.png) | 1536 × 864 |
 | 05 | `state=offline` | [screen-offline.png](05-Extensions-Hub/screen-offline.png) | 1536 × 864 |

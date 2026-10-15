@@ -137,6 +137,7 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R19 | Group Activity Bar icons by dock (Primary, Secondary, Bottom) so users learn where a module opens. Slot: MVP4 Explorer UX redesign. | P2 | S | F2 | None | 02 | — |
 | R20 | Converge FileListView and SplitPaneView keyboard and path-row handling into one pane controller before Commander work. Prerequisite for R6, R9, and R15. | P2 | L | F8 | ARCHITECTURE | — | — |
 | R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
+| R22 | **Pane action bar** between split panes, vertical or horizontal with the split: absolute-direction Copy/Move →/←, Swap, Mirror, Compare Folders (marks in both panes), Compare Files, Select Same Names, and Synchronize (MVP4). **Settings → Pane Action Bar** enables it and edits its buttons with the main toolbar's editor, including approved executables such as Beyond Compare with new two-pane template variables and an **Open and keep running** launch mode. Added October 15 at the owner's request. | P2 | L | — | Amends ADR-027 (second surface, per-surface trust, two-pane context, detached launch for configured executables) | 06 | **Proposed** October 15 — [plan](PANE-ACTION-BAR.md) |
 
 ## Adopted Designs
 
@@ -339,6 +340,8 @@ capture commands.
     keymap (states `commander`, `shift`, `copy`, `vscode`).
   - **05 Extensions Hub** — the Extensions module (states `installed`,
     `browse`, `theme`, `lua`, `offline`).
+  - **06 Pane Action Bar** (added October 15 for R22) — the toolbar between
+    split panes (states `vertical`, `horizontal`, `compare`, `settings`).
 
 ## Execution Checklist
 

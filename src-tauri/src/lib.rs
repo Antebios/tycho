@@ -10,6 +10,7 @@ use tauri::{Emitter, Manager};
 
 mod archive;
 pub mod contribution_broker;
+mod developer_tools;
 mod diagnostics;
 mod directory_watcher;
 mod extensions;
@@ -3086,6 +3087,8 @@ pub fn run() {
             toolbar_execution::revoke_toolbar_executable_approvals,
             toolbar_execution::invoke_toolbar_executable,
             toolbar_execution::cancel_toolbar_executable,
+            developer_tools::detect_vscode,
+            developer_tools::open_in_vscode,
             finish_startup_splash,
             diagnostics::report_frontend_diagnostic,
             diagnostics::get_diagnostics_info,

@@ -45,6 +45,7 @@ export interface PaneFileCommands {
   setItemSeparation: (itemSeparation: ListerItemSeparation) => void;
   toggleShowHidden: () => void;
   isSplit: () => boolean;
+  focusedDirectory: () => string | null;
   selectedPaths: () => string[];
   /** The other pane's folder when split, otherwise the focused pane's folder. */
   transferDestination: () => string | null;

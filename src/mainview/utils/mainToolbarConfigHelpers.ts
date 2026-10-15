@@ -24,7 +24,8 @@ const TEMPLATE_VARIABLES = new Map<string, "scalar" | "list">(
 export type MainToolbarCommandId =
   | "file.newFile" | "file.newFolder" | "file.refresh" | "edit.rename"
   | "edit.delete" | "edit.copy" | "edit.cut" | "edit.paste"
-  | "view.toggleSplit";
+  | "view.toggleSplit" | "edit.copyTo" | "edit.moveTo" | "terminal.openHere"
+  | "developer.openInVSCode" | "view.swapPanes";
 
 export interface MainToolbarCommandMeta {
   id: MainToolbarCommandId;
@@ -42,7 +43,27 @@ export const MAIN_TOOLBAR_COMMANDS = [
   { id: "edit.cut", label: "Cut", icon: "tycho.cut" },
   { id: "edit.paste", label: "Paste", icon: "tycho.paste" },
   { id: "view.toggleSplit", label: "Toggle Split", icon: "split-vertical" },
+  { id: "edit.copyTo", label: "Copy To…", icon: "files" },
+  { id: "edit.moveTo", label: "Move To…", icon: "export" },
+  { id: "terminal.openHere", label: "Terminal Here", icon: "terminal" },
+  { id: "developer.openInVSCode", label: "Open in VS Code", icon: "code" },
+  { id: "view.swapPanes", label: "Swap Panes", icon: "git-compare" },
 ] as const satisfies readonly MainToolbarCommandMeta[];
+
+// Schema-less legacy toolbars only ever held these commands; migration must not add newer ones.
+const LEGACY_MAIN_TOOLBAR_COMMAND_IDS: readonly MainToolbarCommandId[] = [
+  "file.newFile", "file.newFolder", "file.refresh", "edit.rename", "edit.delete",
+  "edit.copy", "edit.cut", "edit.paste", "view.toggleSplit",
+];
+
+/** Fresh-profile toolbar (Alpha UX R10); `null` marks a separator. */
+const DEFAULT_MAIN_TOOLBAR_LAYOUT: ReadonlyArray<MainToolbarCommandId | null> = [
+  "file.newFolder", "file.newFile", null,
+  "edit.copyTo", "edit.moveTo", null,
+  "terminal.openHere", "developer.openInVSCode", null,
+  "edit.rename", "edit.delete", null,
+  "view.toggleSplit", "view.swapPanes",
+];
 
 export type MainToolbarDisplayMode = "iconOnly" | "iconAndLabel";
 export interface MainToolbarPlatformExecutables {
@@ -92,12 +113,21 @@ function commandItem(command: MainToolbarCommandMeta): MainToolbarButtonItem {
   };
 }
 
+function commandMeta(id: MainToolbarCommandId): MainToolbarCommandMeta {
+  return MAIN_TOOLBAR_COMMANDS.find((command) => command.id === id)!;
+}
+
 export function createDefaultMainToolbarConfig(): MainToolbarConfig {
+  let separator = 0;
   return {
     schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
     enabled: true,
     displayMode: "iconOnly",
-    items: MAIN_TOOLBAR_COMMANDS.map(commandItem),
+    items: DEFAULT_MAIN_TOOLBAR_LAYOUT.map((id): MainToolbarItem =>
+      id === null
+        ? { kind: "separator", id: `separator.default.${++separator}` }
+        : commandItem(commandMeta(id)),
+    ),
   };
 }
 
@@ -106,7 +136,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isMainToolbarCommandId(value: unknown): value is MainToolbarCommandId {
-  return typeof value === "string" && MAIN_TOOLBAR_COMMANDS.some((command) => command.id === value);
+  return typeof value === "string" && LEGACY_MAIN_TOOLBAR_COMMAND_IDS.includes(value as MainToolbarCommandId);
 }
 
 function migrateLegacyMainToolbarConfig(candidate: Record<string, unknown>): MainToolbarConfig {
@@ -122,12 +152,12 @@ function migrateLegacyMainToolbarConfig(candidate: Record<string, unknown>): Mai
       }
     }
   }
-  for (const command of MAIN_TOOLBAR_COMMANDS) if (!seen.has(command.id)) order.push(command.id);
+  for (const id of LEGACY_MAIN_TOOLBAR_COMMAND_IDS) if (!seen.has(id)) order.push(id);
   return {
     schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
     enabled: typeof candidate.enabled === "boolean" ? candidate.enabled : fallback.enabled,
     displayMode: candidate.displayMode === "icon-label" ? "iconAndLabel" : "iconOnly",
-    items: order.filter((id) => !hidden.has(id)).map((id) => commandItem(MAIN_TOOLBAR_COMMANDS.find((command) => command.id === id)!)),
+    items: order.filter((id) => !hidden.has(id)).map((id) => commandItem(commandMeta(id))),
   };
 }
 

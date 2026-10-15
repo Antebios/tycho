@@ -311,6 +311,29 @@ fn ensure_approved(
     }
 }
 
+/// Whether `executable` is approved for this profile and toolbar item, using
+/// the same local trust store as executable toolbar actions.
+pub(crate) fn is_executable_approved(
+    app: &tauri::AppHandle,
+    state: &ToolbarExecutionState,
+    profile_name: &str,
+    item_id: &str,
+    executable: &Path,
+) -> Result<bool, String> {
+    validate_profile_name(profile_name)?;
+    validate_identity(item_id, "toolbar item")?;
+    let _guard = state
+        .approvals
+        .lock()
+        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
+    let approvals = read_approvals(&approval_file_path(app)?);
+    Ok(approvals.contains(&ExecutableApproval {
+        profile_name: profile_name.to_string(),
+        item_id: item_id.to_string(),
+        executable_path: path_identity(executable),
+    }))
+}
+
 fn approval_file_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()

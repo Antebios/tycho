@@ -3199,6 +3199,7 @@ export function FileListView(): JSX.Element {
       setItemSeparation: setFocusedPaneItemSeparation,
       toggleShowHidden: toggleFocusedPaneShowHidden,
       isSplit: isSplitLayout,
+      focusedDirectory: focusedPaneDirectory,
       selectedPaths: () => focusedPaneSelection().map((entry) => entry.path),
       transferDestination,
       transferTo,

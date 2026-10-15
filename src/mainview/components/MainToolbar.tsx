@@ -40,6 +40,11 @@ function itemTitle(item: MainToolbarItem): string {
     : item.label;
 }
 
+function isCommandVisible(item: MainToolbarItem): boolean {
+  if (item.kind !== "button" || item.action.kind !== "tychoCommand") return true;
+  return commandRegistry.get(item.action.commandId)?.visible?.() ?? true;
+}
+
 function buttonDisabledReason(
   item: Extract<MainToolbarItem, { kind: "button" }>,
 ): string | undefined {
@@ -77,7 +82,9 @@ export function MainToolbar(): JSX.Element {
   const configuredItems = createMemo(() =>
     settingsStore.state.mainToolbarConfig.enabled
       ? settingsStore.state.mainToolbarConfig.items.filter(
-          (item) => item.kind === "separator" || item.enabled,
+          (item) =>
+            item.kind === "separator" ||
+            (item.enabled && isCommandVisible(item)),
         )
       : [],
   );

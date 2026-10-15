@@ -5,6 +5,7 @@ import { paneCommandHandlers } from "./paneCommandHandlers";
 import { paneNavigationHandlers } from "./paneNavigationHandlers";
 import { selectByPatternDialogState } from "./selectByPatternDialogState";
 import { transferDialogState } from "./transferDialogState";
+import { detectDeveloperTools, openInVSCode, vscodePath } from "../utils/developerTools";
 import { toastStore } from "./toastStore";
 import { panelStore } from "./panelStore";
 import { paneStore } from "./paneStore";
@@ -58,6 +59,7 @@ async function goHome(): Promise<void> {
 export function registerDefaultCommands(): void {
   if (registered) return;
   registered = true;
+  void detectDeveloperTools();
 
   const pane = () => paneCommandHandlers.handlers();
   const openTransferDialog = (kind: "copy" | "cut") => {
@@ -291,6 +293,36 @@ export function registerDefaultCommands(): void {
     },
 
     // ---- Terminal (§2) ----
+    {
+      id: "terminal.openHere",
+      label: "Terminal Here",
+      category: "Terminal",
+      when: () => Boolean(pane()?.focusedDirectory()),
+      handler: () => {
+        const directory = pane()?.focusedDirectory();
+        if (!directory) return;
+        const profile = settingsStore.getActiveTerminalProfile();
+        void terminalStore
+          .openTab(directory, { shellPath: profile.shellPath, shellArgs: profile.shellArgs })
+          .then(() => {
+            panelStore.openModule("tasks");
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLElement>(".xterm-helper-textarea")?.focus(),
+            );
+          });
+      },
+    },
+    {
+      id: "developer.openInVSCode",
+      label: "Open in VS Code",
+      category: "Developer",
+      when: () => vscodePath() !== null && Boolean(pane()?.focusedDirectory()),
+      visible: () => vscodePath() !== null,
+      handler: () => {
+        const directory = pane()?.focusedDirectory();
+        if (directory) void openInVSCode(directory);
+      },
+    },
     {
       id: "terminal.new",
       label: "New Terminal",

@@ -718,7 +718,21 @@ and asks you to reopen the menu.
 
 ### Main toolbar
 
-A configurable row of command buttons. Each button's tooltip shows its label and
+A configurable row of command buttons. New profiles start with **New Folder**,
+**New File** | **Copy To…**, **Move To…** | **Terminal Here**, **Open in VS
+Code** | **Rename**, **Delete** | **Toggle Split**, **Swap Panes**. Profiles
+that already customized their toolbar keep it; **Reset** in Main Toolbar
+Settings applies this set.
+
+- **Terminal Here** opens a built-in terminal tab in the focused pane's folder.
+- **Open in VS Code** appears only when Tycho finds VS Code (on Windows the
+  per-user install, then a machine-wide one; on Linux and macOS a `code`
+  command on `PATH`). The first time you use it, Tycho shows the exact program
+  and asks you to allow it for this profile. Approval stays on this device and
+  is asked again if VS Code moves. VS Code opens the focused folder and keeps
+  running after Tycho closes.
+
+Each button's tooltip shows its label and
 keybinding. Right-click the toolbar and choose **Customize Toolbar** to enter
 customization mode. Normal button actions do not run in this mode. Right-click
 a visible button to open its focused editor, or right-click the background and

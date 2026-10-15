@@ -108,6 +108,15 @@ are those available to the caller). Results are cached for five seconds per
 volume (Windows volume mount point, Unix device id) and the query runs on a
 blocking worker. The frontend treats a failure as "no free-space figure".
 
+### Suggested Developer Tools
+
+`detect_vscode` and `open_in_vscode` (in `src-tauri/src/developer_tools.rs`)
+back the default toolbar's **Open in VS Code** (Alpha UX R10). Rust detects
+the editor and checks the ADR-027 local approval store for the fixed item ID
+`suggested.openInVSCode`; the frontend only shows the approval prompt. The
+editor launches detached with the canonical focused folder as its only
+argument, under ADR-027's Detached Launch Amendment.
+
 ### Local Diagnostics Boundary
 
 `src-tauri/src/diagnostics.rs` owns production diagnostics. The official Tauri

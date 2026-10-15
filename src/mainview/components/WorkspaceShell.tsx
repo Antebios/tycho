@@ -22,6 +22,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
 import { TransferToDialog } from "./TransferToDialog";
+import { ExecutableApprovalDialog } from "./ExecutableApprovalDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
@@ -924,6 +925,7 @@ export function WorkspaceShell(): JSX.Element {
       <TabGroupDialog />
       <SelectByPatternDialog />
       <TransferToDialog />
+      <ExecutableApprovalDialog />
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />

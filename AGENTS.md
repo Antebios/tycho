@@ -90,7 +90,7 @@ debugging detail.
 4. **Alpha UX Review:** the P0 work effort (R1–R6, R21, four group plans
   under `docs/PLANS/`) is done on Windows as of October 14; only the Linux
   passes remain. P1 (R7–R14) is adopted and in progress in the owner's
-  order: R12, R13, R11 (done on Windows) → R9 → R10 → R7 → R14 → R8;
+  order: R12, R13, R11, R10 (done on Windows), R9 (implemented) → R7 → R14 → R8;
   R7 and R8 need their ADR work first. P2 items still await the owner's
   decisions; do not implement them incidentally.
 

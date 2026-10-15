@@ -1,6 +1,11 @@
 # Developer Toolbar
 
-> **Workstream status:** PLANNED — NOT STARTED
+> **Workstream status:** DONE ON WINDOWS (accepted October 15, 2026);
+> Linux pass pending
+>
+> October 15, 2026: the contained ADR-027 runner would close a GUI editor at
+> its timeout, so the owner chose an ADR-027 **Detached Launch Amendment**
+> (see [DECISIONS](../DECISIONS.md)) for Open in VS Code.
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R10 (finding F11). Fifth P1 group; depends on
@@ -33,3 +38,29 @@ Code (suggested) | Rename · Delete | Split · Swap
 
 - A fresh profile shows the new toolbar; existing profiles are unchanged.
 - Open in VS Code launches only after approval and only when installed.
+
+## Implementation Notes (October 15, 2026)
+
+- Rust `developer_tools.rs`: `detect_vscode` and `open_in_vscode` (detects
+  again, checks the existing approval store through
+  `toolbar_execution::is_executable_approved`, canonicalizes the folder, and
+  launches detached). Windows also accepts a machine-wide install after the
+  per-user one. Tests cover detection order, `PATH` executables, and the
+  serialized outcomes.
+- The toolbar item is a Tycho-command button (`developer.openInVSCode`) rather
+  than a configured executable, so the default config never stores a
+  machine-specific path. A new command `visible` predicate hides its button
+  while VS Code is not detected; approval uses the fixed item ID
+  `suggested.openInVSCode` through `ExecutableApprovalDialog.tsx`.
+- `terminal.openHere` opens a terminal tab in the focused pane's folder and
+  shows the Terminal module.
+- `createDefaultMainToolbarConfig` uses the new layout with four separators;
+  legacy flat-config migration keeps only the nine original commands. Swap
+  Panes uses the `git-compare` icon because `sync` looked like Refresh.
+- Refresh left the default toolbar; the archive E2E helper now refreshes
+  through **File → Refresh**.
+- E2E: `tests/e2e/developer-toolbar.spec.ts` (defaults and hidden VS Code,
+  approval cancel/allow/reuse, Terminal Here).
+- Validation: typecheck, 807 unit tests (only the known Lua store suites
+  fail), production build, 232 Rust tests, clippy, and all 245 Edge E2E
+  tests pass. The owner's Windows manual pass succeeded on October 15.

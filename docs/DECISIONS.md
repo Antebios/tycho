@@ -31,7 +31,7 @@ cache; and list virtualization for very large folders.
 
 ## ADR-027: Application Toolbar Actions Use One Migrated Surface And Rust-Owned Process Execution
 
-**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026)
+**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026; Detached Launch Amendment October 15, 2026)
 **Date:** 2026-09-10
 **Affected Components:** main toolbar, workspace profiles, template expansion,
 process execution, capability grants, imported configuration
@@ -112,6 +112,31 @@ Toolbar actions inherit the app environment and discard output by default;
 the minimal environment, separated captured streams, and 64 KiB truncation
 flags belong to the distinct Lua/capture runner contracts, not toolbar toasts.
 
+### Detached Launch Amendment (October 15, 2026)
+
+The contained runner fits actions that finish: it times out and kills the
+process tree when the action ends. A GUI editor such as VS Code becomes a
+long-lived process when it is not already running, so the runner would close
+it. Alpha UX R10 therefore adds one **detached launch** path, limited to the
+suggested **Open in VS Code** toolbar item:
+
+- Rust alone detects the editor (Windows: the per-user
+  `%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`, then the machine-wide
+  `%ProgramFiles%` install; Linux and macOS: an executable `code` in an
+  absolute `PATH` directory, then the macOS application bundle). The frontend
+  never supplies the executable path to launch.
+- Trust uses the existing local approval store, keyed by profile, the fixed
+  item ID `suggested.openInVSCode`, and the canonical executable identity, so
+  a moved or replaced editor asks again. Profile export never carries it.
+- The only argument is the canonicalized focused folder; there is no shell,
+  template expansion, or user-configured argument list.
+- The process is started with null standard streams, outside the Job Object
+  or process group, with no timeout or cancellation; Tycho reaps the launcher
+  but does not own the editor.
+
+User-configured executable buttons still use the contained runner. Extending
+detached launch to configured items needs a further amendment.
+
 ### Consequences
 
 - Phase 1 owns an idempotent migration from the flat toolbar configuration.
@@ -120,6 +145,8 @@ flags belong to the distinct Lua/capture runner contracts, not toolbar toasts.
 - Profile import/export carries action configuration but never local trust.
 - Existing command-registry enablement remains authoritative for migrated
   Tycho-command buttons.
+- (Detached Launch Amendment) `developer_tools.rs` owns detection and the
+  detached launch; `toolbar_execution.rs` exposes only an approval check.
 
 ---
 

@@ -12,15 +12,35 @@ import {
 } from "../../src/mainview/utils/mainToolbarConfigHelpers";
 
 describe("mainToolbarConfigHelpers", () => {
-  it("uses every supported command in the default visible order", () => {
+  it("uses the developer default layout with separated groups", () => {
     const config = createDefaultMainToolbarConfig();
 
     expect(config.schemaVersion).toBe(1);
     expect(config.enabled).toBe(true);
     expect(config.displayMode).toBe("iconOnly");
-    expect(config.items.map((item) => item.kind)).toEqual(
-      Array(config.items.length).fill("button"),
-    );
+    expect(
+      config.items.map((item) =>
+        item.kind === "button" && item.action.kind === "tychoCommand"
+          ? item.action.commandId
+          : item.kind,
+      ),
+    ).toEqual([
+      "file.newFolder", "file.newFile", "separator",
+      "edit.copyTo", "edit.moveTo", "separator",
+      "terminal.openHere", "developer.openInVSCode", "separator",
+      "edit.rename", "edit.delete", "separator",
+      "view.toggleSplit", "view.swapPanes",
+    ]);
+    expect(validateMainToolbarConfig(config)).toEqual([]);
+  });
+
+  it("migrates legacy configs with only the legacy commands", () => {
+    const normalized = normalizeMainToolbarConfig({ enabled: true, order: [], hidden: [] });
+    expect(normalized.items.map((item) => item.id)).toEqual([
+      "command.file.newFile", "command.file.newFolder", "command.file.refresh",
+      "command.edit.rename", "command.edit.delete", "command.edit.copy",
+      "command.edit.cut", "command.edit.paste", "command.view.toggleSplit",
+    ]);
   });
 
   it("migrates the legacy flat config once without restoring hidden commands", () => {
@@ -213,7 +233,7 @@ describe("mainToolbarConfigHelpers", () => {
     const duplicated = duplicateMainToolbarItem(updated, "custom");
     const duplicate = duplicated.items.at(-1);
 
-    expect(initial.items).toHaveLength(9);
+    expect(initial.items).toHaveLength(14);
     expect(updated.items.at(-1)).toMatchObject({
       kind: "menu",
       label: "Utilities",
@@ -227,7 +247,7 @@ describe("mainToolbarConfigHelpers", () => {
 
     const moved = moveMainToolbarItem(duplicated, duplicate!.id, "up");
     expect(moved.items.at(-2)?.id).toBe(duplicate!.id);
-    expect(removeMainToolbarItem(moved, "custom").items).toHaveLength(10);
+    expect(removeMainToolbarItem(moved, "custom").items).toHaveLength(15);
   });
 
   it("rejects additions beyond three menu levels", () => {

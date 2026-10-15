@@ -33,7 +33,9 @@
   on Windows, and [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md)
   (R11) was accepted on Windows October 15;
   [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) (R9) is implemented
-  and awaiting the owner's Windows manual pass.
+  and awaiting the owner's Windows manual pass;
+  [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) (R10, with the ADR-027
+  Detached Launch Amendment) was accepted on Windows October 15.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -123,6 +125,7 @@ checklist.
 | Selection Tools (R12) | Accepted October 14 | Not run | Not run | [Selection Tools](../PLANS/SELECTION-TOOLS.md) |
 | Settings Search (R13) | Accepted October 15 | Not run | Not run | [Settings Search](../PLANS/SETTINGS-SEARCH.md) |
 | Breadcrumb Navigation (R11) | Accepted October 15 | Not run (long paths, `Tab` stays in field) | Not run | [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md) |
+| Developer Toolbar (R10) | Accepted October 15 | Not run (`code` on `PATH`, detached launch) | Not run | [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |

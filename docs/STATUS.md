@@ -1,5 +1,17 @@
 # Tycho Status
 
+- Developer Toolbar (October 15, 2026; Windows): Alpha UX R10 is
+  implemented. Fresh profiles get New Folder, New File | Copy To, Move To |
+  Terminal Here, Open in VS Code | Rename, Delete | Toggle Split, Swap Panes;
+  stored toolbars are unchanged. Terminal Here opens a terminal in the
+  focused folder. Open in VS Code is hidden unless Rust detects VS Code, asks
+  once for local approval showing the exact program, and launches detached
+  under the new ADR-027 Detached Launch Amendment. TypeScript, the build, 807
+  unit tests (only the known Lua store suites fail), 232 Rust tests, clippy,
+  and all 245 Edge E2E tests pass. See
+  [Developer Toolbar](PLANS/DEVELOPER-TOOLBAR.md). The owner's Windows manual
+  pass succeeded; a Linux pass (detection of `code` on `PATH`) remains.
+
 - Dual-Pane Commands (October 15, 2026; Windows): Alpha UX R9 is
   implemented. **Edit → Copy To... / Move To...** default to the other
   pane's folder and reuse the paste pipeline (conflicts, undo). **View →

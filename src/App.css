@@ -3598,6 +3598,19 @@ html[data-density="spacious"] {
   line-height: 1.5;
 }
 
+.executable-approval-path {
+  display: block;
+  margin: -6px 0 18px;
+  padding: 6px 8px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .tab-group-dialog-fields {
   display: grid;
   gap: 16px;

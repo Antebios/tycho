@@ -519,7 +519,11 @@ async function installMockTauri(page: Page) {
 
 async function seedArchiveEntries(page: Page) {
   await page.evaluate(() => (window as any).__seedArchiveEntries());
-  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page
+    .locator('.dropdown-menu[aria-label="File menu"]')
+    .getByRole("menuitem", { name: /^Refresh/ })
+    .click();
   await expect(getRowByName(page, "sample.zip")).toBeVisible();
 }
 

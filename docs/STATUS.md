@@ -1,5 +1,40 @@
 # Tycho Status
 
+- Dual-Pane Commands (October 15, 2026; Windows): Alpha UX R9 is
+  implemented. **Edit → Copy To... / Move To...** default to the other
+  pane's folder and reuse the paste pipeline (conflicts, undo). **View →
+  Layout** adds Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane
+  (`Ctrl+Shift+O`). Pane footers show item and selection counts, selected
+  size, and free space from a new validated, cached Rust `get_volume_space`
+  command; the status bar now defaults to activity and the active profile.
+  TypeScript, the build, 806 unit tests (only the known Lua store suites
+  fail), 230 Rust tests, clippy, and all 242 Edge E2E tests pass. See
+  [Dual-Pane Commands](PLANS/DUAL-PANE-COMMANDS.md). The owner's Windows
+  manual pass is pending.
+
+- Breadcrumb Navigation (October 15, 2026; Windows): Alpha UX R11 is
+  implemented in both panes. Chevrons replace the `/` separators; each opens
+  a filterable list of that folder's subfolders with the next crumb
+  preselected (`Alt+↓` on a crumb or chevron, or from the file list for the
+  current folder). `Tab`/`Shift+Tab` complete and cycle
+  folder names in the path field, and UNC shares show as one root crumb.
+  TypeScript, the build, 806 unit tests (only the known Lua store suites
+  fail), and all 237 Edge E2E tests pass; four lister layout baselines were
+  refreshed. See [Breadcrumb Navigation](PLANS/BREADCRUMB-NAVIGATION.md).
+  The owner's Windows manual pass succeeded; a Linux pass remains.
+  Dual-Pane Commands (R9) is next.
+
+- Settings Search (October 15, 2026; Windows): Alpha UX R13 is
+  implemented. **Search settings** now matches individual settings by label
+  or keyword, keeps the matching categories in the rail, and lists results;
+  choosing one opens its category, scrolls to the setting, and outlines it
+  briefly. An E2E drift test checks every indexed label still renders.
+  TypeScript, the build, 798 unit tests (only the known Lua store suites
+  fail), and all 231 Edge E2E tests pass. See
+  [Settings Search](PLANS/SETTINGS-SEARCH.md). The owner's Windows manual
+  pass succeeded; a Linux pass remains. Breadcrumb Navigation (R11) is
+  next.
+
 - Alpha UX P1 started; Selection Tools (October 14, 2026; Windows): R7–R14
   are adopted with plans under `docs/PLANS/`. R12 is implemented: the
   Selection menu gains **Invert Selection**, **Select Same Extension**, and

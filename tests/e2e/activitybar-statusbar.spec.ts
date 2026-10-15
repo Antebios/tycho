@@ -10,9 +10,9 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
 
     const statusBar = page.locator(".status-bar");
     await expect(statusBar).toBeVisible();
-    // Default: 1 selection + 2 sort/view + 1 activity = 4 segments; Git is off
-    // until the MVP3 Git plugin exists.
-    await expect(statusBar.locator(".status-item")).toHaveCount(4);
+    // Default: activity + profile; selection and sort/view moved to the pane
+    // footers (Alpha UX R9), and Git is off until the MVP3 Git plugin exists.
+    await expect(statusBar.locator(".status-item")).toHaveCount(2);
     await expect(
       page.locator('.activity-btn[aria-label="Git"]'),
     ).toHaveCount(0);
@@ -166,6 +166,6 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await dialog.locator(".settings-dialog-close").click();
 
     const statusBar = page.locator(".status-bar");
-    await expect(statusBar.locator(".status-item")).toHaveCount(3);
+    await expect(statusBar.locator(".status-item")).toHaveCount(1);
   });
 });

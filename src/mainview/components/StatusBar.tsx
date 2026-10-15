@@ -8,6 +8,7 @@ import { directoryTabsStore } from "../state/directoryTabsStore";
 import { settingsStore } from "../state/settingsStore";
 import { toastStore } from "../state/toastStore";
 import { typeAheadState } from "../state/typeAheadState";
+import { workspaceStore } from "../state/workspaceStore";
 import {
   computeSelectionSummary,
   formatSortLabel,
@@ -23,12 +24,10 @@ function isSecondaryFocused(): boolean {
 }
 
 /**
- * Segmented status bar (§13). Each segment reflects the currently focused
- * pane (primary or secondary/split) and is individually toggleable via
- * Settings > Status Bar. Disk free/used space and git branch info are not
- * yet implemented — both need a new Rust command/dependency not yet added
- * to this project — so those segments are intentionally omitted for now
- * (tracked as follow-up scope, see docs/MVP2/README.md §13).
+ * Segmented status bar (§13). Global segments (activity, profile) are on by
+ * default; the focused-pane selection and sort/view segments are optional
+ * because each pane footer shows its own counts and free space (Alpha UX
+ * R9). Git status awaits the MVP3 Git plugin.
  */
 export function StatusBar(): JSX.Element {
   const focusedListState = () =>
@@ -116,6 +115,15 @@ export function StatusBar(): JSX.Element {
             {activeToastCount() > 0
               ? `${activeToastCount()} active`
               : "Idle"}
+          </span>
+        </div>
+      </Show>
+
+      <Show when={segments().profile}>
+        <div class="status-item" title="Active workspace profile">
+          <ProductIcon icon="account" class="status-item-icon" />
+          <span class="status-item-value">
+            {workspaceStore.getActiveProfileName() ?? "Default profile"}
           </span>
         </div>
       </Show>

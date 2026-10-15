@@ -1,6 +1,7 @@
 # Breadcrumb Navigation
 
-> **Workstream status:** PLANNED — NOT STARTED
+> **Workstream status:** DONE ON WINDOWS (accepted October 15, 2026);
+> Linux pass pending
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R11 (finding F7). Third P1 group. No ADR change.
@@ -34,6 +35,33 @@ In both panes' path rows:
 
 - Sibling lists and Tab completion work identically in both panes.
 - Windows paths display natively; POSIX paths are unchanged.
+
+## Implementation Notes (October 15, 2026)
+
+- Helpers: `src/mainview/utils/pathRowFolders.ts` (folder selection, the
+  500-folder cap, filtering, completion parsing and cycling) and UNC roots in
+  `buildBreadcrumbSegments`; unit tests in `tests/unit/pathRowFolders.test.ts`.
+- `BreadcrumbTrail.tsx` is shared by `FileListView` and `SplitPaneView`. It
+  renders crumbs, a chevron after every crumb (including the current folder),
+  the copy button, and the portalled `BreadcrumbFolderMenu` with a filter
+  field. The menu closes on navigation, `Escape`, `Tab`, an outside click, or
+  a path change, and ignores late listings once closed. Key events stop at
+  the menu so pane shortcuts do not fire.
+- `createPathCompletion` handles `Tab`/`Shift+Tab` in both path fields; a
+  stale listing is discarded if the draft changed, and `Tab` stays in the
+  field even with no match.
+- Windows drive paths already displayed natively; only UNC shares changed.
+- Follow-up after the first manual check (October 15): `Alt+↓` was only
+  reachable from a focused crumb, which is hard to reach by keyboard. It now
+  also works on chevrons, on the current crumb (now `aria-disabled` so it
+  can take focus), and from either pane's file list, where it opens the
+  current folder's list. Closing the list returns focus to where it was.
+- E2E: `tests/e2e/breadcrumb-navigation.spec.ts` (chevron list, preselect,
+  filter, close paths, `Alt+↓`, completion and cycling, secondary pane). Four
+  lister layout baselines were refreshed for the chevrons.
+- Validation: typecheck, 806 unit tests (only the known Lua store suites
+  fail), production build, and all 237 Edge E2E tests pass. The owner's
+  Windows manual pass succeeded on October 15.
 
 ## Platform Gates
 

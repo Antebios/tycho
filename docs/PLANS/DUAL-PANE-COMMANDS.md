@@ -1,6 +1,6 @@
 # Dual-Pane Commands
 
-> **Workstream status:** PLANNED — NOT STARTED
+> **Workstream status:** IMPLEMENTED — AWAITING WINDOWS MANUAL TESTING
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R9 (finding F12). Fourth P1 group. Needs an
@@ -38,3 +38,31 @@
 - Copy To and Move To default to the other pane and honor conflicts and
   undo; Swap, Mirror, and Focus Other Pane work from menus and the palette.
 - Footers show free space on Windows and Linux.
+
+## Implementation Notes (October 15, 2026)
+
+- **Bindings chosen:** Focus Other Pane is `Ctrl+Shift+O`; Swap Panes and
+  Mirror Folder to Other Pane are unbound (View → Layout and the palette).
+  Copy To / Move To stay unbound until R15.
+- Rust: `src-tauri/src/volume_space.rs` (`get_volume_space`), with tests for
+  a real volume, invalid input, and `\\?\` stripping; see
+  [ARCHITECTURE](../ARCHITECTURE.md#volume-space-query).
+- Copy To / Move To: `TransferToDialog.tsx` and `transferDialogState`;
+  sources are captured when the dialog opens, and the transfer runs through
+  `FileListView`'s existing `transferIntoDirectory` (conflict dialog when the
+  destination is a displayed pane, undo, toasts). Commands `edit.copyTo`,
+  `edit.moveTo` (Edit menu, need a selection).
+- Pane commands `view.swapPanes`, `view.mirrorPane`, `view.focusOtherPane`
+  live in the View → Layout submenu and are unavailable without a split.
+  Swap exchanges the two panes' current folders (tabs stay where they are).
+- `PaneFooter.tsx` replaces the six footer copies in both panes: item count,
+  selection count with selected file size, and free space (hidden when the
+  query fails). Panes that show an empty-folder message have no footer, as
+  before.
+- Status bar: new `profile` segment; fresh profiles show activity and
+  profile only. Stored segment choices are kept.
+- E2E: `tests/e2e/dual-pane-commands.spec.ts`; the status-bar spec counts
+  were updated.
+- Validation: typecheck, 806 unit tests (only the known Lua store suites
+  fail), production build, 230 Rust library tests, clippy with warnings as
+  errors, and all 242 Edge E2E tests pass.

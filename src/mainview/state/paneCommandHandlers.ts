@@ -44,6 +44,14 @@ export interface PaneFileCommands {
   toggleSortDir: () => void;
   setItemSeparation: (itemSeparation: ListerItemSeparation) => void;
   toggleShowHidden: () => void;
+  isSplit: () => boolean;
+  selectedPaths: () => string[];
+  /** The other pane's folder when split, otherwise the focused pane's folder. */
+  transferDestination: () => string | null;
+  transferTo: (kind: "copy" | "cut", sourcePaths: string[], destination: string) => Promise<void>;
+  swapPanes: () => void;
+  mirrorToOtherPane: () => void;
+  focusOtherPane: () => void;
 }
 
 const [handlers, setHandlers] = createSignal<PaneFileCommands | null>(null);

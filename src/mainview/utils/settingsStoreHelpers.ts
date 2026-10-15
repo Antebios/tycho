@@ -228,6 +228,7 @@ export type StatusBarSegmentId =
   | "selection"
   | "sortView"
   | "activity"
+  | "profile"
   | "git";
 
 export type StatusBarSegmentVisibility = Record<StatusBarSegmentId, boolean>;
@@ -236,13 +237,17 @@ export const STATUS_BAR_SEGMENT_IDS: StatusBarSegmentId[] = [
   "selection",
   "sortView",
   "activity",
+  "profile",
   "git",
 ];
 
+// Pane footers carry per-pane counts (Alpha UX R9), so the status bar is
+// global by default; stored choices still win.
 export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
-  selection: true,
-  sortView: true,
+  selection: false,
+  sortView: false,
   activity: true,
+  profile: true,
   // Off until the MVP3 Git plugin provides real data.
   git: false,
 };

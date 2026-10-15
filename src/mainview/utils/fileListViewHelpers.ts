@@ -172,6 +172,19 @@ export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
     return segments;
   }
 
+  // UNC share, e.g. \\server\share\dir: the share is one root crumb.
+  const unc = /^\/\/([^/]+)\/([^/]+)(.*)$/.exec(normalized);
+  if (unc) {
+    const [, server, share, rest] = unc;
+    let current = `\\\\${server}\\${share}\\`;
+    segments.push({ label: `\\\\${server}\\${share}`, path: current });
+    for (const part of rest.split("/").filter(Boolean)) {
+      current += `${part}\\`;
+      segments.push({ label: part, path: current });
+    }
+    return segments;
+  }
+
   // POSIX absolute path, e.g. /home/richard/dev
   if (normalized.startsWith("/")) {
     let current = "/";

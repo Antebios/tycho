@@ -1,4 +1,12 @@
-import { For, JSX, Show, createEffect, createMemo, createSignal } from "solid-js";
+import {
+  For,
+  JSX,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import {
   settingsDialogState,
@@ -18,6 +26,10 @@ import {
 } from "../state/openVsxStore";
 import { DENSE_POWER_USER_THEME } from "../utils/builtinThemes";
 import { isTauriRuntime } from "../utils/tauri";
+import {
+  searchSettings,
+  type SettingsSearchEntry,
+} from "../utils/settingsSearchIndex";
 import { toastStore } from "../state/toastStore";
 import { Select } from "./Select";
 import { ProductIcon } from "./ProductIcon";
@@ -193,6 +205,29 @@ const SETTINGS_HELP_TOPICS: Record<SettingsCategory, string> = {
 
 const CATEGORY_GROUPS = ["Workspace", "Interface", "Advanced"] as const;
 
+const categoryLabel = (id: SettingsCategory) =>
+  categories.find((category) => category.id === id)?.label ?? id;
+
+/** First visible element whose own text contains `label`, widened to its control row. */
+function findSettingElement(
+  root: HTMLElement | undefined,
+  label: string,
+): HTMLElement | null {
+  if (!root) return null;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent?.includes(label)) continue;
+    if (parent.closest(".visually-hidden")) continue;
+    return (
+      parent.closest<HTMLElement>(
+        "label, fieldset, .settings-dialog-field, h3",
+      ) ?? parent
+    );
+  }
+  return null;
+}
+
 const CONTEXT_MENU_EXPERIENCES: ReadonlyArray<{
   value: ContextMenuExperience;
   label: string;
@@ -290,6 +325,7 @@ const STATUS_BAR_SEGMENT_LABELS: Record<StatusBarSegmentId, string> = {
   selection: "Selection summary (count + total size)",
   sortView: "Sort order / view mode indicators",
   activity: "Background activity indicator",
+  profile: "Active workspace profile",
   git: "Git branch info",
 };
 
@@ -352,14 +388,58 @@ export function SettingsDialog(): JSX.Element | null {
     createSignal<LinuxActionProviderStatus | null>(null);
   const [diagnosticsInfo, setDiagnosticsInfo] =
     createSignal<DiagnosticsInfo | null>(null);
+  const settingResults = createMemo(() => searchSettings(categoryQuery()));
+  const [activeResultIndex, setActiveResultIndex] = createSignal(-1);
   const visibleCategories = createMemo(() => {
     const query = categoryQuery().trim().toLocaleLowerCase();
-    return query.length === 0
-      ? categories
-      : categories.filter((category) =>
-          category.label.toLocaleLowerCase().includes(query),
-        );
+    if (query.length === 0) return categories;
+    const matchedCategories = new Set(
+      settingResults().map((entry) => entry.category),
+    );
+    return categories.filter(
+      (category) =>
+        category.label.toLocaleLowerCase().includes(query) ||
+        matchedCategories.has(category.id),
+    );
   });
+  let settingsContentRef: HTMLDivElement | undefined;
+  let highlightTimer: number | undefined;
+
+  const revealSetting = (entry: SettingsSearchEntry) => {
+    setActiveCategory(entry.category);
+    requestAnimationFrame(() => {
+      const target = findSettingElement(settingsContentRef, entry.label);
+      if (!target) return;
+      target.scrollIntoView({ block: "center" });
+      settingsContentRef
+        ?.querySelectorAll(".settings-search-highlight")
+        .forEach((element) =>
+          element.classList.remove("settings-search-highlight"),
+        );
+      target.classList.add("settings-search-highlight");
+      window.clearTimeout(highlightTimer);
+      highlightTimer = window.setTimeout(
+        () => target.classList.remove("settings-search-highlight"),
+        2000,
+      );
+    });
+  };
+  onCleanup(() => window.clearTimeout(highlightTimer));
+
+  const handleSearchKeyDown = (event: KeyboardEvent) => {
+    const results = settingResults();
+    if (results.length === 0) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActiveResultIndex(
+        (current) => (current + step + results.length) % results.length,
+      );
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      revealSetting(results[Math.max(activeResultIndex(), 0)]);
+    }
+  };
   let themeFileInput: HTMLInputElement | undefined;
   let vsixFileInput: HTMLInputElement | undefined;
   let openVsxSearchQuery = "";
@@ -892,12 +972,56 @@ export function SettingsDialog(): JSX.Element | null {
                   type="search"
                   value={categoryQuery()}
                   placeholder="Search settings"
-                  aria-label="Search settings categories"
-                  onInput={(event) =>
-                    setCategoryQuery(event.currentTarget.value)
+                  aria-label="Search settings"
+                  role="combobox"
+                  aria-expanded={settingResults().length > 0}
+                  aria-controls="settings-search-results"
+                  aria-activedescendant={
+                    activeResultIndex() >= 0
+                      ? `settings-search-result-${activeResultIndex()}`
+                      : undefined
                   }
+                  onInput={(event) => {
+                    setCategoryQuery(event.currentTarget.value);
+                    setActiveResultIndex(-1);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
                 />
               </label>
+              <Show when={settingResults().length > 0}>
+                <ul
+                  id="settings-search-results"
+                  class="settings-search-results"
+                  role="listbox"
+                  aria-label="Matching settings"
+                >
+                  <For each={settingResults()}>
+                    {(entry, index) => (
+                      <li
+                        id={`settings-search-result-${index()}`}
+                        role="option"
+                        aria-selected={activeResultIndex() === index()}
+                        class="settings-search-result"
+                        classList={{
+                          "is-active": activeResultIndex() === index(),
+                        }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setActiveResultIndex(index());
+                          revealSetting(entry);
+                        }}
+                      >
+                        <span class="settings-search-result-label">
+                          {entry.label}
+                        </span>
+                        <span class="settings-search-result-category">
+                          {categoryLabel(entry.category)}
+                        </span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
               <For each={CATEGORY_GROUPS}>
                 {(group) => {
                   const groupedCategories = () =>
@@ -940,7 +1064,7 @@ export function SettingsDialog(): JSX.Element | null {
               </Show>
             </nav>
 
-            <div class="settings-dialog-content">
+            <div class="settings-dialog-content" ref={settingsContentRef}>
               <Show when={activeCategory() === "general"}>
                 <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">
@@ -2322,9 +2446,10 @@ export function SettingsDialog(): JSX.Element | null {
                     Status Bar Segments
                   </h3>
                   <p class="settings-dialog-hint">
-                    Choose which segments appear in the status bar. Disk
-                    free/used space and git status are not yet implemented
-                    (planned for a later phase).
+                    Choose which segments appear in the status bar. Each
+                    file pane's footer already shows its item count,
+                    selection, and free space; Git status is not yet
+                    implemented.
                   </p>
                   <div class="settings-dialog-checkbox-grid">
                     <For each={STATUS_BAR_SEGMENT_IDS}>

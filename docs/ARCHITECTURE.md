@@ -97,6 +97,17 @@ async fn spawn_process(command: String, args: Vec<String>) -> Result<ProcessHand
 
 Each command returns `Result<T>` for proper error handling on the frontend.
 
+### Volume Space Query
+
+`get_volume_space(path)` (in `src-tauri/src/volume_space.rs`) returns
+`{ totalBytes, freeBytes }` for the volume holding a folder, for the pane
+footers (Alpha UX R9). It accepts only absolute, existing directories,
+canonicalizes them, and strips the Windows `\\?\` verbatim prefix before
+querying `GetDiskFreeSpaceExW` on Windows or `statvfs` on Unix (free bytes
+are those available to the caller). Results are cached for five seconds per
+volume (Windows volume mount point, Unix device id) and the query runs on a
+blocking worker. The frontend treats a failure as "no free-space figure".
+
 ### Local Diagnostics Boundary
 
 `src-tauri/src/diagnostics.rs` owns production diagnostics. The official Tauri

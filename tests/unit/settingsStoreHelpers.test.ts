@@ -140,9 +140,10 @@ describe("createDefaultSettingsSnapshot", () => {
         hidden: [],
       },
       statusBarSegments: {
-        selection: true,
-        sortView: true,
+        selection: false,
+        sortView: false,
         activity: true,
+        profile: true,
         git: false,
       },
       fileListColumns: ["name", "type", "modified", "size"],
@@ -597,9 +598,10 @@ describe("normalizeSettingsSnapshot", () => {
       mainToolbarConfig: createDefaultSettingsSnapshot().mainToolbarConfig,
       workspaceToolbarConfig: createDefaultSettingsSnapshot().workspaceToolbarConfig,
       statusBarSegments: {
-        selection: true,
-        sortView: true,
+        selection: false,
+        sortView: false,
         activity: true,
+        profile: true,
         git: false,
       },
       fileListColumns: ["name", "type", "modified", "size"],
@@ -762,21 +764,23 @@ describe("normalizeSettingsSnapshot", () => {
   it("falls back to default statusBarSegments for invalid input", () => {
     const result = normalizeSettingsSnapshot({ statusBarSegments: "garbage" });
     expect(result.statusBarSegments).toEqual({
-      selection: true,
-      sortView: true,
+      selection: false,
+      sortView: false,
       activity: true,
+      profile: true,
       git: false,
     });
   });
 
   it("normalizes partial/invalid statusBarSegments, keeping valid keys", () => {
     const result = normalizeSettingsSnapshot({
-      statusBarSegments: { selection: false, git: "nope", extra: true },
+      statusBarSegments: { selection: true, git: "nope", extra: true },
     });
     expect(result.statusBarSegments).toEqual({
-      selection: false,
-      sortView: true,
+      selection: true,
+      sortView: false,
       activity: true,
+      profile: true,
       git: false,
     });
   });

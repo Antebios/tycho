@@ -34,6 +34,7 @@ mod thumbnails;
 pub mod toolbar_contracts;
 mod toolbar_execution;
 mod vsix;
+mod volume_space;
 mod window_geometry;
 use directory_watcher::DirectoryWatcherState;
 use platform_theme::PlatformThemeWatcherState;
@@ -3008,6 +3009,7 @@ pub fn run() {
             list_paths,
             list_trash,
             get_home_directory,
+            volume_space::get_volume_space,
             execute_file_operation,
             execute_archive_operation,
             inspect_archive_conflicts,

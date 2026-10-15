@@ -4,6 +4,7 @@ import { commandRegistry } from "./commandRegistry";
 import { paneCommandHandlers } from "./paneCommandHandlers";
 import { paneNavigationHandlers } from "./paneNavigationHandlers";
 import { selectByPatternDialogState } from "./selectByPatternDialogState";
+import { transferDialogState } from "./transferDialogState";
 import { toastStore } from "./toastStore";
 import { panelStore } from "./panelStore";
 import { paneStore } from "./paneStore";
@@ -59,6 +60,16 @@ export function registerDefaultCommands(): void {
   registered = true;
 
   const pane = () => paneCommandHandlers.handlers();
+  const openTransferDialog = (kind: "copy" | "cut") => {
+    const handlers = pane();
+    const sourcePaths = handlers?.selectedPaths() ?? [];
+    if (!handlers || sourcePaths.length === 0) return;
+    transferDialogState.open({
+      kind,
+      sourcePaths,
+      destination: handlers.transferDestination() ?? "",
+    });
+  };
   const focusedPane = () =>
     paneStore.state.orientation !== "single" &&
     paneStore.state.focusedPane === "secondary"
@@ -162,6 +173,20 @@ export function registerDefaultCommands(): void {
       keybinding: "Ctrl+V",
       when: () => pane()?.canPaste() ?? false,
       handler: () => pane()?.paste(),
+    },
+    {
+      id: "edit.copyTo",
+      label: "Copy To...",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => openTransferDialog("copy"),
+    },
+    {
+      id: "edit.moveTo",
+      label: "Move To...",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => openTransferDialog("cut"),
     },
     {
       id: "edit.copyPath",
@@ -351,6 +376,28 @@ export function registerDefaultCommands(): void {
         paneStore.state.orientation === "single"
           ? paneStore.splitVertical(explorerStore.state.selectedPath)
           : paneStore.closeSplit(),
+    },
+    {
+      id: "view.swapPanes",
+      label: "Swap Panes",
+      category: "View",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.swapPanes(),
+    },
+    {
+      id: "view.mirrorPane",
+      label: "Mirror Folder to Other Pane",
+      category: "View",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.mirrorToOtherPane(),
+    },
+    {
+      id: "view.focusOtherPane",
+      label: "Focus Other Pane",
+      category: "View",
+      keybinding: "Ctrl+Shift+O",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.focusOtherPane(),
     },
     {
       id: "view.toggleMainToolbar",

@@ -21,6 +21,7 @@ import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
+import { TransferToDialog } from "./TransferToDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
@@ -289,6 +290,12 @@ export function WorkspaceShell(): JSX.Element {
       if (e.code === "Backquote" && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         commandRegistry.execute("view.toggleTerminal");
+        return;
+      }
+
+      if (key === "o" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        commandRegistry.execute("view.focusOtherPane");
         return;
       }
 
@@ -916,6 +923,7 @@ export function WorkspaceShell(): JSX.Element {
       <TabActionsMenu />
       <TabGroupDialog />
       <SelectByPatternDialog />
+      <TransferToDialog />
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />

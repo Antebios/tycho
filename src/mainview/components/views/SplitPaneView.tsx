@@ -61,6 +61,8 @@ import {
 import { ProductIcon } from "../ProductIcon";
 import { ActionMenu } from "../ActionMenu";
 import { ListerChrome } from "../ListerChrome";
+import { BreadcrumbTrail, createPathCompletion } from "./BreadcrumbTrail";
+import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
 import {
@@ -310,6 +312,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
+  const completePathDraft = createPathCompletion(pathDraft, setPathDraft);
+  let breadcrumbTrail: { openCurrentFolderList: () => void } | undefined;
   const [pathRowMenu, setPathRowMenu] = createSignal<PathRowMenuTarget | null>(
     null,
   );
@@ -1326,6 +1330,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     const target = event.target as HTMLElement;
     if (
       target.closest(".file-list-breadcrumb-segment") ||
+      target.closest(".file-list-breadcrumb-chevron") ||
+      target.closest(".breadcrumb-folder-menu") ||
       target.closest(".file-list-breadcrumb-copy") ||
       target.closest(".file-list-breadcrumb-input") ||
       target.closest(".pane-nav-buttons") ||
@@ -1339,7 +1345,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const handleBreadcrumbContextMenu = (event: MouseEvent) => {
     const target = event.target as HTMLElement;
     // The edit field keeps the native text menu for cut/paste.
-    if (target.closest(".file-list-breadcrumb-input")) return;
+    if (target.closest(".file-list-breadcrumb-input, .breadcrumb-folder-menu")) return;
     const segments = breadcrumbSegments();
     const crumb = target.closest<HTMLElement>("[data-crumb-index]");
     const segment =
@@ -1515,6 +1521,14 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     }
 
     if ((e.target as HTMLElement).tagName === "INPUT") return;
+
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      paneStore.setFocusedPane("secondary");
+      breadcrumbTrail?.openCurrentFolderList();
+      return;
+    }
     // A focused button or select handles its own Enter/Space.
     if (
       (e.key === "Enter" || e.key === " ") &&
@@ -2288,51 +2302,20 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     e.preventDefault();
                     exitPathEditMode();
                   }
+                  void completePathDraft(e);
                 }}
                 aria-label="Edit current path"
               />
             }
           >
-            <div class="file-list-breadcrumb-trail">
-              <For each={breadcrumbSegments()}>
-                {(segment, index) => {
-                  const isLast = () =>
-                    index() === breadcrumbSegments().length - 1;
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
-                        disabled={isLast()}
-                        data-crumb-index={index()}
-                        onClick={() => handleBreadcrumbClick(segment.path)}
-                        title={segment.path}
-                        aria-label={`Navigate to ${segment.path}`}
-                      >
-                        {segment.label}
-                      </button>
-                      <Show when={!isLast()}>
-                        <span
-                          class="file-list-breadcrumb-sep"
-                          aria-hidden="true"
-                        >
-                          /
-                        </span>
-                      </Show>
-                    </>
-                  );
-                }}
-              </For>
-              <button
-                type="button"
-                class="file-list-breadcrumb-copy"
-                title="Copy Path"
-                aria-label="Copy Path"
-                onClick={() => copyTextToClipboard(currentPath())}
-              >
-                <ProductIcon icon="copy" />
-              </button>
-            </div>
+            <BreadcrumbTrail
+              segments={breadcrumbSegments()}
+              onNavigate={handleBreadcrumbClick}
+              onCopy={() => copyTextToClipboard(currentPath())}
+              onReady={(api) => {
+                breadcrumbTrail = api;
+              }}
+            />
           </Show>
 
           <Show when={settingsStore.state.listerControlLayout !== "inspector"}>
@@ -2933,16 +2916,17 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
           </Show>
         </Show>
 
-        <div class="file-list-footer">
-          {filteredAndSortedEntries().length} item
-          {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-          {state.selectedIndices.length > 0
-            ? ` · ${state.selectedIndices.length} selected`
-            : ""}
+        <PaneFooter
+          entries={
+            activeViewMode() === "tree" ? controller.treeEntries() : filteredAndSortedEntries()
+          }
+          selectedIndices={state.selectedIndices}
+          path={currentPath()}
+        >
           <Show when={activeViewMode() === "thumbnail"}>
             <ThumbnailSizeControl />
           </Show>
-        </div>
+        </PaneFooter>
       </Show>
     </section>
   );

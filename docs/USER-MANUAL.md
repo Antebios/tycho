@@ -67,7 +67,7 @@ hidden, and most can be rearranged.
 | **Center** | The file lister (or two of them in split view) |
 | **Secondary side bar** | Details, Preview, and Help; collapsed until you open one |
 | **Bottom panel** | Terminal and Activity History, shown as tabs; collapsed until you open one |
-| **Status bar** | Selection counts, item counts, and other configurable segments |
+| **Status bar** | Activity and the active profile by default; selection and sort/view segments are optional |
 
 ### Dialogs and transient surfaces
 
@@ -153,10 +153,20 @@ directory node.
 The path row starts with **Back**, **Forward**, **Up**, and **Refresh**
 buttons; Up is unavailable at a drive or file-system root.
 
-Each pane shows its folder as a breadcrumb; click a crumb to go there. To type
-a path, click the empty part of the breadcrumb or press `Ctrl+L` in either
-pane. The field opens with the whole path selected: `Enter` goes there,
-`Escape` or clicking away cancels, and `Ctrl+C` copies the path.
+Each pane shows its folder as a breadcrumb; click a crumb to go there. Windows
+paths show the drive (`C:`) first, and a network share (`\\server\share`)
+is a single crumb. Click the chevron (`›`) after any crumb, or focus a crumb
+or chevron and press `Alt+↓`, to list that folder's subfolders, with the
+folder you came from already highlighted. Pressing `Alt+↓` in the file list
+opens the list for the current folder. Type to filter the list, use `↑`/`↓`
+and `Enter` to go there, and `Escape` to close it and return to where you
+were. The chevron after the current folder lists its own subfolders.
+
+To type a path, click the empty part of the breadcrumb or press `Ctrl+L` in
+either pane. The field opens with the whole path selected: `Enter` goes there,
+`Escape` or clicking away cancels, and `Ctrl+C` copies the path. `Tab`
+completes the last folder name from what you have typed; press `Tab` again
+to cycle through other matches and `Shift+Tab` to go back.
 
 Right-click the breadcrumb, or a single crumb, for **Copy Path**, **Copy as
 Name**, and **Edit Path** for that folder. Hovering the path row also shows a
@@ -272,6 +282,14 @@ selection commands. Click anywhere in a pane to focus it.
 `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, and `Ctrl+A` are all pane-aware: paste lands in the
 focused pane's directory, not in whichever pane happens to be "primary".
 
+Three **View → Layout** commands work on both panes:
+
+| Command | What it does |
+| --- | --- |
+| **Swap Panes** | Exchanges the two panes' folders |
+| **Mirror Folder to Other Pane** | Opens the focused pane's folder in the other pane |
+| **Focus Other Pane** (`Ctrl+Shift+O`) | Moves keyboard focus to the other pane |
+
 Pane focus feedback is a per-profile setting. You can turn it off or pick a
 custom color; by default it follows your theme's accent. It never appears when
 only one lister is open.
@@ -309,8 +327,9 @@ shortcuts; they are also available from the Command Palette.
 
 The *cursor* is the item the keyboard acts on. While a file lister has
 keyboard focus, the cursor item in the focused pane has an outline, separate
-from the selection highlight. Both panes support the full set. Selection
-counts appear in the status bar.
+from the selection highlight. Both panes support the full set. Each pane's
+footer shows its item count, the selection count and total size of selected
+files, and the free space on that folder's drive.
 
 ---
 
@@ -466,6 +485,11 @@ system-default opener.
 ### Copy, cut, paste
 
 `Ctrl+C`, `Ctrl+X`, `Ctrl+V`. In split view these follow the focused pane.
+
+**Edit → Copy To...** and **Edit → Move To...** send the selected items
+straight to a folder. The destination starts as the other pane's folder in
+split view, or the current folder otherwise; edit it and press `Enter`. Name
+conflicts and undo work as they do for paste.
 
 ### Copying paths
 
@@ -811,7 +835,9 @@ integrations and approve only code you trust.
   Git entry and the Git status-bar segment are hidden by default until Git
   support ships; you can turn them on here and under **Status bar**.
 - **Explorer** — show, hide, and reorder platform sections.
-- **Status bar** — choose which segments appear.
+- **Status bar** — choose which segments appear. Activity and the active
+  profile show by default; the focused pane's selection summary and
+  sort/view indicators can be turned back on here.
 - **Module docking** — move any module between the left, right, and bottom docks.
   In a narrow window, Tycho narrows the side bars, and then hides them, so the
   file lister keeps at least 420 px; widen the window to get them back.
@@ -820,6 +846,12 @@ integrations and approve only code you trust.
   choices for the active profile.
 
 Settings open with `Ctrl+,`. Everything here is stored per profile.
+
+To find a setting, type in **Search settings** at the top of the category
+list. The list keeps the categories whose name or settings match, and a
+result list shows the matching settings, such as "font" or "marquee". Click a
+result, or use `↓`/`↑` and `Enter`, to open its category; the setting
+scrolls into view with a brief outline.
 
 ---
 
@@ -1017,6 +1049,9 @@ Retention is configurable.
 | `Backspace` or `Alt+↑` | Parent folder |
 | `Alt+←` / `Alt+→` | Back / Forward |
 | `Ctrl+L` | Edit the focused pane's path |
+| `Tab` / `Shift+Tab` in the path field | Complete / cycle folder names |
+| `Alt+↓` | List the current folder's subfolders (on a crumb: that folder's) |
+| `Ctrl+Shift+O` | Focus the other pane in split view |
 | `Ctrl+Alt+<key>` | Jump to hotlist favorite |
 | Type while hovering a pane | Type-ahead find |
 

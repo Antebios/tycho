@@ -48,6 +48,8 @@ import { ProductIcon } from "../ProductIcon";
 import { ContextualHelpButton } from "../ContextualHelpButton";
 import { ActionMenu } from "../ActionMenu";
 import { ListerChrome } from "../ListerChrome";
+import { BreadcrumbTrail, createPathCompletion } from "./BreadcrumbTrail";
+import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
 import { workspaceStore } from "../../state/workspaceStore";
@@ -276,6 +278,8 @@ export function FileListView(): JSX.Element {
 
   const [isPathEditMode, setIsPathEditMode] = createSignal(false);
   const [pathDraft, setPathDraft] = createSignal("");
+  const completePathDraft = createPathCompletion(pathDraft, setPathDraft);
+  let breadcrumbTrail: { openCurrentFolderList: () => void } | undefined;
   const [pathRowMenu, setPathRowMenu] = createSignal<PathRowMenuTarget | null>(
     null,
   );
@@ -460,10 +464,17 @@ export function FileListView(): JSX.Element {
     });
   };
 
-  const selectionCountLabel = () => {
-    const count = fileListStore.selectedIndices.length;
-    return count > 0 ? ` · ${count} selected` : "";
-  };
+  const renderPrimaryFooter = (children?: JSX.Element) => (
+    <PaneFooter
+      entries={
+        activeViewMode() === "tree" ? treeFileListEntries() : filteredAndSortedEntries()
+      }
+      selectedIndices={fileListStore.selectedIndices}
+      path={explorerStore.state.selectedPath ?? ""}
+    >
+      {children}
+    </PaneFooter>
+  );
 
   /** All currently selected entries, in visible list order. */
   const getSelectedEntries = (): FileEntry[] => {
@@ -3100,6 +3111,62 @@ export function FileListView(): JSX.Element {
     fileListActions.toggleShowHidden();
   };
 
+  const isSplitLayout = () => paneStore.state.orientation !== "single";
+  const focusedIsSecondary = () =>
+    isSplitLayout() && paneStore.state.focusedPane === "secondary";
+
+  const transferDestination = (): string | null => {
+    if (!isSplitLayout()) return currentDirectory();
+    return focusedIsSecondary() ? currentDirectory() : paneStore.state.secondaryPath;
+  };
+
+  const transferTo = async (
+    kind: "copy" | "cut",
+    sourcePaths: string[],
+    destination: string,
+  ) => {
+    const normalize = (value: string | null) =>
+      (value ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    const targetPane =
+      isSplitLayout() && normalize(destination) === normalize(paneStore.state.secondaryPath)
+        ? "secondary"
+        : "primary";
+    await transferIntoDirectory(kind, sourcePaths, destination, targetPane);
+  };
+
+  const swapPanes = () => {
+    const primary = currentDirectory();
+    const secondary = paneStore.state.secondaryPath;
+    if (!isSplitLayout() || !primary || !secondary || primary === secondary) return;
+    fileListActions.setFilterText("");
+    fileListNavigation.navigate(secondary);
+    paneStore.getSecondaryController().actions.setFilterText("");
+    paneStore.navigateSecondary(primary);
+  };
+
+  const mirrorToOtherPane = () => {
+    const directory = focusedPaneDirectory();
+    if (!isSplitLayout() || !directory) return;
+    if (focusedIsSecondary()) {
+      fileListActions.setFilterText("");
+      fileListNavigation.navigate(directory);
+    } else {
+      paneStore.getSecondaryController().actions.setFilterText("");
+      paneStore.navigateSecondary(directory);
+    }
+  };
+
+  const focusOtherPane = () => {
+    if (!isSplitLayout()) return;
+    const other = focusedIsSecondary() ? "primary" : "secondary";
+    paneStore.setFocusedPane(other);
+    const target =
+      other === "secondary"
+        ? containerRef?.querySelector<HTMLElement>('[data-pane="secondary"]')
+        : containerRef;
+    target?.focus();
+  };
+
   onMount(() => {
     const commands = {
       newFile: newFileCommand,
@@ -3131,6 +3198,13 @@ export function FileListView(): JSX.Element {
       toggleSortDir: toggleFocusedPaneSortDirection,
       setItemSeparation: setFocusedPaneItemSeparation,
       toggleShowHidden: toggleFocusedPaneShowHidden,
+      isSplit: isSplitLayout,
+      selectedPaths: () => focusedPaneSelection().map((entry) => entry.path),
+      transferDestination,
+      transferTo,
+      swapPanes,
+      mirrorToOtherPane,
+      focusOtherPane,
     };
     paneCommandHandlers.register(commands);
     onCleanup(() => paneCommandHandlers.unregister(commands));
@@ -3165,6 +3239,12 @@ export function FileListView(): JSX.Element {
 
     // Don't intercept when focus is inside the search input
     if ((e.target as HTMLElement).tagName === "INPUT") return;
+
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "ArrowDown") {
+      e.preventDefault();
+      breadcrumbTrail?.openCurrentFolderList();
+      return;
+    }
     // A focused button or select handles its own Enter/Space.
     if (
       (e.key === "Enter" || e.key === " ") &&
@@ -4006,6 +4086,8 @@ export function FileListView(): JSX.Element {
     const target = event.target as HTMLElement;
     if (
       target.closest(".file-list-breadcrumb-segment") ||
+      target.closest(".file-list-breadcrumb-chevron") ||
+      target.closest(".breadcrumb-folder-menu") ||
       target.closest(".file-list-breadcrumb-copy") ||
       target.closest(".file-list-breadcrumb-input")
     ) {
@@ -4019,7 +4101,7 @@ export function FileListView(): JSX.Element {
   ) => {
     const target = event.target as HTMLElement;
     // The edit field keeps the native text menu for cut/paste.
-    if (target.closest(".file-list-breadcrumb-input")) return;
+    if (target.closest(".file-list-breadcrumb-input, .breadcrumb-folder-menu")) return;
     const segments = breadcrumbSegments();
     const crumb = target.closest<HTMLElement>("[data-crumb-index]");
     const segment =
@@ -5185,51 +5267,20 @@ export function FileListView(): JSX.Element {
                         e.preventDefault();
                         exitPathEditMode();
                       }
+                      void completePathDraft(e);
                     }}
                     aria-label="Edit current path"
                   />
                 }
               >
-                <div class="file-list-breadcrumb-trail">
-                  <For each={breadcrumbSegments()}>
-                    {(segment, index) => {
-                      const isLast = () =>
-                        index() === breadcrumbSegments().length - 1;
-                      return (
-                        <>
-                          <button
-                            type="button"
-                            class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
-                            disabled={isLast()}
-                            data-crumb-index={index()}
-                            onClick={() => handleBreadcrumbClick(segment.path)}
-                            title={segment.path}
-                            aria-label={`Navigate to ${segment.path}`}
-                          >
-                            {segment.label}
-                          </button>
-                          <Show when={!isLast()}>
-                            <span
-                              class="file-list-breadcrumb-sep"
-                              aria-hidden="true"
-                            >
-                              /
-                            </span>
-                          </Show>
-                        </>
-                      );
-                    }}
-                  </For>
-                  <button
-                    type="button"
-                    class="file-list-breadcrumb-copy"
-                    title="Copy Path"
-                    aria-label="Copy Path"
-                    onClick={() => copyTextToClipboard(currentPath())}
-                  >
-                    <ProductIcon icon="copy" />
-                  </button>
-                </div>
+                <BreadcrumbTrail
+                  segments={breadcrumbSegments()}
+                  onNavigate={handleBreadcrumbClick}
+                  onCopy={() => copyTextToClipboard(currentPath())}
+                  onReady={(api) => {
+                    breadcrumbTrail = api;
+                  }}
+                />
               </Show>
 
               <Show
@@ -5427,11 +5478,7 @@ export function FileListView(): JSX.Element {
                   )}
                 </For>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 
@@ -5596,11 +5643,7 @@ export function FileListView(): JSX.Element {
                   )}
                 </For>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 
@@ -5742,12 +5785,7 @@ export function FileListView(): JSX.Element {
                   )}
                 </For>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-                <ThumbnailSizeControl />
-              </div>
+              {renderPrimaryFooter(<ThumbnailSizeControl />)}
             </Show>
           </Show>
 
@@ -5934,11 +5972,7 @@ export function FileListView(): JSX.Element {
                   </tbody>
                 </table>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 
@@ -6169,11 +6203,7 @@ export function FileListView(): JSX.Element {
                   </tbody>
                 </table>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 

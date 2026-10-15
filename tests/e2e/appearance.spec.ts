@@ -62,8 +62,8 @@ test.describe("Settings navigation", () => {
       await categories.evaluate((element) => element.scrollWidth > element.clientWidth),
     ).toBe(true);
 
-    const search = dialog.getByRole("searchbox", {
-      name: "Search settings categories",
+    const search = dialog.getByRole("combobox", {
+      name: "Search settings",
     });
     await search.fill("terminal");
     await expect(dialog.getByRole("button", { name: "Terminal" })).toBeVisible();

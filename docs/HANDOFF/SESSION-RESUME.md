@@ -28,9 +28,12 @@
   Basics (R6) and Menu Availability And Go (R4) were implemented on Windows
   on October 14. On October 14 the owner accepted all P0 groups on Windows;
   Linux passes remain. The same day P1 (R7–R14) was adopted with eight group
-  plans; [Selection Tools](../PLANS/SELECTION-TOOLS.md) (R12) is done on
-  Windows, and [Settings Search](../PLANS/SETTINGS-SEARCH.md) (R13) is the
-  next Windows implementation target.
+  plans; [Selection Tools](../PLANS/SELECTION-TOOLS.md) (R12) and
+  [Settings Search](../PLANS/SETTINGS-SEARCH.md) (R13, October 15) are done
+  on Windows, and [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md)
+  (R11) was accepted on Windows October 15;
+  [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) (R9) is implemented
+  and awaiting the owner's Windows manual pass.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -98,7 +101,8 @@ consolidation.
     [Path Row And Manage Menu Linux checklist](../PLANS/PATH-ROW-AND-MANAGE-MENU.md#linux-verification-checklist),
     the Linux rows of
     [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry), and a
-    WebKitGTK pass of [Selection Tools](../PLANS/SELECTION-TOOLS.md).
+    WebKitGTK pass of [Selection Tools](../PLANS/SELECTION-TOOLS.md) and
+    [Settings Search](../PLANS/SETTINGS-SEARCH.md).
 
 Record each result in [STATUS](../STATUS.md) and in the owning plan or
 checklist.
@@ -117,6 +121,8 @@ checklist.
 | First-Run Defaults (window geometry, docking) | Accepted October 14 | Not run | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
 | Keyboard Basics and Go menu | Accepted October 14, including the Tree view cursor | Not run (check Hyprland `Alt+arrows`, `Ctrl+Space`) | Not run | [Keyboard Basics](../PLANS/KEYBOARD-BASICS.md) |
 | Selection Tools (R12) | Accepted October 14 | Not run | Not run | [Selection Tools](../PLANS/SELECTION-TOOLS.md) |
+| Settings Search (R13) | Accepted October 15 | Not run | Not run | [Settings Search](../PLANS/SETTINGS-SEARCH.md) |
+| Breadcrumb Navigation (R11) | Accepted October 15 | Not run (long paths, `Tab` stays in field) | Not run | [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |

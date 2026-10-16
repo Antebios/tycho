@@ -11,7 +11,8 @@
   16, and the manual acceptance checklist is complete. R14 is closed. See
   [Platform Title Bars](PLANS/PLATFORM-TITLE-BARS.md).
 
-- Go to Anything (October 16, 2026): R8 is underway. ADR-029 defines the
+- Go to Anything (October 16, 2026; accepted): Alpha UX R8 is implemented and
+  closed. ADR-029 defines the
   unified quick-open/command overlay, data sources and ranking, query prefixes,
   local profile-scoped frecency, privacy boundary, and keyboard behavior.
   **Settings → General → Go to Anything** saves the `@` source selection per
@@ -20,9 +21,10 @@
   Libraries, and saved groups; supports command mode, `@` filtering, path
   completion, Search hand-off, pane/tab modifiers, per-profile local visit
   history, and Command Center, Go-menu, `Ctrl+P`, and `Ctrl+Shift+P` entry
-  points. Typecheck, 98 focused unit tests, production build, and 128 affected
-  Edge E2E tests pass, including Favorite search/activation and path completion.
-  R8 remains open pending final action coverage and owner acceptance. See
+  points. Typecheck, 98 focused unit tests, production build, and 129 affected
+  Edge E2E tests pass, including Favorite search/activation, path completion,
+  and Ctrl+P while the terminal is focused. The owner confirmed the terminal
+  shortcut behavior and accepted R8 on October 16. See
   [Go to Anything](PLANS/GO-TO-ANYTHING.md).
 
 - Layout Popover (October 16, 2026; Windows): Alpha UX R7 is implemented;

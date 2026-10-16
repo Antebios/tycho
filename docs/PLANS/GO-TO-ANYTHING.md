@@ -1,11 +1,11 @@
 # Go to Anything
 
-> **Workstream status:** IN PROGRESS — ADR-029 DECIDED
+> **Workstream status:** COMPLETE — CLOSED October 16, 2026
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R8 (findings F6, F9). Last P1 group (largest). The quick-open contract is
 > decided in [ADR-029](../DECISIONS.md#adr-029-go-to-anything-is-a-local-profile-scoped-quick-open-surface);
-> implementation is underway.
+> implementation and validation are complete.
 
 ## Scope
 
@@ -30,7 +30,8 @@
 3. [x] Unified overlay, source adapters, command mode, and Command Center/Go
    menu/Ctrl+P entry points.
 4. [x] Focused E2E coverage, USER-MANUAL, and automated validation.
-5. [ ] Remaining action/source coverage and owner acceptance.
+5. [x] Owner acceptance and closeout, including terminal-focused `Ctrl+P`
+   behavior.
 
 ## Acceptance
 
@@ -58,7 +59,8 @@
   bounded folder completion. Search hand-off reuses the Search module.
 - Folder visits are recorded in a bounded, profile-keyed local history and
   used for frecency ranking. It is not part of profile export/import.
-- Typecheck, the production build, 98 focused unit tests, and 128 affected
+- Typecheck, the production build, 98 focused unit tests, and 129 affected
   Edge E2E tests pass, including command mode, Ctrl+P/title-bar/Go-menu entry
-  points, Favorite filtering and navigation, and path completion. R8 remains
-  open for the remaining action/source edge cases and owner acceptance.
+  points, Favorite filtering and navigation, path completion, and Ctrl+P while
+  the terminal is focused. The owner confirmed the terminal shortcut behavior
+  and accepted R8 on October 16, 2026.

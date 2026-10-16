@@ -39,13 +39,12 @@
 - **Current Windows implementation:** Alpha UX R7 [Layout Popover](../PLANS/LAYOUT-POPOVER.md)
   has its ADR-023 amendment, implementation, and Windows manual acceptance
   (October 16). Linux validation remains.
-- **Current implementation:** Alpha UX R8 [Go to Anything](../PLANS/GO-TO-ANYTHING.md)
-  has ADR-029, the unified quick-open/command overlay, its first live source
-  adapters, profile-local visit history, path completion, and keyboard/menu/
-  Command Center entry points. The user manual and targeted validation are
-  updated; typecheck, build, 98 focused unit tests, and 128 affected Edge E2E
-  tests pass. Complete remaining action/source edge cases and owner acceptance
-  before closing R8.
+- **Closed implementation:** Alpha UX R8 [Go to Anything](../PLANS/GO-TO-ANYTHING.md)
+  was accepted October 16, 2026. ADR-029, the unified quick-open/command
+  overlay, profile-local visit history, path completion, and keyboard/menu/
+  Command Center entry points are implemented. Typecheck, build, 98 focused
+  unit tests, and 129 affected Edge E2E tests pass, including Ctrl+P with
+  terminal focus.
 - **Closed implementation:** Alpha UX R14 [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md)
   was accepted on Windows, Linux/Hyprland, and macOS on October 16.
 - **Next session: Linux (Omarchy/Hyprland).** Work through

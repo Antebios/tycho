@@ -37,9 +37,8 @@
   [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) (R10, with the ADR-027
   Detached Launch Amendment) was accepted on Windows October 15.
 - **Current Windows implementation:** Alpha UX R7 [Layout Popover](../PLANS/LAYOUT-POPOVER.md)
-  has its ADR-023 amendment and implementation in place. Automated checks are
-  being completed; the owner's Windows manual acceptance and Linux validation
-  remain.
+  has its ADR-023 amendment, implementation, and Windows manual acceptance
+  (October 16). Linux validation remains.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5

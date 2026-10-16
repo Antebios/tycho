@@ -1,14 +1,14 @@
 # Tycho Status
 
 - Layout Popover (October 16, 2026; Windows): Alpha UX R7 is implemented;
-  typecheck, production build, and all 248 Edge E2E tests pass; 810 runnable
-  unit tests pass, with the two known Lua-store suites failing at Solid store
-  initialization before running tests. The workspace display row is hidden
-  by default for fresh profiles, while its settings remain available in the
-  title-bar Layout popover and View menu. Split orientation is a segmented
+  typecheck, production build, unit tests, and all 248 Edge E2E tests pass.
+  The workspace display row is hidden by default for fresh profiles, while
+  its settings remain available in the title-bar Layout popover and View menu.
+  Split orientation is a segmented
   control at the end of the main toolbar, and Settings can place the main
   toolbar in a compact title-bar layout. `Ctrl+Alt+B` toggles the Secondary
-  side bar. The owner's Windows manual acceptance and Linux validation remain.
+  side bar. The owner accepted the Windows manual checklist October 16; Linux
+  validation remains.
   See [Layout Popover](PLANS/LAYOUT-POPOVER.md).
 
 - Developer Toolbar (October 15, 2026; Windows): Alpha UX R10 is
@@ -42,7 +42,9 @@
   current folder). `Tab`/`Shift+Tab` complete and cycle
   folder names in the path field, and UNC shares show as one root crumb.
   The breadcrumb context menu can also add or remove that folder from
-  Quick Access/Favorites.
+  Quick Access/Favorites. The owner accepted this pin/unpin addition on
+  Windows October 16; typecheck and all 12 focused Edge path-row tests pass,
+  including persistence and split-pane coverage.
   TypeScript, the build, 806 unit tests (only the known Lua store suites
   fail), and all 237 Edge E2E tests pass; four lister layout baselines were
   refreshed. See [Breadcrumb Navigation](PLANS/BREADCRUMB-NAVIGATION.md).

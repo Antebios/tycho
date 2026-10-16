@@ -17,6 +17,9 @@
   appears only on hover or keyboard focus.
 - **R21:** the Activity Bar gear opens a VS Code-style **Manage** menu and
   moves below the profile switcher. The Pane display popover is retired.
+- **October 16 follow-up:** the path context menu also pins its target folder
+  to Tycho's Quick Access/Favorites, with the matching remove action when it
+  is already pinned.
 
 Owner decisions (October 13): gear at the very bottom (Open Question 5);
 hover/focus copy icon (Open Question 6); `SETTINGS_STATE_VERSION` stays 21.
@@ -43,6 +46,7 @@ No route disappears before its replacement exists.
          copies the focused pane's folder when nothing is selected.
    - [x] Path-row context menu on the path field, the breadcrumb area, and
          each crumb: **Copy Path**, **Copy as Name**, **Edit Path**.
+   - [x] Breadcrumb context menu adds/removes its folder from Quick Access.
    - [x] Hover/focus copy icon at the right end of the path row.
 2. **Removal**
    - [x] Buttons removed from both panes; `showPathActionButtons` removed
@@ -108,6 +112,8 @@ binds it, so the menu is never the only route to Settings.
   opens path editing with the whole path selected; `Ctrl+C` then copies it.
 - Right-clicking the path field or a crumb offers **Copy Path**, **Copy as
   Name**, and **Edit Path** for that folder.
+- Right-clicking a breadcrumb folder adds it to Tycho's Quick Access/Favorites;
+  when already pinned, the action removes it.
 - **Edit → Copy Path** copies the focused pane's folder when nothing is
   selected, and the selected items' paths otherwise.
 - Every copy route shows a success or failure toast.
@@ -135,6 +141,10 @@ Windows 11, October 13, 2026:
   213 Edge E2E tests pass.
 - User-observed manual pass in the Windows desktop build (`bun run
   build:tauri`) succeeded on October 13, including the focus fix.
+- Follow-up accepted by the owner on Windows October 16: breadcrumb folder
+  context menus add and remove the target folder from Tycho Quick Access.
+  Typecheck and all 12 focused Edge path-row tests pass; the E2E regression
+  covers persisted pin/unpin behavior in both panes.
 
 ## Linux Verification Checklist
 

@@ -1,6 +1,7 @@
 # Layout Popover
 
-> **Workstream status:** IMPLEMENTED — AWAITING WINDOWS MANUAL ACCEPTANCE
+> **Workstream status:** WINDOWS ACCEPTED (October 16, 2026) — Linux
+> validation pending
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R7 (finding F3), with Open Questions 1 and 3 resolved. Sixth P1 group.
@@ -62,35 +63,33 @@
   notice.
 - Settings schema is v22. Four lister layout baselines were refreshed because
   hiding the workspace row gives the file list 30 px more height.
-- Automated validation: typecheck, production build, and all 248 Edge E2E
-  tests pass; all 810 runnable unit tests pass. Two Lua-store unit suites
-  still fail during Solid store initialization with the repository's known
-  `registerGraph` error (zero tests run in those suites). `git diff --check`
-  passes.
-- The owner's Windows manual acceptance and Linux validation remain pending.
+- Automated validation: typecheck, production build, all 248 Edge E2E tests,
+  and the complete unit-test suite pass (owner-confirmed October 16).
+- The owner's Windows manual acceptance succeeded October 16. Linux
+  validation remains pending.
 
 ## Windows Manual Acceptance
 
-- [ ] In a fresh profile, confirm the workspace display row is hidden and the
+- [x] In a fresh profile, confirm the workspace display row is hidden and the
       Layout title-bar button remains visible.
-- [ ] Open Layout and change Control Layout, Control Visibility, New-tab
+- [x] Open Layout and change Control Layout, Control Visibility, New-tab
       Organization, and Density; verify each change applies, including the
       New-tab setting on a newly opened tab.
-- [ ] Open **View → Layout** and **View → Workspace**; verify Layout opens
+- [x] Open **View → Layout** and **View → Workspace**; verify Layout opens
       the popover and direct commands change the corresponding settings.
-- [ ] Open **Manage → Layout…** and verify it opens the same popover.
-- [ ] In Settings → File Lister, enable the workspace toolbar row and hide
+- [x] Open **Manage → Layout…** and verify it opens the same popover.
+- [x] In Settings → File Lister, enable the workspace toolbar row and hide
       groups; verify the saved row choice persists after restart/profile
       switch and the Layout popover still exposes every setting.
-- [ ] Use the main-toolbar Single, Vertical, and Horizontal segments. Verify
+- [x] Use the main-toolbar Single, Vertical, and Horizontal segments. Verify
       each sets the expected pane arrangement and that Swap Panes remains
       separate.
-- [ ] Set **Settings → Main Toolbar → Toolbar placement** to Compact — in the
+- [x] Set **Settings → Main Toolbar → Toolbar placement** to Compact — in the
       title bar. Verify the separate row disappears, toolbar actions and menu
       access work, and double-clicking the empty title-bar area still
       maximizes/restores the window. Switch back to Separate row.
-- [ ] Press `Ctrl+Alt+B` to open and close the Secondary side bar. Assign a
+- [x] Press `Ctrl+Alt+B` to open and close the Secondary side bar. Assign a
       Favorite shortcut and verify `B` is rejected with a clear message.
-- [ ] If an existing profile has `Ctrl+Alt+B` assigned to a Favorite, verify
+- [x] If an existing profile has `Ctrl+Alt+B` assigned to a Favorite, verify
       it is cleared and the migration notice appears only once.
-- [ ] Check narrow-window behavior and readability with the active dark theme.
+- [x] Check narrow-window behavior and readability with the active dark theme.

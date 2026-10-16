@@ -1,6 +1,6 @@
 # Dual-Pane Commands
 
-> **Workstream status:** IMPLEMENTED — AWAITING WINDOWS MANUAL TESTING
+> **Workstream status:** ACCEPTED ON WINDOWS; LINUX PASS PENDING
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R9 (finding F12). Fourth P1 group. Needs an
@@ -66,3 +66,5 @@
 - Validation: typecheck, 806 unit tests (only the known Lua store suites
   fail), production build, 230 Rust library tests, clippy with warnings as
   errors, and all 242 Edge E2E tests pass.
+- The owner completed the Windows manual acceptance pass on October 16,
+  2026. Linux validation remains open.

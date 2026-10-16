@@ -12,7 +12,7 @@
   [Developer Toolbar](PLANS/DEVELOPER-TOOLBAR.md). The owner's Windows manual
   pass succeeded; a Linux pass (detection of `code` on `PATH`) remains.
 
-- Dual-Pane Commands (October 15, 2026; Windows): Alpha UX R9 is
+- Dual-Pane Commands (October 15–16, 2026; Windows): Alpha UX R9 is
   implemented. **Edit → Copy To... / Move To...** default to the other
   pane's folder and reuse the paste pipeline (conflicts, undo). **View →
   Layout** adds Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane
@@ -22,7 +22,7 @@
   TypeScript, the build, 806 unit tests (only the known Lua store suites
   fail), 230 Rust tests, clippy, and all 242 Edge E2E tests pass. See
   [Dual-Pane Commands](PLANS/DUAL-PANE-COMMANDS.md). The owner's Windows
-  manual pass is pending.
+  manual pass succeeded October 16; Linux validation remains.
 
 - Breadcrumb Navigation (October 15, 2026; Windows): Alpha UX R11 is
   implemented in both panes. Chevrons replace the `/` separators; each opens
@@ -34,7 +34,8 @@
   fail), and all 237 Edge E2E tests pass; four lister layout baselines were
   refreshed. See [Breadcrumb Navigation](PLANS/BREADCRUMB-NAVIGATION.md).
   The owner's Windows manual pass succeeded; a Linux pass remains.
-  Dual-Pane Commands (R9) is next.
+  Dual-Pane Commands (R9) was accepted on Windows October 16; Layout Popover
+  (R7), beginning with its ADR-023 amendment, is next.
 
 - Settings Search (October 15, 2026; Windows): Alpha UX R13 is
   implemented. **Search settings** now matches individual settings by label

@@ -2956,13 +2956,13 @@ html[data-density="spacious"] {
 }
 
 .settings-dialog {
+  position: relative;
   width: 640px;
   min-width: 420px;
   max-width: 95vw;
   height: 460px;
   min-height: 320px;
   max-height: 92vh;
-  resize: both;
   display: flex;
   flex-direction: column;
   background: var(--surface-container-highest);
@@ -2971,6 +2971,37 @@ html[data-density="spacious"] {
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.58);
   overflow: hidden;
   container-type: inline-size;
+}
+
+.settings-dialog-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.settings-dialog-resize-handle::after {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  background:
+    linear-gradient(135deg, transparent 45%, var(--outline-variant) 46% 56%, transparent 57%),
+    linear-gradient(135deg, transparent 70%, var(--outline-variant) 71% 81%, transparent 82%);
+  content: "";
+}
+
+.settings-dialog-resize-handle:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -3px;
 }
 
 .settings-dialog-header {

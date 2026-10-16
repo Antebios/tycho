@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   settingsDialogState,
   type SettingsCategory,
+  type SettingsDialogSize,
 } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
 import { explorerStore } from "../state/explorerStore";
@@ -444,6 +445,9 @@ export function SettingsDialog(): JSX.Element | null {
   let vsixFileInput: HTMLInputElement | undefined;
   let openVsxSearchQuery = "";
   let resizingDialog = false;
+  let resizeStart:
+    | { x: number; y: number; width: number; height: number }
+    | undefined;
   let dialogRef: HTMLDivElement | undefined;
   let draggingDialog = false;
   let dragOffsetX = 0;
@@ -451,6 +455,8 @@ export function SettingsDialog(): JSX.Element | null {
   const [dragPosition, setDragPosition] = createSignal(
     settingsDialogState.dialogPosition(),
   );
+  const [liveDialogSize, setLiveDialogSize] =
+    createSignal<SettingsDialogSize | null>(null);
   const [draggedExplorerSectionId, setDraggedExplorerSectionId] =
     createSignal<string | null>(null);
   const [explorerSectionDropPreview, setExplorerSectionDropPreview] =
@@ -545,10 +551,23 @@ export function SettingsDialog(): JSX.Element | null {
     resetExplorerSectionDrag();
   };
 
-  const persistDialogSize = () => {
-    if (!dialogRef) return;
-    const bounds = dialogRef.getBoundingClientRect();
-    settingsDialogState.setDialogSize(bounds.width, bounds.height);
+  const constrainDialogSize = (width: number, height: number) => {
+    const maxWidth = window.innerWidth * 0.95;
+    const maxHeight = window.innerHeight * 0.92;
+    return {
+      width: Math.max(Math.min(420, maxWidth), Math.min(width, maxWidth)),
+      height: Math.max(Math.min(320, maxHeight), Math.min(height, maxHeight)),
+    };
+  };
+
+  const finishDialogResize = (commit: boolean) => {
+    if (commit) {
+      const size = liveDialogSize();
+      if (size) settingsDialogState.setDialogSize(size.width, size.height);
+    }
+    resizingDialog = false;
+    resizeStart = undefined;
+    setLiveDialogSize(null);
   };
 
   const clampDialogPosition = (x: number, y: number) => {
@@ -848,14 +867,9 @@ export function SettingsDialog(): JSX.Element | null {
       <div
         class="settings-dialog-overlay"
         onClick={(event) => {
-          if (event.currentTarget === event.target && !resizingDialog) {
+          if (event.currentTarget === event.target) {
             settingsDialogState.close();
           }
-          resizingDialog = false;
-        }}
-        onPointerUp={() => {
-          if (!resizingDialog) return;
-          requestAnimationFrame(persistDialogSize);
         }}
       >
         <div
@@ -864,12 +878,16 @@ export function SettingsDialog(): JSX.Element | null {
           }}
           class="settings-dialog"
           style={{
-            width: settingsDialogState.dialogSize()
-              ? `min(${settingsDialogState.dialogSize()!.width}px, 95vw)`
-              : undefined,
-            height: settingsDialogState.dialogSize()
-              ? `min(${settingsDialogState.dialogSize()!.height}px, 92vh)`
-              : undefined,
+            width: liveDialogSize()
+              ? `${liveDialogSize()!.width}px`
+              : settingsDialogState.dialogSize()
+                ? `min(${settingsDialogState.dialogSize()!.width}px, 95vw)`
+                : undefined,
+            height: liveDialogSize()
+              ? `${liveDialogSize()!.height}px`
+              : settingsDialogState.dialogSize()
+                ? `min(${settingsDialogState.dialogSize()!.height}px, 92vh)`
+                : undefined,
             position: dragPosition() ? "fixed" : undefined,
             left: dragPosition() ? `${dragPosition()!.x}px` : undefined,
             top: dragPosition() ? `${dragPosition()!.y}px` : undefined,
@@ -877,12 +895,6 @@ export function SettingsDialog(): JSX.Element | null {
           role="dialog"
           aria-modal="true"
           aria-label="Settings"
-          onPointerDown={(event) => {
-            const bounds = event.currentTarget.getBoundingClientRect();
-            resizingDialog =
-              event.clientX >= bounds.right - 16 &&
-              event.clientY >= bounds.bottom - 16;
-          }}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -960,6 +972,60 @@ export function SettingsDialog(): JSX.Element | null {
               </button>
             </div>
           </header>
+
+          <button
+            class="settings-dialog-resize-handle"
+            type="button"
+            aria-label="Resize settings window"
+            title="Resize settings window"
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !dialogRef) return;
+              const bounds = dialogRef.getBoundingClientRect();
+              resizingDialog = true;
+              resizeStart = {
+                x: event.clientX,
+                y: event.clientY,
+                width: bounds.width,
+                height: bounds.height,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onPointerMove={(event) => {
+              if (!resizingDialog || !resizeStart) return;
+              setLiveDialogSize(
+                constrainDialogSize(
+                  resizeStart.width + event.clientX - resizeStart.x,
+                  resizeStart.height + event.clientY - resizeStart.y,
+                ),
+              );
+            }}
+            onPointerUp={() => finishDialogResize(true)}
+            onPointerCancel={() => finishDialogResize(false)}
+            onKeyDown={(event) => {
+              if (!event.key.startsWith("Arrow") || !dialogRef) return;
+              event.preventDefault();
+              const bounds = dialogRef.getBoundingClientRect();
+              const step = event.shiftKey ? 64 : 16;
+              const width =
+                bounds.width +
+                (event.key === "ArrowRight"
+                  ? step
+                  : event.key === "ArrowLeft"
+                    ? -step
+                    : 0);
+              const height =
+                bounds.height +
+                (event.key === "ArrowDown"
+                  ? step
+                  : event.key === "ArrowUp"
+                    ? -step
+                    : 0);
+              const size = constrainDialogSize(width, height);
+              settingsDialogState.setDialogSize(size.width, size.height);
+            }}
+          />
 
           <div class="settings-dialog-body">
             <nav
@@ -2446,10 +2512,9 @@ export function SettingsDialog(): JSX.Element | null {
                     Status Bar Segments
                   </h3>
                   <p class="settings-dialog-hint">
-                    Choose which segments appear in the status bar. Each
-                    file pane's footer already shows its item count,
-                    selection, and free space; Git status is not yet
-                    implemented.
+                    Choose which segments appear in the status bar. Each file
+                    pane's footer already shows its item count, selection, and
+                    free space; Git status is not yet implemented.
                   </p>
                   <div class="settings-dialog-checkbox-grid">
                     <For each={STATUS_BAR_SEGMENT_IDS}>

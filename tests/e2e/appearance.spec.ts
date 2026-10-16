@@ -204,9 +204,15 @@ test.describe("Appearance themes", () => {
     expect(initialBox).not.toBeNull();
     if (!initialBox) return;
 
+    const resizeHandle = dialog.getByRole("button", {
+      name: "Resize settings window",
+    });
+    const handleBox = await resizeHandle.boundingBox();
+    expect(handleBox).not.toBeNull();
+    if (!handleBox) return;
     await page.mouse.move(
-      initialBox.x + initialBox.width - 2,
-      initialBox.y + initialBox.height - 2,
+      handleBox.x + handleBox.width / 2,
+      handleBox.y + handleBox.height / 2,
     );
     await page.mouse.down();
 

@@ -129,19 +129,17 @@ app config directory.
 
 ## Platform Title Bars
 
-Run the Linux checks on both a tiling compositor (Hyprland or Sway) and a
-non-tiling desktop. The macOS checks require a real Mac and remain an open
-acceptance gate.
+Accepted October 16, 2026, on Windows, Linux/Hyprland, and macOS.
 
-- [ ] Linux Auto hides the custom controls on Hyprland and Sway, and shows
+- [x] Linux Auto hides the custom controls on Hyprland and Sway, and shows
       them on a non-tiling desktop.
-- [ ] Linux Show and Hide override Auto on both desktop types and persist
+- [x] Linux Show and Hide override Auto on both desktop types and persist
       after restarting Tycho.
-- [ ] Windows continues to show the custom controls; the Linux-only setting
+- [x] Windows continues to show the custom controls; the Linux-only setting
       is absent.
-- [ ] macOS native traffic lights do not overlap the menu or toolbar; custom
+- [x] macOS native traffic lights do not overlap the menu or toolbar; custom
       controls are absent, and dragging, zoom/maximize, and resizing work.
-- [ ] On macOS, verify startup splash and title-bar behavior in development
+- [x] On macOS, verify startup splash and title-bar behavior in development
       and packaged builds.
 
 ## 1. File Lister Layouts

@@ -39,9 +39,8 @@
 - **Current Windows implementation:** Alpha UX R7 [Layout Popover](../PLANS/LAYOUT-POPOVER.md)
   has its ADR-023 amendment, implementation, and Windows manual acceptance
   (October 16). Linux validation remains.
-- **Current implementation:** Alpha UX R14 [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md)
-  is implemented. Linux compositor/settings acceptance remains; macOS's
-  overlay title bar is experimental until tested on a real Mac.
+- **Closed implementation:** Alpha UX R14 [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md)
+  was accepted on Windows, Linux/Hyprland, and macOS on October 16.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -135,7 +134,7 @@ checklist.
 | Developer Toolbar (R10) | Accepted October 15 | Not run (`code` on `PATH`, detached launch) | Not run | [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) |
 | Dual-Pane Commands (R9) | Accepted October 16 | Not run (volume/free-space display and pane operations) | Not run | [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) |
 | Layout Popover (R7) | Implementation complete; manual acceptance pending | Not run | Not run | [Layout Popover](../PLANS/LAYOUT-POPOVER.md) |
-| Platform Title Bars (R14) | No behavior change; Windows controls unchanged | Pending: Hyprland/Sway Auto and Show/Hide, plus non-tiling Auto | Pending: real-Mac overlay, native controls, splash, and packaged build | [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md) |
+| Platform Title Bars (R14) | Accepted October 16; controls unchanged | Accepted October 16; Auto and Show/Hide behavior | Accepted October 16; overlay, traffic lights, splash, and packaged behavior | [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |

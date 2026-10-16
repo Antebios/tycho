@@ -1,6 +1,6 @@
 R7 Layout Popover (the ADR-023 amendment is written first)
 R14 Platform Title Bars
-R8 Go to Anything (a new ADR is written first)dd
+R8 Go to Anything (a new ADR is written first)
 
 new - R22
 

@@ -1,11 +1,11 @@
 # Platform Title Bars
 
-> **Workstream status:** IMPLEMENTED — LINUX AND macOS ACCEPTANCE PENDING
+> **Workstream status:** COMPLETE — ACCEPTED OCTOBER 16, 2026
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R14 (finding F10). Seventh P1 group. ARCHITECTURE update; no ADR change.
-> The owner chose to implement both parts; **macOS stays unverified** until
-> a real Mac is available.
+> The owner accepted the Linux and macOS platform behavior on October 16,
+> 2026.
 
 ## Scope
 
@@ -16,8 +16,7 @@
 - **macOS:** an overlay title bar (`titleBarStyle: "Overlay"`,
   `hiddenTitle`) in a macOS-only Tauri config so native traffic lights
   appear on the left; Tycho's custom controls are hidden and the title bar
-  leaves room for the lights. Marked experimental in docs until a real-Mac
-  pass.
+  leaves room for the lights.
 - **Windows:** unchanged.
 
 ## Work Order
@@ -30,7 +29,9 @@
 ## Acceptance
 
 - On Hyprland, Auto hides the controls; Show and Hide override it.
-- macOS behavior is documented as unverified and gated in SESSION-RESUME.
+- macOS native traffic lights, overlay layout, and splash/main-window
+  behavior pass on a real Mac.
+- Windows retains its existing custom controls.
 
 ## Implementation Notes (October 16, 2026)
 
@@ -42,29 +43,30 @@
   other desktops. Windows keeps its existing custom controls.
 - `tauri.macos.conf.json` enables decorations with an Overlay title bar and
   hidden native title. Tycho hides its custom controls and offsets header
-  content to leave the native traffic-light area clear. This remains
-  experimental until tested on a real Mac. Because Tauri merges window arrays
-  by replacing them, the macOS config explicitly retains both the main and
-  undecorated splash window definitions.
+  content to leave the native traffic-light area clear. The macOS config
+  retains both the main and undecorated splash window definitions because
+  Tauri merges window arrays by replacing them.
 - Automated validation: `bun run typecheck`, production build, 59 focused
   unit tests, 43 Edge tests in `lister-sections.spec.ts`, two Rust detector
   tests, both Tauri JSON configs parsing, and `git diff --check` pass.
+- Manual acceptance: owner-confirmed pass on Windows, Linux/Hyprland, and
+  macOS, October 16, 2026. R14 is closed.
 
-## Linux Manual Acceptance
+## Linux Manual Acceptance — Passed October 16, 2026
 
-- [ ] On Hyprland and Sway, Auto hides the custom minimize/maximize/close
+- [x] On Hyprland and Sway, Auto hides the custom minimize/maximize/close
       buttons. Confirm the window remains manageable using compositor
       shortcuts and normal window interactions.
-- [ ] On a non-tiling desktop, Auto shows the custom controls.
-- [ ] On both kinds of desktop, Show and Hide override Auto and persist after
+- [x] On a non-tiling desktop, Auto shows the custom controls.
+- [x] On both kinds of desktop, Show and Hide override Auto and persist after
       restarting Tycho.
-- [ ] Windows still shows its custom controls and has no Linux-only setting.
+- [x] Windows still shows its custom controls and has no Linux-only setting.
 
-## macOS Manual Acceptance (real Mac required)
+## macOS Manual Acceptance — Passed October 16, 2026
 
-- [ ] Confirm native traffic lights display at the left of the title bar and
+- [x] Confirm native traffic lights display at the left of the title bar and
       do not overlap Tycho's menu or controls.
-- [ ] Confirm the custom window controls are absent and window dragging,
+- [x] Confirm the custom window controls are absent and window dragging,
       maximize/zoom, and resize behavior are usable.
-- [ ] Validate startup splash and main-window title-bar behavior in both
+- [x] Validate startup splash and main-window title-bar behavior in both
       development and packaged builds.

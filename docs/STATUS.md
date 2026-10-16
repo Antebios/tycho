@@ -11,6 +11,20 @@
   16, and the manual acceptance checklist is complete. R14 is closed. See
   [Platform Title Bars](PLANS/PLATFORM-TITLE-BARS.md).
 
+- Go to Anything (October 16, 2026): R8 is underway. ADR-029 defines the
+  unified quick-open/command overlay, data sources and ranking, query prefixes,
+  local profile-scoped frecency, privacy boundary, and keyboard behavior.
+  **Settings → General → Go to Anything** saves the `@` source selection per
+  profile, defaulting Favorites, Libraries, and saved tab groups to enabled.
+  The unified overlay now reads both panes' tabs, Favorites, Recent, Places,
+  Libraries, and saved groups; supports command mode, `@` filtering, path
+  completion, Search hand-off, pane/tab modifiers, per-profile local visit
+  history, and Command Center, Go-menu, `Ctrl+P`, and `Ctrl+Shift+P` entry
+  points. Typecheck, 98 focused unit tests, production build, and 128 affected
+  Edge E2E tests pass, including Favorite search/activation and path completion.
+  R8 remains open pending final action coverage and owner acceptance. See
+  [Go to Anything](PLANS/GO-TO-ANYTHING.md).
+
 - Layout Popover (October 16, 2026; Windows): Alpha UX R7 is implemented;
   typecheck, production build, unit tests, and all 248 Edge E2E tests pass.
   The workspace display row is hidden by default for fresh profiles, while

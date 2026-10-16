@@ -182,14 +182,15 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.keyboard.press("Control+Shift+P");
     const palette = page.locator(".command-palette");
     await expect(palette).toBeVisible();
+    await expect(palette.locator(".command-palette-input")).toHaveValue(">");
 
-    await palette.locator(".command-palette-input").fill("select all");
+    await palette.locator(".command-palette-input").fill(">select all");
     await expect(
       palette.getByRole("option", { name: /Select All/ }),
     ).toBeVisible();
 
     const helpButton = palette.getByRole("button", {
-      name: "Open Command Palette help",
+      name: "Open Go to Anything help",
     });
     await helpButton.focus();
     await page.keyboard.press("Enter");
@@ -200,12 +201,38 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.keyboard.press("Escape");
     await expect(palette).toBeVisible();
     await expect(palette.locator(".command-palette-input")).toHaveValue(
-      "select all",
+      ">select all",
     );
     await expect(helpButton).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(palette).toBeHidden();
+  });
+
+  test("Go to Anything opens from Ctrl+P and the title-bar Command Center", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    await page.keyboard.press("Control+P");
+    const palette = page.locator(".command-palette");
+    await expect(palette).toBeVisible();
+    await expect(palette.locator(".command-palette-input")).toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+
+    await page.getByRole("button", { name: "Go", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Go to Anything..." }).click();
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+
+    await page.getByRole("button", { name: "Go to Anything" }).click();
+    await expect(palette).toBeVisible();
+    await expect(
+      palette.getByRole("combobox", { name: "Go to Anything" }),
+    ).toBeFocused();
   });
 
   test("main toolbar renders with default buttons", async ({ page }) => {

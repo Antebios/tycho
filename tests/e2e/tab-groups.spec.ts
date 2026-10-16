@@ -104,7 +104,7 @@ test("saves a pane group, restores it to secondary, and preserves right-click ac
 
   await page.keyboard.press("Control+Shift+p");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("tab group");
+  await palette.locator(".command-palette-input").fill(">tab group");
   await expect(
     palette.getByRole("option", { name: /Save Tab Group\.\.\./ }),
   ).toBeVisible();

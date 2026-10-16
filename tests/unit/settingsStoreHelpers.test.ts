@@ -32,6 +32,11 @@ describe("createDefaultSettingsSnapshot", () => {
       version: SETTINGS_STATE_VERSION,
       mainToolbarPlacement: "separate",
       windowControlsMode: "auto",
+      goToAnythingSources: {
+        favorites: true,
+        libraries: true,
+        tabGroups: true,
+      },
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
       explorerSectionConfig: {
@@ -396,6 +401,22 @@ describe("normalizeSettingsSnapshot", () => {
     ).toBe("auto");
   });
 
+  it("normalizes Go to Anything source preferences per workspace profile", () => {
+    expect(
+      normalizeSettingsSnapshot({
+        goToAnythingSources: {
+          favorites: false,
+          libraries: true,
+          tabGroups: "disabled",
+        },
+      }).goToAnythingSources,
+    ).toEqual({
+      favorites: false,
+      libraries: true,
+      tabGroups: true,
+    });
+  });
+
   it("normalizes malformed workspace toolbar config without dropping known groups", () => {
     const result = normalizeSettingsSnapshot({
       workspaceToolbarConfig: {
@@ -564,6 +585,11 @@ describe("normalizeSettingsSnapshot", () => {
       version: SETTINGS_STATE_VERSION,
       mainToolbarPlacement: "separate",
       windowControlsMode: "auto",
+      goToAnythingSources: {
+        favorites: true,
+        libraries: true,
+        tabGroups: true,
+      },
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
       explorerSectionConfig: {

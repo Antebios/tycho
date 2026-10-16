@@ -42,6 +42,12 @@ import {
 } from "../utils/explorerLibrariesHelpers";
 import { createDefaultSettingsSnapshot } from "../utils/settingsStoreHelpers";
 import { createDefaultListerPresentationState } from "../utils/listerPresentationHelpers";
+import {
+  deleteProfileFolderVisitHistory,
+  moveProfileFolderVisitHistory,
+  readProfileFolderVisitHistory,
+  recordProfileFolderVisit,
+} from "../utils/goToAnythingHelpers";
 import { settingsStore } from "./settingsStore";
 import {
   createSavedTabGroup,
@@ -320,7 +326,17 @@ export const workspaceStore = {
       "recentLocations",
       pushRecentLocation(state.recentLocations, path),
     );
+    recordProfileFolderVisit(
+      profilesState.activeProfileName ?? "Default",
+      path,
+    );
     persist();
+  },
+
+  getFolderVisitHistory() {
+    return readProfileFolderVisitHistory(
+      profilesState.activeProfileName ?? "Default",
+    );
   },
 
   /**
@@ -485,6 +501,7 @@ export const workspaceStore = {
     const nextProfiles = removeWorkspaceProfile(profilesState, normalizedName);
     setProfilesState(nextProfiles);
     persistProfiles();
+    deleteProfileFolderVisitHistory(normalizedName);
 
     const remaining = getWorkspaceProfileNames(nextProfiles);
     const fallbackProfile = wasActive ? (remaining[0] ?? null) : null;
@@ -503,7 +520,11 @@ export const workspaceStore = {
     }
     setProfilesState(nextState);
     persistProfiles();
-    return normalizeProfileName(newName);
+    const normalizedNewName = normalizeProfileName(newName);
+    if (normalizedNewName) {
+      moveProfileFolderVisitHistory(oldName, normalizedNewName);
+    }
+    return normalizedNewName;
   },
 
   duplicateProfile(sourceName: string, newName: string): string | null {

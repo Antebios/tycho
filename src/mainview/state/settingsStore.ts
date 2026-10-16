@@ -12,6 +12,7 @@ import {
   type DensityPreset,
   type MainToolbarPlacement,
   type WindowControlsMode,
+  type GoToAnythingSourceSettings,
   type SettingsSnapshot,
   type ViewMode,
   type OpenWithAssociation,
@@ -485,6 +486,14 @@ export const settingsStore = {
 
   setWindowControlsMode(windowControlsMode: WindowControlsMode) {
     setState({ windowControlsMode });
+    persist();
+  },
+
+  setGoToAnythingSourceEnabled(
+    source: keyof GoToAnythingSourceSettings,
+    enabled: boolean,
+  ) {
+    setState("goToAnythingSources", source, enabled);
     persist();
   },
 

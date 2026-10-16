@@ -453,7 +453,17 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
         action: { kind: "tychoCommand", commandId: "file.refresh" },
       }],
     };
+    workSettings.goToAnythingSources = {
+      favorites: false,
+      libraries: true,
+      tabGroups: false,
+    };
     const personalSettings = createDefaultSettingsSnapshot();
+    personalSettings.goToAnythingSources = {
+      favorites: true,
+      libraries: false,
+      tabGroups: true,
+    };
     personalSettings.mainToolbarConfig = {
       schemaVersion: 1,
       enabled: false,
@@ -495,6 +505,11 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     expect(restored.profiles.Work?.settingsSnapshot.mainToolbarConfig).toEqual(
       workSettings.mainToolbarConfig,
     );
+    expect(personal.profiles.Personal?.settingsSnapshot.goToAnythingSources)
+      .toEqual(personalSettings.goToAnythingSources);
+    expect(restored.profiles.Work?.settingsSnapshot.goToAnythingSources).toEqual(
+      workSettings.goToAnythingSources,
+    );
   });
 
   it("duplicateWorkspaceProfile fails if the source is missing or target already exists", () => {
@@ -531,6 +546,11 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     settings.explorerSectionConfig = {
       order: ["trash", "places", "recent"],
       hidden: ["recent"],
+    };
+    settings.goToAnythingSources = {
+      favorites: false,
+      libraries: true,
+      tabGroups: false,
     };
     settings.mainToolbarConfig = {
       schemaVersion: 1,
@@ -575,6 +595,9 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     });
     expect(parsed?.settingsSnapshot.mainToolbarConfig).toEqual(
       settings.mainToolbarConfig,
+    );
+    expect(parsed?.settingsSnapshot.goToAnythingSources).toEqual(
+      settings.goToAnythingSources,
     );
   });
 

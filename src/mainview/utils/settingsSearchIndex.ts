@@ -11,6 +11,7 @@ export interface SettingsSearchEntry {
 }
 
 export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
+  { id: "general.goToAnythingSources", label: "Go to Anything", category: "general", keywords: ["quick open", "favorites", "libraries", "tab groups", "source"] },
   { id: "general.explorerNavigation", label: "Explorer navigation", category: "general", keywords: ["tree", "follow"] },
   { id: "general.scrollIntoView", label: "Scroll highlighted directory into the visible tree area", category: "general", keywords: ["explorer", "tree"] },
   { id: "general.paneDisplay", label: "Pane display", category: "general", keywords: ["split"] },

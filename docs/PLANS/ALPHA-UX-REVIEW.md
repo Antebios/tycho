@@ -123,7 +123,7 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
 | R6 | Keyboard basics: Enter opens files; Backspace and Alt+↑ go to the parent; Alt+←/→ move through history; PageUp/PageDown move the cursor (Shift extends); Ctrl+Arrow moves the cursor without selecting and Ctrl+Space toggles; the cursor outline differs from the selection fill; Ctrl+Tab follows the focused pane; both panes support Shift range keys. | P0 | M | F8 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) shortcut tables | 04 | **Adopted** October 13 — [plan](KEYBOARD-BASICS.md) |
 | R7 | Remove the workspace display toolbar row by default. Layout, Control Visibility, Density, and New-tab Organization move into a title-bar Layout popover and the View menu; Split becomes a segmented control at the end of the main toolbar. | P1 | M | F3 | Amends ADR-023 in [DECISIONS](../DECISIONS.md) | 02 | **Adopted** October 14 — [plan](LAYOUT-POPOVER.md); accepted on Windows October 16 |
-| R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists Favorites and groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. A focused terminal keeps `Ctrl+P`. | P1 | L | F6, F9 | New ADR for the quick-open contract | 03 | **Adopted** October 14 — [plan](GO-TO-ANYTHING.md) |
+| R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists per-profile-configurable Favorites, Libraries, and tab groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. `Ctrl+P` opens Go to Anything even with terminal focus. | P1 | L | F6, F9 | ADR-029 quick-open contract | 03 | **In progress** — unified overlay, source adapters, and entry points implemented; focused validation passed; [plan](GO-TO-ANYTHING.md) |
 | R9 | Dual-pane commands: **Copy To…** and **Move To…** (destination prefilled with the other pane's folder, existing conflict policy), Swap Panes, Mirror Folder to Other Pane, and Focus Other Pane. Each pane footer shows items, selection size, and free space; the status bar becomes global (operations, notifications, profile) and hides selection/sort segments by default. | P1 | M | F12 | [ARCHITECTURE](../ARCHITECTURE.md) for a free-space query | 04 | **Adopted** October 14 — [plan](DUAL-PANE-COMMANDS.md); accepted on Windows October 16 |
 | R10 | Developer toolbar defaults: New Folder and New File; Copy To… and Move To…; **Terminal Here** (the built-in terminal at the folder); a suggested **Open in VS Code** that detects a per-user install and requires one-time local approval under ADR-027; Rename and Delete; the R7 Split segmented control and Swap. | P1 | M | F11 | ADR-027 approval flow unchanged | 02 | **Adopted** October 14 — [plan](DEVELOPER-TOOLBAR.md); implemented with an ADR-027 Detached Launch Amendment, done on Windows October 15 |
 | R11 | Breadcrumb: chevron separators that open sibling-folder lists, native separators and drive roots on Windows, and Tab completion in edit mode. | P1 | M | F7 | None | 02, 03 | **Adopted** October 14 — [plan](BREADCRUMB-NAVIGATION.md); done on Windows October 15 |
@@ -404,7 +404,8 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
   - [ ] P2 items.
 - [ ] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
       change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
-      new ADRs for R8 and R15) before any code changes.
+      an ADR for R15) before any code changes. R8's ADR-029 was written before
+      its implementation began.
   - [x] [Path Row And Manage Menu](PATH-ROW-AND-MANAGE-MENU.md) (R5 + R21);
         no ADR change. Implemented and accepted on Windows October 13.
   - [x] [First-Run Defaults](FIRST-RUN-DEFAULTS.md) (R1 + R2 + R3); no ADR
@@ -425,8 +426,8 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
         [Layout Popover](LAYOUT-POPOVER.md) (R7; amends ADR-023; accepted on
         Windows October 16),
         [Platform Title Bars](PLATFORM-TITLE-BARS.md) (R14), and
-        [Go to Anything](GO-TO-ANYTHING.md) (R8; new ADR). ADR edits are
-        written at the start of their group, before its code.
+        [Go to Anything](GO-TO-ANYTHING.md) (R8; ADR-029 decided October 16).
+        ADR edits are written at the start of their group, before its code.
 - [ ] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
       has a decision and adopted groups have their own plans.
 

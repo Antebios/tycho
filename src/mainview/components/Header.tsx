@@ -6,6 +6,7 @@ import { isTauriRuntime } from "../utils/tauri";
 import { layoutPopoverState } from "../state/layoutPopoverState";
 import { LayoutPopover } from "./LayoutPopover";
 import { windowPlatformStore } from "../state/windowPlatformStore";
+import { commandPaletteState } from "../state/commandPaletteState";
 
 interface HeaderProps {
   onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
@@ -162,6 +163,15 @@ export function Header(props: HeaderProps): JSX.Element {
 
       {/* Action Buttons */}
       <div class="header-actions">
+        <button
+          type="button"
+          class="header-action-btn"
+          aria-label="Go to Anything"
+          title="Go to Anything (Ctrl+P)"
+          onClick={() => commandPaletteState.open()}
+        >
+          <ProductIcon icon="search" />
+        </button>
         <div class="header-layout-control">
           <button
             ref={(element) => (layoutButtonRef = element)}

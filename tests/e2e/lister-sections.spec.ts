@@ -245,7 +245,7 @@ test("primary Tree groups every level without treating group rows as files", asy
 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.locator(".command-palette-input").fill(">file lister tree");
   await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
 
   const rootGroups = page.locator('.content-tree-group-row[data-tree-depth="0"]');
@@ -298,6 +298,24 @@ test("primary Tree groups every level without treating group rows as files", asy
   await expect(documentsRow).toHaveClass(/selected/);
   await expect(rootGroups.nth(1)).not.toHaveClass(/selected/);
   await expect(treeStatus).toHaveText("Selected documents");
+});
+
+test("Go to Anything completes a typed absolute path with Tab", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await page.keyboard.press("Control+P");
+
+  const palette = page.locator(".command-palette");
+  const input = palette.locator(".command-palette-input");
+  await input.fill("/doc");
+  await expect(
+    palette.getByRole("option", { name: /Folder documents/ }),
+  ).toBeVisible();
+
+  await input.press("Tab");
+  await expect(input).toHaveValue("/documents");
 });
 
 test("Layout popover exposes workspace controls when the workspace row is hidden", async ({
@@ -733,7 +751,7 @@ test("command palette changes the focused file lister view mode", async ({ page 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
   await expect(palette).toBeVisible();
-  await palette.locator(".command-palette-input").fill("file lister icon");
+  await palette.locator(".command-palette-input").fill(">file lister icon");
   await palette.getByRole("option", { name: "File Lister: Icon View" }).click();
 
   await expect(palette).toBeHidden();
@@ -758,7 +776,7 @@ test("command palette changes only the focused secondary file lister view mode",
   await page.keyboard.press("Control+Shift+P");
 
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister icon");
+  await palette.locator(".command-palette-input").fill(">file lister icon");
   await palette.getByRole("option", { name: "File Lister: Icon View" }).click();
 
   await expect(palette).toBeHidden();
@@ -839,7 +857,7 @@ test("command palette sorts only the focused secondary file lister", async ({
 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister sort by size");
+  await palette.locator(".command-palette-input").fill(">file lister sort by size");
   await palette
     .getByRole("option", { name: "File Lister: Sort by Size" })
     .click();
@@ -855,7 +873,7 @@ test("command palette sorts only the focused secondary file lister", async ({
   await page.keyboard.press("Control+Shift+P");
   await palette
     .locator(".command-palette-input")
-    .fill("file lister toggle sort direction");
+    .fill(">file lister toggle sort direction");
   await palette
     .getByRole("option", { name: "File Lister: Toggle Sort Direction" })
     .click();
@@ -943,7 +961,7 @@ test("shared organization controls change only their owning pane", async ({
   const palette = page.locator(".command-palette");
   await palette
     .locator(".command-palette-input")
-    .fill("file lister organize files first");
+    .fill(">file lister organize files first");
   await palette
     .getByRole("option", { name: "File Lister: Organize Files First" })
     .click();
@@ -1057,7 +1075,7 @@ test("command palette toggles hidden items in the focused pane", async ({
   await page.keyboard.press("Control+Shift+P");
 
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("toggle hidden items");
+  await palette.locator(".command-palette-input").fill(">toggle hidden items");
   await palette
     .getByRole("option", { name: "File Lister: Toggle Hidden Items" })
     .click();

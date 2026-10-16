@@ -22,9 +22,8 @@ them.
 - **Search hand-off:** the last row offers "Find … in names and contents",
   which opens the existing Search module. Go to Anything does not build a
   recursive file index.
-- **Terminal focus:** while the terminal has focus, `Ctrl+P` reaches the shell
-  (it is readline's previous-history key). The Command Center click still
-  works.
+- **Terminal focus:** `Ctrl+P` opens Go to Anything even while the terminal
+  has focus; the shortcut must not leak a control character to the shell.
 
 ## Ranking
 

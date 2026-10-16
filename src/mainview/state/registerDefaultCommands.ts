@@ -254,6 +254,13 @@ export function registerDefaultCommands(): void {
 
     // ---- Go (Alpha UX R4): act on the focused pane ----
     {
+      id: "go.toAnything",
+      label: "Go to Anything...",
+      category: "Go",
+      keybinding: "Ctrl+P",
+      handler: () => commandPaletteState.open(),
+    },
+    {
       id: "go.back",
       label: "Back",
       category: "Go",
@@ -690,7 +697,7 @@ export function registerDefaultCommands(): void {
       label: "Show All Commands",
       category: "View",
       keybinding: "Ctrl+Shift+P",
-      handler: () => commandPaletteState.open(),
+      handler: () => commandPaletteState.open(">"),
     },
     {
       id: "help.userManual",

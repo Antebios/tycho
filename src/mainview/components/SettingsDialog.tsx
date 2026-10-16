@@ -1133,6 +1133,55 @@ export function SettingsDialog(): JSX.Element | null {
             <div class="settings-dialog-content" ref={settingsContentRef}>
               <Show when={activeCategory() === "general"}>
                 <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Go to Anything</h3>
+                  <p class="settings-dialog-hint">
+                    Choose which sources appear when you type @. These choices
+                    are saved with this workspace profile.
+                  </p>
+                  <div class="settings-dialog-checkbox-grid">
+                    <label class="settings-dialog-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={settingsStore.state.goToAnythingSources.favorites}
+                        onChange={(event) =>
+                          settingsStore.setGoToAnythingSourceEnabled(
+                            "favorites",
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      Favorites and Quick Access
+                    </label>
+                    <label class="settings-dialog-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={settingsStore.state.goToAnythingSources.libraries}
+                        onChange={(event) =>
+                          settingsStore.setGoToAnythingSourceEnabled(
+                            "libraries",
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      Libraries
+                    </label>
+                    <label class="settings-dialog-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={settingsStore.state.goToAnythingSources.tabGroups}
+                        onChange={(event) =>
+                          settingsStore.setGoToAnythingSourceEnabled(
+                            "tabGroups",
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      Saved tab groups
+                    </label>
+                  </div>
+                </section>
+
+                <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">
                     Explorer navigation
                   </h3>

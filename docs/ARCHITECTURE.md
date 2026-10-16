@@ -84,7 +84,18 @@ tiling compositors. Windows retains the custom controls. The macOS-only
 and hidden title, exposing native traffic lights while Tycho leaves room for
 them and omits its custom controls. Since Tauri config merging replaces
 arrays, the platform config retains both the main and splash window entries.
-macOS remains gated on real-device acceptance.
+The owner accepted the macOS behavior on a real device October 16, 2026.
+
+### Go to Anything
+
+The quick-open contract is owned by ADR-029. One local overlay composes live
+open-tab, Favorite, Recent, Place, Library, saved-group, and command-registry
+data. It does not index the filesystem: typed-path completion uses the
+existing bounded directory listing boundary, and a search action hands off to
+the existing Search module. Folder frecency is bounded, profile-local data;
+it is not uploaded or included in exported profiles. The source types shown
+by the `@` query are individually enabled per profile in the settings
+snapshot.
 
 ### Commands (IPC Endpoints)
 The frontend communicates with Rust via tagged IPC commands:

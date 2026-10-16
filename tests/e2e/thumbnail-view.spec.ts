@@ -46,7 +46,7 @@ async function runPaletteCommand(page: Page, query: string, name: string) {
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
   await expect(palette).toBeVisible();
-  await palette.locator(".command-palette-input").fill(query);
+  await palette.locator(".command-palette-input").fill(`>${query}`);
   await palette.getByRole("option", { name }).click();
   await expect(palette).toBeHidden();
 }

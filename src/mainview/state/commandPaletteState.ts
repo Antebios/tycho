@@ -12,18 +12,19 @@ export const commandPaletteState = {
   isOpen,
   query,
 
-  open(): void {
-    setQuery("");
+  open(initialQuery = ""): void {
+    setQuery(initialQuery);
     setIsOpen(true);
   },
   close(): void {
     setIsOpen(false);
   },
-  toggle(): void {
-    setIsOpen((value) => !value);
-    if (!isOpen()) {
-      setQuery("");
+  toggle(initialQuery = ""): void {
+    if (isOpen()) {
+      setIsOpen(false);
+      return;
     }
+    commandPaletteState.open(initialQuery);
   },
   setQuery(next: string): void {
     setQuery(next);

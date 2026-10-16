@@ -434,7 +434,7 @@ test("tree view mode expands directories in place and shows the same metadata co
 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.locator(".command-palette-input").fill(">file lister tree");
   await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
 
   // Metadata columns (Type/Modified/Size) must render for Tree view, same
@@ -486,7 +486,7 @@ test("tree view arrow keys move selection within the tree and expand/collapse th
   await page.locator(".file-list-row", { hasText: "cherry" }).dblclick();
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.locator(".command-palette-input").fill(">file lister tree");
   await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
 
   // Tree mode groups directories before files, so selecting inside.txt first

@@ -669,9 +669,22 @@ navigate or retarget a file lister.
 
 ### Command Palette
 
-`Ctrl+Shift+P` opens the Command Palette (**Show All Commands**). Type to filter
-across every command, grouped by category: File, Edit, Selection, View, Terminal,
-and Profile. Keybindings are shown inline.
+Press `Ctrl+P` or select **Go → Go to Anything…** to open Go to Anything. The
+title-bar **Go to Anything** button opens the same quick-open surface. Search
+open tabs in both panes, Favorites, Recent folders, Places, Libraries, and saved
+tab groups. Press Enter to open or activate the selected location in the focused
+pane, `Ctrl+Enter` to open it in a new tab, or `Alt+Enter` to target the other
+pane (creating a split if needed).
+
+Type `>` before a query to search enabled commands from the central command
+registry. `Ctrl+Shift+P` opens directly in this command mode. Type `@` to limit
+results to Favorites, Libraries, and saved tab groups; those sources can be
+enabled or disabled per workspace profile under **Settings → General → Go to
+Anything**. A query beginning with an absolute path offers bounded folder
+completion with Tab. For a non-empty location query, choose **Find in names and
+contents…** to hand the query to the existing Search module. Folder visit
+frequency is stored locally per profile and is not included in profile exports.
+`Ctrl+P` opens Go to Anything even when the terminal has focus.
 
 This is the recommended way to reach anything that has no dedicated shortcut.
 

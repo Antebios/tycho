@@ -12,19 +12,28 @@ async function installTerminalMock(
     );
 
     let terminalNumber = 0;
-    const invoke = async (command: string) => {
+    const invoke = async (
+      command: string,
+      args?: { data?: string },
+    ) => {
       if (command === "terminal_spawn") {
         terminalNumber += 1;
         (window as any).__terminalSpawns = terminalNumber;
         return `terminal-${terminalNumber}`;
+      }
+      if (command === "terminal_write") {
+        (window as any).__terminalWrites = [
+          ...((window as any).__terminalWrites ?? []),
+          args?.data ?? "",
+        ];
+        return undefined;
       }
       if (command === "terminal_snapshot") {
         return { output: [], exited: false };
       }
       if (
         command === "terminal_close" ||
-        command === "terminal_resize" ||
-        command === "terminal_write"
+        command === "terminal_resize"
       ) {
         return undefined;
       }
@@ -63,6 +72,23 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
 
     await page.keyboard.press("Control+Backquote");
     await expect(page.locator(".grid-bottom")).toHaveClass(/is-closed/);
+  });
+
+  test("Ctrl+P opens Go to Anything instead of sending control-P to the terminal", async ({
+    page,
+  }) => {
+    await installTerminalMock(page);
+    await page.goto("/");
+    await page.keyboard.press("Control+Backquote");
+
+    const terminalInput = page.locator(".xterm-helper-textarea");
+    await expect(terminalInput).toBeFocused();
+    await page.keyboard.press("Control+P");
+
+    await expect(page.locator(".command-palette")).toBeVisible();
+    expect(
+      await page.evaluate(() => (window as any).__terminalWrites ?? []),
+    ).toEqual([]);
   });
 
   test("closes the Terminal panel after closing its final tab by default", async ({

@@ -2,6 +2,98 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-029: Go to Anything Is a Local, Profile-Scoped Quick-Open Surface
+
+**Status:** DECIDED (October 16, 2026)
+**Date:** 2026-10-16
+**Affected Components:** command palette, Go menu, directory navigation,
+workspace profiles, saved tab groups, Search module
+
+### Problem
+
+Tycho exposes commands, open directory tabs, Favorites/Quick Access, Recent,
+Places, Libraries, and saved tab groups through separate surfaces. A quick
+switcher should unify navigation without creating a recursive filesystem
+index, leaking visited paths, or replacing the central command registry.
+
+### Decision
+
+`Ctrl+P` and the title-bar Command Center open one Go to Anything overlay.
+The existing `Ctrl+Shift+P` entry point opens that same overlay in command
+mode (`>`); it no longer opens a separate command-only surface. `Ctrl+P` is
+reserved for Go to Anything even while the terminal has focus, so the shortcut
+does not send a control character to the shell.
+
+The overlay composes typed candidates from live application-owned sources:
+
+1. Open tabs in both panes.
+2. Favorites/Quick Access (including assigned hotkey labels).
+3. Recent folders, ordered by local frecency.
+4. Places.
+5. Platform Libraries where available.
+6. Saved tab groups.
+7. Commands from `commandRegistry`, only in command mode or when a command
+   query is explicitly requested.
+
+The `>` prefix scopes results to enabled commands. The `@` prefix scopes to
+Favorites, Libraries, and saved tab groups, filtered by per-profile source
+preferences in **Settings → General → Go to Anything**; each source is enabled
+by default. A query beginning with a
+platform-style absolute path (`C:\`, `\\`, `/`, or `~/`) enters path mode;
+the overlay may offer debounced, bounded directory completion using the
+existing directory-listing IPC. Other input fuzzy-matches location candidates.
+An explicit search hand-off opens the existing Search module; Go to Anything
+does not enumerate or index arbitrary filesystem contents.
+
+For location results, matching uses the shared subsequence matcher with
+contiguous and word-start bonuses. Label matches outrank path/detail-only
+matches. When a query is present, match score is primary, then a bounded
+frecency contribution, then the stable source order above. Without a query,
+the source order is the default presentation order. Commands continue to use
+the command registry's current enablement and execution rules.
+
+Folder visits update a bounded history within the active workspace profile.
+Each entry records a normalized path, a saturating visit count, and last-visit
+time. Frecency decays with a 30-day half-life; exact/prefix and word-start
+matches remain stronger than a history-only boost. Keep at most 200 unique
+folder entries, evicting the least-frecently-used entry. Existing Recent
+remains a bounded MRU list and is the migration/fallback source for candidates
+without visit records. The profile visit history is local-only: do not send it
+to a network service, telemetry, or the shared Search index, and do not include
+it in exported profile files. Import starts with an empty visit history.
+
+Enter opens or activates a location in the focused pane; an already-open tab
+for that folder is activated rather than duplicated. `Ctrl+Enter` opens a
+location in a new tab in the focused pane. `Alt+Enter` targets the other pane,
+creating a split when needed. Selecting a saved tab group restores it into the
+target pane using the existing group restoration behavior. Commands execute
+through `commandRegistry`. Tab completes a path segment in path mode; Escape
+closes the overlay and restores focus.
+
+The overlay follows the accessible combobox/listbox pattern, including
+`aria-activedescendant`, labelled result groups, a polite result-count
+announcement, and a visible active option.
+
+### Consequences
+
+- The overlay is the single quick-open and command-search presentation; it
+  consumes existing navigation, profile, command, and group stores rather
+  than duplicating them.
+- Workspace profile normalization must bound and validate visit data. A
+  workspace-format migration adds the optional history without invalidating
+  old snapshots; profile export/import omits it.
+- Folder completion remains an explicit, bounded navigation aid and must not
+  broaden Rust filesystem capabilities or perform recursive indexing.
+- Search hand-off reuses the Search module and its existing search boundary.
+
+### Deferred
+
+Configurable ranking, fuzzy matching of file contents, recursive filesystem
+indexing, cross-device history synchronization, and user-editable keybindings
+are out of scope.
+
+---
+
 ## ADR-028: File Lister Thumbnails Are Rust-Decoded Data URLs
 
 **Status:** DECIDED (implemented October 12, 2026)

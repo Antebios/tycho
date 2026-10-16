@@ -86,6 +86,12 @@ export interface ExtensionRegistrySettings {
   url: string;
 }
 
+export interface GoToAnythingSourceSettings {
+  favorites: boolean;
+  libraries: boolean;
+  tabGroups: boolean;
+}
+
 export interface OpenWithAssociation {
   applicationId: string;
   applicationName: string;
@@ -120,6 +126,8 @@ export interface SettingsSnapshot {
   mainToolbarPlacement: MainToolbarPlacement;
   /** Linux custom window-control visibility preference. */
   windowControlsMode: WindowControlsMode;
+  /** Per-profile visibility of source types shown by the Go to Anything @ prefix. */
+  goToAnythingSources: GoToAnythingSourceSettings;
   explorerTreeFollowMode: ExplorerTreeFollowMode;
   /** Scrolls source-following Explorer highlights into the visible tree area. */
   explorerTreeScrollIntoView: boolean;
@@ -258,7 +266,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: false,
 };
 
-export const SETTINGS_STATE_VERSION = 23;
+export const SETTINGS_STATE_VERSION = 24;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -273,6 +281,11 @@ export const MAX_ACTIVITY_HISTORY_RETENTION = 500;
 export const DEFAULT_THUMBNAIL_SIZE = 128;
 export const DEFAULT_MAIN_TOOLBAR_PLACEMENT: MainToolbarPlacement = "separate";
 export const DEFAULT_WINDOW_CONTROLS_MODE: WindowControlsMode = "auto";
+export const DEFAULT_GO_TO_ANYTHING_SOURCES: GoToAnythingSourceSettings = {
+  favorites: true,
+  libraries: true,
+  tabGroups: true,
+};
 export const MIN_THUMBNAIL_SIZE = 64;
 export const MAX_THUMBNAIL_SIZE = 256;
 
@@ -521,6 +534,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     version: SETTINGS_STATE_VERSION,
     mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
     windowControlsMode: DEFAULT_WINDOW_CONTROLS_MODE,
+    goToAnythingSources: { ...DEFAULT_GO_TO_ANYTHING_SOURCES },
     explorerTreeFollowMode: "keep-following",
     explorerTreeScrollIntoView: true,
     explorerSectionConfig: createDefaultExplorerSectionConfig(),
@@ -660,6 +674,27 @@ function normalizeContextMenuSettings(value: unknown): ContextMenuSettings {
       candidate.promotedActionLimit <= 5
         ? Math.round(candidate.promotedActionLimit)
         : fallback.promotedActionLimit,
+  };
+}
+
+function normalizeGoToAnythingSources(value: unknown): GoToAnythingSourceSettings {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ...DEFAULT_GO_TO_ANYTHING_SOURCES };
+  }
+  const candidate = value as Partial<GoToAnythingSourceSettings>;
+  return {
+    favorites:
+      typeof candidate.favorites === "boolean"
+        ? candidate.favorites
+        : DEFAULT_GO_TO_ANYTHING_SOURCES.favorites,
+    libraries:
+      typeof candidate.libraries === "boolean"
+        ? candidate.libraries
+        : DEFAULT_GO_TO_ANYTHING_SOURCES.libraries,
+    tabGroups:
+      typeof candidate.tabGroups === "boolean"
+        ? candidate.tabGroups
+        : DEFAULT_GO_TO_ANYTHING_SOURCES.tabGroups,
   };
 }
 
@@ -824,6 +859,9 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
       candidate.windowControlsMode === "auto"
         ? candidate.windowControlsMode
         : fallback.windowControlsMode,
+    goToAnythingSources: normalizeGoToAnythingSources(
+      candidate.goToAnythingSources,
+    ),
     explorerTreeFollowMode,
     explorerTreeScrollIntoView,
     explorerSectionConfig: normalizeExplorerSectionConfig(

@@ -556,7 +556,7 @@ function operationStatus(page: Page) {
 async function switchListerMode(page: Page, mode: string) {
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill(`file lister ${mode}`);
+  await palette.locator(".command-palette-input").fill(`>file lister ${mode}`);
   await palette
     .getByRole("option", { name: `File Lister: ${mode} View` })
     .click();
@@ -1469,4 +1469,3 @@ test("MVP2 Phase 4: conflict dialog offers Overwrite/Skip/Keep Both when pasting
 
   await expect(getRowByName(page, "notes (1).txt")).toBeVisible();
 });
-

@@ -239,6 +239,38 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
     ).toHaveCount(0);
   });
 
+  test("Go to Anything filters Favorites with @ and opens the selected folder", async ({
+    page,
+  }) => {
+    await installMockTauri(page);
+    await page.goto("/");
+    await expandHomeLocation(page);
+
+    const alphaRow = page.locator(".file-tree .file-tree-node", {
+      hasText: "alpha",
+    });
+    await alphaRow.click({ button: "right" });
+    await page
+      .locator(".tree-context-menu")
+      .getByText("Add to Favorites", { exact: true })
+      .click();
+
+    await page.keyboard.press("Control+P");
+    const palette = page.locator(".command-palette");
+    const input = palette.locator(".command-palette-input");
+    await input.fill("@alpha");
+    const favoriteResult = palette.getByRole("option", {
+      name: /Favorite alpha/,
+    });
+    await expect(favoriteResult).toBeVisible();
+
+    await input.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(page.locator(".file-list-breadcrumb-trail")).toContainText(
+      "alpha",
+    );
+  });
+
   test("recent locations populates as the user navigates", async ({
     page,
   }) => {

@@ -313,7 +313,7 @@ test("quick-switch via the command palette lists and switches profiles", async (
   const palette = page.locator(".command-palette");
   await expect(palette).toBeVisible();
 
-  await palette.locator(".command-palette-input").fill("Switch to Profile: Personal");
+  await palette.locator(".command-palette-input").fill(">Switch to Profile: Personal");
   await expect(
     palette.getByRole("option", { name: /Switch to Profile: Personal/ }),
   ).toBeVisible();

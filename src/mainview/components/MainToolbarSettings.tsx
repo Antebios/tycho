@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { settingsStore } from "../state/settingsStore";
+import { windowPlatformStore } from "../state/windowPlatformStore";
 import { isTauriRuntime } from "../utils/tauri";
 import {
   isValidMainToolbarConfig,
@@ -253,7 +254,32 @@ export function MainToolbarSettings(): JSX.Element {
             }
           />
         </label>
+        <Show when={windowPlatformStore.info?.platform === "linux"}>
+          <label class="settings-dialog-field">
+            <span>Window controls</span>
+            <Select
+              ariaLabel="Window controls"
+              value={settingsStore.state.windowControlsMode}
+              options={[
+                { value: "auto", label: "Auto" },
+                { value: "show", label: "Show" },
+                { value: "hide", label: "Hide" },
+              ]}
+              onChange={(value) =>
+                settingsStore.setWindowControlsMode(
+                  value === "show" || value === "hide" ? value : "auto",
+                )
+              }
+            />
+          </label>
+        </Show>
       </div>
+      <Show when={windowPlatformStore.info?.platform === "linux"}>
+        <p class="settings-dialog-hint">
+          Auto hides the custom window buttons on Hyprland and Sway. Show and
+          Hide override the detected compositor.
+        </p>
+      </Show>
       <div class="settings-toolbar-layout">
         <div>
           <div class="settings-toolbar-actions" role="toolbar" aria-label="Add toolbar item">

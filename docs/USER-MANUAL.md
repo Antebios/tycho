@@ -69,6 +69,15 @@ hidden, and most can be rearranged.
 | **Bottom panel** | Terminal and Activity History, shown as tabs; collapsed until you open one |
 | **Status bar** | Activity and the active profile by default; selection and sort/view segments are optional |
 
+### Platform title bars
+
+On Linux, **Settings → Main Toolbar → Window controls** offers **Auto**,
+**Show**, and **Hide**. Auto hides Tycho's custom minimize, maximize, and close
+buttons on Hyprland and Sway, and shows them on other desktops. On Windows the
+custom controls remain available. macOS uses native traffic lights with an
+experimental overlay title bar; this layout is not yet supported until it has
+been validated on a real Mac.
+
 ### Dialogs and transient surfaces
 
 Task dialogs stay open when you click outside them. Close them with their X or

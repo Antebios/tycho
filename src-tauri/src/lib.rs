@@ -37,6 +37,7 @@ mod toolbar_execution;
 mod vsix;
 mod volume_space;
 mod window_geometry;
+mod window_platform;
 use directory_watcher::DirectoryWatcherState;
 use platform_theme::PlatformThemeWatcherState;
 use terminal::{
@@ -48,6 +49,11 @@ use terminal::{
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+#[tauri::command]
+fn get_window_platform_info() -> window_platform::WindowPlatformInfo {
+    window_platform::current_window_platform_info()
 }
 
 /// Starts a native OS file drag from the current Tauri process. The command
@@ -3010,6 +3016,7 @@ pub fn run() {
             list_paths,
             list_trash,
             get_home_directory,
+            get_window_platform_info,
             volume_space::get_volume_space,
             execute_file_operation,
             execute_archive_operation,

@@ -44,6 +44,7 @@ import { iconThemeStore } from "../state/iconThemeStore";
 import { personalLuaStore } from "../state/personalLuaStore";
 import { packagedLuaStore } from "../state/packagedLuaStore";
 import { toastStore } from "../state/toastStore";
+import { windowPlatformStore } from "../state/windowPlatformStore";
 import { workspaceStore } from "../state/workspaceStore";
 import {
   buildHotkeyFromKey,
@@ -102,6 +103,7 @@ export function WorkspaceShell(): JSX.Element {
   const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
 
   onMount(() => {
+    windowPlatformStore.initialize();
     const migrationNoticeKey = "tycho:migration:reserved-secondary-sidebar-hotkey";
     if (
       consumeReservedHotkeyMigrationWarning() &&

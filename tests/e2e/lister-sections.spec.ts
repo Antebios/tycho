@@ -1,8 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openSettings } from "./helpers/settings";
 
-async function installMockTauri(page: Page, initialPath = "/") {
-  await page.addInitScript((path: string) => {
+async function installMockTauri(
+  page: Page,
+  initialPath = "/",
+  windowPlatformInfo?: { platform: "linux"; tiledCompositor: boolean },
+) {
+  await page.addInitScript((args: {
+    path: string;
+    windowPlatformInfo?: { platform: "linux"; tiledCompositor: boolean };
+  }) => {
+    const { path, windowPlatformInfo } = args;
     if (!localStorage.getItem("tycho:workspace-state")) {
       localStorage.setItem(
         "tycho:workspace-state",
@@ -49,6 +57,12 @@ async function installMockTauri(page: Page, initialPath = "/") {
     ];
 
     const invoke = async (command: string, args?: { path?: string }) => {
+      if (command === "get_window_platform_info" && windowPlatformInfo) {
+        return windowPlatformInfo;
+      }
+      if (command === "plugin:window|is_maximized") return false;
+      if (command === "plugin:event|listen") return 1;
+      if (command === "plugin:event|unlisten") return;
       if (command === "read_dir_tree") {
         const path = args?.path ?? "/";
         return { name: "root", path, isDirectory: true, children: [] };
@@ -65,11 +79,21 @@ async function installMockTauri(page: Page, initialPath = "/") {
       }
       throw new Error(`Unsupported invoke command: ${command}`);
     };
-
-    (window as typeof window & { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
-      invoke,
-    };
-  }, initialPath);
+    let callbackId = 0;
+    (window as typeof window & { __TAURI_INTERNALS__: unknown })
+      .__TAURI_INTERNALS__ = {
+        invoke,
+        transformCallback: () => ++callbackId,
+        ...(windowPlatformInfo
+          ? { metadata: { currentWindow: { label: "main" } } }
+          : {}),
+      };
+    if (windowPlatformInfo) {
+      (window as typeof window & {
+        __TAURI_EVENT_PLUGIN_INTERNALS__: unknown;
+      }).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    }
+  }, { path: initialPath, windowPlatformInfo });
 }
 
 async function installBalancedListerSettings(page: Page) {
@@ -329,6 +353,57 @@ test("compact toolbar placement keeps the title-bar menu and split control avail
   await expect(
     compactToolbar.getByRole("button", { name: "Split vertically" }),
   ).toBeVisible();
+});
+
+test("Linux window controls default to compositor detection and honor Show/Hide", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace", {
+    platform: "linux",
+    tiledCompositor: true,
+  });
+  await page.goto("/");
+
+  await expect(page.locator(".window-controls")).toHaveCount(0);
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  const controlsMode = dialog.getByRole("button", { name: "Window controls" });
+
+  await expect(controlsMode).toHaveText("Auto");
+  await controlsMode.click();
+  await page.getByRole("option", { name: "Show", exact: true }).click();
+  await expect(page.locator(".window-controls")).toBeVisible();
+
+  await controlsMode.click();
+  await page.getByRole("option", { name: "Hide", exact: true }).click();
+  await expect(page.locator(".window-controls")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const settings = JSON.parse(localStorage.getItem("tycho:settings") ?? "{}");
+        return settings.windowControlsMode;
+      }),
+    )
+    .toBe("hide");
+});
+
+test("Linux Auto keeps custom window controls on non-tiling desktops", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace", {
+    platform: "linux",
+    tiledCompositor: false,
+  });
+  await page.goto("/");
+
+  await expect(page.locator(".window-controls")).toBeVisible();
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await expect(dialog.getByRole("button", { name: "Window controls" })).toHaveText(
+    "Auto",
+  );
 });
 
 test("Settings layout cards update selected state and live chrome without changing tab presentation", async ({

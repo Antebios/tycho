@@ -5,6 +5,7 @@ import { ProductIcon } from "./ProductIcon";
 import { isTauriRuntime } from "../utils/tauri";
 import { layoutPopoverState } from "../state/layoutPopoverState";
 import { LayoutPopover } from "./LayoutPopover";
+import { windowPlatformStore } from "../state/windowPlatformStore";
 
 interface HeaderProps {
   onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
@@ -57,7 +58,13 @@ export function Header(props: HeaderProps): JSX.Element {
   };
 
   return (
-    <header class="workspace-header" onDblClick={handleHeaderDblClick}>
+    <header
+      class="workspace-header"
+      classList={{
+        "workspace-header-macos": windowPlatformStore.info?.platform === "macos",
+      }}
+      onDblClick={handleHeaderDblClick}
+    >
       {/* Always-draggable top strip so click-hold on the very top edge
           reliably moves the window on Windows. */}
       <div class="window-drag-strip" data-tauri-drag-region />

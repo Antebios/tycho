@@ -1,13 +1,12 @@
 import { JSX, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { isTauriRuntime } from "../utils/tauri";
+import { settingsStore } from "../state/settingsStore";
+import { windowPlatformStore } from "../state/windowPlatformStore";
+import { shouldShowCustomWindowControls } from "../utils/windowControlsHelpers";
 import { ProductIcon } from "./ProductIcon";
 
 /**
- * Custom window control buttons (minimize/maximize-restore/close) that
- * replace the native OS title bar. The app runs with `decorations: false`
- * (see src-tauri/tauri.conf.json) so this row — folded into the existing
- * menu/profile/panel-toggle header — is the only way to control the
- * window on desktop.
+ * Custom minimize/maximize-restore/close buttons for undecorated windows.
  */
 export function WindowControls(): JSX.Element {
   const [isMaximized, setIsMaximized] = createSignal(false);
@@ -38,9 +37,15 @@ export function WindowControls(): JSX.Element {
   const minimize = () => void appWindow?.minimize();
   const toggleMaximize = () => void appWindow?.toggleMaximize();
   const close = () => void appWindow?.close();
+  const shouldRenderControls = () =>
+    isTauriRuntime() &&
+    shouldShowCustomWindowControls(
+      windowPlatformStore.info,
+      settingsStore.state.windowControlsMode,
+    );
 
   return (
-    <Show when={isTauriRuntime()}>
+    <Show when={shouldRenderControls()}>
       <div class="window-controls" aria-label="Window controls">
         <button
           class="window-control-btn"

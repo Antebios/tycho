@@ -11,6 +11,7 @@ import {
 export type DensityPreset = "compact" | "comfortable" | "spacious";
 export type ViewMode = "list" | "tree" | "icon" | "grid" | "thumbnail";
 export type MainToolbarPlacement = "separate" | "titlebar";
+export type WindowControlsMode = "auto" | "show" | "hide";
 
 export interface TerminalProfile {
   id: string;
@@ -117,6 +118,8 @@ export interface SettingsSnapshot {
   version: number;
   /** Where the profile's main toolbar is rendered. */
   mainToolbarPlacement: MainToolbarPlacement;
+  /** Linux custom window-control visibility preference. */
+  windowControlsMode: WindowControlsMode;
   explorerTreeFollowMode: ExplorerTreeFollowMode;
   /** Scrolls source-following Explorer highlights into the visible tree area. */
   explorerTreeScrollIntoView: boolean;
@@ -255,7 +258,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: false,
 };
 
-export const SETTINGS_STATE_VERSION = 22;
+export const SETTINGS_STATE_VERSION = 23;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -269,6 +272,7 @@ export const MIN_ACTIVITY_HISTORY_RETENTION = 5;
 export const MAX_ACTIVITY_HISTORY_RETENTION = 500;
 export const DEFAULT_THUMBNAIL_SIZE = 128;
 export const DEFAULT_MAIN_TOOLBAR_PLACEMENT: MainToolbarPlacement = "separate";
+export const DEFAULT_WINDOW_CONTROLS_MODE: WindowControlsMode = "auto";
 export const MIN_THUMBNAIL_SIZE = 64;
 export const MAX_THUMBNAIL_SIZE = 256;
 
@@ -516,6 +520,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   return {
     version: SETTINGS_STATE_VERSION,
     mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
+    windowControlsMode: DEFAULT_WINDOW_CONTROLS_MODE,
     explorerTreeFollowMode: "keep-following",
     explorerTreeScrollIntoView: true,
     explorerSectionConfig: createDefaultExplorerSectionConfig(),
@@ -813,6 +818,12 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
       candidate.mainToolbarPlacement === "separate"
         ? candidate.mainToolbarPlacement
         : fallback.mainToolbarPlacement,
+    windowControlsMode:
+      candidate.windowControlsMode === "show" ||
+      candidate.windowControlsMode === "hide" ||
+      candidate.windowControlsMode === "auto"
+        ? candidate.windowControlsMode
+        : fallback.windowControlsMode,
     explorerTreeFollowMode,
     explorerTreeScrollIntoView,
     explorerSectionConfig: normalizeExplorerSectionConfig(

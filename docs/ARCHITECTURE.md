@@ -75,6 +75,17 @@ maximized flag, and a stored maximized state is applied right after
 `finish_startup_splash` shows the window. Geometry is stored in physical
 pixels; tiling compositors may ignore positions.
 
+Window chrome is platform-specific. `window_platform.rs` reports the target
+platform and, on Linux, detects Hyprland/Sway from compositor environment
+markers and `XDG_CURRENT_DESKTOP`. The profile-owned Window controls setting
+selects Auto/Show/Hide for Linux's custom controls; Auto hides them on those
+tiling compositors. Windows retains the custom controls. The macOS-only
+`tauri.macos.conf.json` enables native decorations with an Overlay title bar
+and hidden title, exposing native traffic lights while Tycho leaves room for
+them and omits its custom controls. Since Tauri config merging replaces
+arrays, the platform config retains both the main and splash window entries.
+macOS remains gated on real-device acceptance.
+
 ### Commands (IPC Endpoints)
 The frontend communicates with Rust via tagged IPC commands:
 

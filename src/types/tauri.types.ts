@@ -10,6 +10,11 @@ import type {
 
 export type PlatformThemeSource = "omarchy";
 
+export interface WindowPlatformInfo {
+  platform: "linux" | "macos" | "windows" | "other";
+  tiledCompositor: boolean;
+}
+
 export interface PlatformThemeSummary {
   source: PlatformThemeSource;
   available: boolean;

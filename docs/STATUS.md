@@ -1,5 +1,15 @@
 # Tycho Status
 
+- Platform Title Bars (October 16, 2026; implementation): Alpha UX R14 is
+  implemented. Linux reports Hyprland/Sway compositor state from Rust and
+  provides a persisted **Settings → Main Toolbar → Window controls**
+  Auto/Show/Hide option; Windows behavior is unchanged. The macOS-specific
+  config enables native traffic lights with an overlay title bar and reserves
+  header space. Typecheck, production build, 59 focused unit tests, 43 Edge
+  lister/settings tests, two Rust detector tests, and config JSON validation
+  pass. Linux manual acceptance and real-Mac validation remain open. See
+  [Platform Title Bars](PLANS/PLATFORM-TITLE-BARS.md).
+
 - Layout Popover (October 16, 2026; Windows): Alpha UX R7 is implemented;
   typecheck, production build, unit tests, and all 248 Edge E2E tests pass.
   The workspace display row is hidden by default for fresh profiles, while

@@ -11,6 +11,7 @@ import {
   MIN_ACTIVITY_HISTORY_RETENTION,
   type DensityPreset,
   type MainToolbarPlacement,
+  type WindowControlsMode,
   type SettingsSnapshot,
   type ViewMode,
   type OpenWithAssociation,
@@ -479,6 +480,11 @@ export const settingsStore = {
 
   setMainToolbarPlacement(placement: MainToolbarPlacement) {
     setState("mainToolbarPlacement", placement);
+    persist();
+  },
+
+  setWindowControlsMode(windowControlsMode: WindowControlsMode) {
+    setState({ windowControlsMode });
     persist();
   },
 

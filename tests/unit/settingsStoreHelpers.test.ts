@@ -31,6 +31,7 @@ describe("createDefaultSettingsSnapshot", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
       version: SETTINGS_STATE_VERSION,
       mainToolbarPlacement: "separate",
+      windowControlsMode: "auto",
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
       explorerSectionConfig: {
@@ -384,6 +385,17 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.mainToolbarPlacement).toBe("titlebar");
   });
 
+  it("normalizes the platform window controls mode", () => {
+    expect(
+      normalizeSettingsSnapshot({ windowControlsMode: "hide" })
+        .windowControlsMode,
+    ).toBe("hide");
+    expect(
+      normalizeSettingsSnapshot({ windowControlsMode: "invalid" })
+        .windowControlsMode,
+    ).toBe("auto");
+  });
+
   it("normalizes malformed workspace toolbar config without dropping known groups", () => {
     const result = normalizeSettingsSnapshot({
       workspaceToolbarConfig: {
@@ -551,6 +563,7 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result).toEqual({
       version: SETTINGS_STATE_VERSION,
       mainToolbarPlacement: "separate",
+      windowControlsMode: "auto",
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
       explorerSectionConfig: {

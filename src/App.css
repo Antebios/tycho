@@ -258,6 +258,10 @@ html[data-density="spacious"] {
   min-width: 0;
 }
 
+.workspace-header-macos {
+  padding-left: 84px;
+}
+
 .window-drag-strip {
   position: absolute;
   top: 0;

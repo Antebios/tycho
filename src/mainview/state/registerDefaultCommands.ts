@@ -24,6 +24,7 @@ import { manageProfilesDialogState } from "./manageProfilesDialogState";
 import { isTauriRuntime } from "../utils/tauri";
 import { appearanceStore } from "./appearanceStore";
 import { tabGroupUiState } from "./tabGroupUiState";
+import { layoutPopoverState } from "./layoutPopoverState";
 
 let registered = false;
 let profileCommandsWired = false;
@@ -377,7 +378,14 @@ export function registerDefaultCommands(): void {
       id: "view.toggleRightPanel",
       label: "Toggle Secondary Side Bar",
       category: "View",
+      keybinding: "Ctrl+Alt+B",
       handler: () => panelStore.toggleCollapse("right-sidebar"),
+    },
+    {
+      id: "view.openLayoutPopover",
+      label: "Layout…",
+      category: "View",
+      handler: () => layoutPopoverState.open(),
     },
     {
       id: "view.toggleBottomPanel",
@@ -584,6 +592,72 @@ export function registerDefaultCommands(): void {
       label: "Density: Spacious",
       category: "View",
       handler: () => settingsStore.setDensity("spacious"),
+    },
+    {
+      id: "view.controlLayout.clean",
+      label: "Control Layout: Clean",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("clean"),
+    },
+    {
+      id: "view.controlLayout.balanced",
+      label: "Control Layout: Balanced",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("balanced"),
+    },
+    {
+      id: "view.controlLayout.sectionFocus",
+      label: "Control Layout: Section Focus",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("section-focus"),
+    },
+    {
+      id: "view.controlLayout.inspector",
+      label: "Control Layout: Inspector",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("inspector"),
+    },
+    {
+      id: "view.controlVisibility.minimal",
+      label: "Control Visibility: Minimal",
+      category: "View",
+      handler: () => settingsStore.setListerControlVisibility("minimal"),
+    },
+    {
+      id: "view.controlVisibility.standard",
+      label: "Control Visibility: Standard",
+      category: "View",
+      handler: () => settingsStore.setListerControlVisibility("standard"),
+    },
+    {
+      id: "view.controlVisibility.expanded",
+      label: "Control Visibility: Expanded",
+      category: "View",
+      handler: () => settingsStore.setListerControlVisibility("expanded"),
+    },
+    {
+      id: "view.newTabs.sections",
+      label: "New-tab Organization: Sections",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("sections"),
+    },
+    {
+      id: "view.newTabs.foldersFirst",
+      label: "New-tab Organization: Folders First",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("folders-first"),
+    },
+    {
+      id: "view.newTabs.mixed",
+      label: "New-tab Organization: Mixed",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("mixed"),
+    },
+    {
+      id: "view.newTabs.filesFirst",
+      label: "New-tab Organization: Files First",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("files-first"),
     },
     {
       id: "view.openSettings",

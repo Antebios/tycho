@@ -108,7 +108,7 @@ test("switching profiles restores each profile's main toolbar configuration", as
   await settings.getByLabel("Main toolbar button display").click();
   await page.getByRole("option", { name: "Icons and labels" }).click();
   await settings.getByLabel("Close settings").click();
-  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(9);
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
 
   await profileSwitcherBtn(page).click();
   await page
@@ -128,7 +128,7 @@ test("switching profiles restores each profile's main toolbar configuration", as
   await profileRow(profilesDialog, "Toolbar Work")
     .getByRole("button", { name: "Switch", exact: true })
     .click();
-  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(9);
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
 
   await profileRow(profilesDialog, "Toolbar Empty")
     .getByRole("button", { name: "Switch", exact: true })

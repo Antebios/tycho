@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of October 14, 2026.** This document is the concise handoff for
+> **Current as of October 16, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -36,6 +36,10 @@
   Windows October 16; Linux validation remains;
   [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) (R10, with the ADR-027
   Detached Launch Amendment) was accepted on Windows October 15.
+- **Current Windows implementation:** Alpha UX R7 [Layout Popover](../PLANS/LAYOUT-POPOVER.md)
+  has its ADR-023 amendment and implementation in place. Automated checks are
+  being completed; the owner's Windows manual acceptance and Linux validation
+  remain.
 - **Next session: Linux (Omarchy/Hyprland).** Work through
   [Next Linux Session](#next-linux-session) in order.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
@@ -104,7 +108,8 @@ consolidation.
     the Linux rows of
     [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry), and a
     WebKitGTK pass of [Selection Tools](../PLANS/SELECTION-TOOLS.md) and
-    [Settings Search](../PLANS/SETTINGS-SEARCH.md).
+    [Settings Search](../PLANS/SETTINGS-SEARCH.md). Include the Layout Popover
+    checks in [its acceptance checklist](../PLANS/LAYOUT-POPOVER.md#windows-manual-acceptance).
 
 Record each result in [STATUS](../STATUS.md) and in the owning plan or
 checklist.
@@ -127,6 +132,7 @@ checklist.
 | Breadcrumb Navigation (R11) | Accepted October 15 | Not run (long paths, `Tab` stays in field) | Not run | [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md) |
 | Developer Toolbar (R10) | Accepted October 15 | Not run (`code` on `PATH`, detached launch) | Not run | [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) |
 | Dual-Pane Commands (R9) | Accepted October 16 | Not run (volume/free-space display and pane operations) | Not run | [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) |
+| Layout Popover (R7) | Implementation complete; manual acceptance pending | Not run | Not run | [Layout Popover](../PLANS/LAYOUT-POPOVER.md) |
 | Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |
@@ -327,7 +333,8 @@ Rust, SolidJS, TypeScript, Vite, Bun, and Tailwind CSS.
 
 **Saved tab groups (September 10):** implementation is complete on branch
 `feature/cleanup-ux`. Workspace schema v8 persists profile-owned named groups;
-Settings schema v21 persists the visible-by-default tab-actions ellipsis.
+Settings schema v22 persists the visible-by-default tab-actions ellipsis and
+the main-toolbar placement preference.
 Groups capture all tabs in the invoking pane, including ordered paths, lister
 presentation, Explorer source, and active index. Add/Replace restores allocate
 fresh runtime IDs and target either pane; opening Secondary creates a vertical

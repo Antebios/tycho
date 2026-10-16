@@ -2362,8 +2362,16 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         {(target) => (
           <PathRowContextMenu
             target={target()}
+            quickAccessLabel={quickAccessLabel()}
+            isFavorited={isPathFavorited(
+              workspaceStore.state.favorites,
+              target().path,
+            )}
             onCopy={copyTextToClipboard}
             onEditPath={(path) => enterPathEditMode(path)}
+            onToggleFavorite={(path, name) =>
+              workspaceStore.toggleFavorite(path, name)
+            }
             onDismiss={() => setPathRowMenu(null)}
           />
         )}

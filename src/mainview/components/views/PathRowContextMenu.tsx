@@ -13,8 +13,11 @@ export interface PathRowMenuTarget {
 
 interface PathRowContextMenuProps {
   target: PathRowMenuTarget;
+  quickAccessLabel: string;
+  isFavorited: boolean;
   onCopy: (text: string) => void;
   onEditPath: (path: string) => void;
+  onToggleFavorite: (path: string, name: string) => void;
   onDismiss: () => void;
 }
 
@@ -34,15 +37,19 @@ function pathRowAction(
   };
 }
 
-const PATH_ROW_ACTIONS: ActionDescriptor[] = [
-  pathRowAction("copyPath", "Copy Path"),
-  pathRowAction("copyName", "Copy as Name"),
-  pathRowAction("separator", "", "separator"),
-  pathRowAction("editPath", "Edit Path (Ctrl+L)"),
-];
-
 /** Context menu for the path row (field, empty area, or a crumb). */
 export function PathRowContextMenu(props: PathRowContextMenuProps): JSX.Element {
+  const actions = (): ActionDescriptor[] => [
+    pathRowAction("copyPath", "Copy Path"),
+    pathRowAction("copyName", "Copy as Name"),
+    pathRowAction(
+      props.isFavorited ? "removeFavorite" : "addFavorite",
+      `${props.isFavorited ? "Remove from" : "Add to"} ${props.quickAccessLabel}`,
+    ),
+    pathRowAction("separator", "", "separator"),
+    pathRowAction("editPath", "Edit Path (Ctrl+L)"),
+  ];
+
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -69,13 +76,15 @@ export function PathRowContextMenu(props: PathRowContextMenuProps): JSX.Element 
       />
       <ActionMenu
         class="tree-context-menu path-row-context-menu"
-        actions={PATH_ROW_ACTIONS}
+        actions={actions()}
         position={{ x: props.target.x, y: props.target.y }}
         onDismiss={props.onDismiss}
         onInvoke={(action) => {
           const { path, name } = props.target;
           if (action.id === "copyPath") props.onCopy(path);
           else if (action.id === "copyName") props.onCopy(name);
+          else if (action.id === "addFavorite" || action.id === "removeFavorite")
+            props.onToggleFavorite(path, name);
           else if (action.id === "editPath") props.onEditPath(path);
         }}
       />

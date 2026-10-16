@@ -2595,9 +2595,9 @@ export function SettingsDialog(): JSX.Element | null {
                     Workspace toolbar
                   </h3>
                   <p class="settings-dialog-hint">
-                    Shows Layout, Control Visibility, New tabs, Density, and
-                    Split above both File Listers. Hidden groups stay available
-                    here even while the toolbar is off.
+                    Optionally shows the workspace display controls in a row
+                    above both File Listers. The Layout popover and View menu
+                    keep these controls available when this row is hidden.
                   </p>
                   <label class="settings-dialog-checkbox">
                     <input
@@ -2611,7 +2611,7 @@ export function SettingsDialog(): JSX.Element | null {
                         )
                       }
                     />
-                    Show workspace toolbar
+                    Show workspace toolbar row
                   </label>
                   <div class="settings-dialog-activitybar-list">
                     <For each={WORKSPACE_TOOLBAR_GROUPS}>

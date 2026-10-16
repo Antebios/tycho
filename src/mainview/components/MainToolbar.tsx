@@ -18,10 +18,16 @@ import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
 import { MainToolbarButtonDialog } from "./MainToolbarButtonDialog";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
+import { SplitViewControl } from "./SplitViewControl";
 
 const TOOLBAR_GAP = 4;
 const TOOLBAR_HORIZONTAL_PADDING = 16;
 const OVERFLOW_BUTTON_WIDTH = 26;
+const SPLIT_CONTROL_WIDTH = 82;
+
+interface MainToolbarProps {
+  compact?: boolean;
+}
 
 function itemTitle(item: MainToolbarItem): string {
   if (
@@ -65,7 +71,7 @@ function buttonDisabledReason(
   return undefined;
 }
 
-export function MainToolbar(): JSX.Element {
+export function MainToolbar(props: MainToolbarProps): JSX.Element {
   const [customizing, setCustomizing] = createSignal(false);
   const [editingButton, setEditingButton] = createSignal<Extract<MainToolbarItem, { kind: "button" }> | null>(null);
   const [newButtonId, setNewButtonId] = createSignal<string | null>(null);
@@ -111,6 +117,8 @@ export function MainToolbar(): JSX.Element {
   };
   const displayMode = () =>
     settingsStore.state.mainToolbarConfig.displayMode;
+  const showLabels = () =>
+    !props.compact && displayMode() === "iconAndLabel";
 
   const freshButtonId = () => {
     const ids = new Set<string>();
@@ -135,6 +143,7 @@ export function MainToolbar(): JSX.Element {
 
   const updateOverflow = () => {
     const availableWidth = toolbarRef?.clientWidth ?? 0;
+    const itemWidthBudget = Math.max(0, availableWidth - SPLIT_CONTROL_WIDTH - TOOLBAR_GAP);
     const widths = Array.from(measureRef?.children ?? []).map(
       (element) => (element as HTMLElement).offsetWidth,
     );
@@ -144,14 +153,14 @@ export function MainToolbar(): JSX.Element {
       widths.reduce((total, width) => total + width, 0) +
       Math.max(0, widths.length - 1) * TOOLBAR_GAP +
       TOOLBAR_HORIZONTAL_PADDING;
-    if (allWidth <= availableWidth) {
+    if (allWidth <= itemWidthBudget) {
       setInlineCount(widths.length);
       return;
     }
 
     const budget = Math.max(
       0,
-      availableWidth -
+      itemWidthBudget -
         TOOLBAR_HORIZONTAL_PADDING -
         OVERFLOW_BUTTON_WIDTH -
         TOOLBAR_GAP,
@@ -177,6 +186,7 @@ export function MainToolbar(): JSX.Element {
   createEffect(() => {
     configuredItems();
     displayMode();
+    props.compact;
     requestAnimationFrame(updateOverflow);
   });
 
@@ -240,8 +250,8 @@ export function MainToolbar(): JSX.Element {
     const disabledReason = () =>
       item.kind === "button" ? buttonDisabledReason(item) : undefined;
     const buttonClass = () => measuring
-      ? `main-toolbar-measure-btn${displayMode() === "iconAndLabel" ? " main-toolbar-measure-btn-with-label" : ""}`
-      : `main-toolbar-btn${isMenu ? " main-toolbar-menu-trigger" : ""}${displayMode() === "iconAndLabel" ? " main-toolbar-btn-with-label" : ""}`;
+      ? `main-toolbar-measure-btn${showLabels() ? " main-toolbar-measure-btn-with-label" : ""}`
+      : `main-toolbar-btn${isMenu ? " main-toolbar-menu-trigger" : ""}${showLabels() ? " main-toolbar-btn-with-label" : ""}`;
     return (
       <button
         type="button"
@@ -291,7 +301,7 @@ export function MainToolbar(): JSX.Element {
         <Show when={item.icon}>
           <ToolbarIcon icon={item.icon} />
         </Show>
-        <Show when={displayMode() === "iconAndLabel" || !item.icon}>
+        <Show when={showLabels() || !item.icon}>
           <span class="main-toolbar-btn-label">{item.label}</span>
         </Show>
         <Show when={isMenu}>
@@ -337,7 +347,10 @@ export function MainToolbar(): JSX.Element {
       <div
         ref={toolbarRef}
         class="main-toolbar"
-        classList={{ "is-customizing": customizing() }}
+        classList={{
+          "is-customizing": customizing(),
+          "is-compact": Boolean(props.compact),
+        }}
         role="toolbar"
         aria-label="Main toolbar"
         onContextMenu={(event) => {
@@ -366,6 +379,7 @@ export function MainToolbar(): JSX.Element {
             <ProductIcon icon="ellipsis" />
           </button>
         </Show>
+        <SplitViewControl />
         <Show when={customizing()}>
           <button
             type="button"

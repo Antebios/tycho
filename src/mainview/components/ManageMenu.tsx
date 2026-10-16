@@ -37,6 +37,11 @@ const MANAGE_MENU_ITEMS: ManageMenuItem[] = [
     run: () => settingsDialogState.open("appearance"),
   },
   {
+    id: "layout",
+    label: "Layout…",
+    commandId: "view.openLayoutPopover",
+  },
+  {
     id: "profiles",
     label: "Manage Profiles…",
     commandId: "profile.manage",

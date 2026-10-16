@@ -1,6 +1,6 @@
 # Layout Popover
 
-> **Workstream status:** PLANNED — NOT STARTED
+> **Workstream status:** IMPLEMENTED — AWAITING WINDOWS MANUAL ACCEPTANCE
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R7 (finding F3), with Open Questions 1 and 3 resolved. Sixth P1 group.
@@ -40,3 +40,57 @@
   reachable from the Layout popover and the View menu.
 - Compact mode places the toolbar in the title bar without losing window
   dragging or menu access.
+
+## Implementation Notes (October 16, 2026)
+
+- ADR-023's Layout Popover Amendment was written before code changes; see
+  [DECISIONS](../DECISIONS.md#layout-popover-amendment-october-16-2026).
+- Fresh profiles hide the workspace display row. Explicit saved
+  `workspaceToolbarConfig.enabled` choices remain intact; missing values use
+  the new hidden default. The Layout button and **View** menu expose the four
+  workspace settings even when the row is hidden.
+- **Manage → Layout…** opens the same popover. The View menu has direct
+  commands for control layout, control visibility, new-tab organization, and
+  density.
+- The main toolbar has a final Single / Vertical / Horizontal segmented
+  control; the duplicate Toggle Split item was removed from fresh defaults.
+- **Settings → Main Toolbar → Toolbar placement** selects Separate row or
+  Compact — in the title bar. Compact mode puts the icon-only toolbar before
+  an empty draggable spacer so the menu and window dragging remain available.
+- `Ctrl+Alt+B` toggles the Secondary side bar. Favorites cannot claim this
+  key; legacy assignments are cleared and produce one persistent migration
+  notice.
+- Settings schema is v22. Four lister layout baselines were refreshed because
+  hiding the workspace row gives the file list 30 px more height.
+- Automated validation: typecheck, production build, and all 248 Edge E2E
+  tests pass; all 810 runnable unit tests pass. Two Lua-store unit suites
+  still fail during Solid store initialization with the repository's known
+  `registerGraph` error (zero tests run in those suites). `git diff --check`
+  passes.
+- The owner's Windows manual acceptance and Linux validation remain pending.
+
+## Windows Manual Acceptance
+
+- [ ] In a fresh profile, confirm the workspace display row is hidden and the
+      Layout title-bar button remains visible.
+- [ ] Open Layout and change Control Layout, Control Visibility, New-tab
+      Organization, and Density; verify each change applies, including the
+      New-tab setting on a newly opened tab.
+- [ ] Open **View → Layout** and **View → Workspace**; verify Layout opens
+      the popover and direct commands change the corresponding settings.
+- [ ] Open **Manage → Layout…** and verify it opens the same popover.
+- [ ] In Settings → File Lister, enable the workspace toolbar row and hide
+      groups; verify the saved row choice persists after restart/profile
+      switch and the Layout popover still exposes every setting.
+- [ ] Use the main-toolbar Single, Vertical, and Horizontal segments. Verify
+      each sets the expected pane arrangement and that Swap Panes remains
+      separate.
+- [ ] Set **Settings → Main Toolbar → Toolbar placement** to Compact — in the
+      title bar. Verify the separate row disappears, toolbar actions and menu
+      access work, and double-clicking the empty title-bar area still
+      maximizes/restores the window. Switch back to Separate row.
+- [ ] Press `Ctrl+Alt+B` to open and close the Secondary side bar. Assign a
+      Favorite shortcut and verify `B` is rejected with a clear message.
+- [ ] If an existing profile has `Ctrl+Alt+B` assigned to a Favorite, verify
+      it is cleared and the migration notice appears only once.
+- [ ] Check narrow-window behavior and readability with the active dark theme.

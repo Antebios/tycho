@@ -89,13 +89,41 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(menu).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Layout" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Sort" })).toBeVisible();
-    await menu.getByRole("menuitem", { name: "Appearance" }).click();
+    await menu.getByRole("menuitem", { name: "Workspace" }).click();
     await expect(
-      menu.getByRole("menuitem", { name: "Compact" }),
+      menu.getByRole("menuitem", { name: "Control Layout: Balanced" }),
+    ).toBeVisible();
+    await menu
+      .getByRole("menuitem", { name: "Control Layout: Balanced" })
+      .click();
+    await page.getByRole("button", { name: "Layout", exact: true }).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "Layout" })
+        .getByRole("button", { name: "File lister control layout" }),
+    ).toHaveText("Balanced");
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    const reopenedMenu = page.locator('.dropdown-menu[aria-label="View menu"]');
+    await reopenedMenu.getByRole("menuitem", { name: "Workspace" }).click();
+    await expect(
+      reopenedMenu.getByRole("menuitem", { name: "Compact" }),
     ).toBeVisible();
 
-    await menu.getByRole("menuitem", { name: "Compact" }).click();
-    await expect(menu).toBeHidden();
+    await reopenedMenu.getByRole("menuitem", { name: "Compact" }).click();
+    await expect(reopenedMenu).toBeHidden();
+  });
+
+  test("Ctrl+Alt+B toggles the Secondary Side Bar", async ({ page }) => {
+    await page.goto("/");
+    const secondaryDock = page.locator(".grid-right");
+    await expect(secondaryDock).toHaveClass(/is-closed/);
+
+    await page.keyboard.press("Control+Alt+b");
+    await expect(secondaryDock).not.toHaveClass(/is-closed/);
+    await page.keyboard.press("Control+Alt+b");
+    await expect(secondaryDock).toHaveClass(/is-closed/);
   });
 
   test("View menu keyboard navigation opens and closes a submenu", async ({
@@ -183,7 +211,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   test("main toolbar renders with default buttons", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".main-toolbar")).toBeVisible();
-    await expect(page.locator(".main-toolbar-btn")).toHaveCount(9);
+    await expect(page.locator(".main-toolbar-btn")).toHaveCount(8);
   });
 
   test("main toolbar context menu hides the toolbar", async ({ page }) => {
@@ -640,7 +668,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     const labeledButtons = page.locator(
       ".main-toolbar > .main-toolbar-btn-with-label",
     );
-    await expect(labeledButtons).toHaveCount(10);
+    await expect(labeledButtons).toHaveCount(9);
     const toolbarGeometry = await labeledButtons.evaluateAll((buttons) =>
       buttons.map((button, index) => {
         const bounds = button.getBoundingClientRect();

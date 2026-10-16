@@ -260,7 +260,15 @@ test("restores split geometry, secondary tabs, focus, and close state", async ({
     "docs",
   );
 
+  await page.getByTitle("Split vertically").click();
+  await expect(splitZone).toHaveClass(/vertical/);
+  await expect(secondary).toBeVisible();
+
   await page.getByTitle("Split horizontally").click();
+  await expect(splitZone).toHaveClass(/horizontal/);
+  await expect(secondary).toBeVisible();
+
+  await page.getByTitle("Single pane").click();
   await expect(secondary).toHaveCount(0);
   expect(
     await page.evaluate(() => {

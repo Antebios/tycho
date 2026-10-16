@@ -18,7 +18,10 @@ New default main-toolbar items for fresh profiles (stored toolbars keep
 their items; **Reset to Defaults** applies the new set):
 
 New Folder · New File | Copy To… · Move To… | Terminal Here | Open in VS
-Code (suggested) | Rename · Delete | Split · Swap
+Code (suggested) | Rename · Delete | Split control · Swap
+
+The Split control is the Single / Vertical / Horizontal segmented control
+added by Alpha UX R7; it is not a configurable toolbar item in fresh profiles.
 
 - **Terminal Here** opens the built-in terminal at the focused pane's folder.
 - **Open in VS Code** is a suggested executable item: Rust detects a

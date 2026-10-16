@@ -50,6 +50,13 @@ describe("normalizeFavorites", () => {
     expect(result[0].hotkey).toBe("ctrl+alt+d");
     expect(result[1].hotkey).toBeNull();
   });
+
+  it("clears the reserved Secondary Side Bar shortcut, case-insensitively", () => {
+    const result = normalizeFavorites([
+      { path: "/a", label: "A", hotkey: "CTRL+ALT+B" },
+    ]);
+    expect(result[0].hotkey).toBeNull();
+  });
 });
 
 describe("normalizeRecentLocations", () => {
@@ -108,6 +115,13 @@ describe("setFavoriteHotkey", () => {
     expect(result.conflict).toBe(docsId);
     // unchanged
     expect(result.favorites.find((f) => f.id === srcId)?.hotkey).toBeNull();
+  });
+
+  it("rejects the reserved Secondary Side Bar shortcut", () => {
+    const favorites = toggleFavorite([], "/docs", "Docs");
+    const result = setFavoriteHotkey(favorites, favorites[0].id, "ctrl+alt+b");
+    expect(result.reserved).toBe(true);
+    expect(result.favorites[0].hotkey).toBeNull();
   });
 
   it("clears a hotkey when passed null", () => {

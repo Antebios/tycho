@@ -10,6 +10,7 @@ import {
 
 export type DensityPreset = "compact" | "comfortable" | "spacious";
 export type ViewMode = "list" | "tree" | "icon" | "grid" | "thumbnail";
+export type MainToolbarPlacement = "separate" | "titlebar";
 
 export interface TerminalProfile {
   id: string;
@@ -114,6 +115,8 @@ export const DEFAULT_VIEW_MODE: ViewMode = "list";
 
 export interface SettingsSnapshot {
   version: number;
+  /** Where the profile's main toolbar is rendered. */
+  mainToolbarPlacement: MainToolbarPlacement;
   explorerTreeFollowMode: ExplorerTreeFollowMode;
   /** Scrolls source-following Explorer highlights into the visible tree area. */
   explorerTreeScrollIntoView: boolean;
@@ -252,7 +255,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: false,
 };
 
-export const SETTINGS_STATE_VERSION = 21;
+export const SETTINGS_STATE_VERSION = 22;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -265,6 +268,7 @@ export const DEFAULT_ACTIVITY_HISTORY_RETENTION = 50;
 export const MIN_ACTIVITY_HISTORY_RETENTION = 5;
 export const MAX_ACTIVITY_HISTORY_RETENTION = 500;
 export const DEFAULT_THUMBNAIL_SIZE = 128;
+export const DEFAULT_MAIN_TOOLBAR_PLACEMENT: MainToolbarPlacement = "separate";
 export const MIN_THUMBNAIL_SIZE = 64;
 export const MAX_THUMBNAIL_SIZE = 256;
 
@@ -511,6 +515,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   const terminalProfiles = createDefaultTerminalProfiles();
   return {
     version: SETTINGS_STATE_VERSION,
+    mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
     explorerTreeFollowMode: "keep-following",
     explorerTreeScrollIntoView: true,
     explorerSectionConfig: createDefaultExplorerSectionConfig(),
@@ -803,6 +808,11 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
 
   return {
     version: SETTINGS_STATE_VERSION,
+    mainToolbarPlacement:
+      candidate.mainToolbarPlacement === "titlebar" ||
+      candidate.mainToolbarPlacement === "separate"
+        ? candidate.mainToolbarPlacement
+        : fallback.mainToolbarPlacement,
     explorerTreeFollowMode,
     explorerTreeScrollIntoView,
     explorerSectionConfig: normalizeExplorerSectionConfig(

@@ -10,6 +10,7 @@ import {
   MAX_ACTIVITY_HISTORY_RETENTION,
   MIN_ACTIVITY_HISTORY_RETENTION,
   type DensityPreset,
+  type MainToolbarPlacement,
   type SettingsSnapshot,
   type ViewMode,
   type OpenWithAssociation,
@@ -473,6 +474,11 @@ export const settingsStore = {
 
   setMainToolbarEnabled(enabled: boolean) {
     setState("mainToolbarConfig", "enabled", enabled);
+    persist();
+  },
+
+  setMainToolbarPlacement(placement: MainToolbarPlacement) {
+    setState("mainToolbarPlacement", placement);
     persist();
   },
 

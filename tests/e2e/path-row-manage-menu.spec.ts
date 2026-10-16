@@ -166,6 +166,69 @@ test.describe("path row", () => {
     await expect(primary.getByLabel("Edit current path")).toHaveValue("/work");
   });
 
+  test("context menu adds and removes a breadcrumb folder from Quick Access", async ({
+    page,
+  }) => {
+    const menu = page.locator(".path-row-context-menu");
+    const addAction = menu.getByRole("menuitem", {
+      name: /Add to (Quick Access|Favorites)/,
+    });
+
+    await workCrumb(page).click({ button: "right" });
+    await addAction.click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const state = JSON.parse(
+            localStorage.getItem("tycho:workspace-state") ?? "{}",
+          );
+          return state.favorites?.map(
+            (favorite: { path: string }) => favorite.path,
+          );
+        }),
+      )
+      .toContain("/work");
+
+    await workCrumb(page).click({ button: "right" });
+    await menu
+      .getByRole("menuitem", { name: /Remove from (Quick Access|Favorites)/ })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const state = JSON.parse(
+            localStorage.getItem("tycho:workspace-state") ?? "{}",
+          );
+          return state.favorites?.map(
+            (favorite: { path: string }) => favorite.path,
+          );
+        }),
+      )
+      .not.toContain("/work");
+
+    await page.getByTitle("Split vertically").click();
+    const secondary = page.locator('[data-pane="secondary"]');
+    await secondary.getByLabel("Navigate to /work", { exact: true }).click({
+      button: "right",
+    });
+    await secondary
+      .locator(".path-row-context-menu")
+      .getByRole("menuitem", { name: /Add to (Quick Access|Favorites)/ })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const state = JSON.parse(
+            localStorage.getItem("tycho:workspace-state") ?? "{}",
+          );
+          return state.favorites?.map(
+            (favorite: { path: string }) => favorite.path,
+          );
+        }),
+      )
+      .toContain("/work");
+  });
+
   test("Escape closes the path context menu", async ({ page }) => {
     await workCrumb(page).click({ button: "right" });
     await expect(page.locator(".path-row-context-menu")).toBeVisible();
@@ -223,6 +286,7 @@ test.describe("Manage menu", () => {
       "Keyboard Shortcuts",
       "Extensions",
       "Themes…",
+      "Layout…",
       "Manage Profiles…",
     ]);
     await expect(page.getByText("Pane display settings")).toHaveCount(0);
@@ -235,6 +299,27 @@ test.describe("Manage menu", () => {
         .locator(".settings-dialog-categories")
         .getByRole("button", { name: "Extensions" }),
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Layout opens from Manage and the View menu", async ({ page }) => {
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await page
+      .getByRole("menu", { name: "Manage" })
+      .getByRole("menuitem", { name: "Layout…" })
+      .click();
+    const layoutPopover = page.getByRole("dialog", { name: "Layout" });
+    await expect(layoutPopover).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(layoutPopover).toBeHidden();
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    const viewMenu = page.locator('.dropdown-menu[aria-label="View menu"]');
+    await viewMenu.getByRole("menuitem", { name: "Layout" }).click();
+    await viewMenu
+      .getByRole("menu", { name: "Layout View menu" })
+      .getByRole("menuitem", { name: "Layout…" })
+      .click();
+    await expect(layoutPopover).toBeVisible();
   });
 
   test("supports the keyboard model", async ({ page }) => {

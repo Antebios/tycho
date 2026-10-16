@@ -237,6 +237,22 @@ export function MainToolbarSettings(): JSX.Element {
             onChange={(value) => settingsStore.setMainToolbarDisplayMode(value === "iconAndLabel" ? "iconAndLabel" : "iconOnly")}
           />
         </label>
+        <label class="settings-dialog-field">
+          <span>Toolbar placement</span>
+          <Select
+            ariaLabel="Main toolbar placement"
+            value={settingsStore.state.mainToolbarPlacement}
+            options={[
+              { value: "separate", label: "Separate row" },
+              { value: "titlebar", label: "Compact — in the title bar" },
+            ]}
+            onChange={(value) =>
+              settingsStore.setMainToolbarPlacement(
+                value === "titlebar" ? "titlebar" : "separate",
+              )
+            }
+          />
+        </label>
       </div>
       <div class="settings-toolbar-layout">
         <div>

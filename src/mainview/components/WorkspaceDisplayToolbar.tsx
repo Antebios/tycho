@@ -1,8 +1,6 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import type { JSX } from "solid-js";
 import { settingsStore } from "../state/settingsStore";
-import { paneStore } from "../state/paneStore";
-import { explorerStore } from "../state/explorerStore";
 import { ProductIcon } from "./ProductIcon";
 import { Select } from "./Select";
 import {
@@ -49,13 +47,18 @@ const GROUP_LABELS: Record<WorkspaceToolbarGroupId, string> = Object.fromEntries
   WORKSPACE_TOOLBAR_GROUPS.map((group) => [group.id, group.label]),
 ) as Record<WorkspaceToolbarGroupId, string>;
 
+interface WorkspaceDisplayToolbarProps {
+  presentation?: "row" | "popover";
+}
+
 /**
  * Shell-level toolbar shown above both File Listers (replaces the decorative
- * "Workspace" panel header). Layout, Control Visibility, and Density apply
- * immediately to both panes; New-tab Organization only seeds tabs created
- * afterward; Split controls workspace pane geometry.
+ * "Workspace" panel header) or as the Layout popover's shared controls.
  */
-export function WorkspaceDisplayToolbar(): JSX.Element {
+export function WorkspaceDisplayToolbar(
+  props: WorkspaceDisplayToolbarProps,
+): JSX.Element {
+  const presentation = () => props.presentation ?? "row";
   const [compact, setCompact] = createSignal(false);
   const [overflowOpen, setOverflowOpen] = createSignal(false);
   let rootRef: HTMLDivElement | undefined;
@@ -63,13 +66,14 @@ export function WorkspaceDisplayToolbar(): JSX.Element {
   let overflowTriggerRef: HTMLButtonElement | undefined;
 
   const visibleGroups = createMemo(() =>
-    visibleWorkspaceToolbarGroups(settingsStore.state.workspaceToolbarConfig),
+    presentation() === "popover"
+      ? WORKSPACE_TOOLBAR_GROUPS.map((group) => group.id)
+      : visibleWorkspaceToolbarGroups(settingsStore.state.workspaceToolbarConfig),
   );
 
   // Priority-based overflow: groups later in this list collapse first when
   // the container is too narrow to show every enabled group inline.
   const priorityOrder: WorkspaceToolbarGroupId[] = [
-    "split",
     "density",
     "controlLayout",
     "controlVisibility",
@@ -77,6 +81,7 @@ export function WorkspaceDisplayToolbar(): JSX.Element {
   ];
 
   const inlineGroups = createMemo(() => {
+    if (presentation() === "popover") return visibleGroups();
     const visible = new Set(visibleGroups());
     if (!compact()) {
       return priorityOrder.filter((id) => visible.has(id));
@@ -218,50 +223,23 @@ export function WorkspaceDisplayToolbar(): JSX.Element {
         </div>
       );
     }
-    // split
-    return (
-      <div class="workspace-toolbar-group workspace-toolbar-split" role="group" aria-label="Split view">
-        <button
-          type="button"
-          class="workspace-toolbar-split-btn"
-          classList={{ "is-active": paneStore.state.orientation === "vertical" }}
-          aria-pressed={paneStore.state.orientation === "vertical"}
-          title="Split vertically"
-          aria-label="Split vertically"
-          onClick={() =>
-            paneStore.state.orientation === "vertical"
-              ? paneStore.closeSplit()
-              : paneStore.splitVertical(explorerStore.state.selectedPath)
-          }
-        >
-          <ProductIcon icon="split-horizontal" />
-        </button>
-        <button
-          type="button"
-          class="workspace-toolbar-split-btn"
-          classList={{ "is-active": paneStore.state.orientation === "horizontal" }}
-          aria-pressed={paneStore.state.orientation === "horizontal"}
-          title="Split horizontally"
-          aria-label="Split horizontally"
-          onClick={() =>
-            paneStore.state.orientation === "horizontal"
-              ? paneStore.closeSplit()
-              : paneStore.splitHorizontal(explorerStore.state.selectedPath)
-          }
-        >
-          <ProductIcon icon="split-vertical" />
-        </button>
-      </div>
-    );
+    return null;
   }
 
   return (
-    <Show when={visibleGroups().length > 0}>
+    <Show when={presentation() === "popover" || visibleGroups().length > 0}>
       <div
         ref={rootRef}
         class="workspace-toolbar"
+        classList={{
+          "workspace-toolbar-popover-controls": presentation() === "popover",
+        }}
         role="toolbar"
-        aria-label="Workspace display controls"
+        aria-label={
+          presentation() === "popover"
+            ? "Layout settings"
+            : "Workspace display controls"
+        }
       >
         <For each={inlineGroups()}>{(groupId) => renderGroup(groupId)}</For>
         <Show when={overflowGroups().length > 0}>

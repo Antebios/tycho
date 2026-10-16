@@ -9,11 +9,18 @@ export interface FavoriteEntry {
   id: string;
   label: string;
   path: string;
-  /** Optional assigned hotkey, always in the fixed "ctrl+alt+<key>" shape
-   * (see `formatHotkeyLabel`) — this namespace never collides with any
-   * existing app shortcut, so favorite-vs-favorite duplication is the only
-   * conflict that needs detecting (see `findHotkeyConflict`). */
+  /** Optional assigned hotkey in the fixed "ctrl+alt+<key>" shape; reserved
+   * application shortcuts are excluded during normalization and assignment. */
   hotkey: string | null;
+}
+
+export const RESERVED_DIRECTORY_HOTKEYS = new Set(["ctrl+alt+b"]);
+let reservedHotkeyWasCleared = false;
+
+export function consumeReservedHotkeyMigrationWarning(): boolean {
+  const wasCleared = reservedHotkeyWasCleared;
+  reservedHotkeyWasCleared = false;
+  return wasCleared;
 }
 
 /** Cap on the Recent Locations MRU list. */
@@ -42,8 +49,12 @@ export function normalizeFavorites(value: unknown): FavoriteEntry[] {
         : path;
     let hotkey =
       typeof candidate.hotkey === "string" && candidate.hotkey.trim().length > 0
-        ? candidate.hotkey.trim()
+        ? candidate.hotkey.trim().toLowerCase()
         : null;
+    if (hotkey && RESERVED_DIRECTORY_HOTKEYS.has(hotkey)) {
+      hotkey = null;
+      reservedHotkeyWasCleared = true;
+    }
     if (hotkey && seenHotkeys.has(hotkey)) {
       hotkey = null;
     }
@@ -102,16 +113,20 @@ export function setFavoriteHotkey(
   favorites: FavoriteEntry[],
   id: string,
   hotkey: string | null,
-): { favorites: FavoriteEntry[]; conflict: string | null } {
+): { favorites: FavoriteEntry[]; conflict: string | null; reserved: boolean } {
   if (hotkey) {
+    if (RESERVED_DIRECTORY_HOTKEYS.has(hotkey.toLowerCase())) {
+      return { favorites, conflict: null, reserved: true };
+    }
     const holder = favorites.find((f) => f.hotkey === hotkey && f.id !== id);
     if (holder) {
-      return { favorites, conflict: holder.id };
+      return { favorites, conflict: holder.id, reserved: false };
     }
   }
   return {
     favorites: favorites.map((f) => (f.id === id ? { ...f, hotkey } : f)),
     conflict: null,
+    reserved: false,
   };
 }
 

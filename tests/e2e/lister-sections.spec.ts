@@ -276,14 +276,18 @@ test("primary Tree groups every level without treating group rows as files", asy
   await expect(treeStatus).toHaveText("Selected documents");
 });
 
-test("workspace toolbar selects open above clipped panel content and apply changes", async ({
+test("Layout popover exposes workspace controls when the workspace row is hidden", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await installMockTauri(page, "/workspace");
   await page.goto("/");
 
-  const layoutSelect = page.getByRole("button", {
+  await expect(page.locator(".workspace-toolbar")).toHaveCount(0);
+  await page.getByRole("button", { name: "Layout", exact: true }).click();
+  const layoutPopover = page.getByRole("dialog", { name: "Layout" });
+  await expect(layoutPopover).toBeVisible();
+  const layoutSelect = layoutPopover.getByRole("button", {
     name: "File lister control layout",
   });
   await layoutSelect.click();
@@ -297,6 +301,34 @@ test("workspace toolbar selects open above clipped panel content and apply chang
     "data-lister-layout",
     "balanced",
   );
+});
+
+test("compact toolbar placement keeps the title-bar menu and split control available", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace");
+  await page.goto("/");
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await dialog.getByRole("button", { name: "Main toolbar placement" }).click();
+  await page
+    .getByRole("option", { name: "Compact — in the title bar" })
+    .click();
+  await dialog.locator(".settings-dialog-close").click();
+
+  const compactToolbar = page.locator(".workspace-header .main-toolbar.is-compact");
+  await expect(compactToolbar).toBeVisible();
+  await expect(page.locator(".workspace-shell")).toHaveCSS(
+    "--main-toolbar-height",
+    "0px",
+  );
+  await expect(
+    page.getByRole("button", { name: "View", exact: true }),
+  ).toBeVisible();
+  await expect(
+    compactToolbar.getByRole("button", { name: "Split vertically" }),
+  ).toBeVisible();
 });
 
 test("Settings layout cards update selected state and live chrome without changing tab presentation", async ({

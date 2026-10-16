@@ -30,6 +30,7 @@ describe("createDefaultSettingsSnapshot", () => {
   it("defaults to compact density and an empty view-mode map", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
       version: SETTINGS_STATE_VERSION,
+      mainToolbarPlacement: "separate",
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
       explorerSectionConfig: {
@@ -136,12 +137,11 @@ describe("createDefaultSettingsSnapshot", () => {
           expect.objectContaining({ id: "command.edit.rename" }),
           expect.objectContaining({ id: "command.edit.delete" }),
           expect.objectContaining({ kind: "separator" }),
-          expect.objectContaining({ id: "command.view.toggleSplit" }),
           expect.objectContaining({ id: "command.view.swapPanes" }),
         ],
       },
       workspaceToolbarConfig: {
-        enabled: true,
+        enabled: false,
         hidden: [],
       },
       statusBarSegments: {
@@ -368,10 +368,20 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.mainToolbarConfig.enabled).toBe(true);
   });
 
-  it("migrates legacy snapshots missing workspaceToolbarConfig to defaults", () => {
+  it("migrates legacy snapshots with the hidden workspace toolbar default", () => {
     const result = normalizeSettingsSnapshot({ version: 18, density: "compact" });
     expect(result.version).toBe(SETTINGS_STATE_VERSION);
+    expect(result.workspaceToolbarConfig).toEqual({ enabled: false, hidden: [] });
+    expect(result.mainToolbarPlacement).toBe("separate");
+  });
+
+  it("preserves explicit workspace toolbar and placement settings", () => {
+    const result = normalizeSettingsSnapshot({
+      workspaceToolbarConfig: { enabled: true, hidden: [] },
+      mainToolbarPlacement: "titlebar",
+    });
     expect(result.workspaceToolbarConfig).toEqual({ enabled: true, hidden: [] });
+    expect(result.mainToolbarPlacement).toBe("titlebar");
   });
 
   it("normalizes malformed workspace toolbar config without dropping known groups", () => {
@@ -540,6 +550,7 @@ describe("normalizeSettingsSnapshot", () => {
 
     expect(result).toEqual({
       version: SETTINGS_STATE_VERSION,
+      mainToolbarPlacement: "separate",
       explorerTreeFollowMode: "keep-following",
       explorerTreeScrollIntoView: true,
       explorerSectionConfig: {

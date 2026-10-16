@@ -62,7 +62,7 @@ const DEFAULT_MAIN_TOOLBAR_LAYOUT: ReadonlyArray<MainToolbarCommandId | null> = 
   "edit.copyTo", "edit.moveTo", null,
   "terminal.openHere", "developer.openInVSCode", null,
   "edit.rename", "edit.delete", null,
-  "view.toggleSplit", "view.swapPanes",
+  "view.swapPanes",
 ];
 
 export type MainToolbarDisplayMode = "iconOnly" | "iconAndLabel";

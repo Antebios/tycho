@@ -1,11 +1,14 @@
-import { JSX, createSignal, onMount, onCleanup } from "solid-js";
+import { JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
 import { DropdownMenu } from "./DropdownMenu";
 import { WindowControls } from "./WindowControls";
 import { ProductIcon } from "./ProductIcon";
 import { isTauriRuntime } from "../utils/tauri";
+import { layoutPopoverState } from "../state/layoutPopoverState";
+import { LayoutPopover } from "./LayoutPopover";
 
 interface HeaderProps {
   onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
+  compactToolbar?: JSX.Element;
 }
 
 /**
@@ -16,6 +19,7 @@ interface HeaderProps {
 const SHOW_FIND_IN_PROJECT = false;
 
 export function Header(props: HeaderProps): JSX.Element {
+  let layoutButtonRef: HTMLButtonElement | undefined;
   const [searchQuery, setSearchQuery] = createSignal("");
   const [activeMenu, setActiveMenu] = createSignal<string | null>(null);
   const [collapsedMenuOpen, setCollapsedMenuOpen] = createSignal(false);
@@ -38,7 +42,14 @@ export function Header(props: HeaderProps): JSX.Element {
   // Double-clicking empty space in the header (the native title-bar
   // convention) toggles maximize/restore, matching OS window behavior
   // now that the native title bar is gone (decorations: false).
-  const handleHeaderDblClick = () => {
+  const handleHeaderDblClick = (event: MouseEvent) => {
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest("button, input, [role='toolbar']")
+    ) {
+      return;
+    }
     if (!isTauriRuntime()) return;
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
       getCurrentWindow().toggleMaximize(),
@@ -135,13 +146,42 @@ export function Header(props: HeaderProps): JSX.Element {
         </div>
       )}
 
+      {props.compactToolbar}
+
       {/* Flexible spacer: grows to fill remaining space between the menu
-          bar and the right-aligned action/window-control groups. Reserved
-          for future header content (e.g. a search box, status indicator). */}
+          bar and the right-aligned action/window-control groups. Keeping this
+          empty drag region after the compact toolbar preserves window dragging. */}
       <div class="header-spacer" data-tauri-drag-region />
 
       {/* Action Buttons */}
       <div class="header-actions">
+        <div class="header-layout-control">
+          <button
+            ref={(element) => (layoutButtonRef = element)}
+            type="button"
+            class="header-action-btn"
+            aria-label="Layout"
+            title="Layout"
+            aria-haspopup="dialog"
+            aria-expanded={layoutPopoverState.isOpen()}
+            onClick={(event) => {
+              event.stopPropagation();
+              layoutPopoverState.toggle();
+            }}
+          >
+            <ProductIcon icon="layout" />
+          </button>
+          <Show when={layoutPopoverState.isOpen()}>
+            <LayoutPopover
+              onClose={(restoreFocus = false) => {
+                layoutPopoverState.close();
+                if (restoreFocus) {
+                  layoutButtonRef?.focus({ preventScroll: true });
+                }
+              }}
+            />
+          </Show>
+        </div>
         <button
           class="header-action-btn"
           title="Toggle left panel"

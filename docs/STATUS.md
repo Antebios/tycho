@@ -1,8 +1,19 @@
 # Tycho Status
 
+- Layout Popover (October 16, 2026; Windows): Alpha UX R7 is implemented;
+  typecheck, production build, and all 248 Edge E2E tests pass; 810 runnable
+  unit tests pass, with the two known Lua-store suites failing at Solid store
+  initialization before running tests. The workspace display row is hidden
+  by default for fresh profiles, while its settings remain available in the
+  title-bar Layout popover and View menu. Split orientation is a segmented
+  control at the end of the main toolbar, and Settings can place the main
+  toolbar in a compact title-bar layout. `Ctrl+Alt+B` toggles the Secondary
+  side bar. The owner's Windows manual acceptance and Linux validation remain.
+  See [Layout Popover](PLANS/LAYOUT-POPOVER.md).
+
 - Developer Toolbar (October 15, 2026; Windows): Alpha UX R10 is
   implemented. Fresh profiles get New Folder, New File | Copy To, Move To |
-  Terminal Here, Open in VS Code | Rename, Delete | Toggle Split, Swap Panes;
+  Terminal Here, Open in VS Code | Rename, Delete | Split control, Swap Panes;
   stored toolbars are unchanged. Terminal Here opens a terminal in the
   focused folder. Open in VS Code is hidden unless Rust detects VS Code, asks
   once for local approval showing the exact program, and launches detached
@@ -30,12 +41,12 @@
   preselected (`Alt+↓` on a crumb or chevron, or from the file list for the
   current folder). `Tab`/`Shift+Tab` complete and cycle
   folder names in the path field, and UNC shares show as one root crumb.
+  The breadcrumb context menu can also add or remove that folder from
+  Quick Access/Favorites.
   TypeScript, the build, 806 unit tests (only the known Lua store suites
   fail), and all 237 Edge E2E tests pass; four lister layout baselines were
   refreshed. See [Breadcrumb Navigation](PLANS/BREADCRUMB-NAVIGATION.md).
   The owner's Windows manual pass succeeded; a Linux pass remains.
-  Dual-Pane Commands (R9) was accepted on Windows October 16; Layout Popover
-  (R7), beginning with its ADR-023 amendment, is next.
 
 - Settings Search (October 15, 2026; Windows): Alpha UX R13 is
   implemented. **Search settings** now matches individual settings by label

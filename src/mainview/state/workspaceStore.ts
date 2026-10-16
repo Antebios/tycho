@@ -298,15 +298,21 @@ export const workspaceStore = {
     persist();
   },
 
-  /** Returns the id of a conflicting favorite if the hotkey is already assigned. */
-  setFavoriteHotkey(id: string, hotkey: string | null): string | null {
+  /** Rejects reserved or duplicate hotkeys without changing the favorites. */
+  setFavoriteHotkey(
+    id: string,
+    hotkey: string | null,
+  ): { conflict: string | null; reserved: boolean } {
     const result = setFavoriteHotkey(state.favorites, id, hotkey);
     if (result.conflict) {
-      return result.conflict;
+      return { conflict: result.conflict, reserved: false };
+    }
+    if (result.reserved) {
+      return { conflict: null, reserved: true };
     }
     setState("favorites", result.favorites);
     persist();
-    return null;
+    return { conflict: null, reserved: false };
   },
 
   recordRecentLocation(path: string) {

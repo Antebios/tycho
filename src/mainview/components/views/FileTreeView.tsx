@@ -816,10 +816,16 @@ export function FileTreeView(): JSX.Element {
         setAwaitingHotkeyFor(null);
         return;
       }
-      const conflict = workspaceStore.setFavoriteHotkey(favorite.id, hotkey);
-      if (conflict) {
+      const result = workspaceStore.setFavoriteHotkey(favorite.id, hotkey);
+      if (result.reserved) {
+        toastStore.show({
+          variant: "error",
+          message: `${formatHotkeyLabel(hotkey)} is reserved for the Secondary Side Bar`,
+          durationMs: 5000,
+        });
+      } else if (result.conflict) {
         const conflicting = workspaceStore.state.favorites.find(
-          (entry) => entry.id === conflict,
+          (entry) => entry.id === result.conflict,
         );
         toastStore.show({
           variant: "error",

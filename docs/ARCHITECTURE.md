@@ -432,9 +432,11 @@ App.tsx
   A group stores paths, tab presentation, Explorer source, and active index but
   never runtime tab IDs or navigation history. Group restores allocate fresh
   IDs and atomically add or replace tabs through `paneStore`.
-- Settings schema v21 supplies profile-owned Explorer following, viewport
-  scrolling, lister defaults, split restoration, and tab-actions-button
-  visibility. Recently closed tabs are intentionally session-only, bounded to
+- Settings schema v22 supplies profile-owned Explorer following, viewport
+  scrolling, lister defaults, split restoration, tab-actions-button
+  visibility, and main-toolbar placement. Missing workspace-toolbar settings
+  normalize to hidden for first-run profiles while explicit saved choices are
+  retained. Recently closed tabs are intentionally session-only, bounded to
   ten entries per pane, and live outside both schemas.
 - Handles right-click context menus and keyboard commands
 - When Trash is selected, renders its virtual item listing and limits the row

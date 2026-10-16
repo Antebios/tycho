@@ -45,7 +45,10 @@ import { personalLuaStore } from "../state/personalLuaStore";
 import { packagedLuaStore } from "../state/packagedLuaStore";
 import { toastStore } from "../state/toastStore";
 import { workspaceStore } from "../state/workspaceStore";
-import { buildHotkeyFromKey } from "../utils/explorerFavoritesHelpers";
+import {
+  buildHotkeyFromKey,
+  consumeReservedHotkeyMigrationWarning,
+} from "../utils/explorerFavoritesHelpers";
 import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
 import { isTauriRuntime } from "../utils/tauri";
 import { fitSideDockWidths } from "../state/panelStoreHelpers";
@@ -99,6 +102,20 @@ export function WorkspaceShell(): JSX.Element {
   const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
 
   onMount(() => {
+    const migrationNoticeKey = "tycho:migration:reserved-secondary-sidebar-hotkey";
+    if (
+      consumeReservedHotkeyMigrationWarning() &&
+      localStorage.getItem(migrationNoticeKey) !== "shown"
+    ) {
+      toastStore.show({
+        message:
+          "Ctrl+Alt+B is now reserved for the Secondary Side Bar. A conflicting Favorites shortcut was cleared.",
+        variant: "warning",
+        durationMs: 8000,
+      });
+      localStorage.setItem(migrationNoticeKey, "shown");
+    }
+
     let healthTimer: number | undefined;
     let unlistenPersonalLuaNotifications: (() => void) | undefined;
     let disposed = false;
@@ -239,11 +256,8 @@ export function WorkspaceShell(): JSX.Element {
         typeAheadState.append(e.key);
       }
 
-      // Directory Hotlist (§18): Ctrl+Alt+<key> jumps directly to an
-      // assigned favorite folder. This fixed namespace never overlaps any
-      // other shortcut in the app, so the only conflict to guard against
-      // is two favorites sharing the same key (handled at assignment time
-      // in FileTreeView.tsx's hotkey capture).
+      // Directory Hotlist (§18): Ctrl+Alt+<key> jumps to an assigned favorite.
+      // Ctrl+Alt+B is reserved for toggling the Secondary Side Bar.
       if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
         const hotkey = buildHotkeyFromKey(e.key);
         if (hotkey) {
@@ -281,6 +295,12 @@ export function WorkspaceShell(): JSX.Element {
       typeAheadState.reset();
 
       const key = e.key.toLowerCase();
+
+      if (e.ctrlKey && e.altKey && !e.shiftKey && key === "b") {
+        e.preventDefault();
+        commandRegistry.execute("view.toggleRightPanel");
+        return;
+      }
 
       if (key === "," && !e.shiftKey && !e.altKey) {
         e.preventDefault();
@@ -608,7 +628,9 @@ export function WorkspaceShell(): JSX.Element {
     "--left-width": `${closedDockSize(leftClosed(), fittedSideDocks().left)}px`,
     "--right-width": `${closedDockSize(rightClosed(), fittedSideDocks().right)}px`,
     "--bottom-height": `${closedDockSize(bottomClosed(), bottom().size)}px`,
-    "--main-toolbar-height": settingsStore.state.mainToolbarConfig.enabled
+    "--main-toolbar-height":
+      settingsStore.state.mainToolbarConfig.enabled &&
+      settingsStore.state.mainToolbarPlacement === "separate"
       ? "32px"
       : "0px",
   });
@@ -616,11 +638,24 @@ export function WorkspaceShell(): JSX.Element {
   return (
     <main class="workspace-shell" style={style()}>
       <Header
+        compactToolbar={
+          settingsStore.state.mainToolbarPlacement === "titlebar" &&
+          settingsStore.state.mainToolbarConfig.enabled ? (
+            <MainToolbar compact />
+          ) : undefined
+        }
         onPanelToggle={(panel) =>
           panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))
         }
       />
-      <MainToolbar />
+      <Show
+        when={
+          settingsStore.state.mainToolbarPlacement === "separate" &&
+          settingsStore.state.mainToolbarConfig.enabled
+        }
+      >
+        <MainToolbar />
+      </Show>
 
       <ActivityBar />
 

@@ -276,6 +276,48 @@ html[data-density="spacious"] {
   height: 100%;
 }
 
+.header-layout-control {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.layout-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 250;
+  width: min(360px, calc(100vw - 16px));
+  padding: 14px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.layout-popover-title {
+  margin: 0 0 12px;
+  font-size: var(--dpu-font-body);
+  font-weight: 600;
+}
+
+.workspace-toolbar-popover-controls {
+  display: flex;
+  flex-direction: column;
+  flex: initial;
+  gap: 12px;
+  overflow: visible;
+}
+
+.workspace-toolbar-popover-controls .workspace-toolbar-group {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.workspace-toolbar-popover-controls .workspace-toolbar-select {
+  width: 190px;
+}
+
 .main-toolbar {
   grid-area: toolbar;
   position: relative;
@@ -287,6 +329,68 @@ html[data-density="spacious"] {
   background: var(--surface-container);
   min-width: 0;
   overflow: hidden;
+}
+
+.main-toolbar.is-compact {
+  grid-area: auto;
+  flex: 0 1 auto;
+  width: min(42vw, 540px);
+  max-width: 540px;
+  min-width: 0;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.main-toolbar-split-control {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--dpu-panel);
+}
+
+.main-toolbar-split-btn {
+  display: inline-flex;
+  width: 24px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dpu-text-faint);
+  cursor: pointer;
+}
+
+.main-toolbar-split-btn:hover {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+.main-toolbar-split-btn.is-active {
+  background: var(--primary-container);
+  color: var(--primary);
+}
+
+.main-toolbar-split-btn .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.main-toolbar.is-compact .main-toolbar-btn {
+  width: 24px;
+  height: 22px;
+  padding: 0 3px;
+}
+
+.main-toolbar.is-compact .main-toolbar-overflow-btn {
+  width: 22px;
 }
 
 .main-toolbar.is-customizing {
@@ -1335,6 +1439,10 @@ html[data-density="spacious"] {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.layout-popover .workspace-toolbar {
+  overflow: visible;
 }
 
 .header-action-btn {

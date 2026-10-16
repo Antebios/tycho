@@ -105,7 +105,7 @@ close it and return to the gear. `Ctrl+,` still opens Settings directly.
 | Toggle Primary Side Bar | `Ctrl+B` |
 | Toggle Panel (bottom) | `Ctrl+J` |
 | Toggle Terminal | `` Ctrl+` `` |
-| Toggle Secondary Side Bar | Command Palette |
+| Toggle Secondary Side Bar | `Ctrl+Alt+B` |
 | Toggle Split Pane | Command Palette |
 
 ---
@@ -169,8 +169,10 @@ completes the last folder name from what you have typed; press `Tab` again
 to cycle through other matches and `Shift+Tab` to go back.
 
 Right-click the breadcrumb, or a single crumb, for **Copy Path**, **Copy as
-Name**, and **Edit Path** for that folder. Hovering the path row also shows a
-copy button at its right end.
+Name**, and **Edit Path** for that folder. The menu also offers **Add to Quick
+Access** (or **Add to Favorites** on platforms using that label); it changes
+to the corresponding **Remove from** action when the folder is already pinned.
+Hovering the path row also shows a copy button at its right end.
 
 ### Type-ahead find
 
@@ -720,9 +722,29 @@ and asks you to reopen the menu.
 
 A configurable row of command buttons. New profiles start with **New Folder**,
 **New File** | **Copy To…**, **Move To…** | **Terminal Here**, **Open in VS
-Code** | **Rename**, **Delete** | **Toggle Split**, **Swap Panes**. Profiles
-that already customized their toolbar keep it; **Reset** in Main Toolbar
-Settings applies this set.
+Code** | **Rename**, **Delete**, and **Swap Panes**. A Single / Vertical /
+Horizontal split control is appended at the end. Profiles that already
+customized their toolbar keep it; **Reset** in Main Toolbar Settings applies
+this set.
+
+### Layout popover
+
+Fresh profiles hide the workspace display toolbar row to leave more room for
+the file lister. Click **Layout** in the title bar, choose **Manage → Layout…**,
+or use **View → Layout** to access Control Layout, Control Visibility,
+New-tab Organization, and Density. The same controls are available from the
+View menu even when the workspace row is hidden. Existing profiles retain an
+explicit choice to show or hide that row.
+
+The split control at the end of the main toolbar selects Single, Vertical, or
+Horizontal layout. **Settings → Main Toolbar → Toolbar placement** keeps the
+toolbar in its separate row by default or moves it into the title bar in
+Compact mode. The workspace display row can still be enabled or configured
+under **Settings → File Lister**.
+
+`Ctrl+Alt+B` toggles the Secondary side bar. This key is reserved from
+Directory Hotlist shortcuts; if a saved Favorite previously used it, Tycho
+clears that assignment and shows a one-time notice.
 
 - **Terminal Here** opens a built-in terminal tab in the focused pane's folder.
 - **Open in VS Code** appears only when Tycho finds VS Code (on Windows the

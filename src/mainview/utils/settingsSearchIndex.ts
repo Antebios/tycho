@@ -33,6 +33,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: "explorer.sections", label: "Explorer Sections", category: "explorer", keywords: ["favorites", "drives", "reorder"] },
   { id: "mainToolbar.items", label: "Main Toolbar", category: "mainToolbar", keywords: ["buttons", "customize"] },
   { id: "mainToolbar.buttonDisplay", label: "Button display", category: "mainToolbar", keywords: ["labels", "icons"] },
+  { id: "mainToolbar.placement", label: "Toolbar placement", category: "mainToolbar", keywords: ["title bar", "compact", "separate row"] },
   { id: "statusBar.segments", label: "Status Bar Segments", category: "statusBar" },
   { id: "fileListColumns.columns", label: "File List Columns", category: "fileListColumns", keywords: ["size", "modified", "type"] },
   { id: "fileListColumns.order", label: "Column Order", category: "fileListColumns", keywords: ["reorder"] },

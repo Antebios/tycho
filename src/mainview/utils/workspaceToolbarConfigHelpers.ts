@@ -8,8 +8,7 @@ export type WorkspaceToolbarGroupId =
   | "controlLayout"
   | "controlVisibility"
   | "newTabOrganization"
-  | "density"
-  | "split";
+  | "density";
 
 export const WORKSPACE_TOOLBAR_GROUPS: ReadonlyArray<{
   id: WorkspaceToolbarGroupId;
@@ -19,7 +18,6 @@ export const WORKSPACE_TOOLBAR_GROUPS: ReadonlyArray<{
   { id: "controlVisibility", label: "Control visibility" },
   { id: "newTabOrganization", label: "New-tab organization" },
   { id: "density", label: "Density" },
-  { id: "split", label: "Split" },
 ];
 
 export interface WorkspaceToolbarConfig {
@@ -28,7 +26,7 @@ export interface WorkspaceToolbarConfig {
 }
 
 export function createDefaultWorkspaceToolbarConfig(): WorkspaceToolbarConfig {
-  return { enabled: true, hidden: [] };
+  return { enabled: false, hidden: [] };
 }
 
 function isWorkspaceToolbarGroupId(

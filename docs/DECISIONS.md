@@ -352,12 +352,37 @@ settings that already applied identically to both panes or seeded new tabs.
 
 - One toolbar location for cross-pane display defaults instead of two
   disconnected areas (an unlabeled per-pane row and the Settings dialog).
-- Settings schema bumped to v19 to add `workspaceToolbarConfig`; legacy
-  snapshots normalize to enabled with no hidden groups.
+- Settings schema v19 added `workspaceToolbarConfig`; its original
+  missing-value default was enabled, later changed by the R7 amendment below.
 - The four committed Playwright lister-layout baselines were intentionally
   refreshed because removing the old in-pane toolbar changes captured pixels;
   this is expected and does not indicate a `ListerChrome` regression.
 - Does not reopen or modify ADR-018's per-tab presentation contract.
+
+### Layout Popover Amendment (October 16, 2026)
+
+The Alpha UX R7 Layout Popover keeps the cross-pane controls and their
+profile-owned settings from this ADR, but changes how users reach them:
+
+- A fresh profile hides the workspace display toolbar row. Existing profiles
+  with an explicit `workspaceToolbarConfig.enabled` value retain that choice;
+  a missing value normalizes to the new hidden-by-default value.
+- Control Layout, Control Visibility, New-tab Organization, and Density remain
+  available in the View menu and in a **Layout** popover. The popover is
+  reachable from a title-bar button and **Manage → Layout…**; hiding the
+  workspace row does not remove access to these settings.
+- Split orientation moves to a Single / Vertical / Horizontal segmented
+  control at the end of the main toolbar.
+- Main-toolbar placement is a profile setting: **Separate row** remains the
+  default; **Compact — in the title bar** places the main toolbar in the
+  draggable title-bar spacer and removes its separate 32 px row. Menu access
+  and window dragging must remain available in compact mode.
+- `Ctrl+Alt+B` toggles the Secondary side bar. The `B` key is reserved by the
+  Directory Hotlist and cannot be assigned to a conflicting hotkey. Existing
+  conflicting `B` assignments are cleared during normalization.
+
+This amendment does not change ADR-018's per-tab presentation state or ADR-027's
+application-toolbar process and trust contracts.
 
 ## ADR-022: Explorer Following Is Per Tab and Source-Constrained
 

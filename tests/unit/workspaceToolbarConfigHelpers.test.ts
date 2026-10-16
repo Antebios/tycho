@@ -8,9 +8,9 @@ import {
 } from "../../src/mainview/utils/workspaceToolbarConfigHelpers";
 
 describe("createDefaultWorkspaceToolbarConfig", () => {
-  it("defaults to enabled with no hidden groups", () => {
+  it("defaults to hidden with no hidden groups", () => {
     expect(createDefaultWorkspaceToolbarConfig()).toEqual({
-      enabled: true,
+      enabled: false,
       hidden: [],
     });
   });
@@ -35,9 +35,9 @@ describe("normalizeWorkspaceToolbarConfig", () => {
   it("preserves a valid enabled flag and hidden group list", () => {
     const result = normalizeWorkspaceToolbarConfig({
       enabled: false,
-      hidden: ["density", "split"],
+      hidden: ["density"],
     });
-    expect(result).toEqual({ enabled: false, hidden: ["density", "split"] });
+    expect(result).toEqual({ enabled: false, hidden: ["density"] });
   });
 
   it("drops unknown group ids and de-duplicates the hidden list", () => {
@@ -59,7 +59,7 @@ describe("normalizeWorkspaceToolbarConfig", () => {
 
 describe("visibleWorkspaceToolbarGroups", () => {
   it("returns every group id when enabled with nothing hidden", () => {
-    expect(visibleWorkspaceToolbarGroups(createDefaultWorkspaceToolbarConfig())).toEqual(
+    expect(visibleWorkspaceToolbarGroups({ enabled: true, hidden: [] })).toEqual(
       WORKSPACE_TOOLBAR_GROUPS.map((group) => group.id),
     );
   });
@@ -74,7 +74,7 @@ describe("visibleWorkspaceToolbarGroups", () => {
     expect(
       visibleWorkspaceToolbarGroups({
         enabled: true,
-        hidden: ["controlLayout", "split"],
+        hidden: ["controlLayout"],
       }),
     ).toEqual(["controlVisibility", "newTabOrganization", "density"]);
   });
@@ -91,9 +91,9 @@ describe("toggleWorkspaceToolbarGroup", () => {
 
   it("re-shows a currently hidden group", () => {
     const result = toggleWorkspaceToolbarGroup(
-      { enabled: true, hidden: ["density", "split"] },
+      { enabled: true, hidden: ["density"] },
       "density",
     );
-    expect(result.hidden).toEqual(["split"]);
+    expect(result.hidden).toEqual([]);
   });
 });

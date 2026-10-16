@@ -29,7 +29,7 @@ describe("mainToolbarConfigHelpers", () => {
       "edit.copyTo", "edit.moveTo", "separator",
       "terminal.openHere", "developer.openInVSCode", "separator",
       "edit.rename", "edit.delete", "separator",
-      "view.toggleSplit", "view.swapPanes",
+      "view.swapPanes",
     ]);
     expect(validateMainToolbarConfig(config)).toEqual([]);
   });
@@ -233,7 +233,7 @@ describe("mainToolbarConfigHelpers", () => {
     const duplicated = duplicateMainToolbarItem(updated, "custom");
     const duplicate = duplicated.items.at(-1);
 
-    expect(initial.items).toHaveLength(14);
+    expect(initial.items).toHaveLength(13);
     expect(updated.items.at(-1)).toMatchObject({
       kind: "menu",
       label: "Utilities",
@@ -247,7 +247,7 @@ describe("mainToolbarConfigHelpers", () => {
 
     const moved = moveMainToolbarItem(duplicated, duplicate!.id, "up");
     expect(moved.items.at(-2)?.id).toBe(duplicate!.id);
-    expect(removeMainToolbarItem(moved, "custom").items).toHaveLength(15);
+    expect(removeMainToolbarItem(moved, "custom").items).toHaveLength(14);
   });
 
   it("rejects additions beyond three menu levels", () => {

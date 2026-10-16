@@ -79,7 +79,6 @@ test("a fresh profile shows the developer toolbar; VS Code stays hidden when not
     "command.terminal.openHere",
     "command.edit.rename",
     "command.edit.delete",
-    "command.view.toggleSplit",
     "command.view.swapPanes",
   ]);
   await expect(page.locator(".main-toolbar .main-toolbar-separator")).toHaveCount(4);

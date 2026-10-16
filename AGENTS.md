@@ -40,6 +40,14 @@ privileged APIs before their Rust-owned boundaries exist.
   Windows, and [Settings Search](docs/PLANS/SETTINGS-SEARCH.md) (R13) was
   accepted on Windows October 15; the latest validation is all 231 Edge E2E
   tests.
+- **October 16, 2026 (Windows) — R7 Layout Popover implementation started:**
+  ADR-023 is amended; the workspace toolbar row is hidden for fresh profiles,
+  its controls are reachable from Layout and View, the main toolbar has a
+  Single/Vertical/Horizontal split control and optional title-bar placement,
+  and `Ctrl+Alt+B` toggles Secondary. Typecheck, production build, and all 248
+  Edge E2E tests pass; all 810 runnable unit tests pass (the two known Lua
+  store suites still fail before running tests). Windows manual acceptance
+  and Linux verification remain.
 - **October 12, 2026 (Windows) — Alpha UX Review:** a design-only review of
   the shell and File Lister with ranked recommendations and a static render
   series.
@@ -90,8 +98,9 @@ debugging detail.
 4. **Alpha UX Review:** the P0 work effort (R1–R6, R21, four group plans
   under `docs/PLANS/`) is done on Windows as of October 14; only the Linux
   passes remain. P1 (R7–R14) is adopted and in progress in the owner's
-  order: R12, R13, R11, R10 and R9 (done on Windows) → R7 → R14 → R8;
-  R7 and R8 need their ADR work first. P2 items still await the owner's
+  order: R12, R13, R11, R10 and R9 (done on Windows) → R7 (in progress) →
+  R14 → R8; R7's ADR-023 amendment is written and R8 needs a new ADR first.
+  P2 items still await the owner's
   decisions; do not implement them incidentally.
 
 Do not pull deferred MVP3–MVP5 work into these items. Consult

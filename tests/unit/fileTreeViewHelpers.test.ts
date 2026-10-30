@@ -6,6 +6,7 @@ import {
   findDeepestLoadedExplorerAncestor,
   findExplorerNodeByPath,
   formatCapacity,
+  isWithinSidebarRoot,
   mapLibraryMembersToTreeNodes,
   needsLazyChildrenLoad,
   replaceNodeChildrenInTree,
@@ -683,5 +684,20 @@ describe("fileTreeViewHelpers", () => {
     it("clamps free space that exceeds the reported total", () => {
       expect(describeCapacity(1000, 5000)?.usedRatio).toBe(0);
     });
+  });
+});
+
+describe("isWithinSidebarRoot", () => {
+  it("treats an exact root, including the filesystem root, as inside", () => {
+    expect(isWithinSidebarRoot("/", "/")).toBe(true);
+    expect(isWithinSidebarRoot("/home/alice", "/home/alice")).toBe(true);
+    expect(isWithinSidebarRoot("C:\\", "c:\\")).toBe(true);
+  });
+
+  it("accepts descendants and rejects siblings with a shared prefix", () => {
+    expect(isWithinSidebarRoot("/", "/etc")).toBe(true);
+    expect(isWithinSidebarRoot("/home/alice", "/home/alice/docs")).toBe(true);
+    expect(isWithinSidebarRoot("/home/alice", "/home/alicia")).toBe(false);
+    expect(isWithinSidebarRoot("D:\\", "C:\\Temp")).toBe(false);
   });
 });

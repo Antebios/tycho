@@ -1,9 +1,12 @@
 # Alpha UX Review
 
-> **Workstream status:** RENDER SERIES COMPLETE ON WINDOWS; ALL P0
-> RECOMMENDATIONS (R1–R6, R21) ACCEPTED ON WINDOWS; ALL P1 RECOMMENDATIONS
-> (R7–R14) ADOPTED OCTOBER 14 WITH GROUP PLANS; LINUX REVIEW AND P2
+> **Workstream status:** RENDER SERIES COMPLETE; ALL P0 (R1–R6, R21) AND P1
+> (R7–R14) GROUPS ACCEPTED ON WINDOWS AND LINUX (October 30, 2026); P2
 > ADOPTION DECISIONS PENDING
+>
+> **Linux (October 28–30, 2026):** Phase E and every P0/P1 Linux check
+> passed (automated harness plus the owner's manual packet). See [Linux
+> Regression](LINUX-REGRESSION.md).
 >
 > Drafted October 12, 2026 on Windows 11 from commit `433d9cc` on
 > `feature/cleanup-ux`; adoption decisions began October 13. This workstream
@@ -120,7 +123,7 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R2 | VS Code docking defaults: Explorer and Search in the left Primary dock (260 px); Details, Preview, and Help in the right Secondary dock, collapsed; Terminal and Activity History in the bottom dock, collapsed. The terminal starts only when first opened; add `` Ctrl+` `` beside `Ctrl+J`. | P0 | M | F2, F3, F4 | Panel-state default change; [USER-MANUAL](../USER-MANUAL.md) | 01, 02 | **Adopted** October 13 — [plan](FIRST-RUN-DEFAULTS.md) |
 | R3 | Hide unfinished surfaces by default — the Git module and Git status segment — until the MVP3 Git plugin exists. | P0 | S | F5 | None | 01, 02 | **Adopted** October 13 — [plan](FIRST-RUN-DEFAULTS.md) |
 | R4 | Menus show unavailable items greyed out with shortcut hints. Populate **Go**: Back, Forward, Up, Home, Go to Path, Go to Anything, Recent ▸, Favorites ▸. | P0 | S | F6 | Aligns code with [MVP2 §1](../MVP2/README.md) | 02, 03 | **Adopted** October 13 — [plan](MENU-AVAILABILITY-AND-GO.md) |
-| R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
+| R5 | Path row: icon Back, Forward, Up, and Refresh buttons. Remove the text **Copy Path** and **Edit Path** buttons and their setting: edit by clicking the path or pressing `Ctrl+L` in either pane; copy from the path field's context menu, with `Ctrl+L` then `Ctrl+C`, or with **Edit → Copy Path** when nothing is selected. | P0 | M | F7, F15 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) | 02 | **Adopted** October 13 — [design](#r5-path-row-without-text-buttons), plan retired October 30 (see [HISTORY](../HISTORY.md)) |
 | R6 | Keyboard basics: Enter opens files; Backspace and Alt+↑ go to the parent; Alt+←/→ move through history; PageUp/PageDown move the cursor (Shift extends); Ctrl+Arrow moves the cursor without selecting and Ctrl+Space toggles; the cursor outline differs from the selection fill; Ctrl+Tab follows the focused pane; both panes support Shift range keys. | P0 | M | F8 | [USER-MANUAL](../USER-MANUAL.md#keyboard-reference) shortcut tables | 04 | **Adopted** October 13 — [plan](KEYBOARD-BASICS.md) |
 | R7 | Remove the workspace display toolbar row by default. Layout, Control Visibility, Density, and New-tab Organization move into a title-bar Layout popover and the View menu; Split becomes a segmented control at the end of the main toolbar. | P1 | M | F3 | Amends ADR-023 in [DECISIONS](../DECISIONS.md) | 02 | **Adopted** October 14 — [plan](LAYOUT-POPOVER.md); accepted on Windows October 16 |
 | R8 | Command Center and Go to Anything (`Ctrl+P`): fuzzy search across open tabs in both panes, Favorites/Hotlist, frecency-ranked Recent, Places, Libraries, and saved tab groups. `>` lists commands (`Ctrl+Shift+P` opens with it prefilled), `@` lists per-profile-configurable Favorites, Libraries, and tab groups, and a typed path offers Tab completion. Enter opens, Ctrl+Enter opens a new tab, Alt+Enter targets the other pane. `Ctrl+P` opens Go to Anything even with terminal focus. | P1 | L | F6, F9 | ADR-029 quick-open contract | 03 | **Complete** — accepted October 16, 2026; [plan](GO-TO-ANYTHING.md) |
@@ -136,7 +139,7 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R18 | Quick Look (Space in the VS Code keymap, F3 in Commander), a reserved row slot for Git decorations, and file nesting/compact folders. Slot: MVP3 Preview and Git plugins, MVP4. | P2 | L | — | MVP3 plugin scope | — | — |
 | R19 | Group Activity Bar icons by dock (Primary, Secondary, Bottom) so users learn where a module opens. Slot: MVP4 Explorer UX redesign. | P2 | S | F2 | None | 02 | — |
 | R20 | Converge FileListView and SplitPaneView keyboard and path-row handling into one pane controller before Commander work. Prerequisite for R6, R9, and R15. | P2 | L | F8 | ARCHITECTURE | — | — |
-| R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu), [plan](PATH-ROW-AND-MANAGE-MENU.md) |
+| R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu), plan retired October 30 (see [HISTORY](../HISTORY.md)) |
 | R22 | **Pane action bar** between split panes, vertical or horizontal with the split: absolute-direction Copy/Move →/←, Swap, Mirror, Compare Folders (marks in both panes), Compare Files, Select Same Names, and Synchronize (MVP4). **Settings → Pane Action Bar** enables it and edits its buttons with the main toolbar's editor, including approved executables such as Beyond Compare with new two-pane template variables and an **Open and keep running** launch mode. Added October 15 at the owner's request. | P2 | L | — | Amends ADR-027 (second surface, per-surface trust, two-pane context, detached launch for configured executables) | 06 | **Proposed** October 15 — [plan](PANE-ACTION-BAR.md) |
 
 ## Adopted Designs
@@ -386,13 +389,20 @@ capture commands.
 
 Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 
-- [ ] Open each concept in a Linux browser at Omarchy's display scale and
-      check readability and font fallbacks.
-- [ ] Record Linux-specific observations here: Hyprland tiling and window
+- [x] Open each concept in a Linux browser at Omarchy's display scale and
+      check readability and font fallbacks. (Owner visual pass, October 30.)
+- [x] Record Linux-specific observations here: Hyprland tiling and window
       controls (R14); compositor bindings that could intercept proposed
       shortcuts such as `` Ctrl+` ``, `Ctrl+P`, or Alt+arrows; and GTK dialogs.
-- [ ] Optionally capture review screenshots to `/tmp` with Chromium. Never
-      overwrite the Windows captures.
+      October 28–30: no Hyprland bind intercepts Tycho's shortcuts
+      (`` Ctrl+` ``, `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+L`, `Ctrl+,`, `Ctrl+B`,
+      `Ctrl+Alt+B`, `Alt+arrows`, `Ctrl+Space`); `Ctrl+Space` works with
+      fcitx5 running. Omarchy disables edge-drag resizing
+      (`resize_on_border = false`); use Super + right-drag. See
+      [Linux Regression](LINUX-REGRESSION.md).
+- [x] Optionally capture review screenshots to `/tmp` with Chromium. Never
+      overwrite the Windows captures. (Native WebKitGTK captures were taken
+      by the Linux harness instead.)
 
 ### Phase F: Adoption Review
 
@@ -406,7 +416,7 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
       change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
       an ADR for R15) before any code changes. R8's ADR-029 was written before
       its implementation began.
-  - [x] [Path Row And Manage Menu](PATH-ROW-AND-MANAGE-MENU.md) (R5 + R21);
+  - [x] Path Row And Manage Menu (R5 + R21; plan retired October 30, 2026);
         no ADR change. Implemented and accepted on Windows October 13.
   - [x] [First-Run Defaults](FIRST-RUN-DEFAULTS.md) (R1 + R2 + R3); no ADR
         change. Implemented on Windows October 13; accepted October 14.

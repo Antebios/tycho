@@ -34,6 +34,11 @@ describe("buildBreadcrumbSegments", () => {
       "/home/me",
     ]);
   });
+
+  it("keeps a crumb for the POSIX filesystem root", () => {
+    expect(buildBreadcrumbSegments("/")).toEqual([{ label: "root", path: "/" }]);
+    expect(buildBreadcrumbSegments("")).toEqual([]);
+  });
 });
 
 describe("folder lists", () => {

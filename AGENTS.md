@@ -27,6 +27,19 @@ privileged APIs before their Rust-owned boundaries exist.
 
 ## Work Completed Recently
 
+- **October 28, 2026 (Linux, Omarchy/Hyprland) — Linux regression:** the
+  automated and unattended native phases of
+  [Linux Regression](docs/PLANS/LINUX-REGRESSION.md) are done. Four Linux
+  defects were fixed with tests:
+  - the `/` root toast;
+  - the missing path row at `/`;
+  - Lua `ProcessRun` typed failures;
+  - Omarchy's new theme location and color schema.
+
+  All nine owner manual items passed October 30, which closes the effort;
+  the Marquee Selection and Path Row plans were retired. The [Linux Native Harness](scripts/linux-native-harness/README.md)
+  re-runs the automation.
+
 - **Latest sessions (October 13–14, 2026; Windows) — Alpha UX P0 done on
   Windows:** every P0 recommendation of the
   [Alpha UX Review](docs/PLANS/ALPHA-UX-REVIEW.md) is implemented and passed

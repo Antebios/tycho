@@ -181,14 +181,33 @@ pub fn run_process_request(
     request
         .validate()
         .map_err(|_| "The process request is invalid.".to_string())?;
-    let executable = canonical_executable(Path::new(&request.executable))?;
-    let working_directory = request
-        .cwd
-        .as_deref()
-        .map(Path::new)
-        .map(canonical_directory)
-        .transpose()?;
     let request_id = request.request_id;
+    let resolved = canonical_executable(Path::new(&request.executable)).and_then(|executable| {
+        request
+            .cwd
+            .as_deref()
+            .map(Path::new)
+            .map(canonical_directory)
+            .transpose()
+            .map(|working_directory| (executable, working_directory))
+    });
+    // An unavailable executable or working directory is a typed, generic failure for the
+    // script rather than a protocol error, so the provider stays loaded.
+    let (executable, working_directory) = match resolved {
+        Ok(resolved) => resolved,
+        Err(message) => {
+            return Ok(ProcessRunResult {
+                request_id,
+                outcome: ProcessRunOutcome::Failed,
+                exit_code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                stdout_truncated: false,
+                stderr_truncated: false,
+                message,
+            })
+        }
+    };
     let timeout = request.timeout();
     let output_policy = match request.output_policy {
         ProcessRunOutputPolicy::Discard => ProcessOutputPolicy::Discard,
@@ -609,6 +628,50 @@ mod tests {
 
         assert_eq!(result.outcome, ProcessExecutionOutcome::Failed);
         assert_eq!(result.exit_code, Some(7));
+    }
+
+    fn lua_process_request(executable: &Path, cwd: Option<PathBuf>) -> ProcessRunRequest {
+        ProcessRunRequest {
+            request_id: 1,
+            executable: executable.to_string_lossy().into_owned(),
+            args: vec!["exit".to_string(), "0".to_string()],
+            cwd: cwd.map(|path| path.to_string_lossy().into_owned()),
+            output_policy: ProcessRunOutputPolicy::Discard,
+            timeout_ms: Some(5_000),
+        }
+    }
+
+    #[test]
+    fn lua_process_request_reports_missing_executable_as_typed_failure() {
+        let missing =
+            std::env::temp_dir().join(format!("tycho-missing-executable-{}", std::process::id()));
+        let result = run_process_request(
+            lua_process_request(&missing, None),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("an unavailable executable should be a typed result");
+
+        assert_eq!(result.request_id, 1);
+        assert_eq!(result.outcome, ProcessRunOutcome::Failed);
+        assert_eq!(result.exit_code, None);
+        assert!(!result.message.contains(&*missing.to_string_lossy()));
+    }
+
+    #[test]
+    fn lua_process_request_reports_invalid_working_directory_as_typed_failure() {
+        let missing = std::env::temp_dir().join(format!(
+            "tycho-missing-working-directory-{}",
+            std::process::id()
+        ));
+        let result = run_process_request(
+            lua_process_request(process_probe(), Some(missing.clone())),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("an unavailable working directory should be a typed result");
+
+        assert_eq!(result.outcome, ProcessRunOutcome::Failed);
+        assert_eq!(result.exit_code, None);
+        assert!(!result.message.contains(&*missing.to_string_lossy()));
     }
 
     #[test]

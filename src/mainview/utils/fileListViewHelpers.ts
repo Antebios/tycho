@@ -153,7 +153,12 @@ export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
     usesBackslash ? value.replace(/\//g, "\\") : value;
 
   const normalized = normalize(path).replace(/\/+$/, "");
-  if (!normalized) return [];
+  if (!normalized) {
+    // The POSIX filesystem root still gets its crumb so the path row renders.
+    return /^\/+$/.test(normalize(path))
+      ? [{ label: "root", path: denormalize("/") }]
+      : [];
+  }
 
   const segments: BreadcrumbSegment[] = [];
 

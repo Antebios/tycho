@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of October 16, 2026.** This document is the concise handoff for
+> **Current as of October 28, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -21,7 +21,7 @@
   [12-Alpha-UX-Review](../renderings/12-Alpha-UX-Review/). It changes no
   application code. On October 13 the owner adopted every P0 recommendation
   (R1–R6, R21) as four group plans. The first,
-  [Path Row And Manage Menu](../PLANS/PATH-ROW-AND-MANAGE-MENU.md), is
+  Path Row And Manage Menu (retired October 30), is
   implemented and accepted on Windows; the second,
   [First-Run Defaults](../PLANS/FIRST-RUN-DEFAULTS.md) (R1–R3), is
   implemented on Windows with its manual desktop pass pending; Keyboard
@@ -47,8 +47,11 @@
   terminal focus.
 - **Closed implementation:** Alpha UX R14 [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md)
   was accepted on Windows, Linux/Hyprland, and macOS on October 16.
-- **Next session: Linux (Omarchy/Hyprland).** Work through
-  [Next Linux Session](#next-linux-session) in order.
+- **Linux regression closed (October 28–30, Omarchy/Hyprland):**
+  [Linux Regression](../PLANS/LINUX-REGRESSION.md) is complete. The automated
+  harness and all nine manual items passed, four Linux defects were fixed, and
+  every Alpha UX P0/P1 group, plus Marquee Selection, is accepted on Linux.
+  The fixes are uncommitted for owner review.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
   Lua Contributions**, while preserving the independently open Phase 4
   cross-platform and assistive-technology acceptance gates.
@@ -83,69 +86,41 @@ consolidation.
 
 ### Next Linux Session
 
-1. Restore the checkpoint above. For Playwright, run
-   `bun run test:e2e:install` to download Chromium and set
-   `PLAYWRIGHT_EXECUTABLE_PATH` to that Chromium binary;
-   [playwright.config.ts](../../playwright.config.ts) otherwise requests the
-   Microsoft Edge channel. Never replace the committed `*-edge-win32.png`
-   baselines with Linux captures.
-2. **Marquee selection:** run the
-   [Linux Verification Checklist](../PLANS/MARQUEE-SELECTION.md#linux-verification-checklist),
-   then retire that plan if it passes.
-3. **Toolbar Phase 4:** run the Linux release-app matrix in
-   [Native release-app process helper](../MANUAL-TESTING.md#native-release-app-process-helper);
-   it includes the bash build and probe commands. Phase 4 stays open until
-   Windows and Linux both pass.
-4. **Startup splash:** the Linux development-launch and reduced-motion checks
-   in [Startup Splash Screen](../MANUAL-TESTING.md#startup-splash-screen).
-5. **External filesystem refresh:** the native smoke in
-   [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh).
-6. **Saved tab groups:** a native pass with
-   [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups).
-7. **Thumbnail view:** a native WebKitGTK pass of the October 12 feature
-   (Thumbs mode, lazy loading, and the footer size slider in both panes); no
-   Linux record exists yet.
-8. **Lua process access:** the Linux row of
-   [Platform evidence](../MANUAL-TESTING.md#platform-evidence).
-9. **Omarchy theme sync:** live dark/light switching, an open follow-up since
-   July (MVP2 Phase 8 in [STATUS](../STATUS.md)); confirm or close it.
-10. **Alpha UX Review:**
-    [Phase E](../PLANS/ALPHA-UX-REVIEW.md#phase-e-linux-review), then the
-    [Path Row And Manage Menu Linux checklist](../PLANS/PATH-ROW-AND-MANAGE-MENU.md#linux-verification-checklist),
-    the Linux rows of
-    [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry), and a
-    WebKitGTK pass of [Selection Tools](../PLANS/SELECTION-TOOLS.md) and
-    [Settings Search](../PLANS/SETTINGS-SEARCH.md). Include the Layout Popover
-    checks in [its acceptance checklist](../PLANS/LAYOUT-POPOVER.md#windows-manual-acceptance).
-
-Record each result in [STATUS](../STATUS.md) and in the owning plan or
-checklist.
+No Linux acceptance backlog remains from the October 6–16 Windows work; the
+October 28–30 [Linux Regression](../PLANS/LINUX-REGRESSION.md) closed it. For
+future Linux checks, restore the checkpoint above, run
+`scripts/linux-native-harness/setup.sh`, `bun run tauri build --no-bundle`,
+and `scripts/linux-native-harness/run_all.sh`, then repeat the relevant Manual
+Packet items. For Playwright, run `bun run test:e2e:install` and set
+`PLAYWRIGHT_EXECUTABLE_PATH`. Never replace the committed `*-edge-win32.png`
+baselines with Linux captures. Optional open items: Findings 6–7 (Windows
+sample paths in the Linux template preview; small default Settings window).
 
 ### Open Platform Gates
 
 | Item | Windows | Linux | macOS | Steps |
 | --- | --- | --- | --- | --- |
-| Toolbar Phase 4 release-app matrix | argv/cwd/list `capture-file` observation open; narrow, 256-item, and trace inspection open | Not run | Separate ADR-027 release gate: native helper plus VoiceOver | [Custom Application Toolbar](../MANUAL-TESTING.md#custom-application-toolbar) |
-| Marquee selection | Accepted October 6 | Pending | Not run | [Marquee Selection](../PLANS/MARQUEE-SELECTION.md) |
-| Startup splash | Development and package accepted | Package accepted; development and reduced motion open | Open | [Startup Splash Screen](../PLANS/STARTUP-SPLASH-SCREEN.md) |
-| External filesystem refresh | Native smoke open | Native smoke open | Native smoke open | [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh) |
-| Saved tab groups | Accepted October 6 | Not run | Not run | [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups) |
-| Thumbnail view | Accepted October 12 | Not run | Not run | [STATUS](../STATUS.md) |
-| Path Row And Manage Menu | Accepted October 13 | Pending | Not run | [Path Row And Manage Menu](../PLANS/PATH-ROW-AND-MANAGE-MENU.md) |
-| First-Run Defaults (window geometry, docking) | Accepted October 14 | Not run | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
-| Keyboard Basics and Go menu | Accepted October 14, including the Tree view cursor | Not run (check Hyprland `Alt+arrows`, `Ctrl+Space`) | Not run | [Keyboard Basics](../PLANS/KEYBOARD-BASICS.md) |
-| Selection Tools (R12) | Accepted October 14 | Not run | Not run | [Selection Tools](../PLANS/SELECTION-TOOLS.md) |
-| Settings Search (R13) | Accepted October 15 | Not run | Not run | [Settings Search](../PLANS/SETTINGS-SEARCH.md) |
-| Breadcrumb Navigation (R11) | Accepted October 15 | Not run (long paths, `Tab` stays in field) | Not run | [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md) |
-| Developer Toolbar (R10) | Accepted October 15 | Not run (`code` on `PATH`, detached launch) | Not run | [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) |
-| Dual-Pane Commands (R9) | Accepted October 16 | Not run (volume/free-space display and pane operations) | Not run | [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) |
-| Layout Popover (R7) | Implementation complete; manual acceptance pending | Not run | Not run | [Layout Popover](../PLANS/LAYOUT-POPOVER.md) |
+| Toolbar Phase 4 release-app matrix | argv/cwd/list `capture-file` observation open; narrow, 256-item, and trace inspection open | Release-app matrix accepted October 30 (automated 14/14) | Separate ADR-027 release gate: native helper plus VoiceOver | [Custom Application Toolbar](../MANUAL-TESTING.md#custom-application-toolbar) |
+| Marquee selection | Accepted October 6 | Accepted October 30; plan retired | Not run | [HISTORY](../HISTORY.md) (retired plan) |
+| Startup splash | Development and package accepted | Accepted October 30 (package, development launch, reduced motion) | Open | [Startup Splash Screen](../PLANS/STARTUP-SPLASH-SCREEN.md) |
+| External filesystem refresh | Closed October 30 by the owner (no separate Windows smoke) | Accepted October 30 (automated 13/13 plus manual) | Closed October 30 by the owner (not run) | [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh) |
+| Saved tab groups | Accepted October 6 | Accepted October 30 (automated 11/11; manual export/import) | Not run | [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups) |
+| Thumbnail view | Accepted October 12 | Accepted October 30 (automated 10/10; visual pass) | Not run | [STATUS](../STATUS.md) |
+| Path Row And Manage Menu | Accepted October 13 | Accepted October 30; plan retired | Not run | [HISTORY](../HISTORY.md) (retired plan) |
+| First-Run Defaults (window geometry, docking) | Accepted October 14 | Accepted October 30 (defaults automated; real-mouse geometry on Hyprland) | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
+| Keyboard Basics and Go menu | Accepted October 14, including the Tree view cursor | Accepted October 30 (automated; real `Alt+arrows` and `Ctrl+Space` with fcitx5) | Not run | [Keyboard Basics](../PLANS/KEYBOARD-BASICS.md) |
+| Selection Tools (R12) | Accepted October 14 | Accepted October 30 | Not run | [Selection Tools](../PLANS/SELECTION-TOOLS.md) |
+| Settings Search (R13) | Accepted October 15 | Accepted October 30 | Not run | [Settings Search](../PLANS/SETTINGS-SEARCH.md) |
+| Breadcrumb Navigation (R11) | Accepted October 15 | Accepted October 30 | Not run | [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md) |
+| Developer Toolbar (R10) | Accepted October 15 | Accepted October 30 (real VS Code, detached launch) | Not run | [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) |
+| Dual-Pane Commands (R9) | Accepted October 16 | Accepted October 30 | Not run | [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) |
+| Layout Popover (R7) | Accepted October 16 | Accepted October 30 | Not run | [Layout Popover](../PLANS/LAYOUT-POPOVER.md) |
 | Platform Title Bars (R14) | Accepted October 16; controls unchanged | Accepted October 16; Auto and Show/Hide behavior | Accepted October 16; overlay, traffic lights, splash, and packaged behavior | [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md) |
-| Lua process access | Open | Open | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
-| Help external-reference link | Not manually exercised | Not manually exercised | Not manually exercised | [STATUS](../STATUS.md) |
+| Lua process access | Open | Accepted October 30 (release app 21/21 after the typed-failure fix) | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
+| Help external-reference link | Not manually exercised | Accepted October 30 | Not manually exercised | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |
 | Context-menu providers | Accepted | GIO and KDE accepted August 31 | macOS Services unimplemented | [Action Providers](../PLANS/ACTION-PROVIDERS.md) |
-| Omarchy theme sync | — | Live dark/light switching open since July | — | [STATUS](../STATUS.md) |
+| Omarchy theme sync | — | Accepted October 30 (fixed for current Omarchy; automated and Omarchy-menu switching) | — | [STATUS](../STATUS.md) |
 
 The Windows large-folder issue also remains open: on September 29 a restored
 Temp tab with 10,553 entries stayed in Loading, and causality is unknown. Use

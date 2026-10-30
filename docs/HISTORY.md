@@ -48,6 +48,18 @@ testing, intended to remain accurate as those surfaces evolve.
   results are in `STATUS.md`, and `MANUAL-TESTING.md` keeps the reusable
   checklist. Future Tab Groups enhancements need a new scoped plan.
 
+## Retired On October 30, 2026
+
+- The completed Marquee Selection plan. Windows was accepted October 6 and
+  Linux on October 30 (an automated WebKitGTK pass plus the owner's manual
+  drag-out check). The lasting behavior lives in `USER-MANUAL.md` and the
+  `file-operations` E2E specs. Results are in `STATUS.md` and
+  `PLANS/LINUX-REGRESSION.md`.
+- The completed Path Row And Manage Menu plan (Alpha UX R5 + R21). Windows
+  was accepted October 13 and Linux on October 30. The adopted designs remain
+  in `PLANS/ALPHA-UX-REVIEW.md`, the behavior lives in `USER-MANUAL.md` and
+  `tests/e2e/path-row-manage-menu.spec.ts`, and results are in `STATUS.md`.
+
 To recover a retired document, inspect the relevant commit through the version
 control history. Do not restore it to the active docs tree unless it becomes a
 maintained source of truth again.

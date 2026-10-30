@@ -380,6 +380,21 @@ export function buildExplorerTree({
   };
 }
 
+/**
+ * True when `path` is a sidebar root itself or lies beneath one. Unlike the
+ * strict `isAncestorPath`, an exact root (for example `/` or `C:\`) counts.
+ */
+export function isWithinSidebarRoot(rootPath: string, path: string): boolean {
+  const normalize = (value: string) =>
+    value.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = normalize(rootPath);
+  const target = normalize(path);
+  const samePath = /^[a-z]:/i.test(root)
+    ? root.toLowerCase() === target.toLowerCase()
+    : root === target;
+  return samePath || isAncestorPath(rootPath, path);
+}
+
 export function findExplorerNodeByPath(
   root: TreeNode<ExplorerNodeData>,
   path: string,

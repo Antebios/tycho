@@ -5,6 +5,11 @@
 > remain open as of August 31, 2026.
 > This is a focused desktop-shell startup improvement. It does not alter MVP3
 > plugin scope, file-management behavior, or release-version metadata.
+>
+> **Linux (October 28, 2026):** Linux event order (splash first, closes
+> once, main window 27 ms later) and reduced motion automated; the
+> development-launch visual check remains in the Manual Packet. See [Linux
+> Regression](LINUX-REGRESSION.md).
 
 ## Goal
 

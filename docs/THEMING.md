@@ -163,12 +163,20 @@ In web and test mode, native adapters report as unavailable and Tycho retains th
 
 ## Omarchy Adapter
 
-The Linux Rust adapter reads fixed Omarchy paths:
+The Linux Rust adapter reads the active Omarchy theme from the first existing
+directory of `$XDG_STATE_HOME/omarchy/current` (normally
+`~/.local/state/omarchy/current`, used by current Omarchy releases) and the
+legacy `~/.config/omarchy/current`:
 
-- `~/.config/omarchy/current/theme.name`
-- `~/.config/omarchy/current/theme/colors.toml`
+- `<current>/theme.name`
+- `<current>/theme/colors.toml`
 
-It parses `accent`, `cursor`, `foreground`, `background`, selection colors, and ANSI `color0` through `color15`. Background, foreground, and selection map directly. Accent drives primary and focus states. ANSI red, green, yellow, purple, and cyan drive semantic status colors. Panel, border, hover, selected, and muted-text values are derived through bounded RGB blending based on the palette's light/dark classification.
+It accepts both Omarchy `colors.toml` schemas. Current releases use named
+colors (`accent`, `selection`, `muted`, `background`, `foreground`,
+`light_foreground`, `bright_foreground`, `red` … `magenta`, and `bright_*`),
+which are mapped onto the legacy fields. The legacy schema parses `accent`,
+`cursor`, `foreground`, `background`, selection colors, and ANSI `color0`
+through `color15`. Background, foreground, and selection map directly. Accent drives primary and focus states. ANSI red, green, yellow, purple, and cyan drive semantic status colors. Panel, border, hover, selected, and muted-text values are derived through bounded RGB blending based on the palette's light/dark classification.
 
 A focused filesystem watcher observes atomic active-theme swaps, debounces duplicate events, re-reads the complete palette after a change settles, and stops at application shutdown. If native watching is unreliable, startup detection and explicit refresh remain available.
 

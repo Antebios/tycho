@@ -15,7 +15,6 @@ import {
   TreeNodeRenderer,
   TreeView,
   type TreeNode,
-  isAncestorPath,
 } from "@tycho/solid-tree";
 import {
   explorerStore,
@@ -44,6 +43,7 @@ import {
   describeCapacity,
   findDeepestLoadedExplorerAncestor,
   findExplorerNodeByPath,
+  isWithinSidebarRoot,
   mapDirTreeDtoToTreeNode,
   mapLibraryMembersToTreeNodes,
   needsLazyChildrenLoad,
@@ -279,7 +279,7 @@ export function FileTreeView(): JSX.Element {
         selectedPath &&
         selectedPath !== VIRTUAL_TRASH_PATH &&
         home &&
-        !knownRoots.some((item) => isAncestorPath(item.path, selectedPath))
+        !knownRoots.some((item) => isWithinSidebarRoot(item.path, selectedPath))
       ) {
         toastStore.show({
           variant: "info",

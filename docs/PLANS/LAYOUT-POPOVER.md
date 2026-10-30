@@ -1,7 +1,11 @@
 # Layout Popover
 
-> **Workstream status:** WINDOWS ACCEPTED (October 16, 2026) — Linux
-> validation pending
+> **Workstream status:** COMPLETE — accepted on Windows and Linux (Linux
+> October 30, 2026)
+>
+> **Linux (October 28–30, 2026):** automated harness pass plus the owner's
+> manual checks on Omarchy/Hyprland. See [Linux
+> Regression](LINUX-REGRESSION.md).
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R7 (finding F3), with Open Questions 1 and 3 resolved. Sixth P1 group.

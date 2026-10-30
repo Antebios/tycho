@@ -1,5 +1,35 @@
 # Tycho Status
 
+- Linux Regression (October 28, 2026; Omarchy/Hyprland 0.56.2, WebKitGTK
+  2.54.1): the automated and unattended native phases of the
+  [Linux Regression](PLANS/LINUX-REGRESSION.md) work effort are complete;
+  the owner's manual packet remains. Rust 284/284, solid-tree 149/149,
+  Vitest 833/833 (only the known Lua store suites fail at import),
+  TypeScript, production build, and Playwright on Chromium 251/255 (only
+  the four Edge/win32 visual baselines differ) pass. A new optional
+  [Linux Native Harness](../scripts/linux-native-harness/README.md) drives
+  the release binary on WebKitGTK through `tauri-driver`. It recorded
+  automated Linux passes for marquee selection, external filesystem
+  refresh, saved tab groups (including a real restart), thumbnails, Alpha
+  UX P0 and P1, the toolbar Phase 4 release-app matrix, Lua process access,
+  splash event order and reduced motion, and Omarchy live switching. Four
+  defects were found and fixed with tests:
+  - a fresh Linux profile bounced from `/` to Home with a "no longer
+    available" toast;
+  - the path row disappeared at `/`;
+  - a Lua `ProcessRun` with a missing executable or invalid cwd revoked the
+    provider instead of returning a typed failure;
+  - Omarchy sync did not work with Omarchy's new `$XDG_STATE_HOME` location
+    and named-color `colors.toml` schema.
+
+  On October 30 all nine owner manual packet items passed, including Hyprland
+  window geometry with a real mouse. The automated geometry failure
+  (Finding 5) was a harness artifact. **The Linux regression is closed:**
+  every Alpha UX P0/P1 group, marquee selection, saved tab groups,
+  thumbnails, external refresh, splash, toolbar Phase 4, and Lua process
+  access are accepted on Linux. The Marquee Selection and Path Row And
+  Manage Menu plans were retired.
+
 - Platform Title Bars (October 16, 2026; accepted): Alpha UX R14 is
   implemented. Linux reports Hyprland/Sway compositor state from Rust and
   provides a persisted **Settings → Main Toolbar → Window controls**
@@ -148,7 +178,7 @@
 - Alpha UX P0 adoption and Path Row And Manage Menu (October 13, 2026;
   Windows): the owner adopted every P0 recommendation of the
   [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md), split into four group plans.
-  The first group, [Path Row And Manage Menu](PLANS/PATH-ROW-AND-MANAGE-MENU.md)
+  The first group, Path Row And Manage Menu (plan retired October 30, 2026)
   (R5 + R21), is implemented: the text **Copy Path**/**Edit Path** buttons and
   their setting are gone; `Ctrl+L` now works in the secondary pane too; the
   path row has a Copy Path/Copy as Name/Edit Path context menu and a
@@ -194,7 +224,7 @@
   full Edge suite (one unrelated timing flake) pass on Windows, and a
   user-observed manual pass in the Windows desktop build succeeded. **Linux
   verification is pending** — see
-  [Marquee Selection](PLANS/MARQUEE-SELECTION.md).
+  Marquee Selection (plan retired October 30, 2026).
 
 - In-app Help Phases 1A through 2 (September 24, 2026): **Help → User Manual**
   opens the publishable `docs/USER-MANUAL.md` source as a searchable,

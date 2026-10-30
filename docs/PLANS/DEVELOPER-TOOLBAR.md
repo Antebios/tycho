@@ -1,7 +1,11 @@
 # Developer Toolbar
 
-> **Workstream status:** DONE ON WINDOWS (accepted October 15, 2026);
-> Linux pass pending
+> **Workstream status:** COMPLETE — accepted on Windows and Linux (Linux
+> October 30, 2026)
+>
+> **Linux (October 28–30, 2026):** automated harness pass plus the owner's
+> manual checks on Omarchy/Hyprland. See [Linux
+> Regression](LINUX-REGRESSION.md).
 >
 > October 15, 2026: the contained ADR-027 runner would close a GUI editor at
 > its timeout, so the owner chose an ADR-027 **Detached Launch Amendment**

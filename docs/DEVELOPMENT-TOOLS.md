@@ -229,6 +229,13 @@ The matrix below defines default package decisions by category.
 | Type checking | `typescript` strict mode | strict helper tooling | disabling strict checks |
 | Testing | add lightweight test stack when introduced (Vitest + focused component tests) | Playwright for E2E slices | broad test framework sprawl without adoption plan |
 
+Optional Linux native acceptance tooling lives in
+[scripts/linux-native-harness](../scripts/linux-native-harness/README.md).
+It drives the release binary on WebKitGTK through `tauri-driver` and Selenium
+in a `/tmp` virtual environment, under `xvfb-run`. It is local-only, adds no
+package-manifest dependency, and is not part of CI. It records evidence for
+manual-testing gates; it does not replace Vitest or Playwright.
+
 ## Notes On Introductions
 
 - If a package appears in `Allowed`, document the rationale in the PR and update this file if it becomes a repeated standard.

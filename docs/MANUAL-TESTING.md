@@ -79,6 +79,13 @@ that are not backed up.
 - [ ] Save/load, export/import, and restart the active profile. Confirm groups
       and ellipsis visibility persist, while recently closed history does not.
 
+**Linux automated evidence (October 28, 2026):** On Omarchy/Hyprland with
+WebKitGTK 2.54.1, the release binary passed 11/11 harness checks: save, open
+into an unsplit Secondary, presentation restore, Add ×2, Replace with
+`Ctrl+Shift+T`, Settings listing, hidden Tab actions, and a real restart. See
+[Linux Regression](PLANS/LINUX-REGRESSION.md). The owner's manual export/import
+check passed October 30, and Linux is accepted.
+
 ## Startup Splash Screen
 
 This check opens visible native windows. Announce it before launching the app
@@ -108,6 +115,14 @@ passed on Omarchy/Hyprland 0.56.2 at 1.6 display scale: compositor event order
 and monitor video captured the painted splash, its close, and the mapped,
 focused main window. Linux reduced motion and macOS remain open.
 
+**Linux automated evidence (October 28, 2026):** A release launch on Hyprland
+0.56.2 mapped the splash first, closed it exactly once, and mapped the main
+window 27 ms later. WebKitGTK reported `prefers-reduced-motion: reduce` with
+`gtk-enable-animations=0`, and the splash then ran no animation and kept a
+visible static indicator. On October 30, the owner's visual `tauri dev`
+launch and reduced-motion check passed, so Linux is accepted; see
+[Linux Regression](PLANS/LINUX-REGRESSION.md).
+
 ## Main Window Geometry
 
 This check opens visible native windows. Use a packaged or `tauri dev` build.
@@ -126,6 +141,13 @@ app config directory.
       shell process starts until the Terminal is first shown (`` Ctrl+` ``).
 - [ ] Linux/Hyprland: tiled windows ignore geometry without errors; floating
       windows restore their size.
+
+**Linux automated evidence (October 28, 2026):** On Hyprland, the first run is
+1280×800 and centered. The fresh-profile defaults pass, and a tiled launch
+runs without errors. IPC-driven resizes on a silent workspace were not
+restored, but the owner's real-mouse check on October 30 passed: the minimum
+size held, floating size was restored, and tiled windows showed no errors.
+See Finding 5 in [Linux Regression](PLANS/LINUX-REGRESSION.md).
 
 ## Platform Title Bars
 
@@ -244,34 +266,43 @@ layout and split view.
 Use a disposable physical directory. Keep it visible in a file lister and open
 a Tycho terminal in that directory.
 
-- [ ] Create a file and folder from the terminal and confirm both appear after
+- [x] Create a file and folder from the terminal and confirm both appear after
       the short debounce without pressing Refresh.
-- [ ] Rename and delete those entries from the terminal and confirm the visible
+- [x] Rename and delete those entries from the terminal and confirm the visible
       list follows each change.
-- [ ] Modify a visible file and confirm its Modified value refreshes without a
+- [x] Modify a visible file and confirm its Modified value refreshes without a
       repeating refresh/loading loop.
-- [ ] Create and delete entries from Tycho and from the terminal; confirm the
+- [x] Create and delete entries from Tycho and from the terminal; confirm the
       current list never blanks or shows the blocking Loading state while the
       background refresh completes.
-- [ ] Select one or more unaffected entries, create or delete another entry,
+- [x] Select one or more unaffected entries, create or delete another entry,
       and confirm the surviving selection does not flash or move to a
       different path after authoritative metadata and sorting arrive.
-- [ ] Navigate into another directory and confirm genuine navigation still
+- [x] Navigate into another directory and confirm genuine navigation still
       shows the blocking Loading state until the new listing arrives.
-- [ ] Repeat with two visible panes showing different directories; confirm only
+- [x] Repeat with two visible panes showing different directories; confirm only
       the affected pane reloads.
-- [ ] Show the same directory in both panes and confirm both update after one
+- [x] Show the same directory in both panes and confirm both update after one
       external change.
-- [ ] Switch the secondary pane back to single-pane mode, mutate its former
+- [x] Switch the secondary pane back to single-pane mode, mutate its former
       directory externally, and confirm the remaining pane is unchanged.
-- [ ] Confirm changes below a nested child directory do not refresh the parent
+- [x] Confirm changes below a nested child directory do not refresh the parent
       unless the parent's direct entries change.
-- [ ] Open Trash and a library and confirm they do not request native watches;
+- [x] Open Trash and a library and confirm they do not request native watches;
       use `F5` to refresh them.
-- [ ] Delete or make the displayed directory unavailable, confirm Tycho remains
+- [x] Delete or make the displayed directory unavailable, confirm Tycho remains
       responsive, and confirm manual Refresh remains available.
-- [ ] Repeat native smoke coverage on Linux, Windows, and macOS before claiming
-      cross-platform acceptance.
+- [x] Repeat native smoke coverage on Linux, Windows, and macOS before claiming
+      cross-platform acceptance. *(Linux run; Windows and macOS waived by the
+      owner on October 30, 2026.)*
+
+**Closed (October 30, 2026):** Passed on Linux and closed by the owner. The
+release binary on Omarchy/Hyprland (WebKitGTK 2.54.1) passed 13/13 harness
+checks covering the items through the nested-child check (October 28). The
+owner verified the remaining items manually on October 30, including the
+Trash/library `F5` refresh and the unavailable-directory case. The owner
+closed the workstream without separate Windows or macOS native smoke runs.
+See [Linux Regression](PLANS/LINUX-REGRESSION.md).
 
 ### 2.1 Windows Native Context Menu
 
@@ -677,6 +708,15 @@ argv/cwd through the helper's output file, not its toast.
       truncation flags, and the Lua `ProcessRun` minimal environment through
       their respective focused tests, not the toolbar toast.
 
+**Linux automated evidence (October 28, 2026):** On Omarchy/Hyprland the
+release binary passed 14/14 harness checks with the native probe at a path
+containing a space and Settings UI approval. Checked: an unapproved item
+refuses to run; Unicode canonical cwd; exact empty, spaced, quoted,
+trailing-backslash, and Unicode argv; two selected paths as separate
+arguments; a non-zero exit; 4 MiB of discarded output in 1.0 s; cancellation
+with process-group descendant termination; and a 30 s timeout with reap. The
+12 production-runner and 2 spike tests also passed. See [Linux Regression](PLANS/LINUX-REGRESSION.md).
+
 Real-Mac native helper/process-group and VoiceOver results are a separate
 **blocking MVP3 macOS release gate**. Record them on a real Mac before an MVP3
 macOS release; neither Windows nor Linux results substitute for them.
@@ -848,6 +888,9 @@ can be checked without touching source files.
 - [ ] Linux: record direct argument fidelity, canonical paths, cwd, timeout,
       cancellation, descendant containment, minimal environment, and bounded
       output using the packaged application or release-equivalent helper.
+      **Automated evidence (October 28, 2026):** the release binary on
+      Omarchy/Hyprland passed 21/21 harness checks. Missing-executable and
+      invalid-cwd results were fixed to be typed failures; see [Linux Regression](PLANS/LINUX-REGRESSION.md).
 - [ ] Windows: repeat the same matrix, including verbatim-path normalization,
       Job Object descendant containment, and packaged application behavior.
 - [ ] macOS: repeat the same matrix with spaces and Unicode paths, descendant

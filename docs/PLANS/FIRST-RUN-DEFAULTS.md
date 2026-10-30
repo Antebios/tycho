@@ -1,10 +1,15 @@
 # First-Run Defaults
 
-> **Workstream status:** WINDOWS ACCEPTED — LINUX VERIFICATION PENDING
+> **Workstream status:** COMPLETE — accepted on Windows and Linux (Linux
+> October 30, 2026)
+>
+> **Linux (October 28–30, 2026):** automated harness pass plus the owner's
+> manual checks on Omarchy/Hyprland. See [Linux
+> Regression](LINUX-REGRESSION.md).
 >
 > Adopted October 13, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md)
 > as R1, R2, and R3 (findings F1–F5). No ADR change. Implement after
-> [Path Row And Manage Menu](PATH-ROW-AND-MANAGE-MENU.md).
+> Path Row And Manage Menu (retired October 30, 2026; see Git history).
 
 ## Scope
 

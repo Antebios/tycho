@@ -1,7 +1,11 @@
 # Selection Tools
 
-> **Workstream status:** DONE ON WINDOWS (accepted October 14, 2026);
-> Linux pass pending
+> **Workstream status:** COMPLETE — accepted on Windows and Linux (Linux
+> October 30, 2026)
+>
+> **Linux (October 28–30, 2026):** automated harness pass plus the owner's
+> manual checks on Omarchy/Hyprland. See [Linux
+> Regression](LINUX-REGRESSION.md).
 >
 > Adopted October 14, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md) as
 > R12; completes the [MVP2 §1](../MVP2/README.md) selection leftovers. First

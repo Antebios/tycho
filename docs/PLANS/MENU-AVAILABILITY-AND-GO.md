@@ -1,6 +1,11 @@
 # Menu Availability And Go
 
-> **Workstream status:** WINDOWS ACCEPTED — LINUX VERIFICATION PENDING
+> **Workstream status:** COMPLETE — accepted on Windows and Linux (Linux
+> October 30, 2026)
+>
+> **Linux (October 28–30, 2026):** automated harness pass plus the owner's
+> manual checks on Omarchy/Hyprland. See [Linux
+> Regression](LINUX-REGRESSION.md).
 >
 > Adopted October 13, 2026 from the [Alpha UX Review](ALPHA-UX-REVIEW.md)
 > as R4 (finding F6). Aligns the code with

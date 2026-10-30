@@ -138,6 +138,61 @@ struct OmarchyPalette {
     color15: String,
 }
 
+/// The named-color `colors.toml` schema used by current Omarchy releases
+/// (`mode`, `selection`, `red`, `bright_red`, ...). Unlisted keys are ignored.
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct OmarchyNamedPalette {
+    accent: String,
+    selection: String,
+    muted: String,
+    background: String,
+    foreground: String,
+    light_foreground: String,
+    bright_foreground: String,
+    red: String,
+    yellow: String,
+    green: String,
+    cyan: String,
+    blue: String,
+    magenta: String,
+    bright_red: String,
+    bright_yellow: String,
+    bright_green: String,
+    bright_cyan: String,
+    bright_blue: String,
+    bright_magenta: String,
+}
+
+impl From<OmarchyNamedPalette> for OmarchyPalette {
+    fn from(named: OmarchyNamedPalette) -> Self {
+        Self {
+            accent: named.accent,
+            cursor: named.foreground.clone(),
+            selection_foreground: named.foreground.clone(),
+            selection_background: named.selection,
+            color0: named.muted,
+            color1: named.red,
+            color2: named.green,
+            color3: named.yellow,
+            color4: named.blue,
+            color5: named.magenta,
+            color6: named.cyan,
+            color7: named.foreground.clone(),
+            color8: named.light_foreground,
+            color9: named.bright_red,
+            color10: named.bright_green,
+            color11: named.bright_yellow,
+            color12: named.bright_blue,
+            color13: named.bright_magenta,
+            color14: named.bright_cyan,
+            color15: named.bright_foreground,
+            foreground: named.foreground,
+            background: named.background,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct PlatformThemeWatcherState {
     watcher: Mutex<Option<RecommendedWatcher>>,
@@ -146,9 +201,19 @@ pub struct PlatformThemeWatcherState {
 
 #[allow(dead_code)]
 fn omarchy_current_dir() -> Result<PathBuf, String> {
-    dirs::config_dir()
-        .map(|path| path.join("omarchy").join("current"))
-        .ok_or_else(|| "The user configuration directory is unavailable.".to_string())
+    let candidates = [
+        dirs::state_dir().map(|path| path.join("omarchy").join("current")),
+        dirs::config_dir().map(|path| path.join("omarchy").join("current")),
+    ];
+    select_omarchy_current_dir(candidates.into_iter().flatten())
+        .ok_or_else(|| "The Omarchy current theme directory is unavailable.".to_string())
+}
+
+/// Omarchy keeps the active theme in `$XDG_STATE_HOME/omarchy/current`; releases before the
+/// state-directory move used `~/.config/omarchy/current`. The first existing directory wins.
+#[allow(dead_code)]
+fn select_omarchy_current_dir(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    candidates.into_iter().find(|path| path.is_dir())
 }
 
 fn normalize_hex(value: &str, field: &str) -> Result<String, String> {
@@ -204,8 +269,12 @@ fn luminance(value: &str) -> f64 {
 
 #[allow(dead_code)]
 fn parse_omarchy_palette(content: &str) -> Result<OmarchyPalette, String> {
-    let palette: OmarchyPalette =
-        toml::from_str(content).map_err(|error| format!("Invalid Omarchy colors.toml: {error}"))?;
+    let palette: OmarchyPalette = match toml::from_str::<OmarchyPalette>(content) {
+        Ok(palette) => palette,
+        Err(_) => toml::from_str::<OmarchyNamedPalette>(content)
+            .map(OmarchyPalette::from)
+            .map_err(|error| format!("Invalid Omarchy colors.toml: {error}"))?,
+    };
     for (field, value) in [
         ("accent", palette.accent.as_str()),
         ("cursor", palette.cursor.as_str()),
@@ -720,6 +789,26 @@ color15 = "#ffffff"
 "##;
 
     #[test]
+    fn prefers_the_state_directory_and_falls_back_to_the_legacy_config_path() {
+        let root = std::env::temp_dir().join(format!("tycho-omarchy-dirs-{}", std::process::id()));
+        let state = root.join("state").join("omarchy").join("current");
+        let legacy = root.join("config").join("omarchy").join("current");
+        fs::create_dir_all(&legacy).expect("legacy directory should be created");
+
+        assert_eq!(
+            select_omarchy_current_dir([state.clone(), legacy.clone()]),
+            Some(legacy.clone())
+        );
+        fs::create_dir_all(&state).expect("state directory should be created");
+        assert_eq!(
+            select_omarchy_current_dir([state.clone(), legacy.clone()]),
+            Some(state)
+        );
+        fs::remove_dir_all(&root).expect("test directories should be removed");
+        assert_eq!(select_omarchy_current_dir([legacy]), None);
+    }
+
+    #[test]
     fn parses_and_maps_matte_black_palette() {
         let palette = parse_omarchy_palette(MATTE_BLACK).expect("palette should parse");
         let (appearance, colors) = map_omarchy_palette(&palette).expect("palette should map");
@@ -734,6 +823,47 @@ color15 = "#ffffff"
         assert!(parse_omarchy_palette("accent = '#fff'").is_err());
         let invalid = MATTE_BLACK.replace("#e68e0d", "orange");
         assert!(parse_omarchy_palette(&invalid).is_err());
+    }
+
+    #[test]
+    fn parses_the_named_color_schema_from_current_omarchy() {
+        let named = r##"
+mode = "dark"
+accent = "#e68e0d"
+selection = "#2a2a2a"
+muted = "#333333"
+background = "#121212"
+dark_background = "#0d0d0d"
+foreground = "#bebebe"
+light_foreground = "#8a8a8d"
+bright_foreground = "#bebebe"
+red = "#D35F5F"
+yellow = "#b91c1c"
+orange = "#c63d3d"
+green = "#FFC107"
+cyan = "#bebebe"
+blue = "#e68e0d"
+magenta = "#D35F5F"
+bright_red = "#B91C1C"
+bright_yellow = "#b90a0a"
+bright_green = "#FFC107"
+bright_cyan = "#eaeaea"
+bright_blue = "#f59e0b"
+bright_magenta = "#B91C1C"
+"##;
+        let palette = parse_omarchy_palette(named).expect("named palette should parse");
+        assert_eq!(palette.selection_background, "#2a2a2a");
+        assert_eq!(palette.color0, "#333333");
+        assert_eq!(palette.color3, "#b91c1c");
+        assert_eq!(palette.color12, "#f59e0b");
+        assert_eq!(map_omarchy_palette(&palette).unwrap().0, "dark");
+
+        let light = named
+            .replace("background = \"#121212\"", "background = \"#eff1f5\"")
+            .replace("foreground = \"#bebebe\"", "foreground = \"#4c4f69\"");
+        let palette = parse_omarchy_palette(&light).expect("light palette should parse");
+        assert_eq!(map_omarchy_palette(&palette).unwrap().0, "light");
+        assert!(parse_omarchy_palette("mode = \"dark\"").is_err());
     }
 
     #[test]

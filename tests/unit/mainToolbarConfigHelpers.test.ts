@@ -6,6 +6,7 @@ import {
   isValidMainToolbarConfig,
   moveMainToolbarItem,
   normalizeMainToolbarConfig,
+  previewMainToolbarTemplate,
   removeMainToolbarItem,
   updateMainToolbarItem,
   validateMainToolbarConfig,
@@ -343,5 +344,27 @@ describe("mainToolbarConfigHelpers", () => {
       ]),
     );
     expect(addMainToolbarItem(initial, null, invalidItem)).toBe(initial);
+  });
+});
+
+describe("previewMainToolbarTemplate", () => {
+  it("uses POSIX sample paths on Linux and macOS", () => {
+    expect(previewMainToolbarTemplate("${selectedPaths}", "linux")).toBe(
+      "/home/user/workspace/example.txt, /home/user/workspace/notes.md",
+    );
+    expect(previewMainToolbarTemplate("${activePath}", "linux")).toBe("/home/user/workspace");
+    expect(previewMainToolbarTemplate("${targetPath}", "macos")).toBe("/Volumes/Target");
+    expect(previewMainToolbarTemplate("${selectedPath}", "macos")).toBe(
+      "/Users/user/Workspace/example.txt",
+    );
+  });
+
+  it("keeps Windows sample paths and escaped templates on Windows", () => {
+    expect(previewMainToolbarTemplate("${selectedPath}", "windows")).toBe(
+      "C:\\Workspace\\example.txt",
+    );
+    expect(previewMainToolbarTemplate("$${activePath} ${unknown}", "linux")).toBe(
+      "${activePath} ${unknown}",
+    );
   });
 });

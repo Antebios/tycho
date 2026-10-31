@@ -47,6 +47,7 @@ Override the binary with `TYCHO_APP`.
 | `t10_hyprland.py` | Splash event order and window geometry on a silent Hyprland special workspace |
 | `t11_reduced_motion.py` | WebKitGTK reduced motion and the splash (`REDUCED=1`) |
 | `t12_omarchy_live.py` | Omarchy live dark/light switching in an isolated `XDG_STATE_HOME` |
+| `t13_settings_toolbar_editor.py` | Settings default size, Linux template-preview paths, Main Toolbar editor overflow |
 
 ## Notes
 

@@ -28,7 +28,10 @@
   every Alpha UX P0/P1 group, marquee selection, saved tab groups,
   thumbnails, external refresh, splash, toolbar Phase 4, and Lua process
   access are accepted on Linux. The Marquee Selection and Path Row And
-  Manage Menu plans were retired.
+  Manage Menu plans were retired. Follow-up fixes the same day: the Main
+  Toolbar template preview now uses the current platform's sample paths, and
+  the Settings window's default size scales with the main window, while the
+  Main Toolbar editor no longer overflows horizontally.
 
 - Platform Title Bars (October 16, 2026; accepted): Alpha UX R14 is
   implemented. Linux reports Hyprland/Sway compositor state from Rust and

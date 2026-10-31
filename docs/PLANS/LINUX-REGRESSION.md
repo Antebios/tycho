@@ -2,7 +2,7 @@
 
 > **Workstream status:** COMPLETE (October 30, 2026). Automated phases ran
 > October 28; the owner's Manual Packet (items 1–9) passed October 30.
-> Findings 6 and 7 remain optional, cosmetic owner decisions.
+> Findings 6 and 7 were fixed October 30.
 >
 > Started October 28, 2026 on Omarchy/Hyprland. Source list:
 > [Next Linux Session](../HANDOFF/SESSION-RESUME.md#next-linux-session) and the
@@ -132,14 +132,28 @@ Final results are against the release build that includes Findings 1–4.
    no errors. The automated failure does not reproduce in real use, and no
    code change is needed. `t10_hyprland.py` keeps the IPC-driven geometry
    assertions as a known false negative.
-6. **Not fixed (cosmetic) — Windows sample paths in the Linux template
-   preview.** The executable editor's Template preview renders
-   `C:\Workspace\example.txt` and `cwd: C:\Workspace` on Linux (the sample
-   context in `mainToolbarConfigHelpers.ts`). Evidence: `t08-approve-ui.png`.
-7. **Observation — small default Settings window.** At a 2048×1280 main
-   window under Xvfb, the fresh Settings dialog opened at about 625×450, and a
-   horizontal scrollbar overlapped **Apply and Approve Executable**. Recheck on
-   the real display.
+6. **Fixed (October 30) — Windows sample paths in the Linux template
+   preview.** The executable editor's Template preview rendered
+   `C:\Workspace\example.txt` and `cwd: C:\Workspace` on every platform.
+   `previewMainToolbarTemplate` now takes the current toolbar platform and
+   uses `/home/user/workspace` on Linux, `/Users/user/Workspace` on macOS,
+   and the existing `C:\Workspace` samples on Windows
+   ([mainToolbarConfigHelpers.ts](../../src/mainview/utils/mainToolbarConfigHelpers.ts),
+   [MainToolbarActionEditor.tsx](../../src/mainview/components/MainToolbarActionEditor.tsx);
+   two new unit tests).
+7. **Fixed (October 30) — small default Settings window and toolbar editor
+   overflow.** The dialog defaulted to a fixed 640×460, and the Main Toolbar
+   editor's two-column layout responded only to the whole dialog's width. As
+   a result, a horizontal scrollbar overlapped **Apply and Approve
+   Executable** whenever the content pane was narrower than its columns. The
+   default is now `clamp(640px, 62vw, 1080px)` × `clamp(460px, 72vh, 860px)`;
+   a size set by resizing still overrides it. The editor collapses on the
+   content pane's own width (named `settings-content` container). The
+   existing Settings container rules now name the `settings-dialog` container,
+   so their behavior is unchanged
+   ([App.css](../../src/App.css)). Verified on WebKitGTK by `t13` (5/5:
+   1080×860 at a 2048×1280 window, Linux preview paths, and no overflow at the
+   default, 680 px, and 560 px widths) and by the full Chromium E2E suite.
 8. **Observation — fcitx5 may own `Ctrl+Space`.** fcitx5 runs with default
    settings, whose *Trigger Input Method* key is `Ctrl+Space`. GTK does not use
    an IM module here (`GTK_IM_MODULE` unset), but the Wayland input-method path
@@ -215,4 +229,4 @@ Record each result in this ledger, [STATUS](../STATUS.md), and the owning plan.
    `bun run tauri build --no-bundle`.
 3. The effort is complete. To re-verify Linux after future changes, re-run
    `scripts/linux-native-harness/run_all.sh` and repeat the Manual Packet.
-4. Findings 6–7 are optional owner decisions; Finding 5 is closed.
+4. All findings are closed.

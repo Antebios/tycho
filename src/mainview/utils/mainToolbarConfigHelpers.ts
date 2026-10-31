@@ -432,10 +432,25 @@ export function validateMainToolbarConfig(config: MainToolbarConfig): MainToolba
   return issues;
 }
 
-export function previewMainToolbarTemplate(source: string): string {
+export type MainToolbarPreviewPlatform = "windows" | "linux" | "macos";
+
+const PREVIEW_PATHS: Record<MainToolbarPreviewPlatform, { workspace: string; target: string; separator: string }> = {
+  windows: { workspace: "C:\\Workspace", target: "D:\\Target", separator: "\\" },
+  linux: { workspace: "/home/user/workspace", target: "/mnt/target", separator: "/" },
+  macos: { workspace: "/Users/user/Workspace", target: "/Volumes/Target", separator: "/" },
+};
+
+/** Expands template variables with sample values that use the given platform's path style. */
+export function previewMainToolbarTemplate(
+  source: string,
+  platform: MainToolbarPreviewPlatform = "windows",
+): string {
+  const { workspace, target, separator } = PREVIEW_PATHS[platform];
+  const example = `${workspace}${separator}example.txt`;
+  const notes = `${workspace}${separator}notes.md`;
   const samples: Record<string, string> = {
-    activePath: "C:\\Workspace", sourcePath: "C:\\Workspace", targetPath: "D:\\Target",
-    selectedPath: "C:\\Workspace\\example.txt", selectedPaths: "C:\\Workspace\\example.txt, C:\\Workspace\\notes.md",
+    activePath: workspace, sourcePath: workspace, targetPath: target,
+    selectedPath: example, selectedPaths: `${example}, ${notes}`,
     selectedName: "example.txt", selectedNames: "example.txt, notes.md", selectionCount: "2",
     workspaceName: "Current workspace", modifierKeys: "Ctrl, Shift",
   };

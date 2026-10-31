@@ -9,6 +9,7 @@ import {
   type MainToolbarButtonItem,
 } from "../utils/mainToolbarConfigHelpers";
 import { isTauriRuntime } from "../utils/tauri";
+import { currentToolbarPlatform } from "../utils/toolbarExecutableActions";
 import { insertLuaSnippet } from "../utils/luaEditorHelpers";
 import { ProductIcon } from "./ProductIcon";
 import { Select } from "./Select";
@@ -235,8 +236,8 @@ export function MainToolbarActionEditor(props: {
             </div>
             <div class="settings-toolbar-preview">
               <strong>Template preview</strong>
-              <For each={action().arguments}>{(argument) => <code>{previewMainToolbarTemplate(argument)}</code>}</For>
-              <Show when={action().workingDirectory}>{(cwd) => <code>cwd: {previewMainToolbarTemplate(cwd())}</code>}</Show>
+              <For each={action().arguments}>{(argument) => <code>{previewMainToolbarTemplate(argument, currentToolbarPlatform())}</code>}</For>
+              <Show when={action().workingDirectory}>{(cwd) => <code>cwd: {previewMainToolbarTemplate(cwd(), currentToolbarPlatform())}</code>}</Show>
             </div>
           </>
         )}

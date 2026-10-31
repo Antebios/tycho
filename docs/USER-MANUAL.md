@@ -805,7 +805,8 @@ and remove buttons, menus, and separators; edit labels; and choose a product
 icon from a searchable, theme-aware picker. It can also configure Tycho-command,
 executable, or plugin-command targets. Executable
 arguments and working directories support the displayed template variables and
-are previewed without running the program. Item edits remain drafts until
+are previewed without running the program, using sample paths in the current
+platform's style. Item edits remain drafts until
 **Apply Item Changes** succeeds. The same page exports/imports schema-v1 JSON
 and resets the toolbar. Configured menus render as keyboard-accessible nested
 dropdowns, separators divide related actions, and later items move into a

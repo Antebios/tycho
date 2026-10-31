@@ -93,8 +93,8 @@ future Linux checks, restore the checkpoint above, run
 and `scripts/linux-native-harness/run_all.sh`, then repeat the relevant Manual
 Packet items. For Playwright, run `bun run test:e2e:install` and set
 `PLAYWRIGHT_EXECUTABLE_PATH`. Never replace the committed `*-edge-win32.png`
-baselines with Linux captures. Optional open items: Findings 6–7 (Windows
-sample paths in the Linux template preview; small default Settings window).
+baselines with Linux captures. Findings 6–7 (Windows sample paths in the
+Linux template preview; small default Settings window) were fixed October 30.
 
 ### Open Platform Gates
 

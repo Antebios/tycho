@@ -1,15 +1,11 @@
 # Cross-Platform Startup Splash Screen
 
-> **Workstream status:** Implementation plus Windows and packaged Linux native
-> acceptance are complete; macOS and Linux development/reduced-motion checks
-> remain open as of August 31, 2026.
-> This is a focused desktop-shell startup improvement. It does not alter MVP3
-> plugin scope, file-management behavior, or release-version metadata.
->
-> **Linux (October 28, 2026):** Linux event order (splash first, closes
-> once, main window 27 ms later) and reduced motion automated; the
-> development-launch visual check remains in the Manual Packet. See [Linux
-> Regression](LINUX-REGRESSION.md).
+> **Workstream status:** Implementation is complete and accepted on Windows
+> (August 18–25, 2026) and Linux. Linux packaged acceptance came August 31;
+> the development launch and reduced motion followed October 30. **Only
+> macOS remains open.** This is a focused desktop-shell startup improvement.
+> It does not alter MVP3 plugin scope, file-management behavior, or
+> release-version metadata.
 
 ## Goal
 

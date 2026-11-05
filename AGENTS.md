@@ -1,6 +1,6 @@
 # Tycho Agent Entry
 
-> **Session briefing — last reviewed October 14, 2026.** Inspect `git status`
+> **Session briefing — last reviewed October 31, 2026.** Inspect `git status`
 > and preserve the existing working tree before editing or restoring docs.
 > This file is a concise entry point, not a competing source of truth; confirm
 > current details in [docs/STATUS.md](docs/STATUS.md) and
@@ -27,47 +27,36 @@ privileged APIs before their Rust-owned boundaries exist.
 
 ## Work Completed Recently
 
-- **October 28, 2026 (Linux, Omarchy/Hyprland) — Linux regression:** the
-  automated and unattended native phases of
-  [Linux Regression](docs/PLANS/LINUX-REGRESSION.md) are done. Four Linux
-  defects were fixed with tests:
+- **October 28–31, 2026 (Linux, Omarchy/Hyprland) — Linux regression closed:**
+  every Windows-accepted item from October 6–16 is now accepted on Linux:
+  - Alpha UX P0 (R1–R6, R21) and P1 (R7–R14);
+  - marquee selection;
+  - saved tab groups;
+  - the Thumbnail view;
+  - external filesystem refresh;
+  - the startup splash;
+  - toolbar Phase 4 release-app evidence;
+  - Lua process access.
+
+  Six Linux findings were fixed with tests:
   - the `/` root toast;
   - the missing path row at `/`;
   - Lua `ProcessRun` typed failures;
-  - Omarchy's new theme location and color schema.
+  - Omarchy's new theme location and color schema;
+  - template-preview sample paths;
+  - the Settings default size and toolbar-editor overflow.
 
-  All nine owner manual items passed October 30, which closes the effort;
-  the Marquee Selection and Path Row plans were retired. The [Linux Native Harness](scripts/linux-native-harness/README.md)
-  re-runs the automation.
-
-- **Latest sessions (October 13–14, 2026; Windows) — Alpha UX P0 done on
-  Windows:** every P0 recommendation of the
-  [Alpha UX Review](docs/PLANS/ALPHA-UX-REVIEW.md) is implemented and passed
-  the owner's Windows manual testing: Path Row And Manage Menu, First-Run
-  Defaults (window geometry, VS Code docking, Git hidden), Keyboard Basics
-  (including the Tree view cursor), and Menu Availability And Go. Only Linux
-  verification remains.
-- **October 14, 2026 (Windows) — Alpha UX P1 started:** R7–R14 adopted
-  with one plan per group under `docs/PLANS/`. The first,
-  [Selection Tools](docs/PLANS/SELECTION-TOOLS.md) (R12), is done on
-  Windows, and [Settings Search](docs/PLANS/SETTINGS-SEARCH.md) (R13) was
-  accepted on Windows October 15; the latest validation is all 231 Edge E2E
-  tests.
-- **October 16, 2026 (Windows) — R7 Layout Popover implementation started:**
-  ADR-023 is amended; the workspace toolbar row is hidden for fresh profiles,
-  its controls are reachable from Layout and View, the main toolbar has a
-  Single/Vertical/Horizontal split control and optional title-bar placement,
-  and `Ctrl+Alt+B` toggles Secondary. Typecheck, production build, and all 248
-  Edge E2E tests pass; all 810 runnable unit tests pass (the two known Lua
-  store suites still fail before running tests). Windows manual acceptance
-  and Linux verification remain.
-- **October 12, 2026 (Windows) — Alpha UX Review:** a design-only review of
-  the shell and File Lister with ranked recommendations and a static render
-  series.
-- **October 6–12, 2026 (Windows):** marquee selection versus file drag
-  (Windows accepted, Linux pending), saved tab groups acceptance, and the
-  Thumbnail view mode. Their Linux and macOS passes are listed in the session
-  resume guide's open platform gates.
+  The completed group plans were retired on October 30–31 (see
+  [docs/HISTORY.md](docs/HISTORY.md)). The
+  [Linux Native Harness](scripts/linux-native-harness/README.md) re-runs the
+  automation.
+- **October 12–16, 2026 (Windows) — Alpha UX Review:** a design-only review
+  produced ranked recommendations and a static render series. The owner
+  adopted P0 and P1, and all fourteen groups were implemented and accepted
+  on Windows, including ADR-029 (Go to Anything) and the ADR-023 R7 and
+  ADR-027 Detached Launch amendments.
+- **October 6–12, 2026 (Windows):** marquee selection versus file drag, saved
+  tab groups acceptance, and the Thumbnail view mode.
 - **September documentation consolidation (committed):** stale reports,
   ledgers, session snapshots, and completed plans were retired to Git history;
   do not restore retired files unless they become maintained sources of truth
@@ -83,11 +72,13 @@ privileged APIs before their Rust-owned boundaries exist.
 - Theme support includes built-in themes, System mode, local data-only theme
   packs, and read-only Omarchy synchronization on Linux. Appearance and
   complete settings snapshots persist per workspace profile.
-- The latest recorded validation is the October 15 Settings Search entry in
-  [docs/STATUS.md](docs/STATUS.md): all 231 Edge E2E tests, 798 unit tests
-  (only the known Lua store suites fail), and the production build pass.
-  The September 11 baseline recorded 703 frontend unit tests, 149
-  `solid-tree` tests, 201 Rust tests, and 172 Edge E2E tests.
+- The latest recorded validation is the October 28–30 Linux regression entry
+  in [docs/STATUS.md](docs/STATUS.md). These pass:
+  - Rust 284/284 and solid-tree 149/149;
+  - Vitest 835/835 (only the known Lua store suites fail at import);
+  - TypeScript and the production build;
+  - Playwright on Chromium 251/255 (only the four Edge/win32 visual
+    baselines differ).
 
 Use [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) for the
 current handoff and surviving constraints, [docs/HISTORY.md](docs/HISTORY.md)
@@ -104,17 +95,14 @@ debugging detail.
   multi-file drag, and cancellation) before describing it as supported.
   Windows OLE drag-out is established; Linux GTK/Wayland has passed manual
   Omarchy/Hyprland validation.
-3. **Linux acceptance backlog:** on the Omarchy/Hyprland computer, run the
-  ordered
-  [Next Linux Session](docs/HANDOFF/SESSION-RESUME.md#next-linux-session)
-  checklist.
-4. **Alpha UX Review:** the P0 work effort (R1–R6, R21, four group plans
-  under `docs/PLANS/`) is done on Windows as of October 14; only the Linux
-  passes remain. P1 (R7–R14) is adopted and in progress in the owner's
-  order: R12, R13, R11, R10 and R9 (done on Windows) → R7 (in progress) →
-  R14 → R8; R7's ADR-023 amendment is written and R8 needs a new ADR first.
-  P2 items still await the owner's
-  decisions; do not implement them incidentally.
+3. **Alpha UX Review:** P0 and P1 are complete on Windows and Linux. The P2
+  items still await the owner's decisions in
+  [docs/PLANS/ALPHA-UX-REVIEW.md](docs/PLANS/ALPHA-UX-REVIEW.md); do not
+  implement them incidentally. The proposed
+  [Pane Action Bar](docs/PLANS/PANE-ACTION-BAR.md) awaits adoption.
+4. **macOS acceptance:** the macOS columns of the open platform gates in
+  [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) need a
+  real Mac; Windows and Linux results never substitute.
 
 Do not pull deferred MVP3–MVP5 work into these items. Consult
 [docs/ROADMAP.md](docs/ROADMAP.md) and Git history when older context is needed.

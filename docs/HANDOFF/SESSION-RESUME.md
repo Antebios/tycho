@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of October 28, 2026.** This document is the concise handoff for
+> **Current as of October 31, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -15,43 +15,18 @@
   process probe tests `479cfcf`, and marquee selection `248b607`.
 - The owner reviews, commits, and pushes each session's work before switching
   computers. Agents do not commit, push, or discard changes.
-- **Current Windows session (October 12):** the design-only
-  [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md) — findings, ranked
-  recommendations, and the static render series
-  [12-Alpha-UX-Review](../renderings/12-Alpha-UX-Review/). It changes no
-  application code. On October 13 the owner adopted every P0 recommendation
-  (R1–R6, R21) as four group plans. The first,
-  Path Row And Manage Menu (retired October 30), is
-  implemented and accepted on Windows; the second,
-  [First-Run Defaults](../PLANS/FIRST-RUN-DEFAULTS.md) (R1–R3), is
-  implemented on Windows with its manual desktop pass pending; Keyboard
-  Basics (R6) and Menu Availability And Go (R4) were implemented on Windows
-  on October 14. On October 14 the owner accepted all P0 groups on Windows;
-  Linux passes remain. The same day P1 (R7–R14) was adopted with eight group
-  plans; [Selection Tools](../PLANS/SELECTION-TOOLS.md) (R12) and
-  [Settings Search](../PLANS/SETTINGS-SEARCH.md) (R13, October 15) are done
-  on Windows, and [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md)
-  (R11) was accepted on Windows October 15;
-  [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) (R9) was accepted on
-  Windows October 16; Linux validation remains;
-  [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) (R10, with the ADR-027
-  Detached Launch Amendment) was accepted on Windows October 15.
-- **Current Windows implementation:** Alpha UX R7 [Layout Popover](../PLANS/LAYOUT-POPOVER.md)
-  has its ADR-023 amendment, implementation, and Windows manual acceptance
-  (October 16). Linux validation remains.
-- **Closed implementation:** Alpha UX R8 [Go to Anything](../PLANS/GO-TO-ANYTHING.md)
-  was accepted October 16, 2026. ADR-029, the unified quick-open/command
-  overlay, profile-local visit history, path completion, and keyboard/menu/
-  Command Center entry points are implemented. Typecheck, build, 98 focused
-  unit tests, and 129 affected Edge E2E tests pass, including Ctrl+P with
-  terminal focus.
-- **Closed implementation:** Alpha UX R14 [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md)
-  was accepted on Windows, Linux/Hyprland, and macOS on October 16.
-- **Linux regression closed (October 28–30, Omarchy/Hyprland):**
-  [Linux Regression](../PLANS/LINUX-REGRESSION.md) is complete. The automated
-  harness and all nine manual items passed, four Linux defects were fixed, and
-  every Alpha UX P0/P1 group, plus Marquee Selection, is accepted on Linux.
-  The fixes are uncommitted for owner review.
+- **Alpha UX Review (October 12–31):** P0 (R1–R6, R21) and P1 (R7–R14) were
+  implemented and accepted on Windows (October 13–16) and Linux (October 30).
+  Their group plans are retired (see [HISTORY](../HISTORY.md)); the lasting
+  contracts live in ADR-029, the ADR-023 R7 and ADR-027 Detached Launch
+  amendments, [ARCHITECTURE](../ARCHITECTURE.md), and the
+  [User Manual](../USER-MANUAL.md). Only the P2 adoption decisions remain in
+  [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md).
+- **Linux regression closed (October 28–30, Omarchy/Hyprland):** the automated
+  harness and all nine manual checks passed, and six Linux findings were fixed
+  with tests. The results are in [STATUS](../STATUS.md). The
+  [Linux Native Harness](../../scripts/linux-native-harness/README.md)
+  re-runs the automation and lists the manual spot-checks.
 - Implementation resume target: **remaining MVP3 work after completed Phase 5
   Lua Contributions**, while preserving the independently open Phase 4
   cross-platform and assistive-technology acceptance gates.
@@ -86,41 +61,33 @@ consolidation.
 
 ### Next Linux Session
 
-No Linux acceptance backlog remains from the October 6–16 Windows work; the
-October 28–30 [Linux Regression](../PLANS/LINUX-REGRESSION.md) closed it. For
-future Linux checks, restore the checkpoint above, run
-`scripts/linux-native-harness/setup.sh`, `bun run tauri build --no-bundle`,
-and `scripts/linux-native-harness/run_all.sh`, then repeat the relevant Manual
-Packet items. For Playwright, run `bun run test:e2e:install` and set
+No Linux acceptance backlog remains. For future Linux checks, restore the
+checkpoint above, then run `scripts/linux-native-harness/setup.sh`,
+`bun run tauri build --no-bundle`, and `scripts/linux-native-harness/run_all.sh`.
+Repeat the relevant
+[manual spot-checks](../../scripts/linux-native-harness/README.md#manual-spot-checks).
+For Playwright, run `bun run test:e2e:install` and set
 `PLAYWRIGHT_EXECUTABLE_PATH`. Never replace the committed `*-edge-win32.png`
-baselines with Linux captures. Findings 6–7 (Windows sample paths in the
-Linux template preview; small default Settings window) were fixed October 30.
+baselines with Linux captures.
 
 ### Open Platform Gates
 
+Closed and no longer tracked here: Windows and Linux acceptance for Alpha UX
+P0/P1, marquee selection, saved tab groups, the Thumbnail view, external
+filesystem refresh (closed by the owner October 30 without Windows or macOS
+smoke runs), the startup splash, the Help link, and Omarchy theme sync. See
+[STATUS](../STATUS.md) and [HISTORY](../HISTORY.md). The rows below are still
+open.
+
 | Item | Windows | Linux | macOS | Steps |
 | --- | --- | --- | --- | --- |
-| Toolbar Phase 4 release-app matrix | argv/cwd/list `capture-file` observation open; narrow, 256-item, and trace inspection open | Release-app matrix accepted October 30 (automated 14/14) | Separate ADR-027 release gate: native helper plus VoiceOver | [Custom Application Toolbar](../MANUAL-TESTING.md#custom-application-toolbar) |
-| Marquee selection | Accepted October 6 | Accepted October 30; plan retired | Not run | [HISTORY](../HISTORY.md) (retired plan) |
-| Startup splash | Development and package accepted | Accepted October 30 (package, development launch, reduced motion) | Open | [Startup Splash Screen](../PLANS/STARTUP-SPLASH-SCREEN.md) |
-| External filesystem refresh | Closed October 30 by the owner (no separate Windows smoke) | Accepted October 30 (automated 13/13 plus manual) | Closed October 30 by the owner (not run) | [External Filesystem Refresh](../MANUAL-TESTING.md#external-filesystem-refresh) |
-| Saved tab groups | Accepted October 6 | Accepted October 30 (automated 11/11; manual export/import) | Not run | [Saved Tab Groups](../MANUAL-TESTING.md#saved-tab-groups) |
-| Thumbnail view | Accepted October 12 | Accepted October 30 (automated 10/10; visual pass) | Not run | [STATUS](../STATUS.md) |
-| Path Row And Manage Menu | Accepted October 13 | Accepted October 30; plan retired | Not run | [HISTORY](../HISTORY.md) (retired plan) |
-| First-Run Defaults (window geometry, docking) | Accepted October 14 | Accepted October 30 (defaults automated; real-mouse geometry on Hyprland) | Not run | [Main Window Geometry](../MANUAL-TESTING.md#main-window-geometry) |
-| Keyboard Basics and Go menu | Accepted October 14, including the Tree view cursor | Accepted October 30 (automated; real `Alt+arrows` and `Ctrl+Space` with fcitx5) | Not run | [Keyboard Basics](../PLANS/KEYBOARD-BASICS.md) |
-| Selection Tools (R12) | Accepted October 14 | Accepted October 30 | Not run | [Selection Tools](../PLANS/SELECTION-TOOLS.md) |
-| Settings Search (R13) | Accepted October 15 | Accepted October 30 | Not run | [Settings Search](../PLANS/SETTINGS-SEARCH.md) |
-| Breadcrumb Navigation (R11) | Accepted October 15 | Accepted October 30 | Not run | [Breadcrumb Navigation](../PLANS/BREADCRUMB-NAVIGATION.md) |
-| Developer Toolbar (R10) | Accepted October 15 | Accepted October 30 (real VS Code, detached launch) | Not run | [Developer Toolbar](../PLANS/DEVELOPER-TOOLBAR.md) |
-| Dual-Pane Commands (R9) | Accepted October 16 | Accepted October 30 | Not run | [Dual-Pane Commands](../PLANS/DUAL-PANE-COMMANDS.md) |
-| Layout Popover (R7) | Accepted October 16 | Accepted October 30 | Not run | [Layout Popover](../PLANS/LAYOUT-POPOVER.md) |
-| Platform Title Bars (R14) | Accepted October 16; controls unchanged | Accepted October 16; Auto and Show/Hide behavior | Accepted October 16; overlay, traffic lights, splash, and packaged behavior | [Platform Title Bars](../PLANS/PLATFORM-TITLE-BARS.md) |
-| Lua process access | Open | Accepted October 30 (release app 21/21 after the typed-failure fix) | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
+| Toolbar Phase 4 release-app matrix | argv/cwd/list `capture-file` observation open; narrow, 256-item, and trace inspection open | Accepted October 30 | Separate ADR-027 release gate: native helper plus VoiceOver | [Custom Application Toolbar](../MANUAL-TESTING.md#custom-application-toolbar) |
+| Lua process access | Open | Accepted October 30 | Open | [Platform evidence](../MANUAL-TESTING.md#platform-evidence) |
 | Help external-reference link | Not manually exercised | Accepted October 30 | Not manually exercised | [STATUS](../STATUS.md) |
+| Startup splash | Accepted | Accepted October 30 | Open | [Startup Splash Screen](../PLANS/STARTUP-SPLASH-SCREEN.md) |
+| Alpha UX P0/P1, marquee, saved tab groups, thumbnails | Accepted | Accepted October 30 | Not run (Platform Title Bars R14 accepted October 16) | [STATUS](../STATUS.md) |
 | External drag-out | Accepted (OLE) | Accepted (GTK/Wayland) | Experimental and unverified | [STATUS](../STATUS.md) |
 | Context-menu providers | Accepted | GIO and KDE accepted August 31 | macOS Services unimplemented | [Action Providers](../PLANS/ACTION-PROVIDERS.md) |
-| Omarchy theme sync | — | Accepted October 30 (fixed for current Omarchy; automated and Omarchy-menu switching) | — | [STATUS](../STATUS.md) |
 
 The Windows large-folder issue also remains open: on September 29 a restored
 Temp tab with 10,553 entries stayed in Loading, and causality is unknown. Use

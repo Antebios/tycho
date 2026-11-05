@@ -1,6 +1,6 @@
 # Tycho Roadmap – MVP1 through MVP5
 
-## Current Status (August 2026)
+## Current Status (October 2026)
 
 **MVP1 and MVP2 are complete.** See `docs/STATUS.md` for the authoritative
 day-to-day status. The standalone post-MVP2 **Saved Tab Groups** enhancement is
@@ -117,11 +117,11 @@ executable MVP3 plugin platform.
 
 ---
 
-## MVP2: Base File Manager Hardening 🚧
+## MVP2: Base File Manager Hardening ✅
 
-**Status:** IN PROGRESS (July 2026)  
+**Status:** COMPLETE (all 11 phases; see `docs/MVP2/README.md`)\
 **Duration:** ~8 weeks (est.)  
-**Release Date:** Not ready
+**Release Date:** Delivered
 
 ### Goals
 - Turn the MVP1 shell into a genuinely usable, polished daily-driver file manager before investing in the MVP3 plugin platform.
@@ -180,8 +180,9 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
   without changing profile-owned settings. Follow with information-density and
   workflow improvements for Appearance and Extensions, then apply the model to
   the remaining categories and complete targeted regression coverage.
-- Native startup splash screen — deferred follow-up after MVP2 Phase 11. Show
-  a small branded native window while the main webview and critical workspace
+- Native startup splash screen — **implemented** and accepted on Windows and
+  Linux (macOS open; see `docs/PLANS/STARTUP-SPLASH-SCREEN.md`). Original
+  scope: show a small branded native window while the main webview and critical workspace
   state initialize, then reveal the main window and close the splash through a
   defined readiness handoff. It must remain accessible, never wait on
   non-critical work such as extension discovery, and have a timeout/failure

@@ -2,9 +2,10 @@
 
 > **Workstream status:** SELECTED MVP3 PROVING SURFACE — PHASE 4 IN PROGRESS
 >
-> **Linux (October 28, 2026):** Linux release-app matrix automated pass
-> (14/14) and Lua process access (21/21) after the typed-failure fix. See
-> [Linux Regression](LINUX-REGRESSION.md).
+> **Linux (October 30, 2026):** the release-app matrix (14/14) and Lua
+> process access (21/21) are accepted; the latter came after the
+> typed-failure fix. Windows argv/cwd observation and the macOS release gate
+> remain. See the Linux regression entry in [STATUS](../STATUS.md).
 >
 > ADR-026 selects Lua as Tycho's native customization language. The isolated
 > runtime proof, lazy supervisor, capability/contribution contract foundation,

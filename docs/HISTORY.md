@@ -53,12 +53,28 @@ testing, intended to remain accurate as those surfaces evolve.
 - The completed Marquee Selection plan. Windows was accepted October 6 and
   Linux on October 30 (an automated WebKitGTK pass plus the owner's manual
   drag-out check). The lasting behavior lives in `USER-MANUAL.md` and the
-  `file-operations` E2E specs. Results are in `STATUS.md` and
-  `PLANS/LINUX-REGRESSION.md`.
+  `file-operations` E2E specs. Results are in `STATUS.md`.
 - The completed Path Row And Manage Menu plan (Alpha UX R5 + R21). Windows
   was accepted October 13 and Linux on October 30. The adopted designs remain
   in `PLANS/ALPHA-UX-REVIEW.md`, the behavior lives in `USER-MANUAL.md` and
   `tests/e2e/path-row-manage-menu.spec.ts`, and results are in `STATUS.md`.
+
+## Retired On October 31, 2026
+
+- The eleven completed Alpha UX P0/P1 group plans: First-Run Defaults,
+  Keyboard Basics, Menu Availability And Go, Selection Tools, Settings Search,
+  Breadcrumb Navigation, Developer Toolbar, Dual-Pane Commands, Layout
+  Popover, Platform Title Bars, and Go to Anything. Each was accepted on
+  Windows (October 13–16) and Linux (October 30; Platform Title Bars on
+  October 16 on all three platforms). The lasting contracts live in
+  ADR-029, the ADR-023 R7 amendment, the ADR-027 Detached Launch amendment,
+  `ARCHITECTURE.md`, and `USER-MANUAL.md`, plus the E2E specs. The adopted
+  designs and the remaining P2 decisions stay in `PLANS/ALPHA-UX-REVIEW.md`,
+  and results are in `STATUS.md`.
+- The completed October 28–30 Linux Regression work-effort plan. Its results
+  and fixes are summarized in `STATUS.md`. Its reusable manual spot-checks,
+  findings, and harness notes moved to
+  `scripts/linux-native-harness/README.md`.
 
 To recover a retired document, inspect the relevant commit through the version
 control history. Do not restore it to the active docs tree unless it becomes a

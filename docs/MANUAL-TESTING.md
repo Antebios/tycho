@@ -83,7 +83,7 @@ that are not backed up.
 WebKitGTK 2.54.1, the release binary passed 11/11 harness checks: save, open
 into an unsplit Secondary, presentation restore, Add ×2, Replace with
 `Ctrl+Shift+T`, Settings listing, hidden Tab actions, and a real restart. See
-[Linux Regression](PLANS/LINUX-REGRESSION.md). The owner's manual export/import
+[Linux regression](STATUS.md). The owner's manual export/import
 check passed October 30, and Linux is accepted.
 
 ## Startup Splash Screen
@@ -121,7 +121,7 @@ window 27 ms later. WebKitGTK reported `prefers-reduced-motion: reduce` with
 `gtk-enable-animations=0`, and the splash then ran no animation and kept a
 visible static indicator. On October 30, the owner's visual `tauri dev`
 launch and reduced-motion check passed, so Linux is accepted; see
-[Linux Regression](PLANS/LINUX-REGRESSION.md).
+[Linux regression](STATUS.md).
 
 ## Main Window Geometry
 
@@ -147,7 +147,7 @@ app config directory.
 runs without errors. IPC-driven resizes on a silent workspace were not
 restored, but the owner's real-mouse check on October 30 passed: the minimum
 size held, floating size was restored, and tiled windows showed no errors.
-See Finding 5 in [Linux Regression](PLANS/LINUX-REGRESSION.md).
+See Finding 5 in [Linux regression](STATUS.md).
 
 ## Platform Title Bars
 
@@ -302,7 +302,7 @@ checks covering the items through the nested-child check (October 28). The
 owner verified the remaining items manually on October 30, including the
 Trash/library `F5` refresh and the unavailable-directory case. The owner
 closed the workstream without separate Windows or macOS native smoke runs.
-See [Linux Regression](PLANS/LINUX-REGRESSION.md).
+See [Linux regression](STATUS.md).
 
 ### 2.1 Windows Native Context Menu
 
@@ -715,7 +715,7 @@ refuses to run; Unicode canonical cwd; exact empty, spaced, quoted,
 trailing-backslash, and Unicode argv; two selected paths as separate
 arguments; a non-zero exit; 4 MiB of discarded output in 1.0 s; cancellation
 with process-group descendant termination; and a 30 s timeout with reap. The
-12 production-runner and 2 spike tests also passed. See [Linux Regression](PLANS/LINUX-REGRESSION.md).
+12 production-runner and 2 spike tests also passed. See [Linux regression](STATUS.md).
 
 Real-Mac native helper/process-group and VoiceOver results are a separate
 **blocking MVP3 macOS release gate**. Record them on a real Mac before an MVP3
@@ -890,7 +890,7 @@ can be checked without touching source files.
       output using the packaged application or release-equivalent helper.
       **Automated evidence (October 28, 2026):** the release binary on
       Omarchy/Hyprland passed 21/21 harness checks. Missing-executable and
-      invalid-cwd results were fixed to be typed failures; see [Linux Regression](PLANS/LINUX-REGRESSION.md).
+      invalid-cwd results were fixed to be typed failures; see [Linux regression](STATUS.md).
 - [ ] Windows: repeat the same matrix, including verbatim-path normalization,
       Job Object descendant containment, and packaged application behavior.
 - [ ] macOS: repeat the same matrix with spaces and Unicode paths, descendant

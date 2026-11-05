@@ -2,7 +2,7 @@
 
 - Linux Regression (October 28, 2026; Omarchy/Hyprland 0.56.2, WebKitGTK
   2.54.1): the automated and unattended native phases of the
-  [Linux Regression](PLANS/LINUX-REGRESSION.md) work effort are complete;
+  Linux Regression work effort are complete;
   the owner's manual packet remains. Rust 284/284, solid-tree 149/149,
   Vitest 833/833 (only the known Lua store suites fail at import),
   TypeScript, production build, and Playwright on Chromium 251/255 (only
@@ -42,7 +42,7 @@
   lister/settings tests, two Rust detector tests, and config JSON validation
   pass. The owner accepted Windows, Linux/Hyprland, and macOS behavior October
   16, and the manual acceptance checklist is complete. R14 is closed. See
-  [Platform Title Bars](PLANS/PLATFORM-TITLE-BARS.md).
+  Platform Title Bars.
 
 - Go to Anything (October 16, 2026; accepted): Alpha UX R8 is implemented and
   closed. ADR-029 defines the
@@ -58,7 +58,7 @@
   Edge E2E tests pass, including Favorite search/activation, path completion,
   and Ctrl+P while the terminal is focused. The owner confirmed the terminal
   shortcut behavior and accepted R8 on October 16. See
-  [Go to Anything](PLANS/GO-TO-ANYTHING.md).
+  Go to Anything.
 
 - Layout Popover (October 16, 2026; Windows): Alpha UX R7 is implemented;
   typecheck, production build, unit tests, and all 248 Edge E2E tests pass.
@@ -69,7 +69,7 @@
   toolbar in a compact title-bar layout. `Ctrl+Alt+B` toggles the Secondary
   side bar. The owner accepted the Windows manual checklist October 16; Linux
   validation remains.
-  See [Layout Popover](PLANS/LAYOUT-POPOVER.md).
+  See Layout Popover.
 
 - Developer Toolbar (October 15, 2026; Windows): Alpha UX R10 is
   implemented. Fresh profiles get New Folder, New File | Copy To, Move To |
@@ -80,7 +80,7 @@
   under the new ADR-027 Detached Launch Amendment. TypeScript, the build, 807
   unit tests (only the known Lua store suites fail), 232 Rust tests, clippy,
   and all 245 Edge E2E tests pass. See
-  [Developer Toolbar](PLANS/DEVELOPER-TOOLBAR.md). The owner's Windows manual
+  Developer Toolbar. The owner's Windows manual
   pass succeeded; a Linux pass (detection of `code` on `PATH`) remains.
 
 - Dual-Pane Commands (October 15–16, 2026; Windows): Alpha UX R9 is
@@ -92,7 +92,7 @@
   command; the status bar now defaults to activity and the active profile.
   TypeScript, the build, 806 unit tests (only the known Lua store suites
   fail), 230 Rust tests, clippy, and all 242 Edge E2E tests pass. See
-  [Dual-Pane Commands](PLANS/DUAL-PANE-COMMANDS.md). The owner's Windows
+  Dual-Pane Commands. The owner's Windows
   manual pass succeeded October 16; Linux validation remains.
 
 - Breadcrumb Navigation (October 15, 2026; Windows): Alpha UX R11 is
@@ -107,7 +107,7 @@
   including persistence and split-pane coverage.
   TypeScript, the build, 806 unit tests (only the known Lua store suites
   fail), and all 237 Edge E2E tests pass; four lister layout baselines were
-  refreshed. See [Breadcrumb Navigation](PLANS/BREADCRUMB-NAVIGATION.md).
+  refreshed. See Breadcrumb Navigation.
   The owner's Windows manual pass succeeded; a Linux pass remains.
 
 - Settings Search (October 15, 2026; Windows): Alpha UX R13 is
@@ -117,7 +117,7 @@
   briefly. An E2E drift test checks every indexed label still renders.
   TypeScript, the build, 798 unit tests (only the known Lua store suites
   fail), and all 231 Edge E2E tests pass. See
-  [Settings Search](PLANS/SETTINGS-SEARCH.md). The owner's Windows manual
+  Settings Search. The owner's Windows manual
   pass succeeded; a Linux pass remains. Breadcrumb Navigation (R11) is
   next.
 
@@ -128,7 +128,7 @@
   add-to-selection), acting on the focused pane in both panes. TypeScript,
   the build, 793 unit tests (only the known Lua store suites fail), and all
   228 Edge E2E tests pass, and the owner's Windows manual pass succeeded.
-  See [Selection Tools](PLANS/SELECTION-TOOLS.md). A Linux pass remains;
+  See Selection Tools. A Linux pass remains;
   Settings Search (R13) is next.
 
 - Delete dialog readability (October 14, 2026; Windows): the warning line and
@@ -159,12 +159,12 @@
   Forward, Up, Home, Go to Path, Recent, and Favorites for the focused pane.
   TypeScript, the build, all 785 unit tests (only the known Lua store suites
   fail), and all 223 Edge E2E tests pass; four lister layout baselines were
-  refreshed. See [Keyboard Basics](PLANS/KEYBOARD-BASICS.md) and
-  [Menu Availability And Go](PLANS/MENU-AVAILABILITY-AND-GO.md). Manual
+  refreshed. See Keyboard Basics and
+  Menu Availability And Go. Manual
   desktop and Linux passes are pending.
 
 - First-Run Defaults (October 13, 2026; Windows): Alpha UX R1–R3 are
-  implemented per [First-Run Defaults](PLANS/FIRST-RUN-DEFAULTS.md). The main
+  implemented per First-Run Defaults. The main
   window opens centered at about 80% of the monitor work area on first run,
   then restores its size, position, and maximized state (app-owned Rust,
   off-monitor fallback, 720 × 480 minimum). Fresh profiles use the VS Code
@@ -198,9 +198,9 @@
   user-observed manual pass in the Windows desktop build succeeded, so the
   group is **accepted on Windows**. Linux verification is pending. The other
   three P0 groups are planned but not started:
-  [First-Run Defaults](PLANS/FIRST-RUN-DEFAULTS.md),
-  [Keyboard Basics](PLANS/KEYBOARD-BASICS.md), then
-  [Menu Availability And Go](PLANS/MENU-AVAILABILITY-AND-GO.md).
+  First-Run Defaults,
+  Keyboard Basics, then
+  Menu Availability And Go.
 
 - Thumbnail view (October 12, 2026; Windows): a fifth per-tab File Lister
   mode (**Thumbs** button, **File Lister: Thumbnail View** command) shows

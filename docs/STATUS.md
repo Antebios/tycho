@@ -1,5 +1,11 @@
 # Tycho Status
 
+- Windows manual acceptance (November 6, 2026; owner report):
+  **Explorer Following**, **Saved Tab Groups**, and **Startup Splash Screen**
+  all passed and are closed on Windows. The splash result reconfirms the
+  prior Windows acceptance. Separate macOS gates remain open; see
+  [Manual Testing](MANUAL-TESTING.md).
+
 - Alpha UX P2 (November 5, 2026; Linux): the owner decided every remaining
   [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) item. R20, R17, R19, R15, and R22
   are adopted; R16 and R18 are deferred to MVP3/MVP4; new tabs keep
@@ -30,7 +36,10 @@
     - the native WebKitGTK harness on an R20 release build: `t02` 42/42,
       `t06` 19/19, `t05` 11/11.
 
-  Windows manual passes and the Edge/win32 baselines remain.
+  Windows manual passes for R20, R17, and R19 passed November 6, 2026
+  (owner report); the Edge/win32 baselines passed with 44/44 tests.
+  The Shift+Delete disposable-file check also passed; see
+  [MANUAL-TESTING.md](MANUAL-TESTING.md).
 
   - Owner feedback (November 6, Linux): §C, §D, and §E passed.
     - `Ctrl+L` now works from anywhere outside a text field, terminal, or

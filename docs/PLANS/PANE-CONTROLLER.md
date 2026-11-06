@@ -1,7 +1,7 @@
 # Pane Controller (Alpha UX R20)
 
-> **Workstream status:** IMPLEMENTED (November 5, 2026). Windows manual
-> acceptance remains. Adopted November 5, 2026 as the first
+> **Workstream status:** IMPLEMENTED. Windows manual acceptance passed
+> November 6, 2026. Adopted November 5, 2026 as the first
 > P2 item of the [Alpha UX Review](ALPHA-UX-REVIEW.md#recommendations).
 > No ADR change; [ARCHITECTURE](../ARCHITECTURE.md) gains a note on the pane
 > controller modules.
@@ -84,6 +84,6 @@ specs: `keyboard-and-go-menu`, `breadcrumb-navigation`,
   - The path-row nav buttons have a pressed state that respects reduced
     motion.
   - E2E tests cover both, plus the Terminal keeping `Ctrl+L`.
-- [ ] Windows manual pass: keyboard basics, `Ctrl+L`, breadcrumb `Tab`
-      completion, Tree view keys, and `Shift+Delete` in both panes; the four
-      Edge/win32 baselines still match.
+- [x] Windows manual pass (owner, November 6): keyboard basics, `Ctrl+L`,
+      breadcrumb `Tab` completion, Tree view keys, and `Shift+Delete` in both
+      panes; all four Edge/win32 baselines still match.

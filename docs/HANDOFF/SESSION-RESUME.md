@@ -23,13 +23,14 @@
   [User Manual](../USER-MANUAL.md). On November 5 the owner decided the P2
   items:
   - R20 ([Pane Controller](../PLANS/PANE-CONTROLLER.md)) is implemented and
-    passed the owner's Linux pass on November 6; Windows remains.
+    passed the owner's Linux and Windows passes on November 6.
   - R17 and R19
     ([Folder Sizes, Dates, and Activity Groups](../PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md))
-    are implemented. R17 passed on Linux on November 6, including the Folder
-    sizes modes and Details/Preview following the secondary pane. R19 passed
+    are implemented. R17 passed on Linux and Windows on November 6, including
+    the folder-size modes and Details/Preview following the secondary pane.
+    R19 passed
     (§E), as did its narrow Search layout, Dock tab labels, and More
-    dropdown follow-ups. Windows remains.
+    dropdown follow-ups. Windows acceptance is complete for R20, R17, and R19.
   - R22 ([Pane Action Bar](../PLANS/PANE-ACTION-BAR.md)) has its ADR-027
     amendment recorded; implementation is next.
   - R15 ([Keybinding Service](../PLANS/KEYBINDING-SERVICE.md)) waits on
@@ -88,6 +89,10 @@ For Playwright, run `bun run test:e2e:install` and set
 baselines with Linux captures.
 
 ### Open Platform Gates
+
+The owner confirmed all Explorer Following, Saved Tab Groups, and Startup
+Splash Screen checklist items passed on Windows on November 6, 2026.
+Those Windows checks are closed; separate macOS gates remain open.
 
 Closed and no longer tracked here: Windows and Linux acceptance for Alpha UX
 P0/P1, marquee selection, saved tab groups, the Thumbnail view, external

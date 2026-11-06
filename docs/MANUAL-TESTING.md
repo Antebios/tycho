@@ -75,6 +75,8 @@ implemented the same day (marked *(new)*):
 `Ctrl+L` now works from anywhere outside text fields, dialogs, and the
 Terminal, and the path-row nav buttons show a pressed state.
 
+**Result (Windows, November 6, 2026): passed (owner report).**
+
 Do each step in the **primary** pane, then repeat it in the **secondary**
 pane.
 
@@ -124,6 +126,8 @@ pane.
 **Result (Linux, November 6, 2026): passed**, including the two items marked
 **New**.
 
+**Result (Windows, November 6, 2026): passed (owner report).**
+
 - [x] **New — Folder sizes setting:** open **Settings → File Lister → Folder
       sizes**.
   - **When selected**: arrow onto a folder and pause. Its size appears
@@ -161,6 +165,8 @@ pane.
 **Result (Linux, November 6, 2026): passed**, including the follow-ups marked
 *(new)*:
 
+**Result (Windows, November 6, 2026): passed (owner report).**
+
 - [x] *(new)* **Search in a narrow panel:** open **Search**, expand
       **Advanced Search**, and drag the Primary side bar narrower, down to its
       minimum. Each filter's label moves above its controls. The Type buttons
@@ -194,13 +200,11 @@ pane.
 
 On the Windows computer, repeat sections C–E in the desktop build, then:
 
-- [ ] Run `bunx playwright test tests/e2e/lister-sections.spec.ts` with Edge.
-      The four visual-capture tests should pass. If they fail, compare the
-      diff images and refresh the baselines per
-      [Windows Edge Visual Baselines](#8-windows-edge-visual-baselines) only
-      if the change is intended.
-- [ ] In `Shift+Delete`'s Delete Permanently dialog, confirm deletion of a
-      disposable file. It does not appear in the Recycle Bin.
+- [x] Run `bunx playwright test tests/e2e/lister-sections.spec.ts` with Edge:
+      44/44 passed, including all four visual-capture tests (November 6, 2026).
+- [x] In `Shift+Delete`'s Delete Permanently dialog, confirm deletion of a
+      disposable file. It does not appear in the Recycle Bin (owner report,
+      November 6, 2026).
 
 ### G. Recording results
 
@@ -215,43 +219,49 @@ Or tell the agent which items passed and on which platform.
 
 ## Explorer Following
 
-- [ ] Start from a folder under Places, navigate deeper in the file list, and
+**Windows: passed and closed (owner report, November 6, 2026).** The checked
+items below record Windows acceptance, not macOS acceptance.
+
+- [x] Start from a folder under Places, navigate deeper in the file list, and
       confirm the Places branch follows while RECENT receives the location but
       remains collapsed.
-- [ ] Switch the tab's source to Favorites/Quick Access and confirm subsequent
+- [x] Switch the tab's source to Favorites/Quick Access and confirm subsequent
       navigation follows that duplicate branch instead of Places or RECENT.
-- [ ] Confirm separate tabs retain separate source sections after switching,
+- [x] Confirm separate tabs retain separate source sections after switching,
       restart, and workspace profile save/load.
-- [ ] In split view, focus each pane and confirm Explorer navigation and tree
+- [x] In split view, focus each pane and confirm Explorer navigation and tree
       following target only that pane's active tab.
-- [ ] With **Keep following**, collapse the active source and navigate; confirm
+- [x] With **Keep following**, collapse the active source and navigate; confirm
       it reopens on that navigation. With **Respect collapsed source**, confirm
       it stays closed and following resumes after explicit expansion.
-- [ ] Disable **Scroll highlighted directory into the visible tree area**,
+- [x] Disable **Scroll highlighted directory into the visible tree area**,
       navigate far enough that the followed node is outside the viewport, and
       confirm the highlight updates without moving the Explorer scroll position.
-- [ ] Select RECENT and Trash/Recycle Bin and confirm each clears the tab's
+- [x] Select RECENT and Trash/Recycle Bin and confirm each clears the tab's
       previous source rather than making that section an automatic reveal root.
 
 ## Saved Tab Groups
 
-- [ ] Give two tabs distinct paths and presentation settings, save the pane as
+**Windows: passed and closed (owner report, November 6, 2026).** The checked
+items below record Windows acceptance; the separate macOS gate remains open.
+
+- [x] Give two tabs distinct paths and presentation settings, save the pane as
       a group, and confirm Settings → Tab Groups lists both paths.
-- [ ] Open the group twice with **Add** and confirm both copies work
+- [x] Open the group twice with **Add** and confirm both copies work
       independently. Open it with **Replace** and confirm displaced tabs can be
       reopened with `Ctrl+Shift+T` in newest-first order.
-- [ ] Open a group in Secondary while unsplit and confirm a vertical split is
+- [x] Open a group in Secondary while unsplit and confirm a vertical split is
       created. Repeat Add and Replace in both panes.
-- [ ] Verify Save and Close retains one tab in a lone primary pane, promotes
+- [x] Verify Save and Close retains one tab in a lone primary pane, promotes
       Secondary when closing Primary in a split, and closes the split when
       invoked from Secondary. Each dialog should state that outcome first.
-- [ ] Rename, refresh, inspect, remove one tab, and delete a group in Settings.
+- [x] Rename, refresh, inspect, remove one tab, and delete a group in Settings.
       Confirm duplicate/blank names and removal of the final group tab fail.
-- [ ] Hide **Show Tab actions button in each tab bar**. Confirm both ellipses
+- [x] Hide **Show Tab actions button in each tab bar**. Confirm both ellipses
       disappear while empty-strip right-click and Command Palette access remain.
-- [ ] Confirm tab context menus offer Close, Close Others, Close to the Right,
+- [x] Confirm tab context menus offer Close, Close Others, Close to the Right,
       and Move to Other Pane where applicable.
-- [ ] Save/load, export/import, and restart the active profile. Confirm groups
+- [x] Save/load, export/import, and restart the active profile. Confirm groups
       and ellipsis visibility persist, while recently closed history does not.
 
 **Linux automated evidence (October 28, 2026):** On Omarchy/Hyprland with
@@ -263,23 +273,28 @@ check passed October 30, and Linux is accepted.
 
 ## Startup Splash Screen
 
+**Windows: passed and closed (owner reconfirmation, November 6, 2026).** The
+checked items below record Windows acceptance; macOS remains open.
+
 This check opens visible native windows. Announce it before launching the app
 and collect a human observation; an automated process launch is not acceptance.
 Run one fresh development launch and one fresh packaged launch on each platform.
 
-- [ ] The compact Tycho splash is the first visible application window.
-- [ ] The splash is centered, undecorated, non-resizable, and has no separate
+- [x] The compact Tycho splash is the first visible application window.
+- [x] The splash is centered, undecorated, non-resizable, and has no separate
       taskbar or dock entry.
-- [ ] The main Tycho window replaces it after the file-manager shell first
+- [x] The main Tycho window replaces it after the file-manager shell first
       paints, receives keyboard focus, and the splash closes exactly once.
-- [ ] If the renderer fails before its first frame, the main window appears
+- [x] If the renderer fails before its first frame, the main window appears
       after the eight-second recovery deadline instead of leaving the splash
       visible indefinitely; record any blank or failed shell separately.
-- [ ] With the operating system reduced-motion preference enabled, the splash
+- [x] With the operating system reduced-motion preference enabled, the splash
       retains a visible loading indication without animation.
-- [ ] Record the platform, development or package mode, display scale, and
+- [x] Record the platform, development or package mode, display scale, and
       any focus or visual defect in
-      [Startup Splash Screen](PLANS/STARTUP-SPLASH-SCREEN.md).
+      [Startup Splash Screen](PLANS/STARTUP-SPLASH-SCREEN.md). Windows
+      owner-reported acceptance is recorded there; the November 6 report
+      did not specify build mode or display scale.
 
 **Acceptance evidence (August 18, 2026):** A Windows development launch passed:
 the splash appeared before the main window, then closed after focus transferred
@@ -288,7 +303,8 @@ also passed: splash presentation, focus transfer, taskbar behavior, and the
 reduced-motion state were confirmed. On August 31, a rebuilt Linux AppImage
 passed on Omarchy/Hyprland 0.56.2 at 1.6 display scale: compositor event order
 and monitor video captured the painted splash, its close, and the mapped,
-focused main window. Linux reduced motion and macOS remain open.
+focused main window. Linux development/reduced-motion acceptance followed
+October 30 (below); macOS remains open.
 
 **Linux automated evidence (October 28, 2026):** A release launch on Hyprland
 0.56.2 mapped the splash first, closed it exactly once, and mapped the main

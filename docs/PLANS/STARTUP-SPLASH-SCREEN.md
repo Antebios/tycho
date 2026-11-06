@@ -84,9 +84,9 @@ appearance or extension initialization.
 - [x] Run strict Clippy after the implementation slice.
 - [ ] Resolve or explicitly baseline the unrelated repository-wide `cargo fmt
       --check` drift; do not bulk-format unrelated Rust code for this feature.
-- [ ] Perform native desktop acceptance on development and packaged macOS and
-  Linux builds. Windows development/package and Linux package acceptance are
-  complete; Linux development/reduced-motion and all macOS checks remain.
+- [ ] Perform native desktop acceptance on development and packaged macOS
+  builds. Windows development/package and Linux development/package and
+  reduced-motion acceptance are complete; macOS checks remain open.
 - [ ] Validate one packaged artifact on every supported platform before
       claiming cross-platform launch acceptance.
 
@@ -105,6 +105,7 @@ appearance or extension initialization.
 | `git diff --check` | Pass | No whitespace errors in the implementation or documentation changes. |
 | Windows development launch | Pass | Accepted August 18: splash appeared first, focus transferred to `main`, and the splash closed cleanly. |
 | Windows packaged launch | Pass | Accepted August 25: splash presentation, focus transfer, taskbar behavior, and reduced motion behaved correctly. |
+| Windows manual checklist reconfirmation | Pass | Owner reported all Startup Splash Screen checklist items passed November 6, 2026; Windows is closed. Build mode and display scale were not specified in this report. macOS remains open. |
 | Linux packaged launch | Pass | Rebuilt AppImage accepted August 31 on Omarchy/Hyprland 0.56.2 at 1.6 scale; event order and monitor video captured the painted splash closing before the mapped main window received focus. |
 
 ## Manual Acceptance Matrix
@@ -123,7 +124,7 @@ each platform.
 | Splash is centered, undecorated, and non-resizable | [x] | [ ] | [x] Package |
 | Main window appears and receives focus after shell paint | [x] Dev + package | [ ] | [x] Package |
 | Splash closes once and does not remain behind the main window | [x] Dev + package | [ ] | [x] Package |
-| Reduced-motion preference stops the loading motion | [x] | [ ] | [ ] |
+| Reduced-motion preference stops the loading motion | [x] | [ ] | [x] October 30 |
 | Packaged artifact repeats the same behavior | [x] | [ ] | [x] |
 
 The first packaged Linux run exposed an eight-second transition: WebKitGTK

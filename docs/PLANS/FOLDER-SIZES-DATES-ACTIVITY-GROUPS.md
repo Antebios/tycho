@@ -1,8 +1,8 @@
 # Folder Sizes, Date Format, And Activity Bar Groups (Alpha UX R17 + R19)
 
 > **Workstream status:** IMPLEMENTED (November 5, 2026). Automated validation
-> passes on Linux. A native desktop check on Windows and Linux remains (see
-> [Acceptance](#acceptance)). Adopted November 5 from the
+> passes on Linux. Native desktop checks passed on Linux and Windows (November
+> 6, 2026; see [Acceptance](#acceptance)). Adopted November 5 from the
 > [Alpha UX Review](ALPHA-UX-REVIEW.md#recommendations). No ADR change.
 
 ## Scope
@@ -116,7 +116,8 @@
 - [x] Owner check of the narrow Search layout and the Dock tab labels
       setting (November 6).
 - [x] Owner check of the dock tab More dropdown (November 6).
-- [ ] Windows desktop check: folder sizes and their modes, the three date
-      formats, Details/Preview following the secondary pane, and the Activity
-      Bar dividers.
-- [ ] Windows: the four Edge/win32 `lister-sections` baselines still match.
+- [x] Windows desktop check (owner report, November 6): folder sizes and their
+      modes, the three date formats, Details/Preview following the secondary
+      pane, and the Activity Bar dividers.
+- [x] Windows: the four Edge/win32 `lister-sections` baselines still match
+      (44/44 tests passed, including all four visual captures, November 6).

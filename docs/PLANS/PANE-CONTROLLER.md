@@ -75,6 +75,15 @@ specs: `keyboard-and-go-menu`, `breadcrumb-navigation`,
       `t06` 19/19, and `t05` 11/11.
 - [x] [USER-MANUAL](../USER-MANUAL.md) documents `Shift+Delete`, and
       [ARCHITECTURE](../ARCHITECTURE.md) describes the pane modules.
+- [x] Linux manual pass (owner, November 6): every step of
+      [Pending Owner Review §C](../MANUAL-TESTING.md#c-pane-keyboard-and-path-row-r20).
+- [x] Follow-ups from the Linux pass (November 6):
+  - `Ctrl+L` edits the focused pane's path from anywhere outside the file
+    lister, through the `go.toPath` command in WorkspaceShell's global
+    handler; text fields, dialogs, and the Terminal keep the key.
+  - The path-row nav buttons have a pressed state that respects reduced
+    motion.
+  - E2E tests cover both, plus the Terminal keeping `Ctrl+L`.
 - [ ] Windows manual pass: keyboard basics, `Ctrl+L`, breadcrumb `Tab`
       completion, Tree view keys, and `Shift+Delete` in both panes; the four
       Edge/win32 baselines still match.

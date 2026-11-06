@@ -70,26 +70,40 @@ recorded. Remove this section once every box is ticked.
 
 ### C. Pane keyboard and path row (R20)
 
+**Result (Linux, November 6, 2026): passed.** The owner's two follow-ups were
+implemented the same day; re-check them with the two steps marked *(new)*:
+`Ctrl+L` now works from anywhere outside text fields, dialogs, and the
+Terminal, and the path-row nav buttons show a pressed state.
+
 Do each step in the **primary** pane, then repeat it in the **secondary**
 pane.
 
-- [ ] **Delete vs. Delete Permanently:** select a file and press `Delete`. The
+- [x] **Delete vs. Delete Permanently:** select a file and press `Delete`. The
       dialog offers to move it to the trash; press `Escape`. Press
       `Shift+Delete`. The dialog reads "Permanently delete file …"; press
       `Escape`.
-- [ ] **Edit path:** press `Ctrl+L`. The path field opens with the whole path
+- [x] **Edit path:** press `Ctrl+L`. The path field opens with the whole path
       selected; press `Escape`. Press `Ctrl+Shift+L`; nothing happens.
-- [ ] **Hotlist does not clash:** add a folder to Favorites, right-click it in
+- [ ] *(new)* **`Ctrl+L` from outside the lister:** click a folder in the
+      Explorer tree (or an Activity Bar icon), then press `Ctrl+L`. The
+      focused pane's path field opens. With the secondary pane focused, the
+      secondary field opens. Open the Terminal (`` Ctrl+` ``) and press
+      `Ctrl+L`: the terminal clears, and no path field opens.
+- [x] **Hotlist does not clash:** add a folder to Favorites, right-click it in
       the Explorer tree, choose **Assign Keyboard Shortcut…**, and press `L`.
       Press `Ctrl+Alt+L` in a file pane. Tycho opens the favorite and does
       **not** open the path field.
-- [ ] **Path row clicks:** click **Back**, **Up**, and **Refresh**. Each acts
+- [x] **Path row clicks:** click **Back**, **Up**, and **Refresh**. Each acts
       immediately and never opens the path field. Click the empty part of the
       breadcrumb; the path field opens.
-- [ ] **Tab completion:** press `Ctrl+L`, type a parent folder path ending in
+- [ ] *(new)* **Pressed state:** press and hold **Back**, **Forward**, **Up**, or
+      **Refresh**. The button sinks slightly with an accent outline, and
+      eases back on release. A quick click shows a brief flash. Disabled
+      buttons show no effect.
+- [x] **Tab completion:** press `Ctrl+L`, type a parent folder path ending in
       `/` (or `\` on Windows), then press `Tab` repeatedly. It cycles through
       subfolders; `Shift+Tab` cycles back; `Enter` navigates.
-- [ ] **Keyboard basics:**
+- [x] **Keyboard basics:**
   - `Enter` opens a folder, and `Backspace` or `Alt+↑` goes up with the
     folder you left selected.
   - `Alt+←` and `Alt+→` move through history.
@@ -98,33 +112,47 @@ pane.
   - `Home`, `End`, `PageUp`, and `PageDown` move the cursor.
   - `F2` renames, `Ctrl+A` selects all, and `Escape` clears.
   - `Ctrl+C` / `Ctrl+X` / `Ctrl+V` copy, cut, and paste.
-- [ ] **Tree view keys:** choose **View → File View → Tree View**.
+- [x] **Tree view keys:** choose **View → File View → Tree View**.
   - `↓` and `↑` move through rows, including nested ones.
   - `→` expands a folder and `←` collapses it.
   - `Ctrl+↓` moves only the cursor, `Ctrl+Space` toggles, and `Enter` opens.
-- [ ] **Folder list:** `Alt+↓` in the file list opens the current folder's
+- [x] **Folder list:** `Alt+↓` in the file list opens the current folder's
       subfolder list; `Escape` closes it.
 
 ### D. Folder sizes and date format (R17)
 
-- [ ] **All folders:** in a folder with several subfolders, choose **View →
+Passed on Linux on November 6, 2026, except the new items marked **New**.
+
+- [ ] **New — Folder sizes setting:** open **Settings → File Lister → Folder
+      sizes**.
+  - **When selected**: arrow onto a folder and pause. Its size appears
+    without running a command. Arrow quickly past several folders; only the
+    folder you stop on is calculated.
+  - **When selected or hovered**: rest the mouse on a folder in either pane.
+    Its size appears.
+  - **On request**: selecting or hovering calculates nothing.
+- [ ] **New — Details and Preview follow the secondary pane:** in dual-pane
+      mode, click a file in the secondary pane. **Details** and **Preview**
+      show that file. Click back in the primary pane, and they follow it.
+      Repeat in Tree view.
+- [x] **All folders:** in a folder with several subfolders, choose **View →
       File View → Calculate Folder Sizes**. Each folder's Size cell shows `…`,
       then a size. The window stays responsive, even for a large folder.
-- [ ] **Selected folders:** select two folders and run the command again. Only
+- [x] **Selected folders:** select two folders and run the command again. Only
       those two recalculate.
-- [ ] **Context menu:** right-click a folder and choose **Calculate Size**.
+- [x] **Context menu:** right-click a folder and choose **Calculate Size**.
       Repeat in the secondary pane.
-- [ ] **Command Palette:** press `Ctrl+Shift+P`, type `folder sizes`, and run
+- [x] **Command Palette:** press `Ctrl+Shift+P`, type `folder sizes`, and run
       it.
-- [ ] **Date format:** open **Settings → File Lister → Date format**.
+- [x] **Date format:** open **Settings → File Lister → Date format**.
   - **ISO**: Modified shows `YYYY-MM-DD HH:mm`.
   - **Relative**: a file you just saved shows "Just now" or "N minutes ago",
     and a file older than a week shows the normal date. A minute later, the
     recent file's text updates by itself.
   - **Locale**: the original format returns.
-- [ ] **Everywhere:** with ISO selected, check the secondary pane, the
+- [x] **Everywhere:** with ISO selected, check the secondary pane, the
       **Details** panel, and a **Search** result. All use ISO.
-- [ ] **Persistence:** with ISO selected, restart Tycho. ISO is still
+- [x] **Persistence:** with ISO selected, restart Tycho. ISO is still
       selected.
 
 ### E. Activity Bar groups (R19)

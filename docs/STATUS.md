@@ -32,6 +32,17 @@
 
   Windows manual passes and the Edge/win32 baselines remain.
 
+  - Owner feedback (November 6, Linux): §C and §D passed.
+    - `Ctrl+L` now works from anywhere outside a text field, terminal, or
+      dialog.
+    - The Back, Forward, Up, and Refresh buttons show a pressed state.
+    - Details and Preview now follow the secondary pane's selection.
+    - A new **Folder sizes** setting offers On request, When selected, and
+      When selected or hovered.
+
+    Vitest 861/861 and Playwright 263/267 pass (only the Edge/win32
+    baselines differ).
+
 - Linux Regression (October 28, 2026; Omarchy/Hyprland 0.56.2, WebKitGTK
   2.54.1): the automated and unattended native phases of the
   Linux Regression work effort are complete;

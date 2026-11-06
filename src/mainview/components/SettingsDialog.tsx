@@ -2979,6 +2979,50 @@ export function SettingsDialog(): JSX.Element | null {
                       </div>
                     </fieldset>
                     <fieldset class="lister-default-option-group">
+                      <legend class="visually-hidden">Folder sizes</legend>
+                      <div class="lister-default-option-copy">
+                        <strong>Folder sizes</strong>
+                        <span>
+                          When to calculate folder sizes for the Size column.
+                          Automatic calculation reads every file inside the
+                          folder, which can be slow on network and cloud
+                          drives.
+                        </span>
+                      </div>
+                      <div
+                        class="lister-default-toggle-group"
+                        role="radiogroup"
+                        aria-label="Folder sizes"
+                      >
+                        <For
+                          each={
+                            [
+                              { value: "manual", label: "On request" },
+                              { value: "selection", label: "When selected" },
+                              { value: "hover", label: "When selected or hovered" },
+                            ] as const
+                          }
+                        >
+                          {(option) => (
+                            <label class="lister-default-toggle">
+                              <input
+                                type="radio"
+                                name="file-lister-folder-sizes"
+                                value={option.value}
+                                checked={
+                                  settingsStore.state.folderSizeMode === option.value
+                                }
+                                onChange={() =>
+                                  settingsStore.setFolderSizeMode(option.value)
+                                }
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          )}
+                        </For>
+                      </div>
+                    </fieldset>
+                    <fieldset class="lister-default-option-group">
                       <legend class="visually-hidden">Date format</legend>
                       <div class="lister-default-option-copy">
                         <strong>Date format</strong>

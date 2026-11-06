@@ -464,7 +464,14 @@ App.tsx
 - Folder sizes on demand (Alpha UX R17): `folderSizeStore` queues
   `compute_path_metadata` requests, at most two at a time and cancellable
   through `cancel_path_metadata`. It keeps session-only sizes keyed by path,
-  which both panes' Size cells read.
+  which both panes' Size cells read. The profile setting `folderSizeMode`
+  (`manual`, `selection`, or `hover`) lets `state/folderSizeAutomation.ts`
+  request sizes automatically. Automatic requests are cancellable when the
+  target moves; manual requests are not.
+- Focused-pane selection: `state/focusedPaneSelection.ts` exposes the focused
+  pane's selected entries and cursor entry (tree-aware). Side panels such as
+  Details and Preview, and secondary-pane commands, read it instead of the
+  primary store.
 - Date display (Alpha UX R17): the profile setting `dateFormat` (`locale`,
   `iso`, or `relative`) is applied by the pure `utils/dateFormat.ts` through
   the reactive `state/dateDisplay.ts`. A one-minute clock runs only while
@@ -482,7 +489,11 @@ App.tsx
   - `PanePathRow.tsx`: the nav buttons and breadcrumb or path field.
 
   The secondary pane sets `isolateEvents` because it is nested in the primary
-  pane's DOM. The primary pane keeps its operation-dialog keyboard guard. New
+  pane's DOM. The primary pane keeps its operation-dialog keyboard guard.
+  Inside `.file-list-container` each pane handles `Ctrl+L` itself. Outside
+  it, WorkspaceShell's capture-phase handler runs the `go.toPath` command for
+  the focused pane, unless focus is in a text field (which includes the
+  Terminal's input) or a dialog. New
   pane keyboard or path-row behavior belongs in these modules, not in either
   view.
 - When Trash is selected, renders its virtual item listing and limits the row

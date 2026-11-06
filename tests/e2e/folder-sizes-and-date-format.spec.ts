@@ -75,3 +75,43 @@ test("Date format switches Modified between Locale and ISO", async ({ page }) =>
 
   await expect(modifiedCell).toHaveText("2026-03-04 05:06");
 });
+
+async function setFolderSizeMode(page: Page, label: string) {
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog
+    .locator(".settings-dialog-categories")
+    .getByRole("button", { name: "File Lister", exact: true })
+    .click();
+  await dialog.getByRole("radiogroup", { name: "Folder sizes" }).getByText(label, { exact: true }).click();
+  await dialog.getByRole("button", { name: "Close settings" }).click();
+}
+
+const sizeRequests = (page: Page) => page.evaluate(() => (window as any).__sizeRequests as string[]);
+
+test("On request (default) does not calculate when a folder is selected", async ({ page }) => {
+  await row(page, "albums").click();
+  await page.waitForTimeout(800);
+  expect(await sizeRequests(page)).toEqual([]);
+  await expect(row(page, "albums").locator(".file-list-cell-size")).toHaveText("—");
+});
+
+test("When selected calculates the selected folder once the selection settles", async ({ page }) => {
+  await setFolderSizeMode(page, "When selected");
+  await row(page, "notes.txt").click();
+  await page.keyboard.press("ArrowUp");
+  await expect(row(page, "albums").locator(".file-list-cell-size")).toHaveText("5.0 MB");
+  expect(await sizeRequests(page)).toEqual(["/work/albums"]);
+
+  await row(page, "notes.txt").click();
+  await row(page, "albums").click();
+  await page.waitForTimeout(800);
+  expect(await sizeRequests(page)).toEqual(["/work/albums"]);
+});
+
+test("When selected or hovered calculates a folder the pointer rests on", async ({ page }) => {
+  await setFolderSizeMode(page, "When selected or hovered");
+  await row(page, "albums").locator(".file-list-cell-modified").hover();
+  await expect(row(page, "albums").locator(".file-list-cell-size")).toHaveText("5.0 MB");
+  expect(await sizeRequests(page)).toEqual(["/work/albums"]);
+});

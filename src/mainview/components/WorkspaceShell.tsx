@@ -1,3 +1,4 @@
+import { installFolderSizeAutomation } from "../state/folderSizeAutomation";
 import {
   For,
   JSX,
@@ -215,6 +216,7 @@ export function WorkspaceShell(): JSX.Element {
   // -------------------------------------------------------------------------
   onMount(() => {
     registerDefaultCommands();
+    onCleanup(installFolderSizeAutomation());
   });
 
   // -------------------------------------------------------------------------
@@ -297,6 +299,21 @@ export function WorkspaceShell(): JSX.Element {
       typeAheadState.reset();
 
       const key = e.key.toLowerCase();
+
+      // Ctrl+L: edit the focused pane's path from anywhere in the window.
+      // Inside the file lister the pane's own handler owns it; text fields
+      // (including the terminal, where Ctrl+L clears the screen) and open
+      // dialogs keep the key.
+      if (
+        key === "l" &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !isTypingTarget &&
+        !target?.closest(".file-list-container, [role='dialog'], [aria-modal='true']")
+      ) {
+        if (commandRegistry.execute("go.toPath")) e.preventDefault();
+        return;
+      }
 
       if (e.ctrlKey && e.altKey && !e.shiftKey && key === "b") {
         e.preventDefault();

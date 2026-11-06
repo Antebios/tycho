@@ -1,9 +1,6 @@
 import { JSX, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  fileListStore,
-  filteredAndSortedEntries,
-} from "../../state/fileListStore";
+import { focusedSelectedEntries } from "../../state/focusedPaneSelection";
 import { isTauriRuntime } from "../../utils/tauri";
 import { formatSize } from "../../utils/formatters";
 import { formatEntryDate as formatModified } from "../../state/dateDisplay";
@@ -11,18 +8,13 @@ import type { FolderSummary } from "../../../types/tauri.types";
 
 /**
  * Side-panel "Details" module (§6 Metadata Panel): shows path, size,
- * timestamps, and read-only attribute for the primary pane's current
+ * timestamps, and read-only attribute for the focused pane's current
  * selection. Folder sizes are computed on-demand (recursive walk can be
  * slow on large trees) via the cancellable `compute_path_metadata`
  * backend command, mirroring the pattern already used by `PreviewView`.
  */
 export function DetailsView(): JSX.Element {
-  const selectedEntries = createMemo(() => {
-    const entries = filteredAndSortedEntries();
-    return fileListStore.selectedIndices
-      .map((index) => entries[index])
-      .filter((entry): entry is (typeof entries)[number] => entry != null);
-  });
+  const selectedEntries = createMemo(() => focusedSelectedEntries());
 
   // Per-path folder-size computation state, keyed by path, so switching
   // selection doesn't lose an in-flight/completed calculation and multiple

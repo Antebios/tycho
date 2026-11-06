@@ -116,6 +116,7 @@ import { measurePageStep } from "../../utils/paneKeyboard";
 import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
 import { createPaneNavigation } from "./pane/paneNavigation";
 import { folderSizeStore } from "../../state/folderSizeStore";
+import { focusedSelectedEntries } from "../../state/focusedPaneSelection";
 import {
   invertSelection,
   selectByPattern,
@@ -2691,16 +2692,10 @@ export function FileListView(): JSX.Element {
    * Ctrl+A and friends act on the split pane when it has focus, rather than
    * silently mutating the primary pane behind the user's back.
    */
-  const focusedPaneSelection = (): FileEntry[] => {
-    if (paneStore.state.focusedPane !== "secondary") {
-      return getSelectedEntries();
-    }
-    const secondary = paneStore.getSecondaryController();
-    const entries = secondary.filteredAndSortedEntries();
-    return secondary.state.selectedIndices
-      .map((index) => entries[index])
-      .filter((entry): entry is FileEntry => Boolean(entry));
-  };
+  const focusedPaneSelection = (): FileEntry[] =>
+    paneStore.state.focusedPane !== "secondary"
+      ? getSelectedEntries()
+      : focusedSelectedEntries();
 
   const focusedPaneDirectory = (): string | null =>
     paneStore.state.focusedPane === "secondary"

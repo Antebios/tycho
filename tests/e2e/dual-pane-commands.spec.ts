@@ -189,3 +189,21 @@ test("Swap, Mirror, and Focus Other Pane act on the split", async ({ page }) => 
   await expect(currentFolder(page, "secondary")).toHaveText("other");
   await expect(currentFolder(page, "primary")).toHaveText("other");
 });
+
+test("Details follows the selection in whichever pane has focus", async ({ page }) => {
+  await splitWithSecondaryAtOther(page);
+  await page
+    .getByRole("navigation", { name: "Activity" })
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
+  const title = page.locator(".details-panel-title");
+
+  await row(page, "secondary", "readme.md").click();
+  await expect(title).toHaveText("readme.md");
+
+  await row(page, "primary", "a.txt").click();
+  await expect(title).toHaveText("a.txt");
+
+  await row(page, "secondary", "readme.md").click();
+  await expect(title).toHaveText("readme.md");
+});

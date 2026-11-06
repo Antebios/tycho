@@ -19,6 +19,8 @@ const [state, setState] = createStore<{
 
 const queue: string[] = [];
 const active = new Map<string, string>();
+/** Paths queued by automatic calculation; a later manual request removes them. */
+const automatic = new Set<string>();
 let requestCounter = 0;
 
 async function run(path: string) {
@@ -31,6 +33,7 @@ async function run(path: string) {
     // Best effort: the cell keeps its previous value and can be recalculated.
   } finally {
     active.delete(path);
+    automatic.delete(path);
     setState("pending", path, false);
     pump();
   }
@@ -49,11 +52,34 @@ export const folderSizeStore = {
   calculate(paths: readonly string[]) {
     if (!isTauriRuntime()) return;
     for (const path of paths) {
+      automatic.delete(path);
       if (state.pending[path]) continue;
       setState("pending", path, true);
       queue.push(path);
     }
     pump();
+  },
+
+  /**
+   * Calculates one folder automatically (selection or hover), but only when
+   * its size is unknown. Any earlier automatic request is cancelled first;
+   * manual requests are never cancelled here.
+   */
+  calculateAutomatically(path: string) {
+    if (!isTauriRuntime() || path.startsWith("tycho:")) return;
+    folderSizeStore.cancelAutomatic(path);
+    if (state.sizes[path] !== undefined || state.pending[path]) return;
+    automatic.add(path);
+    setState("pending", path, true);
+    queue.push(path);
+    pump();
+  },
+
+  /** Cancels automatic requests, except for `keep`. */
+  cancelAutomatic(keep?: string) {
+    const targets = [...automatic].filter((path) => path !== keep);
+    for (const path of targets) automatic.delete(path);
+    if (targets.length > 0) folderSizeStore.cancel(targets);
   },
 
   /** Stops queued and running calculations for `paths`, or all when omitted. */

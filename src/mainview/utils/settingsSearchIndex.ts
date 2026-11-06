@@ -43,6 +43,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: "fileLister.workspaceToolbar", label: "Show workspace toolbar", category: "fileLister" },
   { id: "fileLister.controlLayout", label: "Control layout", category: "fileLister", keywords: ["view", "sort"] },
   { id: "fileLister.controlVisibility", label: "Control visibility", category: "fileLister", keywords: ["overflow", "minimal", "expanded"] },
+  { id: "fileLister.folderSizes", label: "Folder sizes", category: "fileLister", keywords: ["size column", "calculate", "hover", "automatic"] },
   { id: "fileLister.dateFormat", label: "Date format", category: "fileLister", keywords: ["modified", "iso", "relative", "time", "timestamp"] },
   { id: "fileLister.newTabOrganization", label: "New-tab organization", category: "fileLister", keywords: ["folders first", "files first", "sections", "mixed"] },
   { id: "fileLister.density", label: "Density", category: "fileLister", keywords: ["row height", "compact", "comfortable"] },

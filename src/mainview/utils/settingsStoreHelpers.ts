@@ -121,8 +121,17 @@ export interface ContextMenuSettings {
 export const DEFAULT_DENSITY: DensityPreset = "compact";
 export const DEFAULT_VIEW_MODE: ViewMode = "list";
 
+/** When folder sizes are calculated automatically (Alpha UX R17). */
+export type FolderSizeMode = "manual" | "selection" | "hover";
+
+export function isFolderSizeMode(value: unknown): value is FolderSizeMode {
+  return value === "manual" || value === "selection" || value === "hover";
+}
+
 export interface SettingsSnapshot {
   version: number;
+  /** Folder sizes: only on request, or also when a folder is selected or hovered. */
+  folderSizeMode: FolderSizeMode;
   /** How file listings show Modified, Created, and Accessed dates. */
   dateFormat: DateFormat;
   /** Where the profile's main toolbar is rendered. */
@@ -535,6 +544,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   const terminalProfiles = createDefaultTerminalProfiles();
   return {
     version: SETTINGS_STATE_VERSION,
+    folderSizeMode: "manual",
     dateFormat: "locale",
     mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
     windowControlsMode: DEFAULT_WINDOW_CONTROLS_MODE,
@@ -852,6 +862,9 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
 
   return {
     version: SETTINGS_STATE_VERSION,
+    folderSizeMode: isFolderSizeMode(candidate.folderSizeMode)
+      ? candidate.folderSizeMode
+      : fallback.folderSizeMode,
     dateFormat: isDateFormat(candidate.dateFormat) ? candidate.dateFormat : fallback.dateFormat,
     mainToolbarPlacement:
       candidate.mainToolbarPlacement === "titlebar" ||

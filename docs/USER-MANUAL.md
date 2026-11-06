@@ -166,7 +166,8 @@ directory node.
 ### The path row
 
 The path row starts with **Back**, **Forward**, **Up**, and **Refresh**
-buttons; Up is unavailable at a drive or file-system root.
+buttons; Up is unavailable at a drive or file-system root. A button briefly
+dims and sinks while you press it.
 
 Each pane shows its folder as a breadcrumb; click a crumb to go there. Windows
 paths show the drive (`C:`) first, and a network share (`\\server\share`)
@@ -177,8 +178,11 @@ opens the list for the current folder. Type to filter the list, use `↑`/`↓`
 and `Enter` to go there, and `Escape` to close it and return to where you
 were. The chevron after the current folder lists its own subfolders.
 
-To type a path, click the empty part of the breadcrumb or press `Ctrl+L` in
-either pane. The field opens with the whole path selected: `Enter` goes there,
+To type a path, click the empty part of the breadcrumb or press `Ctrl+L`.
+`Ctrl+L` edits the focused pane's path from anywhere in the window (for
+example, from the Explorer or the Activity bar), except in a text field, an
+open dialog, or the Terminal, where `Ctrl+L` keeps its usual meaning (it
+clears the screen in the Terminal). The field opens with the whole path selected: `Enter` goes there,
 `Escape` or clicking away cancels, and `Ctrl+C` copies the path. `Tab`
 completes the last folder name from what you have typed; press `Tab` again
 to cycle through other matches and `Shift+Tab` to go back.
@@ -389,6 +393,18 @@ Right-click a folder and choose **Calculate Size** to calculate just that
 folder. A folder shows `…` while it is being calculated. Each size is a
 snapshot; calculate again to update it. Sorting by size does not use calculated
 folder sizes.
+
+**Settings → File Lister → Folder sizes** controls when Tycho calculates sizes:
+
+- **On request** (the default): only when you ask, as described above.
+- **When selected**: when you click a folder or move the keyboard cursor onto
+  it and pause for about half a second, Tycho calculates it.
+- **When selected or hovered**: also when the mouse rests on a folder for
+  about half a second.
+
+The automatic modes only calculate folders that have no size yet. If you move
+on before a calculation finishes, Tycho cancels it. Calculations you ask for
+are never cancelled. On slow or network drives, keep **On request**.
 
 ### Date format
 
@@ -666,6 +682,10 @@ including filters such as modified-date range.
 
 - **Preview pane** — renders Markdown and common media formats.
 - **Metadata panel** — detailed properties for the selected file or folder.
+
+Both panels follow the selection in the pane that has focus. In dual-pane
+mode, click or move in the secondary pane, and Details and Preview show that
+pane's selection.
 
 ---
 
@@ -1142,7 +1162,7 @@ Retention is configurable.
 | `Enter` | Open the cursor item: folders open in the pane, files in their application |
 | `Backspace` or `Alt+↑` | Parent folder |
 | `Alt+←` / `Alt+→` | Back / Forward |
-| `Ctrl+L` | Edit the focused pane's path |
+| `Ctrl+L` | Edit the focused pane's path (anywhere except text fields, dialogs, and the Terminal) |
 | `Tab` / `Shift+Tab` in the path field | Complete / cycle folder names |
 | `Alt+↓` | List the current folder's subfolders (on a crumb: that folder's) |
 | `Ctrl+Shift+O` | Focus the other pane in split view |

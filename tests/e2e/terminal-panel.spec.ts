@@ -91,6 +91,23 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
     ).toEqual([]);
   });
 
+  test("Ctrl+L in the terminal reaches the shell instead of editing the path", async ({
+    page,
+  }) => {
+    await installTerminalMock(page);
+    await page.goto("/");
+    await page.keyboard.press("Control+Backquote");
+
+    const terminalInput = page.locator(".xterm-helper-textarea");
+    await expect(terminalInput).toBeFocused();
+    await page.keyboard.press("Control+L");
+
+    await expect(page.getByLabel("Edit current path")).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__terminalWrites ?? []))
+      .toContainEqual(expect.stringContaining("\f"));
+  });
+
   test("closes the Terminal panel after closing its final tab by default", async ({
     page,
   }) => {

@@ -111,6 +111,43 @@ test.describe("path row", () => {
     await expect(primary.getByLabel("Edit current path")).toHaveCount(0);
   });
 
+  test("Ctrl+L outside the file lister edits the focused pane's path", async ({
+    page,
+  }) => {
+    const primary = page.locator('[data-pane="primary"]');
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Control+L");
+    await expect(primary.getByLabel("Edit current path")).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    await page.getByTitle("Split vertically").click();
+    const secondary = page.locator('[data-pane="secondary"]');
+    await secondary.locator(".file-list-tab").first().click();
+    await page
+      .getByRole("navigation", { name: "Activity" })
+      .getByRole("button", { name: "Help", exact: true })
+      .focus();
+    await page.keyboard.press("Control+L");
+    await expect(secondary.getByLabel("Edit current path")).toBeFocused();
+    await expect(primary.getByLabel("Edit current path")).toHaveCount(0);
+  });
+
+  test("path-row nav buttons show a pressed state", async ({ page }) => {
+    const up = page.locator('[data-pane="primary"] .pane-nav-btn[aria-label="Refresh"]');
+    const box = await up.boundingBox();
+    expect(box).not.toBeNull();
+    const resting = await up.evaluate((el) => getComputedStyle(el).transform);
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await expect
+      .poll(() => up.evaluate((el) => getComputedStyle(el).transform))
+      .not.toBe(resting);
+    await page.mouse.up();
+    await expect
+      .poll(() => up.evaluate((el) => getComputedStyle(el).transform))
+      .toBe(resting);
+  });
+
   test("clicking empty list space focuses that pane for Ctrl+L", async ({
     page,
   }) => {

@@ -43,4 +43,10 @@ describe("formatTimestamp (Alpha UX R17)", () => {
     expect(normalizeSettingsSnapshot({ dateFormat: "julian" }).dateFormat).toBe("locale");
     expect(normalizeSettingsSnapshot({}).dateFormat).toBe("locale");
   });
+
+  it("normalizes the folder size mode, defaulting to on request", () => {
+    expect(normalizeSettingsSnapshot({ folderSizeMode: "hover" }).folderSizeMode).toBe("hover");
+    expect(normalizeSettingsSnapshot({ folderSizeMode: "always" }).folderSizeMode).toBe("manual");
+    expect(normalizeSettingsSnapshot({}).folderSizeMode).toBe("manual");
+  });
 });

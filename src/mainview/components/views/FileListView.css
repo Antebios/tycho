@@ -170,6 +170,33 @@
   color: var(--on-surface);
 }
 
+/* Pressed feedback: the release eases back so even a quick click is visible. */
+.pane-nav-btn {
+  transition:
+    background-color 180ms ease-out,
+    border-color 180ms ease-out,
+    color 180ms ease-out,
+    transform 180ms ease-out,
+    box-shadow 180ms ease-out;
+}
+
+.pane-nav-btn:active:not(:disabled) {
+  background: var(--dpu-accent-muted);
+  border-color: var(--dpu-accent);
+  color: var(--dpu-accent);
+  transform: translateY(1px) scale(0.92);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+  transition-duration: 40ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-nav-btn,
+  .pane-nav-btn:active:not(:disabled) {
+    transform: none;
+    transition-duration: 0ms;
+  }
+}
+
 .pane-nav-btn:disabled {
   opacity: 0.4;
   cursor: default;

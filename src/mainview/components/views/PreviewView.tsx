@@ -10,23 +10,19 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { fileListStore, filteredAndSortedEntries } from "../../state/fileListStore";
+import { focusedCursorEntry } from "../../state/focusedPaneSelection";
 import { isTauriRuntime } from "../../utils/tauri";
 import type { FilePreview } from "../../../types/tauri.types";
 
 /**
  * Side-panel "Preview" module: shows a live preview (image, text, markdown,
- * or basic audio/video playback) of the primary pane's currently selected
+ * or basic audio/video playback) of the focused pane's currently selected
  * file. Backed by the `read_file_preview` Tauri command, which returns
  * inline content/base64 data rather than relying on the asset protocol, so
  * no extra capability scope is required.
  */
 export function PreviewView(): JSX.Element {
-  const selectedEntry = createMemo(() => {
-    const index = fileListStore.selectedIndex;
-    if (index === null) return null;
-    return filteredAndSortedEntries()[index] ?? null;
-  });
+  const selectedEntry = createMemo(() => focusedCursorEntry());
 
   // Debounce which path actually gets fetched. Selection can change several
   // times in quick succession without the user settling on any one of them

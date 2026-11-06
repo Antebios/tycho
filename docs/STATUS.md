@@ -32,15 +32,21 @@
 
   Windows manual passes and the Edge/win32 baselines remain.
 
-  - Owner feedback (November 6, Linux): §C and §D passed.
+  - Owner feedback (November 6, Linux): §C, §D, and §E passed.
     - `Ctrl+L` now works from anywhere outside a text field, terminal, or
       dialog.
     - The Back, Forward, Up, and Refresh buttons show a pressed state.
     - Details and Preview now follow the secondary pane's selection.
     - A new **Folder sizes** setting offers On request, When selected, and
       When selected or hovered.
+    - §E passed. The Search filters now reflow in a narrow side bar.
+    - A new **Dock tab labels** setting (Automatic by default) shows
+      Secondary and Panel tabs as icons when the names do not fit.
+    - Tabs that still do not fit now move to a VS Code-style `…` More
+      dropdown instead of scroll arrows.
+    - All passed on Linux.
 
-    Vitest 861/861 and Playwright 263/267 pass (only the Edge/win32
+    Vitest 868/868 and Playwright 265/269 pass (only the Edge/win32
     baselines differ).
 
 - Linux Regression (October 28, 2026; Omarchy/Hyprland 0.56.2, WebKitGTK

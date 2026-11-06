@@ -39,6 +39,98 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await expect(primary.locator('.activity-btn[aria-label="Search"]')).toHaveCount(0);
   });
 
+  test("Secondary dock tabs switch between icons and text", async ({ page }) => {
+    await page.setViewportSize({ width: 1900, height: 900 });
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+    await page.locator('.activity-btn[aria-label="Details"]').click();
+
+    const strip = page.locator(".grid-right .dock-tab-strip");
+    const detailsTab = strip.getByRole("tab", { name: "Details", exact: true });
+    await expect(detailsTab).toBeVisible();
+    const label = detailsTab.locator(".dock-tab-label");
+    const icon = detailsTab.locator(".dock-tab-icon");
+    const more = strip.getByRole("button", { name: "More side panel modules" });
+
+    // Automatic: a narrow Secondary dock that cannot fit the names shows
+    // icons, and every icon fits, so there is no More menu.
+    await expect(strip).toHaveClass(/dock-tabs-labels-auto/);
+    await expect(strip).toHaveAttribute("data-compact", "");
+    await expect(icon).toBeVisible();
+    await expect(label).toBeHidden();
+    await expect(more).toHaveCount(0);
+    await expect(strip.locator(".bottom-tab.is-overflowed")).toHaveCount(0);
+
+    // Widening the dock until the names fit switches back to text.
+    const handle = page.locator(".grid-right .panel-resize-handle");
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 300, box.y + 200, { steps: 10 });
+    await page.mouse.up();
+    await expect(strip).not.toHaveAttribute("data-compact");
+    await expect(label).toBeVisible();
+    await expect(icon).toBeHidden();
+
+    await openSettings(page);
+    const dialog = page.locator(".settings-dialog");
+    await dialog.getByText("Activity Bar", { exact: true }).click();
+    const group = dialog.getByRole("radiogroup", { name: "Dock tab labels" });
+
+    await group.getByText("Icons and text", { exact: true }).click();
+    await expect(label).toBeVisible();
+    await expect(icon).toBeVisible();
+
+    await group.getByText("Icons", { exact: true }).click();
+    await expect(label).toBeHidden();
+    await expect(icon).toBeVisible();
+
+    await group.getByText("Text", { exact: true }).click();
+    await expect(label).toBeVisible();
+    await expect(icon).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    // Narrow the dock again: names that do not fit move to the More menu
+    // instead of scroll arrows.
+    const wideBox = (await handle.boundingBox())!;
+    await page.mouse.move(wideBox.x + 2, wideBox.y + 200);
+    await page.mouse.down();
+    // Past the minimum, so the dock is as narrow as it gets.
+    await page.mouse.move(wideBox.x + 700, wideBox.y + 200, { steps: 10 });
+    await page.mouse.up();
+    await expect(more).toBeVisible();
+    await expect(page.locator(".grid-right .horizontal-tab-scroll-btn")).toHaveCount(0);
+
+    await more.click();
+    const menu = page.getByRole("menu", { name: "More side panel modules" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    // The narrow dock must not clip the menu: every item is hit-testable.
+    const unclipped = await menu.getByRole("menuitem").evaluateAll((items) =>
+      items.every((item) => {
+        const r = item.getBoundingClientRect();
+        const left = document.elementFromPoint(r.left + 4, r.top + r.height / 2);
+        const right = document.elementFromPoint(r.right - 4, r.top + r.height / 2);
+        return r.left >= 0 && item.contains(left) && item.contains(right);
+      }),
+    );
+    expect(unclipped).toBe(true);
+    const hiddenName = (await menu.getByRole("menuitem").last().textContent())!.trim();
+    await menu.getByRole("menuitem", { name: hiddenName }).click();
+    await expect(menu).toBeHidden();
+    const chosen = strip.getByRole("tab", { name: hiddenName, exact: true });
+    await expect(chosen).toHaveAttribute("aria-selected", "true");
+    await expect(chosen).toBeVisible();
+    await expect(chosen).not.toHaveClass(/is-overflowed/);
+
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+  });
+
   test("Activity Bar highlights only modules with a visible panel", async ({
     page,
   }) => {

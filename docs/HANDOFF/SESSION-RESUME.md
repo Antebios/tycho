@@ -22,10 +22,14 @@
   amendments, [ARCHITECTURE](../ARCHITECTURE.md), and the
   [User Manual](../USER-MANUAL.md). On November 5 the owner decided the P2
   items:
-  - R20 ([Pane Controller](../PLANS/PANE-CONTROLLER.md)) is implemented.
+  - R20 ([Pane Controller](../PLANS/PANE-CONTROLLER.md)) is implemented and
+    passed the owner's Linux pass on November 6; Windows remains.
   - R17 and R19
     ([Folder Sizes, Dates, and Activity Groups](../PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md))
-    are implemented.
+    are implemented. R17 passed on Linux on November 6, including the Folder
+    sizes modes and Details/Preview following the secondary pane. R19 passed
+    (§E), as did its narrow Search layout, Dock tab labels, and More
+    dropdown follow-ups. Windows remains.
   - R22 ([Pane Action Bar](../PLANS/PANE-ACTION-BAR.md)) has its ADR-027
     amendment recorded; implementation is next.
   - R15 ([Keybinding Service](../PLANS/KEYBINDING-SERVICE.md)) waits on

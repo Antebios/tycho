@@ -1,4 +1,4 @@
-import type { FolderSizeMode } from "../utils/settingsStoreHelpers";
+import type { DockTabLabels, FolderSizeMode } from "../utils/settingsStoreHelpers";
 import type { DateFormat } from "../utils/dateFormat";
 import { createStore, reconcile } from "solid-js/store";
 import {
@@ -481,6 +481,11 @@ export const settingsStore = {
 
   setMainToolbarEnabled(enabled: boolean) {
     setState("mainToolbarConfig", "enabled", enabled);
+    persist();
+  },
+
+  setDockTabLabels(dockTabLabels: DockTabLabels) {
+    setState({ dockTabLabels });
     persist();
   },
 

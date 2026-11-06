@@ -28,11 +28,30 @@ export function HorizontalTabStrip(
   props: HorizontalTabStripProps,
 ): JSX.Element {
   let viewport: HTMLDivElement | undefined;
+  let root: HTMLDivElement | undefined;
   const [canScrollBack, setCanScrollBack] = createSignal(false);
   const [canScrollForward, setCanScrollForward] = createSignal(false);
 
+  // Width the tabs could use if the scroll buttons were hidden. Measuring
+  // only the viewport would keep the buttons forever once they took space.
+  const availableWidth = () => {
+    if (!viewport) return 0;
+    let width = viewport.clientWidth;
+    root
+      ?.querySelectorAll<HTMLElement>(":scope > .horizontal-tab-scroll-btn")
+      .forEach((button) => {
+        width += button.offsetWidth;
+      });
+    return width;
+  };
+
   const updateScrollState = () => {
     if (!viewport) return;
+    if (viewport.scrollWidth <= availableWidth() + SCROLL_EPSILON) {
+      setCanScrollBack(false);
+      setCanScrollForward(false);
+      return;
+    }
     const maxScrollLeft = Math.max(
       0,
       viewport.scrollWidth - viewport.clientWidth,
@@ -99,7 +118,10 @@ export function HorizontalTabStrip(
   const hasOverflow = () => canScrollBack() || canScrollForward();
 
   return (
-    <div class={`horizontal-tab-strip ${props.class ?? ""}`}>
+    <div
+      ref={root}
+      class={`horizontal-tab-strip ${props.class ?? ""}`}
+    >
       <Show when={hasOverflow()}>
         <button
           type="button"

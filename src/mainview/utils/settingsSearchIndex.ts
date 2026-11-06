@@ -31,6 +31,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: "appearance.installedThemes", label: "Installed themes", category: "appearance", keywords: ["import", "theme pack"] },
 
   { id: "activityBar.modules", label: "Activity Bar Modules", category: "activityBar", keywords: ["icons", "reorder", "hide", "git"] },
+  { id: "activityBar.dockTabLabels", label: "Dock tab labels", category: "activityBar", keywords: ["tabs", "icons", "text", "secondary", "panel", "narrow"] },
   { id: "explorer.sections", label: "Explorer Sections", category: "explorer", keywords: ["favorites", "drives", "reorder"] },
   { id: "mainToolbar.items", label: "Main Toolbar", category: "mainToolbar", keywords: ["buttons", "customize"] },
   { id: "mainToolbar.buttonDisplay", label: "Button display", category: "mainToolbar", keywords: ["labels", "icons"] },

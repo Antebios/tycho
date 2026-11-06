@@ -472,6 +472,13 @@ App.tsx
   pane's selected entries and cursor entry (tree-aware). Side panels such as
   Details and Preview, and secondary-pane commands, read it instead of the
   primary store.
+- Dock tab labels: the profile setting `dockTabLabels` (`auto`, `icons`,
+  `text`, or `both`) styles Secondary and Panel tabs through CSS classes.
+  `DockTabStrip` renders them.
+  - For `auto`, it sets `data-compact` while the named tabs would not fit.
+  - Tabs that still do not fit move to a `…` More dropdown.
+    `utils/dockTabOverflow.ts` chooses them and keeps the active tab
+    visible.
 - Date display (Alpha UX R17): the profile setting `dateFormat` (`locale`,
   `iso`, or `relative`) is applied by the pure `utils/dateFormat.ts` through
   the reactive `state/dateDisplay.ts`. A one-minute clock runs only while

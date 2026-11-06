@@ -535,3 +535,38 @@ test("tree view arrow keys move selection within the tree and expand/collapse th
   await expect(treasureRow).toHaveCount(0);
   await expect(vaultRow).toHaveClass(/selected/);
 });
+
+test("Search filters stay usable in a narrow panel", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".workspace-shell")).toBeVisible();
+  await page.locator('.activity-btn[aria-label="Search"]').click();
+  await page.getByRole("button", { name: "Advanced Search" }).click();
+  const filters = page.locator(".grid-left .search-metadata-filters");
+  await expect(filters).toBeVisible();
+
+  // Drag the Primary dock to its minimum width.
+  const handle = page.locator(".grid-left .panel-resize-handle");
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 400, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+
+  const overflow = await filters.evaluate((el) => {
+    const limit = el.getBoundingClientRect().right + 1;
+    return Array.from(el.querySelectorAll<HTMLElement>("input, button, select, .app-select-trigger"))
+      .filter((child) => child.getBoundingClientRect().right > limit)
+      .map((child) => child.getAttribute("aria-label") ?? child.textContent);
+  });
+  expect(overflow).toEqual([]);
+
+  for (const name of ["Files & folders", "Files only", "Folders only"]) {
+    const button = filters.getByRole("button", { name });
+    const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(fits, `${name} label fits`).toBe(true);
+  }
+  for (const name of ["Modified after", "Created before"]) {
+    const width = (await filters.getByLabel(name).boundingBox())!.width;
+    expect(width).toBeGreaterThan(110);
+  }
+});

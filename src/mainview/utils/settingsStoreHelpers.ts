@@ -128,8 +128,27 @@ export function isFolderSizeMode(value: unknown): value is FolderSizeMode {
   return value === "manual" || value === "selection" || value === "hover";
 }
 
+export type DockTabLabels = "auto" | "icons" | "text" | "both";
+
+export const DOCK_TAB_LABEL_OPTIONS: readonly {
+  value: DockTabLabels;
+  label: string;
+  description: string;
+}[] = [
+  { value: "auto", label: "Automatic", description: "Text when every tab fits; icons when the panel is narrow." },
+  { value: "icons", label: "Icons", description: "Icons only; hover a tab to see its name." },
+  { value: "text", label: "Text", description: "Names only." },
+  { value: "both", label: "Icons and text", description: "An icon beside each name." },
+];
+
+export function isDockTabLabels(value: unknown): value is DockTabLabels {
+  return value === "auto" || value === "icons" || value === "text" || value === "both";
+}
+
 export interface SettingsSnapshot {
   version: number;
+  /** How Secondary and Panel dock tabs show each module. */
+  dockTabLabels: DockTabLabels;
   /** Folder sizes: only on request, or also when a folder is selected or hovered. */
   folderSizeMode: FolderSizeMode;
   /** How file listings show Modified, Created, and Accessed dates. */
@@ -544,6 +563,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   const terminalProfiles = createDefaultTerminalProfiles();
   return {
     version: SETTINGS_STATE_VERSION,
+    dockTabLabels: "auto",
     folderSizeMode: "manual",
     dateFormat: "locale",
     mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
@@ -862,6 +882,9 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
 
   return {
     version: SETTINGS_STATE_VERSION,
+    dockTabLabels: isDockTabLabels(candidate.dockTabLabels)
+      ? candidate.dockTabLabels
+      : fallback.dockTabLabels,
     folderSizeMode: isFolderSizeMode(candidate.folderSizeMode)
       ? candidate.folderSizeMode
       : fallback.folderSizeMode,

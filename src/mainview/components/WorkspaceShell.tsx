@@ -1,6 +1,5 @@
 import { installFolderSizeAutomation } from "../state/folderSizeAutomation";
 import {
-  For,
   JSX,
   Show,
   createEffect,
@@ -27,7 +26,7 @@ import { ExecutableApprovalDialog } from "./ExecutableApprovalDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
-import { HorizontalTabStrip } from "./HorizontalTabStrip";
+import { DockTabStrip } from "./DockTabStrip";
 import { panelStore } from "../state/panelStore";
 import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
@@ -101,7 +100,6 @@ export function WorkspaceShell(): JSX.Element {
     y: number;
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
-  const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
 
   onMount(() => {
     windowPlatformStore.initialize();
@@ -595,22 +593,7 @@ export function WorkspaceShell(): JSX.Element {
   // Details/Preview), mirroring the bottom-tabs pattern above.
   const rightModules = () => modulesInDock("right");
 
-  // The side panel is narrower than the bottom bar, so once modules assigned
-  // to "right" grow beyond a handful, the tab strip collapses the rest
-  // behind a compact "+N" overflow tab (per the dense-power-user mockup),
-  // rather than requiring horizontal scrolling to discover them. The active
-  // module always stays visible even if it would otherwise be collapsed.
-  const RIGHT_TABS_VISIBLE_MAX = 3;
-  const orderedRightModules = () => {
-    const active = activeRight();
-    const modules = rightModules();
-    if (!active) return modules;
-    return [active, ...modules.filter((id) => id !== active)];
-  };
-  const visibleRightTabs = () =>
-    orderedRightModules().slice(0, RIGHT_TABS_VISIBLE_MAX);
-  const overflowRightTabs = () =>
-    orderedRightModules().slice(RIGHT_TABS_VISIBLE_MAX);
+  const dockTabLabels = () => settingsStore.state.dockTabLabels;
 
   const activeLeft = () => activeModuleForDock("left");
   const activeRight = () => activeModuleForDock("right");
@@ -760,85 +743,20 @@ export function WorkspaceShell(): JSX.Element {
             onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
             headerContent={
-              <HorizontalTabStrip
-                class="bottom-tabs in-header side-tabs"
+              <DockTabStrip
+                class="side-tabs"
                 ariaLabel="Side panel modules"
-                activeKey={activeRight()}
-                viewportClass="side-tabs-scroll"
-                trailingContent={
-                  <Show when={overflowRightTabs().length > 0}>
-                    <div class="side-tabs-overflow">
-                      <button
-                        class="bottom-tab side-tabs-overflow-btn"
-                        title="More side panel modules"
-                        aria-label="More side panel modules"
-                        aria-haspopup="true"
-                        aria-expanded={rightOverflowOpen()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRightOverflowOpen((open) => !open);
-                        }}
-                      >
-                        +{overflowRightTabs().length}
-                      </button>
-                      <Show when={rightOverflowOpen()}>
-                        <div
-                          class="context-menu-overlay"
-                          onClick={() => setRightOverflowOpen(false)}
-                          onContextMenu={(e) => e.preventDefault()}
-                        />
-                        <div
-                          class="side-tabs-overflow-menu"
-                          role="menu"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <For each={overflowRightTabs()}>
-                            {(moduleId) => (
-                              <button
-                                class="side-tabs-overflow-item"
-                                role="menuitem"
-                                onClick={() => {
-                                  panelStore.setActiveDockModule(
-                                    "right",
-                                    moduleId,
-                                  );
-                                  setRightOverflowOpen(false);
-                                }}
-                              >
-                                {moduleTitles[moduleId]}
-                              </button>
-                            )}
-                          </For>
-                        </div>
-                      </Show>
-                    </div>
-                  </Show>
+                modules={rightModules()}
+                activeModule={activeRight()}
+                labels={dockTabLabels()}
+                titles={moduleTitles}
+                onSelect={(moduleId) =>
+                  panelStore.setActiveDockModule("right", moduleId)
                 }
-              >
-                <For each={visibleRightTabs()}>
-                  {(moduleId) => (
-                    <button
-                      class={`bottom-tab ${activeRight() === moduleId ? "is-active" : ""}`}
-                      role="tab"
-                      aria-selected={activeRight() === moduleId}
-                      draggable
-                      title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
-                      onClick={() =>
-                        panelStore.setActiveDockModule("right", moduleId)
-                      }
-                      onContextMenu={(e) =>
-                        handleBottomTabContextMenu(e, moduleId)
-                      }
-                      onDragStart={(e) =>
-                        handlePanelHeaderDragStart(e, moduleId)
-                      }
-                      onDragEnd={handlePanelHeaderDragEnd}
-                    >
-                      {moduleTitles[moduleId]}
-                    </button>
-                  )}
-                </For>
-              </HorizontalTabStrip>
+                onContextMenu={handleBottomTabContextMenu}
+                onDragStart={handlePanelHeaderDragStart}
+                onDragEnd={handlePanelHeaderDragEnd}
+              />
             }
           >
             {activeRight()
@@ -880,35 +798,19 @@ export function WorkspaceShell(): JSX.Element {
             onToggleCollapse={() => panelStore.toggleCollapse("bottom")}
             onDockChange={(dockSide) => moveActiveModule("bottom", dockSide)}
             headerContent={
-              <HorizontalTabStrip
-                class="bottom-tabs in-header"
+              <DockTabStrip
                 ariaLabel="Bottom modules"
-                activeKey={activeBottom()}
-              >
-                <For each={bottomModules()}>
-                  {(moduleId) => (
-                    <button
-                      class={`bottom-tab ${activeBottom() === moduleId ? "is-active" : ""}`}
-                      role="tab"
-                      aria-selected={activeBottom() === moduleId}
-                      draggable
-                      title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
-                      onClick={() =>
-                        panelStore.setActiveDockModule("bottom", moduleId)
-                      }
-                      onContextMenu={(e) =>
-                        handleBottomTabContextMenu(e, moduleId)
-                      }
-                      onDragStart={(e) =>
-                        handlePanelHeaderDragStart(e, moduleId)
-                      }
-                      onDragEnd={handlePanelHeaderDragEnd}
-                    >
-                      {moduleTitles[moduleId]}
-                    </button>
-                  )}
-                </For>
-              </HorizontalTabStrip>
+                modules={bottomModules()}
+                activeModule={activeBottom()}
+                labels={dockTabLabels()}
+                titles={moduleTitles}
+                onSelect={(moduleId) =>
+                  panelStore.setActiveDockModule("bottom", moduleId)
+                }
+                onContextMenu={handleBottomTabContextMenu}
+                onDragStart={handlePanelHeaderDragStart}
+                onDragEnd={handlePanelHeaderDragEnd}
+              />
             }
           >
             {activeBottom()

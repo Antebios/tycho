@@ -70,8 +70,8 @@ recorded. Remove this section once every box is ticked.
 
 ### C. Pane keyboard and path row (R20)
 
-**Result (Linux, November 6, 2026): passed.** The owner's two follow-ups were
-implemented the same day; re-check them with the two steps marked *(new)*:
+**Result (Linux, November 6, 2026): passed**, including the two follow-ups
+implemented the same day (marked *(new)*):
 `Ctrl+L` now works from anywhere outside text fields, dialogs, and the
 Terminal, and the path-row nav buttons show a pressed state.
 
@@ -84,7 +84,7 @@ pane.
       `Escape`.
 - [x] **Edit path:** press `Ctrl+L`. The path field opens with the whole path
       selected; press `Escape`. Press `Ctrl+Shift+L`; nothing happens.
-- [ ] *(new)* **`Ctrl+L` from outside the lister:** click a folder in the
+- [x] *(new)* **`Ctrl+L` from outside the lister:** click a folder in the
       Explorer tree (or an Activity Bar icon), then press `Ctrl+L`. The
       focused pane's path field opens. With the secondary pane focused, the
       secondary field opens. Open the Terminal (`` Ctrl+` ``) and press
@@ -96,7 +96,7 @@ pane.
 - [x] **Path row clicks:** click **Back**, **Up**, and **Refresh**. Each acts
       immediately and never opens the path field. Click the empty part of the
       breadcrumb; the path field opens.
-- [ ] *(new)* **Pressed state:** press and hold **Back**, **Forward**, **Up**, or
+- [x] *(new)* **Pressed state:** press and hold **Back**, **Forward**, **Up**, or
       **Refresh**. The button sinks slightly with an accent outline, and
       eases back on release. A quick click shows a brief flash. Disabled
       buttons show no effect.
@@ -121,9 +121,10 @@ pane.
 
 ### D. Folder sizes and date format (R17)
 
-Passed on Linux on November 6, 2026, except the new items marked **New**.
+**Result (Linux, November 6, 2026): passed**, including the two items marked
+**New**.
 
-- [ ] **New — Folder sizes setting:** open **Settings → File Lister → Folder
+- [x] **New — Folder sizes setting:** open **Settings → File Lister → Folder
       sizes**.
   - **When selected**: arrow onto a folder and pause. Its size appears
     without running a command. Arrow quickly past several folders; only the
@@ -131,7 +132,7 @@ Passed on Linux on November 6, 2026, except the new items marked **New**.
   - **When selected or hovered**: rest the mouse on a folder in either pane.
     Its size appears.
   - **On request**: selecting or hovering calculates nothing.
-- [ ] **New — Details and Preview follow the secondary pane:** in dual-pane
+- [x] **New — Details and Preview follow the secondary pane:** in dual-pane
       mode, click a file in the secondary pane. **Details** and **Preview**
       show that file. Click back in the primary pane, and they follow it.
       Repeat in Tree view.
@@ -157,15 +158,36 @@ Passed on Linux on November 6, 2026, except the new items marked **New**.
 
 ### E. Activity Bar groups (R19)
 
-- [ ] **Groups:** the Activity Bar shows three groups separated by thin lines:
+**Result (Linux, November 6, 2026): passed**, including the follow-ups marked
+*(new)*:
+
+- [x] *(new)* **Search in a narrow panel:** open **Search**, expand
+      **Advanced Search**, and drag the Primary side bar narrower, down to its
+      minimum. Each filter's label moves above its controls. The Type buttons
+      and the date ranges stack, and the Size unit wraps below Min and Max.
+      Nothing is clipped. Widen it again, and the one-line layout returns.
+- [x] *(new)* **Dock tab labels:** passed (owner, November 6).
+- [x] *(new)* **More dropdown:** passed (owner, November 6). choose **Text** in **Settings → Activity Bar
+      → Dock tab labels**, then narrow the Secondary side bar.
+  - Tabs that do not fit disappear, and a `…` button appears at the end of
+    the tab row. There are no scroll arrows.
+  - Click `…`. A menu lists the hidden modules with their icons, fully
+    visible even with the dock at its narrowest. The arrow
+    keys move through it, and `Escape` closes it.
+  - Choose a module. It opens, and its tab appears in the row.
+  - Right-click a menu item to move that module to another dock.
+  - Widen the dock. The hidden tabs return and `…` disappears.
+  - The bottom Panel behaves the same way when its tabs do not fit.
+
+- [x] **Groups:** the Activity Bar shows three groups separated by thin lines:
       Primary side bar (Explorer, Search), Secondary side bar (Details,
       Preview, Help), and Panel (Terminal, Activity History).
-- [ ] **Moving a module:** right-click **Search** and choose **Move to
+- [x] **Moving a module:** right-click **Search** and choose **Move to
       Secondary (Right)**. Its icon moves into the second group. Move it back
       to Primary.
-- [ ] **Order within a group:** right-click **Search** and choose **Move Up in
+- [x] **Order within a group:** right-click **Search** and choose **Move Up in
       Activity Bar**. It swaps with Explorer.
-- [ ] **Themes:** the dividers are visible but subtle in a dark and a light
+- [x] **Themes:** the dividers are visible but subtle in a dark and a light
       theme.
 
 ### F. Windows-only extras

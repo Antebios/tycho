@@ -4,6 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  container: search-panel / inline-size;
 }
 
 .search-panel-section {
@@ -170,8 +171,24 @@
 
 .search-entry-type-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   flex: 1;
+  min-width: 0;
+}
+
+.search-entry-type-row .search-mode-btn {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.search-metadata-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
 }
 
 .search-metadata-number-input,
@@ -188,12 +205,17 @@
 }
 
 .search-metadata-unit-select {
+  flex-shrink: 0;
   height: 24px;
   border: 1px solid var(--outline);
   border-radius: 4px;
   background: var(--dpu-surface, var(--dpu-panel));
   color: var(--on-surface);
   font-size: var(--dpu-font-body);
+}
+
+.search-metadata-range > .app-select {
+  flex: 0 0 auto;
 }
 
 .search-metadata-range-sep {
@@ -426,4 +448,43 @@
 
 .search-tree-file {
   list-style: none;
+}
+
+/* Narrow panels: put each filter's label above its controls, then stack
+   date ranges and the entry-type buttons when even that is too tight. */
+@container search-panel (max-width: 420px) {
+  .search-metadata-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .search-metadata-label {
+    width: auto;
+  }
+
+  .search-metadata-range:not(.is-date) {
+    flex-wrap: wrap;
+  }
+
+  .search-metadata-number-input {
+    flex-basis: 56px;
+    min-width: 56px;
+  }
+}
+
+@container search-panel (max-width: 300px) {
+  .search-metadata-range.is-date {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .search-metadata-range.is-date .search-metadata-range-sep {
+    display: none;
+  }
+
+  .search-entry-type-row {
+    flex-direction: column;
+  }
 }

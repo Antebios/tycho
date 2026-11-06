@@ -361,91 +361,97 @@ export function SearchView(): JSX.Element {
 
               <div class="search-metadata-row">
                 <span class="search-metadata-label">Size</span>
-                <input
-                  type="number"
-                  min="0"
-                  class="search-metadata-number-input"
-                  placeholder="Min"
-                  aria-label="Minimum size"
-                  value={searchStore.state.minSizeValue}
-                  onInput={(e) =>
-                    searchStore.setMinSizeValue(
-                      (e.target as HTMLInputElement).value,
-                    )
-                  }
-                />
-                <span class="search-metadata-range-sep">–</span>
-                <input
-                  type="number"
-                  min="0"
-                  class="search-metadata-number-input"
-                  placeholder="Max"
-                  aria-label="Maximum size"
-                  value={searchStore.state.maxSizeValue}
-                  onInput={(e) =>
-                    searchStore.setMaxSizeValue(
-                      (e.target as HTMLInputElement).value,
-                    )
-                  }
-                />
-                <Select
-                  class="search-metadata-unit-select"
-                  ariaLabel="Size unit"
-                  value={searchStore.state.sizeUnit}
-                  options={SIZE_UNITS.map((unit) => ({
-                    value: unit,
-                    label: unit,
-                  }))}
-                  onChange={(value) =>
-                    searchStore.setSizeUnit(value as "B" | "KB" | "MB" | "GB")
-                  }
-                />
+                <div class="search-metadata-range">
+                  <input
+                    type="number"
+                    min="0"
+                    class="search-metadata-number-input"
+                    placeholder="Min"
+                    aria-label="Minimum size"
+                    value={searchStore.state.minSizeValue}
+                    onInput={(e) =>
+                      searchStore.setMinSizeValue(
+                        (e.target as HTMLInputElement).value,
+                      )
+                    }
+                  />
+                  <span class="search-metadata-range-sep">–</span>
+                  <input
+                    type="number"
+                    min="0"
+                    class="search-metadata-number-input"
+                    placeholder="Max"
+                    aria-label="Maximum size"
+                    value={searchStore.state.maxSizeValue}
+                    onInput={(e) =>
+                      searchStore.setMaxSizeValue(
+                        (e.target as HTMLInputElement).value,
+                      )
+                    }
+                  />
+                  <Select
+                    class="search-metadata-unit-select"
+                    ariaLabel="Size unit"
+                    value={searchStore.state.sizeUnit}
+                    options={SIZE_UNITS.map((unit) => ({
+                      value: unit,
+                      label: unit,
+                    }))}
+                    onChange={(value) =>
+                      searchStore.setSizeUnit(value as "B" | "KB" | "MB" | "GB")
+                    }
+                  />
+                </div>
               </div>
 
               <div class="search-metadata-row">
                 <span class="search-metadata-label">Modified</span>
-                <input
-                  type="date"
-                  class="search-metadata-date-input"
-                  aria-label="Modified after"
-                  value={searchStore.state.modifiedAfter}
-                  onInput={(e) =>
-                    handleDateInput(e, searchStore.setModifiedAfter)
-                  }
-                />
-                <span class="search-metadata-range-sep">–</span>
-                <input
-                  type="date"
-                  class="search-metadata-date-input"
-                  aria-label="Modified before"
-                  value={searchStore.state.modifiedBefore}
-                  onInput={(e) =>
-                    handleDateInput(e, searchStore.setModifiedBefore)
-                  }
-                />
+                <div class="search-metadata-range is-date">
+                  <input
+                    type="date"
+                    class="search-metadata-date-input"
+                    aria-label="Modified after"
+                    value={searchStore.state.modifiedAfter}
+                    onInput={(e) =>
+                      handleDateInput(e, searchStore.setModifiedAfter)
+                    }
+                  />
+                  <span class="search-metadata-range-sep">–</span>
+                  <input
+                    type="date"
+                    class="search-metadata-date-input"
+                    aria-label="Modified before"
+                    value={searchStore.state.modifiedBefore}
+                    onInput={(e) =>
+                      handleDateInput(e, searchStore.setModifiedBefore)
+                    }
+                  />
+                </div>
               </div>
 
               <div class="search-metadata-row">
                 <span class="search-metadata-label">Created</span>
-                <input
-                  type="date"
-                  class="search-metadata-date-input"
-                  aria-label="Created after"
-                  value={searchStore.state.createdAfter}
-                  onInput={(e) =>
-                    handleDateInput(e, searchStore.setCreatedAfter)
-                  }
-                />
-                <span class="search-metadata-range-sep">–</span>
-                <input
-                  type="date"
-                  class="search-metadata-date-input"
-                  aria-label="Created before"
-                  value={searchStore.state.createdBefore}
-                  onInput={(e) =>
-                    handleDateInput(e, searchStore.setCreatedBefore)
-                  }
-                />
+                <div class="search-metadata-range is-date">
+                  <input
+                    type="date"
+                    class="search-metadata-date-input"
+                    aria-label="Created after"
+                    value={searchStore.state.createdAfter}
+                    onInput={(e) =>
+                      handleDateInput(e, searchStore.setCreatedAfter)
+                    }
+                  />
+                  <span class="search-metadata-range-sep">–</span>
+                  <input
+                    type="date"
+                    class="search-metadata-date-input"
+                    aria-label="Created before"
+                    value={searchStore.state.createdBefore}
+                    onInput={(e) =>
+                      handleDateInput(e, searchStore.setCreatedBefore)
+                    }
+                  />
+                </div>
               </div>
 
               <button

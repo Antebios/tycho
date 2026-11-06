@@ -100,6 +100,18 @@ icon moves to its new group when you move its module, so the bar always shows
 where each module opens. Right-click an icon to move it to another dock or up
 or down within its group.
 
+When the Secondary side bar or the bottom Panel holds several modules, each
+module gets a tab in the dock's header. **Settings → Activity Bar → Dock tab
+labels** chooses how those tabs look:
+
+- **Automatic** (the default): names while every tab fits; the module's
+  Activity bar icon when the dock is too narrow. Hover an icon to see its name.
+- **Icons**, **Text**, or **Icons and text**: always that style.
+
+Tabs that still do not fit move to a **More** (`…`) dropdown at the end of
+the tab row, as in VS Code. Choose a module there to open it; its tab then
+takes the last visible place. The active tab always stays visible.
+
 Select **Help** in the Activity bar to browse and search this manual without
 leaving the workspace. Help starts in the Secondary side bar and can be moved
 to Primary or Bottom like other modules. **Help → User Manual** remains
@@ -947,6 +959,8 @@ integrations and approve only code you trust.
   stay grouped by dock, and the order applies within each group. The
   Git entry and the Git status-bar segment are hidden by default until Git
   support ships; you can turn them on here and under **Status bar**.
+- **Dock tab labels** — show Secondary side bar and Panel tabs as names,
+  icons, or both, or let Tycho choose by the space available (Automatic).
 - **Explorer** — show, hide, and reorder platform sections.
 - **Status bar** — choose which segments appear. Activity and the active
   profile show by default; the focused pane's selection summary and

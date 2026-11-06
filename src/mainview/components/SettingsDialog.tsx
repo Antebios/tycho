@@ -53,6 +53,7 @@ import {
   type WorkspaceToolbarGroupId,
 } from "../utils/workspaceToolbarConfigHelpers";
 import {
+  DOCK_TAB_LABEL_OPTIONS,
   STATUS_BAR_SEGMENT_IDS,
   type TerminalProfile,
   type StatusBarSegmentId,
@@ -2410,6 +2411,43 @@ export function SettingsDialog(): JSX.Element | null {
                   >
                     Reset to Defaults
                   </button>
+                </section>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Dock tab labels
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    How the Secondary side bar and Panel tabs show each
+                    module. Icons use the Activity Bar icon; hover a tab to
+                    see its name.
+                  </p>
+                  <div
+                    class="lister-default-toggle-group"
+                    role="radiogroup"
+                    aria-label="Dock tab labels"
+                  >
+                    <For each={DOCK_TAB_LABEL_OPTIONS}>
+                      {(option) => (
+                        <label
+                          class="lister-default-toggle"
+                          title={option.description}
+                        >
+                          <input
+                            type="radio"
+                            name="dock-tab-labels"
+                            value={option.value}
+                            checked={
+                              settingsStore.state.dockTabLabels === option.value
+                            }
+                            onChange={() =>
+                              settingsStore.setDockTabLabels(option.value)
+                            }
+                          />
+                          <span>{option.label}</span>
+                        </label>
+                      )}
+                    </For>
+                  </div>
                 </section>
               </Show>
 

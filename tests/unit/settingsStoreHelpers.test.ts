@@ -30,6 +30,7 @@ describe("createDefaultSettingsSnapshot", () => {
   it("defaults to compact density and an empty view-mode map", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
       version: SETTINGS_STATE_VERSION,
+      dockTabLabels: "auto",
       folderSizeMode: "manual",
       dateFormat: "locale",
       mainToolbarPlacement: "separate",
@@ -403,6 +404,18 @@ describe("normalizeSettingsSnapshot", () => {
     ).toBe("auto");
   });
 
+  it("normalizes dock tab labels, defaulting to automatic", () => {
+    for (const value of ["auto", "icons", "text", "both"] as const) {
+      expect(
+        normalizeSettingsSnapshot({ dockTabLabels: value }).dockTabLabels,
+      ).toBe(value);
+    }
+    expect(
+      normalizeSettingsSnapshot({ dockTabLabels: "huge" }).dockTabLabels,
+    ).toBe("auto");
+    expect(normalizeSettingsSnapshot({}).dockTabLabels).toBe("auto");
+  });
+
   it("normalizes Go to Anything source preferences per workspace profile", () => {
     expect(
       normalizeSettingsSnapshot({
@@ -585,6 +598,7 @@ describe("normalizeSettingsSnapshot", () => {
 
     expect(result).toEqual({
       version: SETTINGS_STATE_VERSION,
+      dockTabLabels: "auto",
       folderSizeMode: "manual",
       dateFormat: "locale",
       mainToolbarPlacement: "separate",

@@ -345,6 +345,55 @@ test("Layout popover exposes workspace controls when the workspace row is hidden
   );
 });
 
+test("workspace toolbar fills its header and keeps overflow controls visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await installMockTauri(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("tycho:settings", JSON.stringify({
+      version: 13,
+      workspaceToolbarConfig: { enabled: true, hidden: [] },
+    }));
+  });
+  await page.goto("/");
+
+  const toolbar = page.getByRole("toolbar", { name: "Workspace display controls" });
+  const more = toolbar.getByRole("button", { name: "More workspace display controls" });
+  await expect(toolbar.getByRole("group")).toHaveCount(4);
+  await expect(more).toHaveCount(0);
+
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(more).toBeVisible();
+  await more.click();
+  const overflow = page.getByRole("group", { name: "Additional workspace display controls", exact: true });
+  await expect(overflow).toBeVisible();
+  await expect(overflow.getByRole("group")).toHaveCount(3);
+  await page.screenshot({ path: test.info().outputPath("workspace-toolbar-narrow.png") });
+  const layout = overflow.getByRole("button", { name: "File lister control layout" });
+  await expect(layout).toBeFocused();
+  await layout.click();
+  await layout.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(overflow).toBeVisible();
+  await layout.click();
+  await page.getByRole("option", { name: "Balanced", exact: true }).click();
+  await expect(layout).toHaveText("Balanced");
+  await expect(overflow).toBeVisible();
+  await layout.press("Escape");
+  await expect(overflow).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await page.locator(".file-list-tabs").first().click();
+  await expect(overflow).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect(toolbar.getByRole("group")).toHaveCount(4);
+  await expect(more).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("workspace-toolbar-wide.png") });
+});
+
 test("compact toolbar placement keeps the title-bar menu and split control available", async ({
   page,
 }) => {

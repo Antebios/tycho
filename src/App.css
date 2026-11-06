@@ -697,10 +697,8 @@ html[data-density="spacious"] {
 }
 
 .workspace-toolbar-overflow-panel {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 20;
+  position: fixed;
+  z-index: 10010;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -710,6 +708,7 @@ html[data-density="spacious"] {
   background: var(--surface-container);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   min-width: 200px;
+  overflow: auto;
 }
 
 .workspace-toolbar-overflow-panel .workspace-toolbar-group {
@@ -1686,7 +1685,8 @@ html[data-density="spacious"] {
 
 /* Dock tab strips take the header's spare width so overflow and the
    Automatic tab-label mode measure the real space available. */
-.panel-title-wrap:has(> .dock-tab-strip) {
+.panel-title-wrap:has(> .dock-tab-strip),
+.panel-title-wrap:has(> .workspace-toolbar) {
   flex: 1 1 auto;
 }
 

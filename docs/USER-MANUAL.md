@@ -829,6 +829,11 @@ toolbar in its separate row by default or moves it into the title bar in
 Compact mode. The workspace display row can still be enabled or configured
 under **Settings → File Lister**.
 
+The enabled workspace row uses the available header width. When its controls
+do not fit, the highest-priority enabled group (Density by default) stays
+inline and the other enabled controls move into
+**More workspace display controls**. Widening the workspace restores them.
+
 `Ctrl+Alt+B` toggles the Secondary side bar. This key is reserved from
 Directory Hotlist shortcuts; if a saved Favorite previously used it, Tycho
 clears that assignment and shows a one-time notice.

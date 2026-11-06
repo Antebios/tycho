@@ -1,5 +1,15 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import type { JSX } from "solid-js";
+import { Portal } from "solid-js/web";
 import { settingsStore } from "../state/settingsStore";
 import { ProductIcon } from "./ProductIcon";
 import { Select } from "./Select";
@@ -61,9 +71,13 @@ export function WorkspaceDisplayToolbar(
   const presentation = () => props.presentation ?? "row";
   const [compact, setCompact] = createSignal(false);
   const [overflowOpen, setOverflowOpen] = createSignal(false);
+  const [overflowStyle, setOverflowStyle] = createSignal<JSX.CSSProperties>({});
   let rootRef: HTMLDivElement | undefined;
   let overflowRef: HTMLDivElement | undefined;
+  let overflowPanelRef: HTMLDivElement | undefined;
   let overflowTriggerRef: HTMLButtonElement | undefined;
+  // Keep the full width while compact so the reduced row cannot expand itself.
+  let expandedWidth = 0;
 
   const visibleGroups = createMemo(() =>
     presentation() === "popover"
@@ -104,12 +118,43 @@ export function WorkspaceDisplayToolbar(
     if (restoreFocus) overflowTriggerRef?.focus({ preventScroll: true });
   };
 
+  const updateCompact = () => {
+    if (!rootRef || presentation() === "popover") return;
+    if (!compact()) {
+      const groups = Array.from(
+        rootRef.querySelectorAll<HTMLElement>(":scope > .workspace-toolbar-group"),
+      );
+      const gap = Number.parseFloat(getComputedStyle(rootRef).columnGap) || 0;
+      expandedWidth = groups.reduce(
+        (sum, group) => sum + group.getBoundingClientRect().width,
+        0,
+      )
+        + Math.max(0, groups.length - 1) * gap;
+    }
+    setCompact(rootRef.clientWidth < expandedWidth);
+  };
+
+  createEffect(
+    on(
+      () => [
+        visibleGroups().join("|"),
+        settingsStore.state.density,
+        settingsStore.state.listerControlLayout,
+        settingsStore.state.listerControlVisibility,
+        settingsStore.state.newTabItemSeparation,
+      ],
+      () => queueMicrotask(() => {
+        setCompact(false);
+        updateCompact();
+      }),
+    ),
+  );
+
   onMount(() => {
-    const updateCompact = () => {
-      const width = rootRef?.clientWidth ?? 0;
-      setCompact(width > 0 && width < 640);
-    };
-    const resizeObserver = new ResizeObserver(updateCompact);
+    const resizeObserver = new ResizeObserver(() => {
+      updateCompact();
+      closeOverflow();
+    });
     if (rootRef) resizeObserver.observe(rootRef);
     updateCompact();
 
@@ -117,23 +162,36 @@ export function WorkspaceDisplayToolbar(
       if (
         overflowOpen() &&
         overflowRef &&
-        !overflowRef.contains(event.target as Node)
+        !overflowRef.contains(event.target as Node) &&
+        !overflowPanelRef?.contains(event.target as Node)
       ) {
         closeOverflow();
       }
     };
     const handleWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && overflowOpen()) {
+      if (event.key === "Escape" && !event.defaultPrevented && overflowOpen()) {
         event.preventDefault();
         closeOverflow(true);
       }
     };
     window.addEventListener("click", handleWindowClick);
-    window.addEventListener("keydown", handleWindowKeyDown, true);
+    window.addEventListener("keydown", handleWindowKeyDown);
+    const closeOnViewportChange = (event: Event) => {
+      if (
+        event.type === "resize" ||
+        (rootRef && event.target instanceof Node && event.target.contains(rootRef))
+      ) {
+        closeOverflow();
+      }
+    };
+    window.addEventListener("resize", closeOnViewportChange);
+    window.addEventListener("scroll", closeOnViewportChange, true);
     onCleanup(() => {
       resizeObserver.disconnect();
       window.removeEventListener("click", handleWindowClick);
-      window.removeEventListener("keydown", handleWindowKeyDown, true);
+      window.removeEventListener("keydown", handleWindowKeyDown);
+      window.removeEventListener("resize", closeOnViewportChange);
+      window.removeEventListener("scroll", closeOnViewportChange, true);
     });
   });
 
@@ -254,20 +312,36 @@ export function WorkspaceDisplayToolbar(
               title="More workspace display controls"
               onClick={(event) => {
                 event.stopPropagation();
+                const bounds = event.currentTarget.getBoundingClientRect();
+                setOverflowStyle({
+                  top: `${bounds.bottom + 4}px`,
+                  right: `${Math.max(4, window.innerWidth - bounds.right)}px`,
+                  "max-width": `${window.innerWidth - 8}px`,
+                  "max-height": `${Math.max(0, window.innerHeight - bounds.bottom - 8)}px`,
+                });
                 setOverflowOpen((open) => !open);
+                if (overflowOpen()) {
+                  queueMicrotask(() =>
+                    overflowPanelRef?.querySelector("button")?.focus(),
+                  );
+                }
               }}
             >
               <ProductIcon icon="chevron-down" />
             </button>
             <Show when={overflowOpen()}>
-              <div
-                class="workspace-toolbar-overflow-panel"
-                role="group"
-                aria-label="Additional workspace display controls"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <For each={overflowGroups()}>{(groupId) => renderGroup(groupId)}</For>
-              </div>
+              <Portal>
+                <div
+                  ref={overflowPanelRef}
+                  class="workspace-toolbar-overflow-panel"
+                  style={overflowStyle()}
+                  role="group"
+                  aria-label="Additional workspace display controls"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <For each={overflowGroups()}>{(groupId) => renderGroup(groupId)}</For>
+                </div>
+              </Portal>
             </Show>
           </div>
         </Show>

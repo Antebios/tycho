@@ -110,6 +110,9 @@ export function createTychoRowActions({
 
   if (isDirectory) {
     actions.push(command("tycho.paste-into-folder", "Paste Into Folder", { enabled: canPaste }));
+    actions.push(
+      command("tycho.calculate-size", selectedCount > 1 ? "Calculate Folder Sizes" : "Calculate Size"),
+    );
   }
 
   actions.push(command("tycho.rename", "Rename", { enabled: isSingleSelection }));

@@ -18,6 +18,27 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     ).toHaveCount(0);
   });
 
+  test("Activity Bar groups modules by the dock they open in", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    const groups = page.locator('nav[aria-label="Activity"] .activity-bar-group');
+    await expect(groups).toHaveCount(3);
+    await expect(groups.first()).toHaveAttribute("aria-label", "Primary side bar");
+    const primary = page.getByRole("group", { name: "Primary side bar" });
+    const secondary = page.getByRole("group", { name: "Secondary side bar" });
+    await expect(primary.locator('.activity-btn[aria-label="Explorer"]')).toBeVisible();
+    await expect(secondary.locator('.activity-btn[aria-label="Details"]')).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Panel" }).locator('.activity-btn[aria-label="Terminal"]'),
+    ).toBeVisible();
+
+    await primary.locator('.activity-btn[aria-label="Search"]').click({ button: "right" });
+    await page.getByRole("button", { name: "Move to Secondary (Right)" }).click();
+    await expect(secondary.locator('.activity-btn[aria-label="Search"]')).toBeVisible();
+    await expect(primary.locator('.activity-btn[aria-label="Search"]')).toHaveCount(0);
+  });
+
   test("Activity Bar highlights only modules with a visible panel", async ({
     page,
   }) => {

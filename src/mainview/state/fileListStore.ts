@@ -390,7 +390,8 @@ export const filteredAndSortedEntries =
 /** Tree mode deliberately remains ungrouped until synthetic tree groups arrive in Phase 8. */
 export const treeFileListEntries = primaryController.treeEntries;
 
-export { formatSize, formatModified } from "../utils/formatters";
+export { formatSize } from "../utils/formatters";
+export { formatEntryDate as formatModified } from "./dateDisplay";
 export { getNextSelectionIndex } from "../utils/fileListStoreHelpers";
 export { resolveTypeAheadMatch } from "../utils/fileListStoreHelpers";
 

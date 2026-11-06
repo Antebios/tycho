@@ -1,6 +1,8 @@
 # Pane Action Bar
 
-> **Workstream status:** PROPOSED — AWAITING ADOPTION
+> **Workstream status:** ADOPTED November 5, 2026 (Alpha UX P2). The
+> ADR-027 amendment is recorded in [DECISIONS](../DECISIONS.md). Implementation
+> starts at Work Order step 2, after R20, which is done.
 >
 > Drafted October 15, 2026 at the owner's request as
 > [R22](ALPHA-UX-REVIEW.md#recommendations). Needs the ADR-027 amendment
@@ -134,8 +136,8 @@ it once per profile.
 
 ## Work Order
 
-1. Owner adopts R22 and the amendment text above; record it in
-   [DECISIONS](../DECISIONS.md) under ADR-027.
+1. ~~Owner adopts R22 and the amendment text above; record it in
+   [DECISIONS](../DECISIONS.md) under ADR-027.~~ Done November 5, 2026.
 2. Rust contracts: surface-keyed approvals with migration, `launch` mode,
    two-pane context and variables, detached runner path; tests for each.
 3. Pane commands (`panes.copyForward` … `panes.selectSameNames`) over the

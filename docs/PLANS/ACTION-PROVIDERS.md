@@ -143,8 +143,9 @@ both panes and Hybrid. UI-hosting canonical verbs, including `properties`, are
 native-only and remain available through the complete fallback. For a single
 filesystem item, the helper recognizes the native `properties` verb and uses
 `SHObjectProperties` so Windows receives the selected item's correct property-
-sheet context; user acceptance passed on August 16. The abandoned-
-session expiry check and broader file-type matrix remain pending.
+sheet context; user acceptance passed on August 16. The Phase 2 failure matrix, covering
+ZIP, text, and folder selections, passed August 17; the abandoned-session
+expiry check remains pending.
 After installed-build feedback on August 25, the shared rendered menu fixes its
 position, width, and viewport-bounded maximum height from the initial action
 set. Asynchronous Windows descriptors now append inside that stable,

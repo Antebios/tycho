@@ -13,6 +13,7 @@ import {
   type SettingsCategory,
   type SettingsDialogSize,
 } from "../state/settingsDialogState";
+import { DATE_FORMATS } from "../utils/dateFormat";
 import { settingsStore } from "../state/settingsStore";
 import { explorerStore } from "../state/explorerStore";
 import { paneStore } from "../state/paneStore";
@@ -2969,6 +2970,43 @@ export function SettingsDialog(): JSX.Element | null {
                                   settingsStore.setNewTabItemSeparation(
                                     option.value as ListerItemSeparation,
                                   )
+                                }
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          )}
+                        </For>
+                      </div>
+                    </fieldset>
+                    <fieldset class="lister-default-option-group">
+                      <legend class="visually-hidden">Date format</legend>
+                      <div class="lister-default-option-copy">
+                        <strong>Date format</strong>
+                        <span>
+                          How Modified, Created, and Accessed dates appear in
+                          file lists, Details, and Search.
+                        </span>
+                      </div>
+                      <div
+                        class="lister-default-toggle-group"
+                        role="radiogroup"
+                        aria-label="Date format"
+                      >
+                        <For each={DATE_FORMATS}>
+                          {(option) => (
+                            <label
+                              class="lister-default-toggle"
+                              title={`Example: ${option.example}`}
+                            >
+                              <input
+                                type="radio"
+                                name="file-lister-date-format"
+                                value={option.value}
+                                checked={
+                                  settingsStore.state.dateFormat === option.value
+                                }
+                                onChange={() =>
+                                  settingsStore.setDateFormat(option.value)
                                 }
                               />
                               <span>{option.label}</span>

@@ -6,7 +6,9 @@ import {
   visibleActivityBarModules,
   toggleActivityBarModuleHidden,
   setActivityBarIcon,
+  groupActivityBarModules,
   moveActivityBarModule,
+  moveActivityBarModuleAmong,
   ACTIVITY_BAR_MODULE_META,
 } from "../../src/mainview/utils/activityBarConfigHelpers";
 
@@ -256,5 +258,52 @@ describe("moveActivityBarModule", () => {
       "up",
     );
     expect(result).toBe(config);
+  });
+});
+
+describe("groupActivityBarModules (Alpha UX R19)", () => {
+  const docks = {
+    "file-tree": "left",
+    search: "left",
+    git: "left",
+    details: "right",
+    preview: "right",
+    help: "right",
+    tasks: "bottom",
+    history: "bottom",
+  } as const;
+
+  it("groups by dock in Primary, Secondary, Bottom order and keeps order within groups", () => {
+    const groups = groupActivityBarModules(
+      ["tasks", "preview", "file-tree", "details", "search"],
+      docks,
+    );
+    expect(groups.map((group) => group.dock)).toEqual(["left", "right", "bottom"]);
+    expect(groups[0].modules).toEqual(["file-tree", "search"]);
+    expect(groups[1].modules).toEqual(["preview", "details"]);
+    expect(groups[2].modules).toEqual(["tasks"]);
+  });
+
+  it("omits empty groups and follows a module moved to another dock", () => {
+    const groups = groupActivityBarModules(["file-tree", "details"], {
+      ...docks,
+      details: "left",
+    });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].modules).toEqual(["file-tree", "details"]);
+  });
+});
+
+describe("moveActivityBarModuleAmong", () => {
+  it("swaps with the neighbor in the group even when other modules sit between them", () => {
+    const config = createDefaultActivityBarConfig();
+    const base = { ...config, order: ["file-tree", "details", "search"] as typeof config.order };
+    const moved = moveActivityBarModuleAmong(base, "search", "up", ["file-tree", "search"]);
+    expect(moved.order).toEqual(["search", "details", "file-tree"]);
+  });
+
+  it("is a no-op at the edge of the group", () => {
+    const config = createDefaultActivityBarConfig();
+    expect(moveActivityBarModuleAmong(config, "file-tree", "up", ["file-tree", "search"])).toBe(config);
   });
 });

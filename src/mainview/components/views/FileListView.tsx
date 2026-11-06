@@ -48,7 +48,10 @@ import { ProductIcon } from "../ProductIcon";
 import { ContextualHelpButton } from "../ContextualHelpButton";
 import { ActionMenu } from "../ActionMenu";
 import { ListerChrome } from "../ListerChrome";
-import { BreadcrumbTrail, createPathCompletion } from "./BreadcrumbTrail";
+import { createPathEditor } from "./pane/pathEditor";
+import { createPaneTreeKeyboard, type PaneTreeRow } from "./pane/paneTreeKeyboard";
+import { createPaneKeyHandler } from "./pane/paneKeyHandler";
+import { PanePathRow } from "./pane/PanePathRow";
 import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
@@ -109,12 +112,10 @@ import {
   suppressMiddleClickAutoscroll,
 } from "../../utils/fileListViewHelpers";
 import { sortEntries } from "../../utils/fileListStoreHelpers";
-import {
-  measurePageStep,
-  parentDirectory,
-  resolvePaneKey,
-} from "../../utils/paneKeyboard";
+import { measurePageStep } from "../../utils/paneKeyboard";
 import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
+import { createPaneNavigation } from "./pane/paneNavigation";
+import { folderSizeStore } from "../../state/folderSizeStore";
 import {
   invertSelection,
   selectByPattern,
@@ -123,7 +124,6 @@ import {
 import {
   createListerTreeItems,
   type ListerItemSeparation,
-  type ListerTreeItem,
 } from "../../utils/listerPresentationHelpers";
 import {
   createColumnLayoutController,
@@ -276,9 +276,10 @@ export function FileListView(): JSX.Element {
     setColumnOrder([...activeFileListPresentation().columns]);
   });
 
-  const [isPathEditMode, setIsPathEditMode] = createSignal(false);
-  const [pathDraft, setPathDraft] = createSignal("");
-  const completePathDraft = createPathCompletion(pathDraft, setPathDraft);
+  const pathEditor = createPathEditor({
+    currentPath: () => currentPath(),
+    navigateTo: (path) => navigation.navigateTo(path),
+  });
   let breadcrumbTrail: { openCurrentFolderList: () => void } | undefined;
   const [pathRowMenu, setPathRowMenu] = createSignal<PathRowMenuTarget | null>(
     null,
@@ -353,7 +354,6 @@ export function FileListView(): JSX.Element {
   let containerRef!: HTMLDivElement;
   let tbodyRef!: HTMLTableSectionElement;
   let splitZoneRef: HTMLDivElement | undefined;
-  let breadcrumbInputRef: HTMLInputElement | undefined;
   let operationDialogRef: HTMLDivElement | undefined;
   let openWithDialogRef: HTMLDivElement | undefined;
   let conflictDialogRef: HTMLDivElement | undefined;
@@ -606,15 +606,7 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  type TreeRow =
-    | (Extract<ListerTreeItem, { type: "group" }> & {
-        depth: number;
-      })
-    | (Extract<ListerTreeItem, { type: "entry" }> & {
-        depth: number;
-        /** Index into `filteredAndSortedEntries()` for top-level rows, or -1 for nested rows. */
-        topLevelIndex: number;
-      });
+  type TreeRow = PaneTreeRow;
 
   const treeRows = (): TreeRow[] => {
     const rows: TreeRow[] = [];
@@ -825,103 +817,27 @@ export function FileListView(): JSX.Element {
     row?.scrollIntoView({ block: "nearest" });
   };
 
-  /** Index of the currently active row within `rows` (Tree view's flattened
-   * row list), derived from whichever selection concept is currently active:
-   * `treeHighlightedPath` for a nested row, or `fileListStore.selectedIndex`
-   * for a top-level row. Returns null when nothing is selected/highlighted
-   * or it's no longer present in `rows` (e.g. its parent got collapsed). */
-  const treeActiveRowIndex = (rows: TreeRow[]): number | null => {
-    const cursorPath = treeCursorPath();
-    if (cursorPath !== null) {
-      const idx = rows.findIndex(
-        (row) => row.type === "entry" && row.entry.path === cursorPath,
-      );
-      if (idx >= 0) return idx;
-    }
-    const highlighted = treeHighlightedPath();
-    if (highlighted !== null) {
-      const idx = rows.findIndex(
-        (row) => row.type === "entry" && row.entry.path === highlighted,
-      );
-      return idx >= 0 ? idx : null;
-    }
-    const selected = fileListStore.selectedIndex;
-    if (selected === null) return null;
-    const idx = rows.findIndex(
-      (row) => row.type === "entry" && row.topLevelIndex === selected,
-    );
-    return idx >= 0 ? idx : null;
-  };
-
-  const findTreeEntryRowIndex = (
-    rows: TreeRow[],
-    startIndex: number,
-    direction: 1 | -1,
-  ): number | null => {
-    for (
-      let index = startIndex;
-      index >= 0 && index < rows.length;
-      index += direction
-    ) {
-      if (rows[index]?.type === "entry") return index;
-    }
-    return null;
-  };
-
-  /** Selects/highlights the row at `idx` in Tree view's flattened row list,
-   * using the same top-level-vs-nested split as click handling. */
-  const selectTreeRowAt = (rows: TreeRow[], idx: number) => {
-    const row = rows[idx];
-    if (!row || row.type === "group") return;
-    setTreeCursorPath(null);
-    if (row.topLevelIndex >= 0) {
-      setTreeHighlightedPath(null);
-      fileListActions.selectEntry(row.topLevelIndex);
-    } else {
-      fileListActions.clearSelection();
-      setTreeHighlightedPath(row.entry.path);
-    }
-    scrollTreeRowIntoView(row.entry.path);
-    setTreeAnnouncement(`Selected ${row.entry.name}`);
-  };
-
-  /** Ctrl+Arrow in Tree view: moves the keyboard cursor, leaving the selection. */
-  const moveTreeCursorTo = (rows: TreeRow[], idx: number) => {
-    const row = rows[idx];
-    if (!row || row.type === "group") return;
-    setTreeCursorPath(row.entry.path);
-    if (row.topLevelIndex >= 0) fileListActions.moveCursor(row.topLevelIndex);
-    scrollTreeRowIntoView(row.entry.path);
-    setTreeAnnouncement(`Cursor on ${row.entry.name}`);
-  };
-
-  /** Tree view Enter and Ctrl+Space act on the cursor row, nested or not. */
-  const handleTreeCursorKey = (e: KeyboardEvent): boolean => {
-    if (activeViewMode() !== "tree" || e.altKey || e.shiftKey) return false;
-    const mod = e.ctrlKey || e.metaKey;
-    const isEnter = e.key === "Enter" && !mod;
-    const isToggle = e.key === " " && mod;
-    if (!isEnter && !isToggle) return false;
-    const rows = treeRows();
-    const idx = treeActiveRowIndex(rows);
-    const row = idx === null ? undefined : rows[idx];
-    if (!row || row.type !== "entry") return false;
-    e.preventDefault();
-    if (isEnter) {
-      handleRowDblClick(row.entry);
-    } else if (row.topLevelIndex >= 0) {
-      setTreeHighlightedPath(null);
-      fileListActions.moveCursor(row.topLevelIndex);
-      fileListActions.toggleCursorSelection();
-    } else if (treeHighlightedPath() === row.entry.path) {
-      setTreeHighlightedPath(null);
-    } else {
-      // Nested rows support only a single highlight, as with clicks.
-      fileListActions.clearSelection();
-      setTreeHighlightedPath(row.entry.path);
-    }
-    return true;
-  };
+  const treeKeyboard = createPaneTreeKeyboard({
+    viewMode: () => activeViewMode(),
+    rows: () => treeRows(),
+    selectedIndex: () => fileListStore.selectedIndex,
+    selection: {
+      selectEntry: (index) => fileListActions.selectEntry(index),
+      clearSelection: () => fileListActions.clearSelection(),
+      moveCursor: (index) => fileListActions.moveCursor(index),
+      toggleCursorSelection: () => fileListActions.toggleCursorSelection(),
+    },
+    cursorPath: treeCursorPath,
+    setCursorPath: setTreeCursorPath,
+    highlightedPath: treeHighlightedPath,
+    setHighlightedPath: setTreeHighlightedPath,
+    isExpanded: (path) => treeExpandedPaths().has(path),
+    toggleExpand: (entry) => void toggleTreeExpand(entry),
+    openEntry: (entry) => handleRowDblClick(entry),
+    scrollRowIntoView: (path) => scrollTreeRowIntoView(path),
+    announce: setTreeAnnouncement,
+    isolateEvents: false,
+  });
 
   const loadDirectoryEntries = (
     path: string,
@@ -3167,6 +3083,15 @@ export function FileListView(): JSX.Element {
     target?.focus();
   };
 
+  const calculateFolderSizesCommand = () => {
+    const selected = focusedPaneSelection().filter((entry) => entry.isDirectory);
+    const folders =
+      selected.length > 0
+        ? selected
+        : focusedSelectionTarget().entries.filter((entry) => entry.isDirectory);
+    folderSizeStore.calculate(folders.map((entry) => entry.path));
+  };
+
   onMount(() => {
     const commands = {
       newFile: newFileCommand,
@@ -3190,6 +3115,7 @@ export function FileListView(): JSX.Element {
       hasEntries: () => focusedSelectionTarget().entries.length > 0,
       invertSelection: invertSelectionCommand,
       selectSameExtension: selectSameExtensionCommand,
+      calculateFolderSizes: calculateFolderSizesCommand,
       selectByPattern: selectByPatternCommand,
       copyPath: (variant: "absolute" | "relative" | "name") =>
         void copySelectedEntriesPath(variant),
@@ -3220,210 +3146,56 @@ export function FileListView(): JSX.Element {
     window.removeEventListener("contextmenu", dismissContextMenus, true);
   });
 
-  const handleContainerKeyDown = (e: KeyboardEvent) => {
-    // Ctrl+L: focus breadcrumb / enter path edit mode (local to file list)
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
-      e.preventDefault();
-      if (isPathEditMode() && breadcrumbInputRef) {
-        breadcrumbInputRef.focus();
-        breadcrumbInputRef.select();
-        return;
-      }
-      enterPathEditMode();
-      return;
-    }
+  const clipboardFeedback = (verb: "Copied" | "Cut", entries: FileEntry[]) =>
+    entries.length === 1 ? `${verb} ${entries[0].name}` : `${verb} ${entries.length} items`;
 
-    // Keep keyboard routing inside the modal while an operation dialog is open.
-    if (operationDialog()) {
-      return;
-    }
-
-    // Don't intercept when focus is inside the search input
-    if ((e.target as HTMLElement).tagName === "INPUT") return;
-
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "ArrowDown") {
-      e.preventDefault();
-      breadcrumbTrail?.openCurrentFolderList();
-      return;
-    }
-    // A focused button or select handles its own Enter/Space.
-    if (
-      (e.key === "Enter" || e.key === " ") &&
-      (e.target as HTMLElement).closest("button, select, textarea")
-    ) {
-      return;
-    }
-
-    const entries = filteredAndSortedEntries();
-    const current = fileListStore.selectedIndex;
-
-    if (handleTreeCursorKey(e)) return;
-
-    // Tree view: Up/Down move the active row within the flattened
-    // (expanded-aware) tree row list; Right/Left expand/collapse the
-    // active directory node (no-op on files, or if already
-    // expanded/collapsed respectively). Handled separately from the
-    // generic ArrowUp/ArrowDown case below, since that one only knows
-    // about the flat top-level `entries` array, not nested tree rows.
-    if (
-      activeViewMode() === "tree" &&
-      !e.altKey &&
-      (e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowLeft" ||
-        e.key === "ArrowRight")
-    ) {
-      const rows = treeRows();
-      if (rows.length === 0) return;
-      e.preventDefault();
-      const activeIdx = treeActiveRowIndex(rows);
-
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const direction = e.key === "ArrowDown" ? 1 : -1;
-        let startIndex: number;
-        if (activeIdx === null) {
-          startIndex = direction === 1 ? 0 : rows.length - 1;
-        } else {
-          startIndex = activeIdx + direction;
-        }
-        const nextIdx = findTreeEntryRowIndex(rows, startIndex, direction);
-        if (nextIdx === null) return;
-        if (e.ctrlKey || e.metaKey) moveTreeCursorTo(rows, nextIdx);
-        else selectTreeRowAt(rows, nextIdx);
-        return;
-      }
-
-      // ArrowRight / ArrowLeft: expand/collapse the active directory node.
-      if (activeIdx !== null) {
-        const row = rows[activeIdx];
-        if (row?.type === "entry" && row.entry.isDirectory) {
-          const isExpanded = treeExpandedPaths().has(row.entry.path);
-          if (e.key === "ArrowRight" && !isExpanded) {
-            void toggleTreeExpand(row.entry);
-          } else if (e.key === "ArrowLeft" && isExpanded) {
-            void toggleTreeExpand(row.entry);
-          }
-        }
-      }
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
-      const selected = getSelectedEntries();
-      if (selected.length > 0) {
-        e.preventDefault();
-        setClipboardOperation({
-          kind: "copy",
-          sourcePaths: selected.map((entry) => entry.path),
-        });
-        setTimedOperationFeedback({
-          kind: "info",
-          message:
-            selected.length === 1
-              ? `Copied ${selected[0].name}`
-              : `Copied ${selected.length} items`,
-        });
-        dismissContextMenus();
-      }
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "x" || e.key === "X")) {
-      const selected = getSelectedEntries();
-      if (selected.length > 0) {
-        e.preventDefault();
-        setClipboardOperation({
-          kind: "cut",
-          sourcePaths: selected.map((entry) => entry.path),
-        });
-        setTimedOperationFeedback({
-          kind: "info",
-          message:
-            selected.length === 1
-              ? `Cut ${selected[0].name}`
-              : `Cut ${selected.length} items`,
-        });
-        dismissContextMenus();
-      }
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "v" || e.key === "V")) {
-      const directory = currentPath();
-      if (directory && canPaste()) {
-        e.preventDefault();
-        void pasteIntoDirectory(directory, "primary");
-      }
-      return;
-    }
-
-    if (e.key === "F2") {
-      // Rename is a single-item action — no-op when multiple rows are selected.
-      if (fileListStore.selectedIndices.length > 1) return;
-      const selected = getSelectedEntry();
-      if (selected) {
-        e.preventDefault();
-        renameEntry(selected);
-      }
-      return;
-    }
-
-    if (e.key === "Delete") {
-      const selected = getSelectedEntries();
-      if (selected.length > 0) {
-        e.preventDefault();
-        deleteEntries(selected);
-      }
-      return;
-    }
-
-    if (entries.length > 0 && (e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
-      e.preventDefault();
-      fileListActions.selectAll(entries.length);
-      return;
-    }
-
-    if (e.key === "Escape") {
-      fileListActions.clearSelection();
-      return;
-    }
-
-    const action = resolvePaneKey(
-      e,
-      current,
-      entries.length,
-      e.key === "PageUp" || e.key === "PageDown"
-        ? measurePageStep(primaryPaneElement())
-        : 1,
-    );
-    if (!action) return;
-    e.preventDefault();
-    switch (action.kind) {
-      case "move":
-        if (action.mode === "extend") fileListActions.selectRange(action.index);
-        else if (action.mode === "cursor") fileListActions.moveCursor(action.index);
-        else fileListActions.selectEntry(action.index);
-        scrollRowIntoView(action.index);
-        break;
-      case "toggleCursor":
-        fileListActions.toggleCursorSelection();
-        break;
-      case "open": {
-        const entry = current === null ? undefined : entries[current];
-        if (entry) handleRowDblClick(entry);
-        break;
-      }
-      case "parent":
-        goUp();
-        break;
-      case "back":
-        goBack();
-        break;
-      case "forward":
-        goForward();
-        break;
-    }
+  const queueClipboard = (kind: "copy" | "cut", entries: FileEntry[]) => {
+    setClipboardOperation({ kind, sourcePaths: entries.map((entry) => entry.path) });
+    setTimedOperationFeedback({
+      kind: "info",
+      message: clipboardFeedback(kind === "copy" ? "Copied" : "Cut", entries),
+    });
+    dismissContextMenus();
   };
+
+  const handleContainerKeyDown = createPaneKeyHandler({
+    isolateEvents: false,
+    // Keep keyboard routing inside the modal while an operation dialog is open.
+    isModalOpen: () => Boolean(operationDialog()),
+    focusOrEnterPathEdit: () => pathEditor.focusOrEnter(),
+    openCurrentFolderList: () => breadcrumbTrail?.openCurrentFolderList(),
+    treeKeys: [treeKeyboard.handleCursorKey, treeKeyboard.handleArrowKey],
+    entries: () => filteredAndSortedEntries(),
+    selectedIndex: () => fileListStore.selectedIndex,
+    selection: fileListActions,
+    getSelectedEntries,
+    copy: (entries) => queueClipboard("copy", entries),
+    cut: (entries) => queueClipboard("cut", entries),
+    currentPath: () => currentPath(),
+    canPaste: () => canPaste(),
+    paste: (directory) => void pasteIntoDirectory(directory, "primary"),
+    rename: () => {
+      // Rename is a single-item action — no-op when multiple rows are selected.
+      if (fileListStore.selectedIndices.length > 1) return false;
+      const selected = getSelectedEntry();
+      if (!selected) return false;
+      renameEntry(selected);
+      return true;
+    },
+    remove: (permanent) => {
+      const selected = getSelectedEntries();
+      if (selected.length === 0) return false;
+      if (permanent) deleteEntriesPermanently(selected);
+      else deleteEntries(selected);
+      return true;
+    },
+    openEntry: (entry) => handleRowDblClick(entry),
+    goUp: () => navigation.goUp(),
+    goBack: () => navigation.goBack(),
+    goForward: () => navigation.goForward(),
+    pageStep: () => measurePageStep(primaryPaneElement()),
+    scrollRowIntoView,
+  });
 
   // Hover type-ahead find: react to new characters buffered while this
   // pane is the hovered one (see typeAheadState.ts), select the first
@@ -3576,7 +3348,7 @@ export function FileListView(): JSX.Element {
       case "size":
         return (
           <td class="file-list-cell file-list-cell-size">
-            {entry.isDirectory ? "—" : formatSize(entry.size)}
+            {entry.isDirectory ? folderSizeStore.label(entry.path) : formatSize(entry.size)}
           </td>
         );
       case "created":
@@ -3613,44 +3385,22 @@ export function FileListView(): JSX.Element {
     fileListNavigation.navigate(path);
   };
 
-  /** Back/forward/reload — see directoryTabsStore for the per-tab history model. */
-  const canGoBack = () => directoryTabsStore.canGoBack();
-  const canGoForward = () => directoryTabsStore.canGoForward();
-
-  const goBack = () => {
-    const path = directoryTabsStore.goBack();
-    if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
-  };
-
-  const goForward = () => {
-    const path = directoryTabsStore.goForward();
-    if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
-  };
-
-  // After Up, the folder just left becomes the cursor item once the parent loads.
-  let pendingUpCursor: { parent: string; child: string } | null = null;
-  const canGoUp = () => parentDirectory(currentPath()) !== null;
-  const goUp = () => {
-    const child = currentPath();
-    const parent = parentDirectory(child);
-    if (!parent) return;
-    pendingUpCursor = { parent, child };
-    fileListActions.setFilterText("");
-    fileListNavigation.navigate(parent);
-  };
-  createEffect(() => {
-    const entries = filteredAndSortedEntries();
-    const pending = pendingUpCursor;
-    if (!pending) return;
-    if (currentPath() !== pending.parent) return;
-    const index = entries.findIndex(
-      (entry) => trimTrailingSeparator(entry.path) === trimTrailingSeparator(pending.child),
-    );
-    if (index < 0) return;
-    pendingUpCursor = null;
-    fileListActions.selectEntry(index);
-    queueMicrotask(() => scrollRowIntoView(index));
+  /** Back/forward/up — see directoryTabsStore for the per-tab history model. */
+  const navigation = createPaneNavigation({
+    history: {
+      canGoBack: () => directoryTabsStore.canGoBack(),
+      canGoForward: () => directoryTabsStore.canGoForward(),
+      goBack: () => directoryTabsStore.goBack(),
+      goForward: () => directoryTabsStore.goForward(),
+    },
+    currentPath,
+    navigate: (path, options) => fileListNavigation.navigate(path, options),
+    setFilterText: (text) => fileListActions.setFilterText(text),
+    entries: () => filteredAndSortedEntries(),
+    selectEntry: (index) => fileListActions.selectEntry(index),
+    scrollRowIntoView: (index) => scrollRowIntoView(index),
   });
+  const { canGoBack, canGoForward, canGoUp, goBack, goForward, goUp } = navigation;
   onCleanup(
     paneNavigationHandlers.register("primary", {
       canGoBack,
@@ -3663,10 +3413,7 @@ export function FileListView(): JSX.Element {
         paneStore.setFocusedPane("primary");
         enterPathEditMode();
       },
-      navigate: (path) => {
-        fileListActions.setFilterText("");
-        fileListNavigation.navigate(path);
-      },
+      navigate: (path) => navigation.navigateTo(path),
     }),
   );
 
@@ -4039,6 +3786,14 @@ export function FileListView(): JSX.Element {
       case "tycho.paste-into-folder":
         void pasteIntoDirectory(current.entry.path);
         break;
+      case "tycho.calculate-size": {
+        dismissContextMenus();
+        const folders = getSelectedEntries().filter((entry) => entry.isDirectory);
+        folderSizeStore.calculate(
+          (folders.length > 0 ? folders : [current.entry]).map((entry) => entry.path),
+        );
+        break;
+      }
       case "tycho.rename":
         renameEntryFromContext();
         break;
@@ -4063,39 +3818,7 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  const enterPathEditMode = (path: string = currentPath()) => {
-    if (!path) return;
-    setPathDraft(path);
-    setIsPathEditMode(true);
-  };
-
-  const exitPathEditMode = () => {
-    setIsPathEditMode(false);
-  };
-
-  const applyPathDraft = () => {
-    const nextPath = pathDraft().trim();
-    setIsPathEditMode(false);
-    if (!nextPath || nextPath === currentPath()) return;
-    fileListActions.setFilterText("");
-    fileListNavigation.navigate(nextPath);
-  };
-
-  const handleBreadcrumbAreaClick: JSX.EventHandler<HTMLElement, MouseEvent> = (
-    event,
-  ) => {
-    const target = event.target as HTMLElement;
-    if (
-      target.closest(".file-list-breadcrumb-segment") ||
-      target.closest(".file-list-breadcrumb-chevron") ||
-      target.closest(".breadcrumb-folder-menu") ||
-      target.closest(".file-list-breadcrumb-copy") ||
-      target.closest(".file-list-breadcrumb-input")
-    ) {
-      return;
-    }
-    enterPathEditMode();
-  };
+  const enterPathEditMode = pathEditor.enter;
 
   const handleBreadcrumbContextMenu: JSX.EventHandler<HTMLElement, MouseEvent> = (
     event,
@@ -4120,12 +3843,6 @@ export function FileListView(): JSX.Element {
     });
   };
 
-  createEffect(() => {
-    if (isPathEditMode() && breadcrumbInputRef) {
-      breadcrumbInputRef.focus();
-      breadcrumbInputRef.select();
-    }
-  });
 
   createEffect(() => {
     const dialog = operationDialog();
@@ -5194,95 +4911,20 @@ export function FileListView(): JSX.Element {
             <nav
               class="file-list-breadcrumb"
               aria-label="Current directory path"
-              onClick={handleBreadcrumbAreaClick}
+              onClick={pathEditor.handleAreaClick}
               onContextMenu={handleBreadcrumbContextMenu}
             >
-              <div
-                class="pane-nav-buttons"
-                role="group"
-                aria-label="Navigation history"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  disabled={!canGoBack()}
-                  title="Back (Alt+Left)"
-                  aria-label="Back"
-                  onClick={goBack}
-                >
-                  <ProductIcon icon="arrow-left" />
-                </button>
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  disabled={!canGoForward()}
-                  title="Forward (Alt+Right)"
-                  aria-label="Forward"
-                  onClick={goForward}
-                >
-                  <ProductIcon icon="arrow-right" />
-                </button>
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  disabled={!canGoUp()}
-                  title="Up (Alt+Up)"
-                  aria-label="Up"
-                  onClick={goUp}
-                >
-                  <ProductIcon icon="arrow-up" />
-                </button>
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  title="Refresh (F5)"
-                  aria-label="Refresh"
-                  onClick={reload}
-                >
-                  <ProductIcon icon="refresh" />
-                </button>
-              </div>
-
-              <Show
-                when={!isPathEditMode()}
-                fallback={
-                  <input
-                    ref={(el) => {
-                      breadcrumbInputRef = el;
-                    }}
-                    type="text"
-                    class="file-list-breadcrumb-input"
-                    value={pathDraft()}
-                    onInput={(e) =>
-                      setPathDraft((e.target as HTMLInputElement).value)
-                    }
-                    onFocus={(e) => e.currentTarget.select()}
-                    onBlur={exitPathEditMode}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        applyPathDraft();
-                      }
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        exitPathEditMode();
-                      }
-                      void completePathDraft(e);
-                    }}
-                    aria-label="Edit current path"
-                  />
-                }
-              >
-                <BreadcrumbTrail
-                  segments={breadcrumbSegments()}
-                  onNavigate={handleBreadcrumbClick}
-                  onCopy={() => copyTextToClipboard(currentPath())}
-                  onReady={(api) => {
-                    breadcrumbTrail = api;
-                  }}
-                />
-              </Show>
+              <PanePathRow
+                navigation={navigation}
+                onRefresh={reload}
+                pathEditor={pathEditor}
+                segments={breadcrumbSegments()}
+                onNavigate={handleBreadcrumbClick}
+                onCopy={() => copyTextToClipboard(currentPath())}
+                onReady={(api) => {
+                  breadcrumbTrail = api;
+                }}
+              />
 
               <Show
                 when={settingsStore.state.listerControlLayout !== "inspector"}
@@ -5474,7 +5116,7 @@ export function FileListView(): JSX.Element {
                                   </div>
                                   <div class="item-meta">
                                     {entry.isDirectory
-                                      ? "—"
+                                      ? folderSizeStore.label(entry.path)
                                       : formatSize(entry.size)}
                                   </div>
                                 </div>

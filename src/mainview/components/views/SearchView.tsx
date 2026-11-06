@@ -18,7 +18,7 @@ import {
   SIZE_UNITS,
   formatResultSize,
 } from "../../utils/searchFilterHelpers";
-import { formatModified } from "../../utils/formatters";
+import { formatEntryDate as formatModified } from "../../state/dateDisplay";
 import { Select } from "../Select";
 import { FileIcon } from "../FileIcon";
 import "./SearchView.css";

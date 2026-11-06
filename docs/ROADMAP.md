@@ -244,7 +244,13 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 - Panel for enabling/disabling plugins
 - Per-plugin configuration (if plugin exposes settings)
 - Theme/appearance settings
-- Keyboard shortcuts customization
+- Keyboard shortcuts customization: adopted early as Alpha UX R15
+  ([Keybinding Service](PLANS/KEYBINDING-SERVICE.md), ADR-030 proposed)
+- Extensions as an Activity Bar module (Alpha UX R16, deferred here
+  November 5, 2026)
+- Quick Look and a Git row-decoration slot (Alpha UX R18, deferred to the
+  Preview Provider and Git plugin work; file nesting and compact folders go
+  to MVP4)
 
 **Acceptance Criteria:**
 - Settings persist to workspace profile
@@ -351,8 +357,8 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
   actions in Section Focus, and a true collapsible Inspector side rail. It
   preserves ADR-018's completed shared state/command architecture and does not
   reopen the retired MVP2 implementation ledger. Linux Chromium behavior and
-  visual inspection are complete; refresh the four Edge/Windows layout
-  baselines on the configured Windows host before closing the workstream.
+  visual inspection are complete. The four Edge/Windows layout baselines
+  were refreshed on Windows August 25 and again October 12 (Thumbs button).
 - Additional File Lister enhancements remain separate future efforts. Define
   their goals, interaction contract, acceptance evidence, and scope in a new
   plan rather than extending ADR-018 or this presentation-only refinement.

@@ -461,6 +461,30 @@ App.tsx
   retained. Recently closed tabs are intentionally session-only, bounded to
   ten entries per pane, and live outside both schemas.
 - Handles right-click context menus and keyboard commands
+- Folder sizes on demand (Alpha UX R17): `folderSizeStore` queues
+  `compute_path_metadata` requests, at most two at a time and cancellable
+  through `cancel_path_metadata`. It keeps session-only sizes keyed by path,
+  which both panes' Size cells read.
+- Date display (Alpha UX R17): the profile setting `dateFormat` (`locale`,
+  `iso`, or `relative`) is applied by the pure `utils/dateFormat.ts` through
+  the reactive `state/dateDisplay.ts`. A one-minute clock runs only while
+  Relative is selected.
+- Pane controller (Alpha UX R20): `FileListView` (primary) and `SplitPaneView`
+  (secondary) share pane-agnostic modules under
+  `src/mainview/components/views/pane/`, each supplied with that pane's own
+  state and callbacks:
+  - `paneNavigation.ts`: Back, Forward, and Up, plus selecting the folder
+    just left;
+  - `pathEditor.ts` and `pathCompletion.ts`: the editable path field and its
+    `Tab` completion;
+  - `paneTreeKeyboard.ts`: Tree view cursor, selection, and expansion keys;
+  - `paneKeyHandler.ts`: the keydown dispatcher;
+  - `PanePathRow.tsx`: the nav buttons and breadcrumb or path field.
+
+  The secondary pane sets `isolateEvents` because it is nested in the primary
+  pane's DOM. The primary pane keeps its operation-dialog keyboard guard. New
+  pane keyboard or path-row behavior belongs in these modules, not in either
+  view.
 - When Trash is selected, renders its virtual item listing and limits the row
   context menu to Restore rather than filesystem mutations against synthetic paths.
 

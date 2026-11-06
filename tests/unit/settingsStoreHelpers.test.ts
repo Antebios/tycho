@@ -30,6 +30,7 @@ describe("createDefaultSettingsSnapshot", () => {
   it("defaults to compact density and an empty view-mode map", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
       version: SETTINGS_STATE_VERSION,
+      dateFormat: "locale",
       mainToolbarPlacement: "separate",
       windowControlsMode: "auto",
       goToAnythingSources: {
@@ -583,6 +584,7 @@ describe("normalizeSettingsSnapshot", () => {
 
     expect(result).toEqual({
       version: SETTINGS_STATE_VERSION,
+      dateFormat: "locale",
       mainToolbarPlacement: "separate",
       windowControlsMode: "auto",
       goToAnythingSources: {

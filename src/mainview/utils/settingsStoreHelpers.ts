@@ -1,3 +1,4 @@
+import { isDateFormat, type DateFormat } from "./dateFormat";
 import {
   isExplorerTreeFollowMode,
   type ExplorerTreeFollowMode,
@@ -122,6 +123,8 @@ export const DEFAULT_VIEW_MODE: ViewMode = "list";
 
 export interface SettingsSnapshot {
   version: number;
+  /** How file listings show Modified, Created, and Accessed dates. */
+  dateFormat: DateFormat;
   /** Where the profile's main toolbar is rendered. */
   mainToolbarPlacement: MainToolbarPlacement;
   /** Linux custom window-control visibility preference. */
@@ -532,6 +535,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   const terminalProfiles = createDefaultTerminalProfiles();
   return {
     version: SETTINGS_STATE_VERSION,
+    dateFormat: "locale",
     mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
     windowControlsMode: DEFAULT_WINDOW_CONTROLS_MODE,
     goToAnythingSources: { ...DEFAULT_GO_TO_ANYTHING_SOURCES },
@@ -848,6 +852,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
 
   return {
     version: SETTINGS_STATE_VERSION,
+    dateFormat: isDateFormat(candidate.dateFormat) ? candidate.dateFormat : fallback.dateFormat,
     mainToolbarPlacement:
       candidate.mainToolbarPlacement === "titlebar" ||
       candidate.mainToolbarPlacement === "separate"

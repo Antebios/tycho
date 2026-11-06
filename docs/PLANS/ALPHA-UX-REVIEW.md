@@ -1,13 +1,12 @@
 # Alpha UX Review
 
-> **Workstream status:** RENDER SERIES COMPLETE; ALL P0 (R1–R6, R21) AND P1
-> (R7–R14) GROUPS ACCEPTED ON WINDOWS AND LINUX (October 30, 2026); P2
-> ADOPTION DECISIONS PENDING
+> **Workstream status:** ALL DECISIONS MADE (November 5, 2026). P0/P1 are
+> accepted on Windows and Linux. P2: R20, R17, R19, R15, and R22 are adopted
+> and in progress; R16 and R18 are deferred.
 >
 > **Linux (October 28–30, 2026):** Phase E and every P0/P1 Linux check
 > passed (automated harness plus the owner's manual checks). The P0/P1 group
-> plans were retired October 31 (see [HISTORY](../HISTORY.md)). **Only Phase
-> F's P2 adoption decisions remain open.**
+> plans were retired October 31 (see [HISTORY](../HISTORY.md)).
 >
 > Drafted October 12, 2026 on Windows 11 from commit `433d9cc` on
 > `feature/cleanup-ux`; adoption decisions began October 13. This workstream
@@ -134,14 +133,14 @@ S, M, or L. The owner fills **Decision** during [Phase F](#phase-f-adoption-revi
 | R12 | Selection tools: Select by Pattern…, Invert Selection, and Select Same Extension. | P1 | S | — | Completes [MVP2 §1](../MVP2/README.md) leftovers | 04 | **Adopted** October 14 — plan retired to [HISTORY](../HISTORY.md); done on Windows October 14 |
 | R13 | Setting-level search that matches individual setting labels and descriptions, not only category names. | P1 | M | F13 | None | — | **Adopted** October 14 — plan retired to [HISTORY](../HISTORY.md); done on Windows October 15 |
 | R14 | Platform title bars: native traffic lights through an overlay title bar on macOS; a Linux **Window controls: Auto / Show / Hide** setting whose Auto mode hides them on tiling compositors such as Hyprland. | P1 | M | F10 | ARCHITECTURE | 02 (Linux state) | **Accepted and closed** October 16 — plan retired to [HISTORY](../HISTORY.md) |
-| R15 | Central keybinding service with `when` contexts, enabling keymap presets — VS Code default; Commander with F3 View, F4 Edit, F5 Copy, F6 Move, Shift+F6 Rename, F7 New Folder, F8 Delete, Tab switch pane, Ctrl+U swap, Insert/Space select, Ctrl+R refresh — plus an optional function-key bar and user rebinding. Slot: MVP3 Settings ("Keyboard shortcuts customization"). | P2 | L | F8 | New ADR; [ROADMAP MVP3 Settings UI](../ROADMAP.md#settings-ui) | 04 | — |
-| R16 | Extensions as an Activity Bar module: installed color, file-icon, and product-icon themes, Lua packages, and personal `init.lua`; opt-in Open VSX browsing; capability badges; and an honest "contains code — not supported yet" label for executable VSIX. Settings keeps configuration. Slot: MVP3 plugin settings UI. | P2 | L | — | ADR-017 and ADR-026 boundaries unchanged | 05 | — |
-| R17 | Folder sizes on demand in the Size column (reusing `compute_path_metadata`) and a date-format option (Locale, ISO, Relative). Slot: MVP4 File Lister refinements. | P2 | M | — | None | — | — |
-| R18 | Quick Look (Space in the VS Code keymap, F3 in Commander), a reserved row slot for Git decorations, and file nesting/compact folders. Slot: MVP3 Preview and Git plugins, MVP4. | P2 | L | — | MVP3 plugin scope | — | — |
-| R19 | Group Activity Bar icons by dock (Primary, Secondary, Bottom) so users learn where a module opens. Slot: MVP4 Explorer UX redesign. | P2 | S | F2 | None | 02 | — |
-| R20 | Converge FileListView and SplitPaneView keyboard and path-row handling into one pane controller before Commander work. Prerequisite for R6, R9, and R15. | P2 | L | F8 | ARCHITECTURE | — | — |
+| R15 | Central keybinding service with `when` contexts, enabling keymap presets — VS Code default; Commander with F3 View, F4 Edit, F5 Copy, F6 Move, Shift+F6 Rename, F7 New Folder, F8 Delete, Tab switch pane, Ctrl+U swap, Insert/Space select, Ctrl+R refresh — plus an optional function-key bar and user rebinding. Slot: MVP3 Settings ("Keyboard shortcuts customization"). | P2 | L | F8 | New ADR; [ROADMAP MVP3 Settings UI](../ROADMAP.md#settings-ui) | 04 | **Adopted** November 5 — after R20; [ADR-030](../DECISIONS.md) proposed; [plan](KEYBINDING-SERVICE.md) |
+| R16 | Extensions as an Activity Bar module: installed color, file-icon, and product-icon themes, Lua packages, and personal `init.lua`; opt-in Open VSX browsing; capability badges; and an honest "contains code — not supported yet" label for executable VSIX. Settings keeps configuration. Slot: MVP3 plugin settings UI. | P2 | L | — | ADR-017 and ADR-026 boundaries unchanged | 05 | **Deferred** November 5 — MVP3 plugin settings UI |
+| R17 | Folder sizes on demand in the Size column (reusing `compute_path_metadata`) and a date-format option (Locale, ISO, Relative). Slot: MVP4 File Lister refinements. | P2 | M | — | None | — | **Adopted** November 5 — implemented November 5; [plan](FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md) |
+| R18 | Quick Look (Space in the VS Code keymap, F3 in Commander), a reserved row slot for Git decorations, and file nesting/compact folders. Slot: MVP3 Preview and Git plugins, MVP4. | P2 | L | — | MVP3 plugin scope | — | **Deferred** November 5 — MVP3 Preview/Git plugins and MVP4 |
+| R19 | Group Activity Bar icons by dock (Primary, Secondary, Bottom) so users learn where a module opens. Slot: MVP4 Explorer UX redesign. | P2 | S | F2 | None | 02 | **Adopted** November 5 — implemented November 5; [plan](FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md) |
+| R20 | Converge FileListView and SplitPaneView keyboard and path-row handling into one pane controller before Commander work. Prerequisite for R6, R9, and R15. | P2 | L | F8 | ARCHITECTURE | — | **Adopted** November 5 — first; implemented November 5; [plan](PANE-CONTROLLER.md) |
 | R21 | Retire the gear's Pane display popover. The gear opens a VS Code-style **Manage** menu — Command Palette, Settings, Keyboard Shortcuts, Extensions, Themes, Layout, and Manage Profiles — and the split-pane close toggle stays only in Settings. P0 because it ships with R5. | P0 | M | F14 | [USER-MANUAL](../USER-MANUAL.md#tour-of-the-interface); [MANUAL-TESTING](../MANUAL-TESTING.md#L465) | — | **Adopted** October 13 — [design](#r21-manage-menu), plan retired October 30 (see [HISTORY](../HISTORY.md)) |
-| R22 | **Pane action bar** between split panes, vertical or horizontal with the split: absolute-direction Copy/Move →/←, Swap, Mirror, Compare Folders (marks in both panes), Compare Files, Select Same Names, and Synchronize (MVP4). **Settings → Pane Action Bar** enables it and edits its buttons with the main toolbar's editor, including approved executables such as Beyond Compare with new two-pane template variables and an **Open and keep running** launch mode. Added October 15 at the owner's request. | P2 | L | — | Amends ADR-027 (second surface, per-surface trust, two-pane context, detached launch for configured executables) | 06 | **Proposed** October 15 — [plan](PANE-ACTION-BAR.md) |
+| R22 | **Pane action bar** between split panes, vertical or horizontal with the split: absolute-direction Copy/Move →/←, Swap, Mirror, Compare Folders (marks in both panes), Compare Files, Select Same Names, and Synchronize (MVP4). **Settings → Pane Action Bar** enables it and edits its buttons with the main toolbar's editor, including approved executables such as Beyond Compare with new two-pane template variables and an **Open and keep running** launch mode. Added October 15 at the owner's request. | P2 | L | — | Amends ADR-027 (second surface, per-surface trust, two-pane context, detached launch for configured executables) | 06 | **Adopted** November 5 — ADR-027 amendment recorded November 5; [plan](PANE-ACTION-BAR.md) |
 
 ## Adopted Designs
 
@@ -407,13 +406,14 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 
 ### Phase F: Adoption Review
 
-- [ ] The owner fills the **Decision** column for every recommendation.
+- [x] The owner fills the **Decision** column for every recommendation.
   - [x] October 13: R5, revised to remove the buttons and their setting, and
         the new R21 Manage menu; see [Adopted Designs](#adopted-designs).
   - [x] October 13: the remaining P0 items R1, R2, R3, R4, and R6.
   - [x] October 14: all P1 items, R7–R14.
-  - [ ] P2 items.
-- [ ] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
+  - [x] November 5: P2 items. R20 (first), R17, R19, R15 and R22 (after R20)
+        are adopted; R16 and R18 are deferred to their MVP3/MVP4 slots.
+- [x] Each adopted group gets its own plan under `docs/PLANS/` and the ADR
       change it needs (ADR-023 for R7, ADR-018 for a folders-first default, and
       an ADR for R15) before any code changes. R8's ADR-029 was written before
       its implementation began.
@@ -439,8 +439,30 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
         Platform Title Bars (R14), and
         Go to Anything (R8; ADR-029 decided October 16).
         ADR edits are written at the start of their group, before its code.
-- [ ] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
-      has a decision and adopted groups have their own plans.
+- **P2 decisions (November 5, 2026).** The owner accepted the following
+  recommendation in full.
+  1. **Adopt R20 first** (one pane controller). FileListView (6,271 lines) and
+     SplitPaneView (2,941) each implement keyboard and path-row handling
+     separately; R6, R9, and R11 each had to be built twice. R20 has no
+     user-visible change and lowers the cost of R15 and R22.
+  2. **Adopt R17 and R19** as small, self-contained wins: folder sizes on
+     demand plus a date format, and Activity Bar grouping by dock.
+  3. **Adopt R22 (Pane Action Bar) and R15 (keybinding service and keymaps)
+     after R20.** Each needs its ADR work first: the ADR-027 amendment and a
+     new keybinding ADR.
+  4. **Defer R16 and R18** to their MVP3 and MVP4 plugin slots; both depend on
+     plugin and Git work that does not exist yet.
+  5. **Open question 2:** keep **Sections** as the new-tab default (no
+     ADR-018 change) unless the owner prefers folders-first.
+     **Open question 4:** decide at release time.
+- [x] P2 group plans (November 5): Pane Controller (R20, implemented),
+      Folder Sizes, Dates, and Activity Groups (R17 + R19, implemented),
+      Keybinding Service (R15; ADR-030 proposed), and Pane Action Bar (R22;
+      ADR-027 amendment recorded).
+- [x] Retire this plan per [HISTORY](../HISTORY.md) once every recommendation
+      has a decision and adopted groups have their own plans. All conditions
+      were met November 5; the owner may retire it. Its adopted designs and
+      render series stay referenced from the group plans.
 
 ## Platform Notes
 
@@ -459,16 +481,16 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 1. **Secondary side bar shortcut.** *Resolved October 14:* `Ctrl+Alt+B`
    toggles the Secondary side bar, and `B` is reserved in the Directory
    Hotlist.
-2. **New-tab organization default.** The renders show folders-first with a
-   hairline divider, which saves two rows; Sections remains one click away.
-   Changing the default amends ADR-018's seed value.
+2. **New-tab organization default.** *Resolved November 5:* keep
+   **Sections**; ADR-018 is unchanged. The renders showed folders-first with a
+   hairline divider, which saves two rows, and remains one click away.
 3. **Toolbar placement.** *Resolved October 14:* a user setting offers both —
    the separate main toolbar row (default; R7 removes only the workspace
    display row) or an optional compact toolbar-in-title-bar mode. Delivered
    with Layout Popover.
-4. **No-admin distribution.** Ship the per-user NSIS installer (Tauri's
-   current-user default) and/or a portable archive; the per-machine MSI needs
-   administrator rights.
+4. **No-admin distribution.** *Deferred November 5 to release time:* the
+   choice is the per-user NSIS installer (Tauri's current-user default)
+   and/or a portable archive. The per-machine MSI needs administrator rights.
 5. **Manage menu placement.** *Resolved October 13:* VS Code order — the
    gear is the last Activity Bar icon, below the profile switcher.
 6. **Path-field copy icon.** *Resolved October 13:* show it on hover or
@@ -476,16 +498,14 @@ Run on the Omarchy/Hyprland computer after restoring the pushed checkpoint.
 
 ## Documentation Debt Found During Review
 
-Recorded here rather than fixed, to keep this workstream's edits small:
+All resolved:
 
-- [ACTION-PROVIDERS](ACTION-PROVIDERS.md#L147) still says the Windows
-  file-type matrix is pending, although the August 17 failure matrix accepted
-  ZIP, text, and folder selections.
-- The [ROADMAP](../ROADMAP.md) MVP4 File Lister section still asks for a
-  baseline refresh that happened August 25 (and again October 12), and its
-  Current Status heading is dated August 2026.
-- [SESSION-RESUME](../HANDOFF/SESSION-RESUME.md) Next Work keeps the same stale
-  baseline-refresh note.
+- ~~ACTION-PROVIDERS says the Windows file-type matrix is pending.~~ Resolved
+  November 5: it now records the August 17 failure matrix.
+- ~~The ROADMAP MVP4 File Lister section asks for a baseline refresh and has
+  an August Current Status heading.~~ Resolved October 31 and November 5.
+- ~~SESSION-RESUME Next Work keeps the stale baseline-refresh note.~~ Resolved
+  November 5.
 - ~~[MVP2 §1](../MVP2/README.md) says unavailable menu items render disabled;
   the code hides them (F6).~~ Resolved October 14 by R4.
 

@@ -2,6 +2,73 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-030: One Keybinding Service Dispatches Commands By Context
+
+**Status:** PROPOSED (November 5, 2026). Awaiting owner review; no code until
+it is decided.
+**Date:** 2026-11-05
+**Affected Components:** command registry, WorkspaceShell key routing, both
+file panes, the Keyboard Shortcuts dialog, settings and profiles
+
+### Problem
+
+Command `keybinding` strings are display-only. Real dispatch is hand-written in
+`WorkspaceShell`, the shared pane key handler (Alpha UX R20), the terminal, and
+dialogs, so a shortcut can disagree with its menu label, cannot be rebound,
+and cannot change by context. Alpha UX R15 asks for keymap presets (VS Code
+default; Commander with F3 View, F4 Edit, F5 Copy, F6 Move, Shift+F6 Rename,
+F7 New Folder, F8 Delete, Tab to switch pane, Ctrl+U to swap, Insert/Space to
+select, and Ctrl+R to refresh), an optional function-key bar, and user
+rebinding.
+
+### Decision
+
+1. **One service.** A frontend `keybindingService` owns global keydown
+   dispatch. Each binding maps a normalized chord (`Ctrl+Shift+P`, `F5`,
+   `Alt+ArrowUp`; `Mod` means Ctrl on Windows and Linux and Cmd on macOS) to a
+   command ID plus an optional `when` context expression. The command registry
+   remains the single source of command handlers and labels; menus, the
+   palette, toolbars, and the Keyboard Shortcuts dialog display the effective
+   binding from the service.
+2. **Contexts, not components.** Focus owners publish context keys such as
+   `paneFocus` (`primary` or `secondary`), `listFocus`, `treeView`,
+   `textInputFocus`, `terminalFocus`, `dialogOpen`, and `splitView`. A `when`
+   expression supports `&&`, `||`, `!`, and equality. The most specific
+   enabled binding wins, and user bindings beat preset bindings. Text inputs
+   and the terminal keep their native keys unless a binding explicitly
+   targets that context.
+3. **Pane keys become commands.** The R20 pane key handler's actions
+   (navigation, selection, clipboard, rename, delete, and path edit) become
+   pane-scoped commands routed through `paneCommandHandlers`, so a preset can
+   rebind them. The handler remains the dispatcher for unbound cursor
+   movement inside the list.
+4. **Presets.** Built-in keymaps are **VS Code** (the current bindings, which
+   stay the default) and **Commander**. A preset is data: a list of bindings,
+   not code. Switching presets never deletes user overrides.
+5. **User rebinding.** Overrides are stored per profile in settings as
+   `{ command, key, when?, remove? }` entries, exported with the profile, and
+   edited in the Keyboard Shortcuts dialog with conflict warnings. Reserved
+   chords cannot be rebound: `Escape` dialog close, IME composition, and the
+   operating system's own shortcuts.
+6. **Function-key bar.** An optional bottom strip, off by default, shows the
+   active preset's F1–F10 labels and runs the same commands.
+7. **Platform safety.** Bindings that collide with known compositor or IME
+   defaults (for example Hyprland `Super` chords, or fcitx5 and IBus
+   `Ctrl+Space`) are flagged in the dialog, not silently overridden.
+
+### Consequences
+
+- `WorkspaceShell` loses its hand-written shortcut chains; regression tests
+  move to the service with table-driven unit tests per preset.
+- Every existing default shortcut keeps working under the VS Code preset; this
+  is the migration gate.
+- The Keyboard Shortcuts dialog gains search, rebinding, reset, and conflict
+  display.
+- macOS `Mod` handling and the Commander preset need real-Mac acceptance
+  before a macOS release.
+
+---
+
 ## ADR-029: Go to Anything Is a Local, Profile-Scoped Quick-Open Surface
 
 **Status:** DECIDED (October 16, 2026)
@@ -123,7 +190,7 @@ cache; and list virtualization for very large folders.
 
 ## ADR-027: Application Toolbar Actions Use One Migrated Surface And Rust-Owned Process Execution
 
-**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026; Detached Launch Amendment October 15, 2026)
+**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026; Detached Launch Amendment October 15, 2026; Pane Action Bar Amendment November 5, 2026)
 **Date:** 2026-09-10
 **Affected Components:** main toolbar, workspace profiles, template expansion,
 process execution, capability grants, imported configuration
@@ -228,6 +295,39 @@ suggested **Open in VS Code** toolbar item:
 
 User-configured executable buttons still use the contained runner. Extending
 detached launch to configured items needs a further amendment.
+
+### Pane Action Bar And Detached Executable Amendment (November 5, 2026)
+
+Adopted with Alpha UX R22 ([Pane Action Bar](PLANS/PANE-ACTION-BAR.md)).
+
+- **Second surface.** In addition to the main toolbar, Tycho may render one
+  **pane action bar** between the two file panes while the view is split. It
+  uses schema version 1 unchanged (the same item kinds, validation, menu
+  depth, and Tycho-command, plugin-command, and executable actions) with its
+  own limit of 64 items. It is stored per profile beside the main toolbar
+  configuration and is never rendered in single-pane view. Any other toolbar
+  surface needs a further amendment.
+- **Trust is per surface.** Local approvals are keyed by profile, surface
+  (`mainToolbar` or `paneActionBar`), item ID, launch mode, and canonical
+  executable identity. Existing approvals migrate as `mainToolbar` and
+  `contained`. Profile export still excludes all approvals.
+- **Two-pane context.** The action context gains the other pane's folder and
+  selection. Rust revalidates that each pane's selected paths belong to that
+  pane's folder. It adds these template variables: `leftPath`, `rightPath`,
+  `otherSelectedPath`, `otherSelectedPaths`, `leftSelectedPaths`, and
+  `rightSelectedPaths`. They expand only while the view is split; otherwise an
+  action that uses them is unavailable.
+- **Detached launch for configured executables.** An executable action may
+  declare `launch: "detached"` (the default is `"contained"`). A detached
+  action still uses Rust-owned template expansion, a direct process API
+  without a shell, revalidated paths, and local approval. It runs with null
+  standard streams, outside the Job Object or process group, and without a
+  timeout or cancellation; Tycho reaps only the launcher. Changing the launch
+  mode revokes the approval. Lua callers may not request detached launch.
+- **Consequences.** `toolbar_contracts` gains the surface, launch mode, and
+  two-pane context. The frontend reuses one toolbar editor for both
+  surfaces. The Open in VS Code Detached Launch Amendment above becomes a
+  special case of this rule.
 
 ### Consequences
 

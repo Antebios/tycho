@@ -1437,6 +1437,23 @@ test("MVP2 Phase 4: Delete Permanently bypasses trash and cannot be restored via
   await expect(getRowByName(page, "notes.txt")).toHaveCount(0);
 });
 
+test("Alpha UX R20: Shift+Delete opens Delete Permanently; Delete moves to Trash", async ({
+  page,
+}) => {
+  const dialog = page.locator(".file-list-operation-dialog");
+
+  await getRowByName(page, "notes.txt").click();
+  await page.keyboard.press("Shift+Delete");
+  await expect(dialog).toContainText('Permanently delete file "notes.txt"?');
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await getRowByName(page, "notes.txt").click();
+  await page.keyboard.press("Delete");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText("Permanently");
+});
+
 test("MVP2 Phase 4: conflict dialog offers Overwrite/Skip/Keep Both when pasting a name collision into the displayed directory", async ({
   page,
 }) => {

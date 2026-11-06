@@ -5,7 +5,8 @@ import {
   filteredAndSortedEntries,
 } from "../../state/fileListStore";
 import { isTauriRuntime } from "../../utils/tauri";
-import { formatSize, formatModified } from "../../utils/formatters";
+import { formatSize } from "../../utils/formatters";
+import { formatEntryDate as formatModified } from "../../state/dateDisplay";
 import type { FolderSummary } from "../../../types/tauri.types";
 
 /**

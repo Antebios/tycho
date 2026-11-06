@@ -425,6 +425,13 @@ export function registerDefaultCommands(): void {
           : paneStore.closeSplit(),
     },
     {
+      id: "view.calculateFolderSizes",
+      label: "File Lister: Calculate Folder Sizes",
+      category: "View",
+      when: () => pane()?.hasEntries() ?? false,
+      handler: () => pane()?.calculateFolderSizes(),
+    },
+    {
       id: "view.swapPanes",
       label: "Swap Panes",
       category: "View",

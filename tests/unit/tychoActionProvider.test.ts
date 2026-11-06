@@ -49,6 +49,8 @@ describe("createTychoRowActions", () => {
       .toMatchObject({ enabled: true });
     expect(actions.some((action) => action.id === "tycho.open-in-new-tab"))
       .toBe(false);
+    expect(actions.find((action) => action.id === "tycho.calculate-size"))
+      .toMatchObject({ title: "Calculate Folder Sizes" });
   });
 
   it("offers a named Quick Access toggle only for one directory", () => {

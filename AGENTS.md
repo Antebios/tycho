@@ -1,6 +1,6 @@
 # Tycho Agent Entry
 
-> **Session briefing — last reviewed October 31, 2026.** Inspect `git status`
+> **Session briefing — last reviewed November 5, 2026.** Inspect `git status`
 > and preserve the existing working tree before editing or restoring docs.
 > This file is a concise entry point, not a competing source of truth; confirm
 > current details in [docs/STATUS.md](docs/STATUS.md) and
@@ -95,11 +95,13 @@ debugging detail.
   multi-file drag, and cancellation) before describing it as supported.
   Windows OLE drag-out is established; Linux GTK/Wayland has passed manual
   Omarchy/Hyprland validation.
-3. **Alpha UX Review:** P0 and P1 are complete on Windows and Linux. The P2
-  items still await the owner's decisions in
-  [docs/PLANS/ALPHA-UX-REVIEW.md](docs/PLANS/ALPHA-UX-REVIEW.md); do not
-  implement them incidentally. The proposed
-  [Pane Action Bar](docs/PLANS/PANE-ACTION-BAR.md) awaits adoption.
+3. **Alpha UX P2 (decided November 5):** R20, R17, and R19 are implemented
+  and await Windows manual passes. Next is the
+  [Pane Action Bar](docs/PLANS/PANE-ACTION-BAR.md) (R22), from Work Order
+  step 2. The [Keybinding Service](docs/PLANS/KEYBINDING-SERVICE.md) (R15)
+  must not start until the owner decides ADR-030. R16 and R18 are deferred.
+  New pane keyboard or path-row behavior belongs in
+  `src/mainview/components/views/pane/`, not in either pane view.
 4. **macOS acceptance:** the macOS columns of the open platform gates in
   [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) need a
   real Mac; Windows and Linux results never substitute.

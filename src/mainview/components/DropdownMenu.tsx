@@ -64,6 +64,7 @@ const VIEW_MENU_GROUPS: ViewMenuGroup[] = [
       "view.fileLister.icon",
       "view.fileLister.grid",
       "view.fileLister.thumbnail",
+      "view.calculateFolderSizes",
     ],
   },
   {

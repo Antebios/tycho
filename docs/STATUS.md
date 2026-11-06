@@ -1,5 +1,37 @@
 # Tycho Status
 
+- Alpha UX P2 (November 5, 2026; Linux): the owner decided every remaining
+  [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) item. R20, R17, R19, R15, and R22
+  are adopted; R16 and R18 are deferred to MVP3/MVP4; new tabs keep
+  **Sections**; no-admin distribution is decided at release time.
+  - **R20 [Pane Controller](PLANS/PANE-CONTROLLER.md) (implemented):** both
+    panes now share navigation, the path editor, Tree view keys, the key
+    dispatcher, and the path-row component under `components/views/pane/`.
+    Where the copies disagreed, one rule now applies: `Shift+Delete` opens
+    **Delete Permanently** in both panes; `Ctrl+L` ignores Shift and Alt
+    (so it no longer collides with a Hotlist `Ctrl+Alt+L`); and clicks on
+    the nav buttons never start path edit.
+  - **R17 + R19 [Folder Sizes, Dates, and Activity
+    Groups](PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md) (implemented):**
+    - **Calculate Folder Sizes** (View → File View, the palette, and the
+      folder context menu) fills the Size column on demand.
+    - **Settings → File Lister → Date format** offers Locale, ISO, and
+      Relative.
+    - The Activity Bar groups its icons by dock.
+  - **R22 [Pane Action Bar](PLANS/PANE-ACTION-BAR.md):** the ADR-027 Pane
+    Action Bar amendment is recorded; implementation is next.
+  - **R15 [Keybinding Service](PLANS/KEYBINDING-SERVICE.md):** ADR-030 is
+    proposed and awaits the owner before any code.
+  - Validation on Linux:
+    - typecheck and the production build;
+    - Vitest 860/860 (only the known Lua store suites fail at import);
+    - Playwright on Chromium 256/260 (only the four Edge/win32 baselines
+      differ);
+    - the native WebKitGTK harness on an R20 release build: `t02` 42/42,
+      `t06` 19/19, `t05` 11/11.
+
+  Windows manual passes and the Edge/win32 baselines remain.
+
 - Linux Regression (October 28, 2026; Omarchy/Hyprland 0.56.2, WebKitGTK
   2.54.1): the automated and unattended native phases of the
   Linux Regression work effort are complete;

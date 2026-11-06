@@ -94,6 +94,12 @@ so on. Modules are not permanently bound to a location. You can move a module
 between the left, right, and bottom docks, and Tycho remembers the arrangement
 per profile. Modules docked at the bottom appear as bottom tabs.
 
+The Activity bar groups its icons by dock, separated by thin dividers: the
+Primary side bar first, then the Secondary side bar, then the bottom Panel. An
+icon moves to its new group when you move its module, so the bar always shows
+where each module opens. Right-click an icon to move it to another dock or up
+or down within its group.
+
 Select **Help** in the Activity bar to browse and search this manual without
 leaving the workspace. Help starts in the Secondary side bar and can be moved
 to Primary or Bottom like other modules. **Help → User Manual** remains
@@ -373,6 +379,29 @@ keep their icon.
 **Density: Compact**, **Density: Comfortable**, and **Density: Spacious** change
 row height and padding across the app.
 
+### Folder sizes
+
+Folders show `—` in the Size column until you ask for their size, because
+adding up a large folder can take a while. Choose **View → File View →
+Calculate Folder Sizes** (or the Command Palette) to calculate every folder in
+the focused pane, or only the selected folders if any are selected.
+Right-click a folder and choose **Calculate Size** to calculate just that
+folder. A folder shows `…` while it is being calculated. Each size is a
+snapshot; calculate again to update it. Sorting by size does not use calculated
+folder sizes.
+
+### Date format
+
+**Settings → File Lister → Date format** chooses how Modified, Created, and
+Accessed dates appear in file lists, Details, and Search:
+
+- **Locale** (default): your system's date style, for example
+  `Oct 28, 2026, 07:15 PM`.
+- **ISO**: `2026-10-28 19:15`.
+- **Relative**: `Just now`, `5 minutes ago`, `Yesterday`, or `4 days ago`.
+  Anything older than a week uses the locale style. Relative dates refresh
+  every minute.
+
 ### File Lister controls
 
 Open **Settings → File Lister** to choose the control arrangement for the
@@ -436,6 +465,9 @@ directory or an external event is missed.
 
 - **Rename** — `F2`
 - **Delete** — `Delete`. Deletions go to the system trash and can be restored.
+- **Delete Permanently** — `Shift+Delete`, or the context menu. Tycho asks for
+  confirmation first; permanently deleted items bypass the trash and cannot be
+  restored. Both shortcuts work in either pane.
 
 ### Batch rename
 
@@ -715,7 +747,8 @@ In **Settings → Context Menu**, choose how file context menus are presented:
   that cannot be represented safely in Tycho's menu, such as **Properties**.
 - **Native** (Windows) opens the Windows Shell menu directly.
   Applicable Tycho commands, such as **Copy**, **Cut**, **Rename**, **Delete**,
-  **Open in New Tab**, and **Add to Quick Access** for folders, appear above the
+  **Open in New Tab**, **Calculate Size**, and **Add to Quick Access** for
+  folders, appear above the
   Windows-provided commands in both the primary and secondary file-list panes.
   If the isolated Windows Shell provider is unavailable, Tycho opens its
   rendered menu instead.
@@ -890,7 +923,8 @@ integrations and approve only code you trust.
 
 ## Customizing the Layout
 
-- **Activity bar** — hide, reorder, and change the icon for each entry. The
+- **Activity bar** — hide, reorder, and change the icon for each entry. Icons
+  stay grouped by dock, and the order applies within each group. The
   Git entry and the Git status-bar segment are hidden by default until Git
   support ships; you can turn them on here and under **Status bar**.
 - **Explorer** — show, hide, and reorder platform sections.
@@ -1063,6 +1097,7 @@ Retention is configurable.
 | `Ctrl+Shift+N` | New Folder |
 | `F2` | Rename |
 | `Delete` | Delete (to trash) |
+| `Shift+Delete` | Delete Permanently (asks for confirmation; cannot be undone) |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / Cut / Paste |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |

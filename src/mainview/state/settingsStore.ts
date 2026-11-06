@@ -1,3 +1,4 @@
+import type { DateFormat } from "../utils/dateFormat";
 import { createStore, reconcile } from "solid-js/store";
 import {
   clampThumbnailSize,
@@ -40,6 +41,7 @@ import type {
 import { normalizeHexColor } from "../utils/themeHelpers";
 import {
   moveActivityBarModule,
+  moveActivityBarModuleAmong,
   setActivityBarIcon,
   toggleActivityBarModuleHidden,
   createDefaultActivityBarConfig,
@@ -447,13 +449,15 @@ export const settingsStore = {
     persist();
   },
 
-  moveActivityBarModule(moduleId: ModuleId, direction: "up" | "down") {
+  moveActivityBarModule(
+    moduleId: ModuleId,
+    direction: "up" | "down",
+    peers?: readonly ModuleId[],
+  ) {
     setState({
-      activityBarConfig: moveActivityBarModule(
-        state.activityBarConfig,
-        moduleId,
-        direction,
-      ),
+      activityBarConfig: peers
+        ? moveActivityBarModuleAmong(state.activityBarConfig, moduleId, direction, peers)
+        : moveActivityBarModule(state.activityBarConfig, moduleId, direction),
     });
     persist();
   },
@@ -476,6 +480,11 @@ export const settingsStore = {
 
   setMainToolbarEnabled(enabled: boolean) {
     setState("mainToolbarConfig", "enabled", enabled);
+    persist();
+  },
+
+  setDateFormat(dateFormat: DateFormat) {
+    setState({ dateFormat });
     persist();
   },
 

@@ -36,6 +36,8 @@ export interface PaneFileCommands {
   hasEntries: () => boolean;
   invertSelection: () => void;
   selectSameExtension: () => void;
+  /** Calculates sizes for the selected folders, or every folder in the listing. */
+  calculateFolderSizes: () => void;
   /** Returns how many entries are selected afterwards, or `null` for an empty pattern. */
   selectByPattern: (pattern: string, addToSelection: boolean) => number | null;
   copyPath: (variant: "absolute" | "relative" | "name") => void;

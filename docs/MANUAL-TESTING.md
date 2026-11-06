@@ -38,6 +38,131 @@ that are not backed up.
 - [ ] Give the tabs visibly different view, sort, filter, or organization state.
 - [ ] Open a split view and place one tab in each pane.
 
+## Pending Owner Review (November 5, 2026)
+
+This is the single to-do list for everything waiting on the owner after the
+Alpha UX P2 work: two decisions, a Linux pass, and a Windows pass. Tick boxes
+as you go, then tell the agent (or update the owning plan) so the results are
+recorded. Remove this section once every box is ticked.
+
+### A. Decisions (no testing)
+
+- [ ] **ADR-030 (keybinding service, R15):** read
+      [ADR-030](DECISIONS.md#adr-030-one-keybinding-service-dispatches-commands-by-context)
+      and approve it, request changes, or reject it. R15 cannot start until
+      you decide.
+- [ ] **Retire the Alpha UX Review (optional):** every recommendation now has
+      a decision, so [ALPHA-UX-REVIEW](PLANS/ALPHA-UX-REVIEW.md) can be retired
+      to Git history.
+- [ ] **Commit and push** the November 5 work after reviewing `git diff`.
+
+### B. Setup
+
+1. Build and launch: `bun run tauri dev` (or
+   `bun run tauri build --no-bundle`, then
+   `src-tauri/target/release/tycho-tauri`).
+2. Optionally create disposable test folders with
+   `scripts/linux-native-harness/fixtures.sh` (Linux), which writes to
+   `/tmp/tycho-linux-regression/fixture`. Otherwise use any backed-up folder
+   with a few subfolders and files.
+3. Split the view with the **Split vertically** button on the main toolbar,
+   so you can repeat each pane check in the secondary pane.
+
+### C. Pane keyboard and path row (R20)
+
+Do each step in the **primary** pane, then repeat it in the **secondary**
+pane.
+
+- [ ] **Delete vs. Delete Permanently:** select a file and press `Delete`. The
+      dialog offers to move it to the trash; press `Escape`. Press
+      `Shift+Delete`. The dialog reads "Permanently delete file …"; press
+      `Escape`.
+- [ ] **Edit path:** press `Ctrl+L`. The path field opens with the whole path
+      selected; press `Escape`. Press `Ctrl+Shift+L`; nothing happens.
+- [ ] **Hotlist does not clash:** add a folder to Favorites, right-click it in
+      the Explorer tree, choose **Assign Keyboard Shortcut…**, and press `L`.
+      Press `Ctrl+Alt+L` in a file pane. Tycho opens the favorite and does
+      **not** open the path field.
+- [ ] **Path row clicks:** click **Back**, **Up**, and **Refresh**. Each acts
+      immediately and never opens the path field. Click the empty part of the
+      breadcrumb; the path field opens.
+- [ ] **Tab completion:** press `Ctrl+L`, type a parent folder path ending in
+      `/` (or `\` on Windows), then press `Tab` repeatedly. It cycles through
+      subfolders; `Shift+Tab` cycles back; `Enter` navigates.
+- [ ] **Keyboard basics:**
+  - `Enter` opens a folder, and `Backspace` or `Alt+↑` goes up with the
+    folder you left selected.
+  - `Alt+←` and `Alt+→` move through history.
+  - `Shift+↓` extends the selection, `Ctrl+↓` moves only the cursor, and
+    `Ctrl+Space` toggles the cursor row.
+  - `Home`, `End`, `PageUp`, and `PageDown` move the cursor.
+  - `F2` renames, `Ctrl+A` selects all, and `Escape` clears.
+  - `Ctrl+C` / `Ctrl+X` / `Ctrl+V` copy, cut, and paste.
+- [ ] **Tree view keys:** choose **View → File View → Tree View**.
+  - `↓` and `↑` move through rows, including nested ones.
+  - `→` expands a folder and `←` collapses it.
+  - `Ctrl+↓` moves only the cursor, `Ctrl+Space` toggles, and `Enter` opens.
+- [ ] **Folder list:** `Alt+↓` in the file list opens the current folder's
+      subfolder list; `Escape` closes it.
+
+### D. Folder sizes and date format (R17)
+
+- [ ] **All folders:** in a folder with several subfolders, choose **View →
+      File View → Calculate Folder Sizes**. Each folder's Size cell shows `…`,
+      then a size. The window stays responsive, even for a large folder.
+- [ ] **Selected folders:** select two folders and run the command again. Only
+      those two recalculate.
+- [ ] **Context menu:** right-click a folder and choose **Calculate Size**.
+      Repeat in the secondary pane.
+- [ ] **Command Palette:** press `Ctrl+Shift+P`, type `folder sizes`, and run
+      it.
+- [ ] **Date format:** open **Settings → File Lister → Date format**.
+  - **ISO**: Modified shows `YYYY-MM-DD HH:mm`.
+  - **Relative**: a file you just saved shows "Just now" or "N minutes ago",
+    and a file older than a week shows the normal date. A minute later, the
+    recent file's text updates by itself.
+  - **Locale**: the original format returns.
+- [ ] **Everywhere:** with ISO selected, check the secondary pane, the
+      **Details** panel, and a **Search** result. All use ISO.
+- [ ] **Persistence:** with ISO selected, restart Tycho. ISO is still
+      selected.
+
+### E. Activity Bar groups (R19)
+
+- [ ] **Groups:** the Activity Bar shows three groups separated by thin lines:
+      Primary side bar (Explorer, Search), Secondary side bar (Details,
+      Preview, Help), and Panel (Terminal, Activity History).
+- [ ] **Moving a module:** right-click **Search** and choose **Move to
+      Secondary (Right)**. Its icon moves into the second group. Move it back
+      to Primary.
+- [ ] **Order within a group:** right-click **Search** and choose **Move Up in
+      Activity Bar**. It swaps with Explorer.
+- [ ] **Themes:** the dividers are visible but subtle in a dark and a light
+      theme.
+
+### F. Windows-only extras
+
+On the Windows computer, repeat sections C–E in the desktop build, then:
+
+- [ ] Run `bunx playwright test tests/e2e/lister-sections.spec.ts` with Edge.
+      The four visual-capture tests should pass. If they fail, compare the
+      diff images and refresh the baselines per
+      [Windows Edge Visual Baselines](#8-windows-edge-visual-baselines) only
+      if the change is intended.
+- [ ] In `Shift+Delete`'s Delete Permanently dialog, confirm deletion of a
+      disposable file. It does not appear in the Recycle Bin.
+
+### G. Recording results
+
+When a section passes, tick its boxes here and in the owning plan's
+**Acceptance** list:
+
+- C → [Pane Controller](PLANS/PANE-CONTROLLER.md)
+- D and E →
+  [Folder Sizes, Dates, and Activity Groups](PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md)
+
+Or tell the agent which items passed and on which platform.
+
 ## Explorer Following
 
 - [ ] Start from a folder under Places, navigate deeper in the file list, and

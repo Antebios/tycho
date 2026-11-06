@@ -3,7 +3,7 @@ import type { JSX } from "solid-js";
 import type { SearchMode } from "../../../types/tauri.types";
 import type { SearchTreeNode } from "../../utils/searchResultTree";
 import { formatResultSize } from "../../utils/searchFilterHelpers";
-import { formatModified } from "../../utils/formatters";
+import { formatEntryDate as formatModified } from "../../state/dateDisplay";
 import { FileIcon } from "../FileIcon";
 
 interface SearchResultTreeViewProps {

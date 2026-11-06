@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of October 31, 2026.** This document is the concise handoff for
+> **Current as of November 5, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -20,8 +20,21 @@
   Their group plans are retired (see [HISTORY](../HISTORY.md)); the lasting
   contracts live in ADR-029, the ADR-023 R7 and ADR-027 Detached Launch
   amendments, [ARCHITECTURE](../ARCHITECTURE.md), and the
-  [User Manual](../USER-MANUAL.md). Only the P2 adoption decisions remain in
-  [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md).
+  [User Manual](../USER-MANUAL.md). On November 5 the owner decided the P2
+  items:
+  - R20 ([Pane Controller](../PLANS/PANE-CONTROLLER.md)) is implemented.
+  - R17 and R19
+    ([Folder Sizes, Dates, and Activity Groups](../PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md))
+    are implemented.
+  - R22 ([Pane Action Bar](../PLANS/PANE-ACTION-BAR.md)) has its ADR-027
+    amendment recorded; implementation is next.
+  - R15 ([Keybinding Service](../PLANS/KEYBINDING-SERVICE.md)) waits on
+    ADR-030, which is proposed.
+  - R16 and R18 are deferred.
+  The review's Phase F is complete; the owner may retire it. Everything
+  waiting on the owner (the ADR-030 decision, the Linux and Windows manual
+  passes, and the Edge baselines) is listed step by step in
+  [Pending Owner Review](../MANUAL-TESTING.md#pending-owner-review-november-5-2026).
 - **Linux regression closed (October 28–30, Omarchy/Hyprland):** the automated
   harness and all nine manual checks passed, and six Linux findings were fixed
   with tests. The results are in [STATUS](../STATUS.md). The
@@ -112,10 +125,6 @@ These predate the current work; do not treat them as regressions:
 
 ### Superseded Notes Below
 
-- Notes in **Next Work** asking to refresh and approve the four Edge/Windows
-  selected-layout baselines are superseded: Clean and Section Focus were
-  refreshed August 25 (36/36 focused lister tests), and the layout baselines
-  were refreshed again October 12 for the Thumbs button.
 - References to an uncommitted working tree or documentation consolidation
   are historical; the tree was clean at `433d9cc`.
 
@@ -569,9 +578,9 @@ adaptive inline command bar; Section Focus gives prominent section headers a
 pane-local sort-direction action; and Inspector renders as a collapsible
 vertical sibling rail in both listers. TypeScript and all 31 non-visual
 Chromium tests in `lister-sections.spec.ts` pass on Linux. The layouts were
-inspected at full and split widths in Chromium. Next validation is to refresh
-and approve the four `*-edge-win32.png` selected-layout baselines on Windows;
-do not replace them with Linux Chromium captures.
+inspected at full and split widths in Chromium. The four `*-edge-win32.png`
+selected-layout baselines were refreshed on Windows August 25 and October 12;
+never replace them with Linux Chromium captures.
 
 The reusable manual acceptance path for this presentation work and the
 Settings dialog is maintained in

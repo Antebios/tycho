@@ -13,6 +13,7 @@ import { ProfileSwitcher } from "./ProfileSwitcher";
 import { ProductIcon } from "./ProductIcon";
 import {
   ACTIVITY_BAR_MODULE_META,
+  groupActivityBarModules,
   resolveActivityBarIcon,
   visibleActivityBarModules,
 } from "../utils/activityBarConfigHelpers";
@@ -31,6 +32,12 @@ export function ActivityBar(): JSX.Element {
   const visibleModules = createMemo(() =>
     visibleActivityBarModules(settingsStore.state.activityBarConfig),
   );
+  const dockGroups = createMemo(() =>
+    groupActivityBarModules(visibleModules(), panelStore.state.moduleDock),
+  );
+  /** Visible modules sharing `moduleId`'s group, for Move Up/Down. */
+  const groupPeers = (moduleId: ModuleId) =>
+    dockGroups().find((group) => group.modules.includes(moduleId))?.modules ?? [];
 
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
@@ -102,7 +109,18 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <div class="activity-bar-section">
-        <For each={visibleModules()}>{(moduleId) => renderModule(moduleId)}</For>
+        <For each={dockGroups()}>
+          {(group) => (
+            <div
+              class="activity-bar-group"
+              role="group"
+              aria-label={group.label}
+              data-dock={group.dock}
+            >
+              <For each={group.modules}>{(moduleId) => renderModule(moduleId)}</For>
+            </div>
+          )}
+        </For>
       </div>
 
       <div class="activity-bottom">
@@ -184,7 +202,11 @@ export function ActivityBar(): JSX.Element {
               <button
                 class="context-menu-item"
                 onClick={() => {
-                  settingsStore.moveActivityBarModule(menu().moduleId, "up");
+                  settingsStore.moveActivityBarModule(
+                    menu().moduleId,
+                    "up",
+                    groupPeers(menu().moduleId),
+                  );
                   closeContextMenu();
                 }}
               >
@@ -196,7 +218,11 @@ export function ActivityBar(): JSX.Element {
               <button
                 class="context-menu-item"
                 onClick={() => {
-                  settingsStore.moveActivityBarModule(menu().moduleId, "down");
+                  settingsStore.moveActivityBarModule(
+                    menu().moduleId,
+                    "down",
+                    groupPeers(menu().moduleId),
+                  );
                   closeContextMenu();
                 }}
               >

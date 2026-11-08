@@ -48,6 +48,7 @@ import {
   mapLibraryMembersToTreeNodes,
   needsLazyChildrenLoad,
   replaceNodeChildrenInTree,
+  resolveExplorerRevealSource,
   TREE_FETCH_MAX_DEPTH,
   type DirTreeNodeDto,
   type ExplorerNodeData,
@@ -458,6 +459,24 @@ export function FileTreeView(): JSX.Element {
   });
 
   createEffect(() => {
+    // Tab creation, restoration and pane focus can change the target without
+    // publishing a file-list navigation event.
+    void snapshot();
+    const pane = paneStore.state.focusedPane;
+    const activeTab = getFocusedTab();
+    setPendingReveal(
+      activeTab
+        ? {
+            pane,
+            tabId: activeTab.id,
+            path: activeTab.path,
+            explorerSourceId: activeTab.explorerSourceId,
+          }
+        : null,
+    );
+  });
+
+  createEffect(() => {
     const request = fileListNavigation.pending();
     if (request) {
       setPendingReveal(request);
@@ -532,9 +551,23 @@ export function FileTreeView(): JSX.Element {
     if (
       !request.explorerSourceId ||
       request.pane !== paneStore.state.focusedPane ||
-      request.tabId !== activeTab?.id
+      request.tabId !== activeTab?.id ||
+      request.path !== activeTab?.path
     ) {
       setPendingReveal(null);
+      return;
+    }
+    const source = untrack(() =>
+      resolveExplorerRevealSource(rootNode(), request.path, request.explorerSourceId!),
+    );
+    if (source !== request.explorerSourceId) {
+      const tabs = request.pane === "secondary"
+        ? paneStore.getSecondaryTabs()
+        : directoryTabsStore;
+      tabs.updateActiveTab(request.path, {
+        recordHistory: false,
+        explorerSourceId: source,
+      });
       return;
     }
     if (

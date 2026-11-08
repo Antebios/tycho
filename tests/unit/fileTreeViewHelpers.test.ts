@@ -10,6 +10,7 @@ import {
   mapLibraryMembersToTreeNodes,
   needsLazyChildrenLoad,
   replaceNodeChildrenInTree,
+  resolveExplorerRevealSource,
   TREE_FETCH_MAX_DEPTH,
   type DirTreeNodeDto,
 } from "../../src/mainview/utils/fileTreeViewHelpers";
@@ -655,6 +656,56 @@ describe("fileTreeViewHelpers", () => {
                 sectionId: "libraries",
               },
       });
+    });
+  });
+
+  describe("Library source handoff", () => {
+    const build = (members?: string[], hidden: string[] = []) => buildExplorerTree({
+      snapshot: {
+        platform: "windows",
+        sections: [
+          platformSection("libraries", "Libraries", [
+            item({ id: "documents", label: "Documents", path: "C:\\Users\\tester\\Documents", kind: "library" }),
+          ]),
+          platformSection("this-pc", "This PC", [
+            item({ id: "drive:c", label: "C:", path: "C:\\", kind: "device" }),
+          ]),
+        ],
+        warning: null,
+      },
+      favorites: [],
+      recent: [],
+      libraries: members ? [{ id: "work", label: "Work", members }] : [],
+      explorerSectionConfig: { order: [], hidden },
+    });
+
+    it("switches an outside ancestor to This PC without loading the drive", () => {
+      expect(resolveExplorerRevealSource(build(), "C:\\Users\\", "libraries")).toBe("this-pc");
+    });
+
+    it("keeps Libraries for its roots and descendants", () => {
+      const root = build();
+      expect(resolveExplorerRevealSource(root, "C:\\Users\\tester\\Documents\\", "libraries")).toBe("libraries");
+      expect(resolveExplorerRevealSource(root, "C:\\Users\\tester\\Documents\\Templates", "libraries")).toBe("libraries");
+    });
+
+    it("keeps unloaded custom Library members and virtual Library locations", () => {
+      const root = build(["C:\\work"]);
+      expect(resolveExplorerRevealSource(root, "C:\\work\\project", "libraries")).toBe("libraries");
+      expect(resolveExplorerRevealSource(root, "tycho://library/work", "libraries")).toBe("libraries");
+    });
+
+    it("does not change other sources or choose an unavailable drive", () => {
+      const root = build();
+      expect(resolveExplorerRevealSource(root, "C:\\Users", "favorites")).toBe("favorites");
+      expect(resolveExplorerRevealSource(root, "Z:\\remote", "libraries")).toBe("libraries");
+      expect(resolveExplorerRevealSource(build(undefined, ["this-pc"]), "C:\\Users", "libraries")).toBe("libraries");
+    });
+
+    it("matches Windows breadcrumb paths despite trailing separators and casing", () => {
+      const node = findExplorerNodeByPath(build(), "c:\\users\\tester\\documents\\", "libraries");
+      expect(node?.id).toBe("location:libraries:documents");
+      expect(findExplorerNodeByPath(build(), "C:\\Users", "libraries")).toBeUndefined();
     });
   });
 

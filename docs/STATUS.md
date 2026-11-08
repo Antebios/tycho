@@ -2,8 +2,22 @@
 
 - Windows manual acceptance (November 6, 2026; owner report):
   **Explorer Following**, **Saved Tab Groups**, and **Startup Splash Screen**
-  all passed and are closed on Windows. The splash result reconfirms the
-  prior Windows acceptance. Separate macOS gates remain open; see
+  initially passed. Explorer Following was subsequently reopened after the
+  owner reported new-tab navigation failing to follow in both panes. The
+  shared tree reveal now observes focused-tab identity, path, source and
+  catalog changes, covering state-only creation/activation/restore routes
+  as well as explicit navigation. A stale secondary-tab highlight was
+  reproduced and fixed. On November 7 the owner passed the expanded desktop
+  matrix except Libraries breadcrumb following: the pane navigated to Users
+  while Documents remained highlighted. The owner chose an ADR-022 exception:
+  leaving Libraries roots switches that tab's persisted source to a containing,
+  visible This PC drive. Both panes share this handoff; Windows breadcrumb
+  trailing separators now match exact tree paths. Automated validation:
+  66/66 affected Edge tests, 40/40 helper unit tests, typecheck and production
+  build pass. On November 8 the owner confirmed the Libraries fix works;
+  the remaining desktop retest passed and Explorer Following is closed on Windows.
+  Saved Tab Groups and Startup Splash Screen remain closed on Windows;
+  the splash result reconfirms prior acceptance. Separate macOS gates remain open; see
   [Manual Testing](MANUAL-TESTING.md).
 
 - Alpha UX P2 (November 5, 2026; Linux): the owner decided every remaining

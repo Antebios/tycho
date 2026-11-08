@@ -4,7 +4,7 @@ import type {
   ExplorerLocation,
   ExplorerSectionId,
 } from "../state/explorerStore";
-import { VIRTUAL_TRASH_PATH } from "./virtualLocations";
+import { isVirtualPath, VIRTUAL_TRASH_PATH } from "./virtualLocations";
 import {
   mergeLibrarySection,
   type LibraryEntry,
@@ -406,7 +406,15 @@ export function findExplorerNodeByPath(
   if (!searchRoot) return undefined;
   let exact: TreeNode<ExplorerNodeData> | undefined;
   const visit = (node: TreeNode<ExplorerNodeData>) => {
-    if (!exact && node.data.path === path && !node.data.disabled) exact = node;
+    if (
+      !exact &&
+      node.data.path &&
+      !node.data.disabled &&
+      isWithinSidebarRoot(node.data.path, path) &&
+      isWithinSidebarRoot(path, node.data.path)
+    ) {
+      exact = node;
+    }
     node.children?.forEach(visit);
   };
   visit(searchRoot);
@@ -436,6 +444,31 @@ export function findDeepestLoadedExplorerAncestor(
   };
   visit(section);
   return best;
+}
+
+/** Leaving Libraries transfers following to a visible, containing This PC drive. */
+export function resolveExplorerRevealSource(
+  root: TreeNode<ExplorerNodeData>,
+  path: string,
+  sectionId: ExplorerSectionId,
+): ExplorerSectionId {
+  if (sectionId !== "libraries" || isVirtualPath(path)) return sectionId;
+  const libraries = root.children?.find((node) => node.id === "section:libraries");
+  if (!libraries) return sectionId;
+  const withinLibrary = libraries.children?.some((node) =>
+    (node.data.libraryMembers ?? [node.data.path]).some(
+      (member) => member && isWithinSidebarRoot(member, path),
+    ),
+  );
+  if (withinLibrary) return sectionId;
+  const drives = root.children?.find((node) => node.id === "section:this-pc");
+  const withinDrive = drives?.children?.some(
+    (node) =>
+      !node.data.disabled &&
+      node.data.path &&
+      isWithinSidebarRoot(node.data.path, path),
+  );
+  return withinDrive ? "this-pc" : sectionId;
 }
 
 /**

@@ -219,8 +219,37 @@ Or tell the agent which items passed and on which platform.
 
 ## Explorer Following
 
-**Windows: passed and closed (owner report, November 6, 2026).** The checked
-items below record Windows acceptance, not macOS acceptance.
+**Windows: passed and closed (owner report, November 8, 2026).** The owner
+confirmed the Libraries breadcrumb fix works, completing the remaining
+desktop check after the November 7 route-matrix passes. Navigation outside
+Libraries now hands following to This PC under ADR-022. Automated evidence:
+66 affected Edge tests and 40 helper unit tests pass. Separate macOS gates
+remain open.
+
+- [x] Start in Downloads under Places. Open a tab with **+**, `Ctrl+T`,
+      **Tab actions → New Tab**, and the empty tab strip's **New Tab** menu.
+      In each new tab open a subfolder, then a deeper subfolder. The tree
+      follows under Places. Switch back to the original tab; it follows that
+      tab's location. Repeat in both panes and both split orientations.
+- [x] Repeat folder **Open in New Tab** and middle-click in each pane, and
+      `Ctrl+click` in the primary pane (secondary `Ctrl+click` toggles selection).
+      Repeat Explorer **Open in New Tab** from Places and Quick Access, a
+      Favorite's assigned shortcut, and Go to Anything's `Ctrl+Enter` and
+      `Ctrl+Alt+Enter`. Each new tab follows its intended source on further
+      navigation, without switching to Recent or another duplicate branch.
+- [x] Reopen a closed tab, open saved groups with Add and Replace, move a tab
+      across panes, and restart with a saved split. Confirm the saved source
+      survives and the single Explorer follows only the focused pane's active
+      tab. Confirm Keep following, Respect collapsed source, disabled scrolling,
+      and tabs with no source still behave as documented.
+- [x] Start in **Libraries → Documents**, navigate to a subfolder such as
+      Templates, then open a new tab with **+** or folder middle-click.
+      Click **Users** in the breadcrumb. The pane shows `C:\Users` and Explorer
+      highlights Users under **This PC → C:**, not Documents under Libraries.
+      Back continues following under This PC; switching to the original tab
+      follows its Library branch. Repeat in both panes and split orientations;
+      restart with the new tab active and confirm its This PC source persists.
+      Keep following and Respect collapsed source still apply to This PC.
 
 - [x] Start from a folder under Places, navigate deeper in the file list, and
       confirm the Places branch follows while RECENT receives the location but

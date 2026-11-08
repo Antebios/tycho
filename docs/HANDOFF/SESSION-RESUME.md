@@ -92,7 +92,17 @@ baselines with Linux captures.
 
 The owner confirmed all Explorer Following, Saved Tab Groups, and Startup
 Splash Screen checklist items passed on Windows on November 6, 2026.
-Those Windows checks are closed; separate macOS gates remain open.
+Explorer Following was subsequently reopened for a new-tab navigation
+report in both panes. On November 7 the owner passed the expanded route matrix
+except Libraries breadcrumb following: Users opened in the pane while Explorer
+still highlighted Documents. The owner's ADR-022 amendment now switches that
+tab to This PC when leaving Libraries roots; original tabs keep their sources.
+Windows breadcrumb trailing separators also match exact tree paths.
+All 66 affected Edge tests, 40 helper unit tests, typecheck and build pass.
+The owner passed the [Libraries breadcrumb check](../MANUAL-TESTING.md#explorer-following)
+on November 8, closing Explorer Following acceptance on Windows.
+Saved Tab Groups and Startup Splash Screen remain
+closed on Windows; separate macOS gates remain open.
 
 Closed and no longer tracked here: Windows and Linux acceptance for Alpha UX
 P0/P1, marquee selection, saved tab groups, the Thumbnail view, external

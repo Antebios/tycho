@@ -18,6 +18,7 @@ type MockOptions = {
    */
   libraries?: Array<{ id: string; label: string; path: string }>;
   deepReveal?: boolean;
+  tabFollowing?: boolean;
 };
 
 async function installWindowsMockTauri(
@@ -27,6 +28,28 @@ async function installWindowsMockTauri(
   await page.addInitScript((opts: MockOptions) => {
     localStorage.removeItem("tycho:settings");
     const platformLibraries = opts.libraries ?? [];
+    const followingChildren: Record<string, { name: string; path: string }> = {
+      "C:\\": { name: "Users", path: "C:\\Users" },
+      "C:\\Users": { name: "tycho", path: "C:\\Users\\tycho" },
+      "C:\\Users\\tycho": { name: "Downloads", path: "C:\\Users\\tycho\\Downloads" },
+      "C:\\Users\\tycho\\Downloads": { name: "projects", path: "C:\\Users\\tycho\\Downloads\\projects" },
+      "C:\\Users\\tycho\\Downloads\\projects": { name: "nested", path: "C:\\Users\\tycho\\Downloads\\projects\\nested" },
+      "C:\\Users\\tycho\\Documents": { name: "projects", path: "C:\\Users\\tycho\\Documents\\projects" },
+    };
+    if (opts.tabFollowing && !sessionStorage.getItem("tycho:test-following-seeded")) {
+      localStorage.setItem("tycho:workspace-state", JSON.stringify({
+        version: 7,
+        tabs: [{ id: "initial", path: "C:\\Users\\tycho\\Downloads", explorerSourceId: null }],
+        activeTabId: "initial",
+        selectedPath: "C:\\Users\\tycho\\Downloads",
+        favorites: [{
+          path: "C:\\Users\\tycho\\Downloads",
+          label: "Downloads",
+          hotkey: "ctrl+alt+d",
+        }],
+      }));
+      sessionStorage.setItem("tycho:test-following-seeded", "true");
+    }
     (window as any).__tychoTreeFetches = [];
     (window as any).__tychoScrolledTreeIds = [];
     Element.prototype.scrollIntoView = function () {
@@ -68,6 +91,11 @@ async function installWindowsMockTauri(
                   path: "C:\\Users\\tycho\\Documents",
                   icon: "description",
                 }),
+                ...(opts.tabFollowing ? [item({
+                  id: "place:downloads",
+                  label: "Downloads",
+                  path: "C:\\Users\\tycho\\Downloads",
+                })] : []),
               ],
             },
             {
@@ -178,6 +206,21 @@ async function installWindowsMockTauri(
       }
       if (cmd === "read_dir_tree") {
         const rootPath = args?.rootPath ?? "C:\\";
+        if (opts.tabFollowing) {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          const child = followingChildren[rootPath.replace(/\\+$/, "")] ?? followingChildren[rootPath];
+          return {
+            name: rootPath.split("\\").pop(),
+            path: rootPath,
+            isDirectory: true,
+            children: [
+              ...(child ? [{ ...child, isDirectory: true, children: [] }] : []),
+              ...(rootPath.replace(/\\+$/, "") === "C:\\Users\\tycho" && platformLibraries.length
+                ? [{ name: "Documents", path: "C:\\Users\\tycho\\Documents", isDirectory: true, children: [] }]
+                : []),
+            ],
+          };
+        }
         if (opts.deepReveal) {
           (window as any).__tychoTreeFetches.push(rootPath);
           await new Promise((resolve) => setTimeout(resolve, 50));
@@ -207,6 +250,10 @@ async function installWindowsMockTauri(
       }
       if (cmd === "list_directory") {
         const path = args?.path ?? "C:\\";
+        if (opts.tabFollowing) {
+          const child = followingChildren[path.replace(/\\+$/, "")] ?? followingChildren[path];
+          return { path, entries: child ? [{ ...child, isDirectory: true, size: 0, modified: 1 }] : [] };
+        }
         if (opts.deepReveal) {
           const childByPath: Record<string, { name: string; path: string }> = {
             "C:\\": { name: "Users", path: "C:\\Users" },
@@ -382,6 +429,275 @@ test.describe("Windows explorer sidebar", () => {
     await expect
       .poll(() => page.evaluate(() => (window as any).__tychoTreeFetches))
       .toEqual(expect.arrayContaining(["C:\\", "C:\\Users"]));
+  });
+
+  const downloadsPath = "C:\\Users\\tycho\\Downloads";
+  const projectsPath = `${downloadsPath}\\projects`;
+  const routes = [
+    "plus", "shortcut", "tab-actions", "tab-strip-menu",
+    "ctrl-click", "middle-click", "folder-menu", "explorer-menu",
+    "favorite-shortcut", "favorite-menu", "quick-open", "reopen",
+  ] as const;
+
+  async function expectFollowing(page: Page, path: string, source = "places") {
+    const suffix = path === downloadsPath && source === "places" ? "place:downloads" : path;
+    await expect.poll(() =>
+      page.locator('.file-tree [data-selected="true"]').evaluateAll(
+        (rows) => rows.map((row) => row.getAttribute("data-tree-id")),
+      ),
+    ).toEqual([expect.stringMatching(
+      new RegExp(`^location:${source}:.*${suffix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+    )]);
+  }
+
+  const openingCases = (["primary", "secondary"] as const).flatMap((pane) =>
+    routes
+      // Secondary Ctrl+click toggles selection; it is not a tab-opening route.
+      .filter((route) => pane !== "secondary" || route !== "ctrl-click")
+      .map((route) => ({ pane, route })),
+  );
+  for (const { pane, orientation } of [
+    { pane: "primary", orientation: "single" },
+    { pane: "secondary", orientation: "vertically" },
+    { pane: "secondary", orientation: "horizontally" },
+  ] as const) {
+    for (const route of ["plus", "middle-click"] as const) {
+      test(`navigates Libraries breadcrumbs after ${route} in ${pane} (${orientation})`, async ({ page }) => {
+        const documents = "C:\\Users\\tycho\\Documents";
+        await installWindowsMockTauri(page, {
+          tabFollowing: true,
+          libraries: [{ id: "library:Documents", label: "Documents", path: documents }],
+        });
+        await page.goto("/");
+        if (pane === "secondary") {
+          await page.getByRole("button", { name: `Split ${orientation}`, exact: true }).click();
+          await page.locator('[data-pane="secondary"]').click({ position: { x: 200, y: 200 } });
+        }
+        await expandSection(page, "libraries");
+        await page.locator('[data-tree-id="location:libraries:library:Documents"]').click();
+        const filePane = page.locator(`[data-pane="${pane}"]`);
+        const row = filePane.locator("[data-file-entry]", { hasText: "projects" });
+        await expect(row).toBeVisible();
+        await expect(page.locator('.file-tree [data-selected="true"]')).toHaveAttribute(
+          "data-tree-id", "location:libraries:library:Documents",
+        );
+        if (route === "plus") {
+          await page.getByRole("button", { name: `New ${pane} tab`, exact: true }).click();
+        } else {
+          await row.click({ button: "middle" });
+          await filePane.getByRole("button", { name: `Navigate to ${documents}\\`, exact: true }).click();
+        }
+        await filePane.getByRole("button", { name: "Navigate to C:\\Users\\", exact: true }).click();
+        await expect(filePane.locator(".file-list-breadcrumb-segment.is-current")).toHaveAttribute(
+          "title", "C:\\Users\\",
+        );
+        await expect(filePane.locator("[data-file-entry]", { hasText: "tycho" })).toBeVisible();
+        await expectFollowing(page, "C:\\Users", "this-pc");
+        await filePane.getByRole("button", { name: "Back", exact: true }).click();
+        await expectFollowing(page, documents, "this-pc");
+        await filePane.locator(".file-list-tab").first().click();
+        await expect(filePane.locator(".file-list-breadcrumb-segment.is-current")).toHaveAttribute(
+          "title", `${documents}\\`,
+        );
+        await expect(page.locator('.file-tree [data-selected="true"]')).toHaveAttribute(
+          "data-tree-id", "location:libraries:library:Documents",
+        );
+        if (pane === "primary") {
+          await filePane.locator(".file-list-tab").last().click();
+          await expectFollowing(page, documents, "this-pc");
+          await filePane.getByRole("button", { name: "Navigate to C:\\Users\\", exact: true }).click();
+          await page.reload();
+          await expectFollowing(page, "C:\\Users", "this-pc");
+        }
+      });
+    }
+  }
+  for (const { pane, route } of openingCases) {
+    test(`follows ${route} tab creation and navigation in ${pane}`, async ({ page }) => {
+      await installWindowsMockTauri(page, { tabFollowing: true });
+      await page.goto("/");
+      if (pane === "secondary") {
+        await page.getByRole("button", {
+          name: route === "shortcut" ? "Split horizontally" : "Split vertically", exact: true,
+        }).click();
+        await page.locator('[data-pane="secondary"]').click({ position: { x: 200, y: 200 } });
+      }
+      await page.locator('[data-tree-id="location:places:place:downloads"]').click();
+      const filePane = page.locator(`[data-pane="${pane}"]`);
+      const row = filePane.locator("[data-file-entry]", { hasText: "projects" });
+      await expect(row).toBeVisible();
+      const tabCount = await filePane.locator(".file-list-tab").count();
+      let opensFolder = false;
+      if (route === "plus") {
+        await page.getByRole("button", { name: `New ${pane} tab`, exact: true }).click();
+      } else if (route === "shortcut") {
+        await row.click();
+        await page.keyboard.press("Control+t");
+      } else if (route === "tab-actions" || route === "tab-strip-menu") {
+        const label = pane === "primary" ? "Primary" : "Secondary";
+        if (route === "tab-actions") {
+          await filePane.getByRole("button", { name: `${label} tab actions` }).click();
+        } else {
+          await page.getByRole("button", { name: `New ${pane} tab`, exact: true }).click({ button: "right" });
+        }
+        await page.getByRole("menuitem", { name: "New Tab", exact: true }).click();
+      } else if (route === "ctrl-click" || route === "middle-click") {
+        await row.click(route === "ctrl-click" ? { modifiers: ["Control"] } : { button: "middle" });
+        opensFolder = true;
+      } else if (route === "folder-menu") {
+        await row.dispatchEvent("contextmenu", { bubbles: true, clientX: 500, clientY: 250 });
+        await page.getByRole("menuitem", { name: "Open in New Tab", exact: true }).click();
+        opensFolder = true;
+      } else if (route === "explorer-menu" || route === "favorite-menu") {
+        const node = route === "explorer-menu"
+          ? page.locator('[data-tree-id="location:places:place:downloads"]')
+          : page.locator('[data-tree-id^="location:favorites:"]').filter({ hasText: "Downloads" }).first();
+        await node.click({ button: "right" });
+        await page.getByRole("menuitem", { name: "Open in New Tab", exact: true }).click();
+      } else if (route === "favorite-shortcut") {
+        await row.click();
+        await page.keyboard.press("Control+Alt+d");
+      } else if (route === "reopen") {
+        await page.getByRole("button", { name: `New ${pane} tab`, exact: true }).click();
+        await row.dblclick();
+        await filePane.locator(".file-list-tab.is-active .file-list-tab-close").click();
+        await row.click();
+        await page.keyboard.press("Control+Shift+t");
+        opensFolder = true;
+      } else {
+        await row.click();
+        await page.keyboard.press("Control+p");
+        const input = page.locator(".command-palette-input");
+        await input.fill(projectsPath);
+        await expect(page.getByRole("option", { name: /Path Open typed path/ })).toBeVisible();
+        await input.press("Control+Enter");
+        opensFolder = true;
+      }
+      await expect(filePane.locator(".file-list-tab")).toHaveCount(tabCount + 1);
+      const source = route === "favorite-shortcut" || route === "favorite-menu" ? "favorites" : "places";
+      await expectFollowing(page, opensFolder ? projectsPath : downloadsPath, source);
+      if (!opensFolder) await row.dblclick();
+      await expectFollowing(page, projectsPath, source);
+      await filePane.locator("[data-file-entry]", { hasText: "nested" }).dblclick();
+      await expectFollowing(page, `${projectsPath}\\nested`, source);
+      await filePane.locator(".file-list-tab").first().click();
+      await expectFollowing(page, downloadsPath);
+    });
+  }
+
+  for (const pane of ["primary", "secondary"] as const) {
+    for (const mode of ["add", "replace"] as const) {
+      test(`follows restored group sources with ${mode} in ${pane}`, async ({ page }) => {
+        await installWindowsMockTauri(page, { tabFollowing: true });
+        await page.goto("/");
+        await page.locator('[data-tree-id^="location:favorites:"]').filter({ hasText: "Downloads" }).first().click();
+        await page.locator('[data-pane="primary"] [data-file-entry]', { hasText: "projects" }).dblclick();
+        await page.getByRole("button", { name: "Primary tab actions" }).click();
+        await page.getByRole("menuitem", { name: "Save Tab Group...", exact: true }).click();
+        const save = page.getByRole("dialog", { name: "Save Tab Group", exact: true });
+        await save.getByLabel("Group name").fill("Following");
+        await save.getByRole("button", { name: "Save group", exact: true }).click();
+        await page.locator('[data-tree-id="location:places:place:downloads"]').click();
+        await page.getByRole("button", { name: "Primary tab actions" }).click();
+        await page.getByRole("menuitem", { name: "Open Saved Tab Group..." }).click();
+        const open = page.getByRole("dialog", { name: "Open Saved Tab Group", exact: true });
+        await open.getByLabel("Target pane").selectOption(pane);
+        await open.getByLabel("Open mode").selectOption(mode);
+        await open.getByRole("button", { name: "Open group", exact: true }).click();
+        await expectFollowing(page, projectsPath, "favorites");
+        await page.locator(`[data-pane="${pane}"] [data-file-entry]`, { hasText: "nested" }).dblclick();
+        await expectFollowing(page, `${projectsPath}\\nested`, "favorites");
+        await page.reload();
+        await expectFollowing(page, `${projectsPath}\\nested`, "favorites");
+      });
+    }
+
+    test(`follows other-pane quick-open and later navigation from ${pane}`, async ({ page }) => {
+      await installWindowsMockTauri(page, { tabFollowing: true });
+      await page.goto("/");
+      await page.locator('[data-tree-id="location:places:place:downloads"]').click();
+      await page.getByRole("button", { name: "Split horizontally", exact: true }).click();
+      await page.locator(`[data-pane="${pane}"] [data-file-entry]`, { hasText: "projects" }).click();
+      await page.keyboard.press("Control+p");
+      await page.locator(".command-palette-input").fill(projectsPath);
+      await expect(page.getByRole("option", { name: /Path Open typed path/ })).toBeVisible();
+      await page.locator(".command-palette-input").press("Control+Alt+Enter");
+      const target = pane === "primary" ? "secondary" : "primary";
+      await expectFollowing(page, projectsPath);
+      await page.locator(`[data-pane="${target}"] [data-file-entry]`, { hasText: "nested" }).dblclick();
+      await expectFollowing(page, `${projectsPath}\\nested`);
+    });
+  }
+
+  test("preserves no-source tabs instead of choosing a duplicate branch", async ({ page }) => {
+    await installWindowsMockTauri(page, { tabFollowing: true });
+    await page.goto("/");
+    // The seeded tab intentionally has no source, despite matching Places and Quick Access.
+    await page.getByRole("button", { name: "New primary tab", exact: true }).click();
+    await page.locator('[data-pane="primary"] [data-file-entry]', { hasText: "projects" }).dblclick();
+    await page.locator('[data-pane="primary"] [data-file-entry]', { hasText: "nested" }).dblclick();
+    await expect(page.locator('.file-tree [data-selected="true"]')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.file-tree [data-selected="true"]')).toHaveCount(0);
+  });
+
+  for (const mode of ["keep-following", "respect-collapse"] as const) {
+    test(`new tabs retain ${mode} and disabled tree scrolling`, async ({ page }) => {
+      await installWindowsMockTauri(page, { tabFollowing: true });
+      await page.goto("/");
+      await page.locator('[data-tree-id="location:places:place:downloads"]').click();
+      await openSettings(page);
+      const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+      await settings.getByRole("button", { name: "General", exact: true }).click();
+      await settings.locator(`input[name="explorer-tree-follow-mode"][value="${mode}"]`).check();
+      await settings.getByRole("checkbox", { name: "Scroll highlighted directory into the visible tree area" }).uncheck();
+      await settings.getByRole("button", { name: "Close settings" }).click();
+      const section = page.locator('[data-tree-id="section:places"]');
+      await section.locator(".file-tree-trigger").click();
+      await page.evaluate(() => { (window as any).__tychoScrolledTreeIds = []; });
+      await page.getByRole("button", { name: "New primary tab", exact: true }).click();
+      await page.locator('[data-pane="primary"] [data-file-entry]', { hasText: "projects" }).dblclick();
+      if (mode === "respect-collapse") {
+        await expect(section).toHaveAttribute("aria-expanded", "false");
+        await section.locator(".file-tree-trigger").click();
+      }
+      await expectFollowing(page, projectsPath);
+      await expect.poll(() => page.evaluate(() => (window as any).__tychoScrolledTreeIds)).toEqual([]);
+    });
+  }
+
+  test("follows pane focus, split creation, transferred tabs and pane promotion", async ({ page }) => {
+    await installWindowsMockTauri(page, { tabFollowing: true });
+    await page.goto("/");
+    const primary = page.locator('[data-pane="primary"]');
+    const secondary = page.locator('[data-pane="secondary"]');
+    await page.locator('[data-tree-id="location:places:place:downloads"]').click();
+    await page.getByRole("button", { name: "Split vertically", exact: true }).click();
+    await primary.locator("[data-file-entry]", { hasText: "projects" }).dblclick();
+    await expectFollowing(page, projectsPath);
+    await secondary.locator("[data-file-entry]", { hasText: "projects" }).click();
+    await expectFollowing(page, downloadsPath);
+    await page.locator('[data-tree-id^="location:favorites:"]').filter({ hasText: "Downloads" }).first().click();
+    await secondary.locator("[data-file-entry]", { hasText: "projects" }).dblclick();
+    await expectFollowing(page, projectsPath, "favorites");
+    await primary.locator("[data-file-entry]", { hasText: "nested" }).click();
+    await expectFollowing(page, projectsPath);
+    await secondary.locator("[data-file-entry]", { hasText: "nested" }).click();
+    await expectFollowing(page, projectsPath, "favorites");
+
+    await secondary.locator(".file-list-tab").first().click({ button: "right" });
+    await page.getByText("Move to Primary Pane", { exact: true }).click();
+    await expect(secondary).toHaveCount(0);
+    await expectFollowing(page, projectsPath, "favorites");
+    await primary.locator("[data-file-entry]", { hasText: "nested" }).dblclick();
+    await expectFollowing(page, `${projectsPath}\\nested`, "favorites");
+
+    await page.getByRole("button", { name: "Split horizontally", exact: true }).click();
+    await expect(secondary).toBeVisible();
+    await primary.locator(".file-list-tab").first().locator(".file-list-tab-close").click();
+    await primary.locator(".file-list-tab").first().locator(".file-list-tab-close").click();
+    await expect(secondary).toHaveCount(0);
+    await expectFollowing(page, `${projectsPath}\\nested`, "favorites");
   });
 
   test("uses Windows section names instead of the Linux ones", async ({

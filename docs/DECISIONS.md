@@ -597,6 +597,16 @@ Explorer section replaces it, new tabs inherit it, and Recent or Trash clears
 it. Exact and lazy-ancestor reveal is constrained to that source branch.
 Platform-owned labels and tree nodes remain live and are not persisted.
 
+**Windows Libraries handoff amendment (owner decision, November 7, 2026):**
+when a Libraries-bound tab navigates to a physical path outside every rendered
+Library root or collection member, switch that tab's persisted source to
+`this-pc` if a visible This PC drive contains the path. This includes breadcrumb
+ancestors, new tabs, and both panes. Subsequent navigation and restart keep
+This PC; selecting a Library again explicitly restores Libraries. Virtual
+Library paths and paths inside Library roots retain their source. This is a
+narrow exception to normal source preservation, not a general duplicate-branch
+fallback; absent or hidden This PC drives and other sources are unchanged.
+
 Collapse state remains global. A profile setting either reopens the source on
 the next navigation or respects manual collapse until the user expands it.
 An independent, default-on profile setting controls whether a followed

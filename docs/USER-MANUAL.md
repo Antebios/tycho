@@ -167,6 +167,18 @@ navigating. The tree is virtualized, so very large directories stay responsive.
 Each tab remembers which Explorer section it came from, including across
 restart and profile save/load. Explorer clicks target the currently focused
 pane in split view, and new tabs inherit their current tab's source.
+The single Explorer tree follows the focused pane's active tab when you open,
+switch, reopen, or restore tabs, as well as when you navigate within them.
+Opening from an Explorer section uses that section; saved tabs keep their
+saved source. A tab with no source does not pick an arbitrary matching branch.
+
+On Windows, navigating outside the folders represented by Libraries (for
+example, clicking **Users** above Documents in a breadcrumb) switches that
+tab's source to **This PC**, if a visible drive there contains the path.
+Following then stays under This PC, including Back and restart; other tabs
+keep their own sources. Click a Library row again to return to Library-based
+following. Virtual Library collections and paths inside Library member folders
+retain Libraries as their source.
 
 Under **Settings → General → Explorer navigation**, choose **Keep following**
 to reopen a collapsed source on the next navigation, or **Respect collapsed

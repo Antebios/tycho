@@ -1,6 +1,14 @@
 # Tycho Rendering References
 
-These are static HTML/CSS design explorations, not application code.
+These are local design explorations, not application code.
+
+## Interactive Workspace Comparison
+
+[13-Workspace-Comparisons](13-Workspace-Comparisons/) records the adopted
+design: **Folders first** by default, **Library** optional, and the grouped
+Inspector gutter at every visibility level. [Try the Inspector](13-Workspace-Comparisons/index.html#scene=Inspector+gutter)
+or read the [production plan](../PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md). Files, platform
+dialogs and actions are simulated; no build or server is needed.
 
 ## Selected Direction
 

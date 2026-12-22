@@ -126,6 +126,33 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(secondaryDock).toHaveClass(/is-closed/);
   });
 
+  test("title-bar dock toggles show their pressed state, with Layout last", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const actions = page.locator(".header-actions");
+    const primary = actions.getByRole("button", { name: "Toggle Primary Side Bar" });
+    const panel = actions.getByRole("button", { name: "Toggle Panel" });
+    const secondary = actions.getByRole("button", { name: "Toggle Secondary Side Bar" });
+
+    await expect(primary).toHaveAttribute("aria-pressed", "true");
+    await expect(panel).toHaveAttribute("aria-pressed", "false");
+    await expect(secondary).toHaveAttribute("aria-pressed", "false");
+    await expect(primary).toHaveAttribute("title", /Toggle Primary Side Bar \(.+\)/);
+    await expect(actions.locator("button").last()).toHaveAccessibleName("Layout");
+
+    await secondary.click();
+    await expect(secondary).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".grid-right")).not.toHaveClass(/is-closed/);
+
+    await primary.click();
+    await expect(primary).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".grid-left")).toHaveClass(/is-closed/);
+
+    await page.keyboard.press("Control+Alt+b");
+    await expect(secondary).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("View menu keyboard navigation opens and closes a submenu", async ({
     page,
   }) => {
@@ -400,8 +427,8 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog.getByText("Local approval required before first run")).toBeVisible();
     const argumentVariables = dialog.getByLabel("Argument template variables");
     const workingDirectoryVariables = dialog.getByLabel("Working directory template variables");
-    await expect(argumentVariables.getByRole("button")).toHaveCount(10);
-    await expect(workingDirectoryVariables.getByRole("button")).toHaveCount(4);
+    await expect(argumentVariables.getByRole("button")).toHaveCount(16);
+    await expect(workingDirectoryVariables.getByRole("button")).toHaveCount(7);
     await argumentVariables.getByRole("button", { name: /\$\{selectedPaths\}/ }).click();
     await expect(dialog.getByLabel("Arguments, one per line")).toHaveValue("${selectedPaths}");
     await workingDirectoryVariables.getByRole("button", { name: /\$\{activePath\}/ }).click();

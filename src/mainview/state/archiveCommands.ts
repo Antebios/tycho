@@ -5,6 +5,7 @@ import type {
   ArchiveOperationRequest,
   ArchiveOperationResponse,
 } from "../../types/tauri.types";
+import { fileOperationActivity, fileOperationActivityKind } from "./fileOperationActivity";
 
 export function inspectArchiveConflicts(
   archivePath: string,
@@ -33,10 +34,12 @@ export function executeArchiveOperation(
   operation: ArchiveOperationRequest,
   requestId: string,
 ): Promise<ArchiveOperationResponse> {
-  return invoke<ArchiveOperationResponse>("execute_archive_operation", {
-    operation,
-    requestId,
-  });
+  return fileOperationActivity.track(fileOperationActivityKind(operation), () =>
+    invoke<ArchiveOperationResponse>("execute_archive_operation", {
+      operation,
+      requestId,
+    }),
+  );
 }
 
 export function cancelArchiveOperation(requestId: string): Promise<void> {

@@ -4,11 +4,14 @@ import type {
   FileOperationRequest,
   FileOperationResponse,
 } from "../../types/tauri.types";
+import { fileOperationActivity, fileOperationActivityKind } from "./fileOperationActivity";
 
 export async function executeFileOperation(
   operation: FileOperationRequest,
 ): Promise<FileOperationResponse> {
-  return invoke<FileOperationResponse>("execute_file_operation", { operation });
+  return fileOperationActivity.track(fileOperationActivityKind(operation), () =>
+    invoke<FileOperationResponse>("execute_file_operation", { operation }),
+  );
 }
 
 /**

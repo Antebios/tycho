@@ -61,15 +61,23 @@ hidden, and most can be rearranged.
 
 | Region | What it holds |
 | --- | --- |
-| **Title bar** | Window controls, menu bar, and the active profile switcher |
+| **Title bar** | The menu bar, the **Command Center**, the dock toggles, **Layout**, and window controls |
 | **Activity bar** | Icons that show a module in its dock; select an active icon again to hide its panel |
 | **Primary side bar** | Explorer and Search; the Explorer has sections — Home, Favorites, Tree, Recent |
 | **Center** | The file lister (or two of them in split view) |
 | **Secondary side bar** | Details, Preview, and Help; collapsed until you open one |
 | **Bottom panel** | Terminal and Activity History, shown as tabs; collapsed until you open one |
-| **Status bar** | Activity and the active profile by default; selection and sort/view segments are optional |
+| **Status bar** | The active profile and file operations on the left; **Go to…** and notifications on the right. Selection and sort/view segments are optional |
 
 ### Platform title bars
+
+The middle of the title bar holds the **Command Center**. It shows the focused
+pane's folder and its parent path; on Linux and macOS a path inside your home
+folder starts with `~`. Hover over it for the full path. Click it
+to open Go to Anything. When the main toolbar is in the title bar (Compact
+mode), the Command Center shrinks to a search icon. To the right,
+**Toggle Primary Side Bar**, **Toggle Panel**, and **Toggle Secondary Side
+Bar** appear pressed while their dock is open. **Layout** comes last.
 
 On Linux, **Settings → Main Toolbar → Window controls** offers **Auto**,
 **Show**, and **Hide**. Auto hides Tycho's custom minimize, maximize, and close
@@ -121,9 +129,23 @@ available when you want the full dialog instead.
 
 The gear at the bottom of the Activity bar opens the **Manage** menu:
 **Command Palette…**, **Settings**, **Keyboard Shortcuts**, **Extensions**,
-**Themes…** (Settings → Appearance), and **Manage Profiles…**. Use the arrow
-keys, `Home`, and `End` to move, `Enter` or `Space` to choose, and `Escape` to
-close it and return to the gear. `Ctrl+,` still opens Settings directly.
+**Themes ▸**, **Layout…**, and **Manage Profiles…**. Use the arrow keys,
+`Home`, and `End` to move, `Enter` or `Space` to choose, and `Escape` to close
+it and return to the gear. `→` opens **Themes**, and `←` closes it. `Ctrl+,`
+still opens Settings directly.
+
+**Themes ▸** offers **Color Theme…**, **File Icon Theme…**, and **Product Icon
+Theme…**; the same pickers are in the Command Palette as **Select Color
+Theme…** and so on. Type to filter. As you move with `↑`/`↓`, Tycho previews
+the highlighted theme. `Enter` keeps it, and `Escape` restores the theme you
+had. The color picker also offers **System**, and **Omarchy** when it is
+available. Settings → Appearance holds the remaining theme options.
+
+A small amber dot on the gear means something needs your action. Examples are
+a Lua script or package waiting for capability approval, extensions that
+could not be loaded, or an icon theme that failed to load. Open the menu: the
+item that fixes it (**Extensions** or **Themes**) explains what happened.
+Ordinary notifications never set the dot.
 
 ### Panel shortcuts
 
@@ -133,7 +155,7 @@ close it and return to the gear. `Ctrl+,` still opens Settings directly.
 | Toggle Panel (bottom) | `Ctrl+J` |
 | Toggle Terminal | `` Ctrl+` `` |
 | Toggle Secondary Side Bar | `Ctrl+Alt+B` |
-| Toggle Split Pane | Command Palette |
+| Toggle Split Pane | `Ctrl+\` |
 
 ---
 
@@ -201,6 +223,12 @@ folder you came from already highlighted. Pressing `Alt+↓` in the file list
 opens the list for the current folder. Type to filter the list, use `↑`/`↓`
 and `Enter` to go there, and `Escape` to close it and return to where you
 were. The chevron after the current folder lists its own subfolders.
+
+When a pane is too narrow for the whole path, the leading crumbs collapse into
+a **…** button and the current folder stays visible. Click **…**, or focus it
+and press `Enter`, to list the hidden parent folders. Use `↑`/`↓`,
+`Home`/`End`, and `Enter` to pick one, and `Escape` to close the list. The
+crumbs come back when the pane gets wider.
 
 To type a path, click the empty part of the breadcrumb or press `Ctrl+L`.
 `Ctrl+L` edits the focused pane's path from anywhere in the window (for
@@ -318,7 +346,8 @@ entries per pane.
 ### Split view
 
 **Toggle Split Pane** opens a second file lister. The divider is draggable, and
-the split can be vertical or horizontal.
+the split can be vertical or horizontal. With the
+[Pane Action Bar](#pane-action-bar) on, drag any gap between its buttons.
 
 One pane is always *focused*. The focused pane wears an accent frame with
 highlighted tab and footer chrome, and it is the target for clipboard and
@@ -327,13 +356,14 @@ selection commands. Click anywhere in a pane to focus it.
 `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, and `Ctrl+A` are all pane-aware: paste lands in the
 focused pane's directory, not in whichever pane happens to be "primary".
 
-Three **View → Layout** commands work on both panes:
+Three **View → Layout** commands work on both panes. **Focus Other Pane** is
+also the last item of the **Go** menu.
 
 | Command | What it does |
 | --- | --- |
 | **Swap Panes** | Exchanges the two panes' folders |
 | **Mirror Folder to Other Pane** | Opens the focused pane's folder in the other pane |
-| **Focus Other Pane** (`Ctrl+Shift+O`) | Moves keyboard focus to the other pane |
+| **Focus Other Pane** (`F6`; `Tab` in the Commander keymap) | Moves keyboard focus to the other pane |
 
 Pane focus feedback is a per-profile setting. You can turn it off or pick a
 custom color; by default it follows your theme's accent. It never appears when
@@ -344,6 +374,84 @@ secondary tabs, active secondary tab, and focused pane. Turn off **Restore
 split workspace when opening this profile** under **Settings → General → Pane
 display** to open that profile with only its primary pane. Closing a split is
 remembered across restarts.
+
+### Pane Action Bar
+
+In split view, a bar of buttons replaces the plain divider between the panes.
+It is a column beside side-by-side panes and a row between stacked panes.
+
+The arrows are absolute. **Copy →** always copies the left pane's selection
+into the right pane's folder, whichever pane has focus, and **Copy ←** goes
+the other way. In a horizontal split the arrows point down and up, from the
+top pane to the bottom one. Tooltips name the destination, for example "Copy
+2 items to ui-review →".
+
+| Button | What it does |
+| --- | --- |
+| **Copy →**, **Copy ←**, **Move →**, **Move ←** | Copies or moves the source pane's selection without a dialog. Name collisions, undo, and progress work as for any copy or move. |
+| **Swap Panes**, **Mirror Folder to Other Pane** | The same as in **View → Layout**. |
+| **Compare Folders** | Marks differences in both panes and opens a summary. |
+| **Compare Files** | With one file selected in each pane, reports whether they are identical. |
+| **Select Same Names** | Selects the items whose names appear in both panes. |
+| **Synchronize…** | Unavailable until the MVP4 File Operation Queue. |
+
+Buttons that do not fit move into **More** (`…`), which also offers
+**Customize…**. The bar is one stop in the `Tab` order, between the two
+panes. In the VS Code keymap, `Shift+Tab` from the right (bottom) pane's file
+list moves into it. The arrow keys, `Home`, and `End` move between its
+buttons, and `Enter` presses one. The commands are also in the Command
+Palette. They have no default shortcuts, but you can assign some in
+[Keyboard Shortcuts](#changing-shortcuts).
+
+**Compare Folders** compares the two folders one level deep by name, size,
+and modified time. Times within 2 seconds count as equal. Rows are marked in
+both panes:
+- yellow: different;
+- accent color: only in the left (top) pane;
+- green: only in the right (bottom) pane;
+- no mark: identical.
+
+The summary counts each kind and offers:
+- **Also compare content (slower)**, which compares the bytes of files whose
+  sizes match;
+- **Hide identical items**;
+- **Copy newer →** and **Copy newer ←**, which copy the files that are newer
+  on that side or exist only there (folders are not copied);
+- **Select differences**, which selects the differing items in both panes.
+
+Nothing is copied until you act. While a comparison runs, the summary shows
+**Comparing…** with **Cancel**. The status bar then shows "Compared N items ·
+M differ"; click it, or click **Compare Folders** again, to reopen the
+summary. `Escape` or the **×** closes only the summary.
+
+Choose **Exit comparison** in the summary or **Exit Folder Comparison** in
+the Command Palette to clear both panes' marks, show hidden identical items
+again, and remove the status count. Your folders and selections stay put.
+This does not undo file operations.
+
+When files change in either folder, for example after **Copy
+newer**, the comparison runs again and the marks update. Results clear when
+either pane changes folder and when you refresh.
+A folder that exists on both sides counts as identical, because its contents
+are not compared yet. Each side compares at most 50,000 items.
+
+**Settings → Pane Action Bar** can turn the bar off, which brings back the
+plain divider. It can also show labels next to the icons in a horizontal
+split. The button editor is the same one as **Settings → Main Toolbar**: add
+Tycho commands, executables, separators, and menus; reorder, disable, and
+remove them; import, export, and reset. The bar holds up to 64 items.
+
+To compare with a tool such as Beyond Compare, add an executable button and
+choose **Launch: Open and keep running**. Tycho asks you once to approve the
+program for this profile and bar. On Linux, Beyond Compare is usually
+`/usr/bin/bcompare`; Meld (`/usr/bin/meld`) accepts the same folder
+arguments.
+
+| Button | Arguments |
+| --- | --- |
+| Compare folders | `${leftPath}` `${rightPath}` |
+| Compare selected files | `${leftSelectedPaths}` `${rightSelectedPaths}` |
+| Sync session (Beyond Compare) | `/sync` `${leftPath}` `${rightPath}` |
 
 ---
 
@@ -570,9 +678,18 @@ system-default opener.
 `Ctrl+C`, `Ctrl+X`, `Ctrl+V`. In split view these follow the focused pane.
 
 **Edit → Copy To...** and **Edit → Move To...** send the selected items
-straight to a folder. The destination starts as the other pane's folder in
-split view, or the current folder otherwise; edit it and press `Enter`. Name
-conflicts and undo work as they do for paste.
+straight to a folder. The dialog lists the items and their total size. A
+folder counts toward the total only after **Calculate Folder Sizes**. The
+destination starts as the other pane's folder in split view, or the current
+folder otherwise. Edit it, using `Tab` to complete folder names as you type,
+and press `Enter`. Under **If a name already exists**:
+
+- **Ask each time** (the default) shows the name-conflict dialog, even for a
+  folder that no pane is showing.
+- **Skip**, **Keep both**, and **Overwrite** apply without asking.
+
+Undo works as it does for paste. **Queue** is disabled until the File
+Operation Queue arrives in MVP4.
 
 ### Copying paths
 
@@ -717,8 +834,9 @@ pane's selection.
 
 Tycho embeds a real terminal in the bottom panel. `` Ctrl+` `` shows and
 focuses it, or hides it when it is already showing; **New Terminal** opens
-another. `Ctrl+J` shows and hides the whole bottom panel. No shell starts until
-you first open the Terminal.
+another. `Ctrl+J` shows and hides the whole bottom panel, even when the
+terminal has focus. It does not send a newline to the shell. No shell starts
+until you first open the Terminal.
 
 On Windows, the built-in terminal profiles are PowerShell and Command Prompt.
 On macOS and Linux, Tycho uses the platform's default shell. You can add and
@@ -746,7 +864,7 @@ navigate or retarget a file lister.
 ### Command Palette
 
 Press `Ctrl+P` or select **Go → Go to Anything…** to open Go to Anything. The
-title-bar **Go to Anything** button opens the same quick-open surface. Search
+title-bar **Command Center** opens the same quick-open surface. Search
 open tabs in both panes, Favorites, Recent folders, Places, Libraries, and saved
 tab groups. Press Enter to open or activate the selected location in the focused
 pane, `Ctrl+Enter` to open it in a new tab, or `Alt+Enter` to target the other
@@ -776,6 +894,7 @@ greyed out, and the arrow keys skip them.
 
 The **Go** menu acts on the focused pane: **Back**, **Forward**, **Up**,
 **Home**, and **Go to Path…**, plus **Recent** and **Favorites** submenus.
+It ends with **Focus Other Pane**, which is available only in split view.
 
 ### File context menus
 
@@ -854,9 +973,10 @@ clears that assignment and shows a one-time notice.
 - **Open in VS Code** appears only when Tycho finds VS Code (on Windows the
   per-user install, then a machine-wide one; on Linux and macOS a `code`
   command on `PATH`). The first time you use it, Tycho shows the exact program
-  and asks you to allow it for this profile. Approval stays on this device and
-  is asked again if VS Code moves. VS Code opens the focused folder and keeps
-  running after Tycho closes.
+  and asks you to allow it for this profile. Until then, a small amber dot on
+  the button shows that it still needs this one-time approval. Approval stays
+  on this device and is asked again if VS Code moves. VS Code opens the
+  focused folder and keeps running after Tycho closes.
 
 Each button's tooltip shows its label and
 keybinding. Right-click the toolbar and choose **Customize Toolbar** to enter
@@ -900,7 +1020,15 @@ path with the native picker or entering it manually updates the item draft;
 the inline approval notice explains the local trust requirement. Choose
 **Apply and Approve Executable** to save it and grant local approval. Running
 actions show cancellable progress and report completion, failure, cancellation,
-or timeout. Approval stays on this
+or timeout. **Launch** chooses **Wait for exit**, the default, or **Open and
+keep running** for editors and diff tools. The second starts the program
+detached; it has no timeout and keeps running after Tycho closes. Changing
+Launch asks for approval again. The two-pane variables `${leftPath}`,
+`${rightPath}`, `${otherSelectedPath}`, `${otherSelectedPaths}`,
+`${leftSelectedPaths}`, and `${rightSelectedPaths}` work only in split view.
+A button that uses them is unavailable with one pane. Approval is per
+profile, toolbar (main toolbar or [Pane Action Bar](#pane-action-bar)),
+button, and launch mode. It stays on this
 device and is not exported or inherited by imported, duplicated, renamed, or
 deleted profiles. Plugin-command actions remain unavailable until their provider
 is loaded. When the locally enabled personal Lua `init.lua` script runs a
@@ -979,9 +1107,13 @@ integrations and approve only code you trust.
 - **Dock tab labels** — show Secondary side bar and Panel tabs as names,
   icons, or both, or let Tycho choose by the space available (Automatic).
 - **Explorer** — show, hide, and reorder platform sections.
-- **Status bar** — choose which segments appear. Activity and the active
-  profile show by default; the focused pane's selection summary and
-  sort/view indicators can be turned back on here.
+- **Status bar** — choose which segments appear. By default the left side
+  shows the active profile and the file operation in progress (**No file
+  operations** when idle). The right side shows a **Go to…** shortcut that
+  opens Go to Anything, and a notifications bell. The bell shows how many
+  Activity History entries you haven't seen; click it to open Activity
+  History. The focused pane's selection summary and sort/view indicators can
+  be turned back on here.
 - **Module docking** — move any module between the left, right, and bottom docks.
   In a narrow window, Tycho narrows the side bars, and then hides them, so the
   file lister keeps at least 420 px; widen the window to get them back.
@@ -1102,8 +1234,9 @@ A profile is a complete, named snapshot of your workspace: open tabs, panel
 layout, module docking, settings, and theme. This is the same idea as VS Code
 profiles.
 
-The active profile is shown in the title bar with its accent dot and icon. Click
-it to switch profiles or open management.
+The active profile is shown near the bottom of the Activity Bar, above the
+Manage gear, with its accent dot and icon. Click it to switch profiles or open
+management.
 
 ### Managing profiles
 
@@ -1141,18 +1274,25 @@ Retention is configurable.
 
 ## Keyboard Reference
 
+Every shortcut comes from one keymap, chosen in **Settings → Keyboard**:
+**VS Code** (the default) or **Commander**. Menus, tooltips, and Go to
+Anything always show the shortcut that works. Text fields and the Terminal
+keep their own keys; only `Ctrl+P`, `Ctrl+Shift+P`, and `` Ctrl+` `` reach
+Tycho from the Terminal. The tables below list the VS Code keymap.
+
 ### Files and editing
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Shift+N` | New Folder |
-| `F2` | Rename |
+| `Ctrl+N` / `Ctrl+Shift+N` | New File / New Folder |
+| `F2` | Rename; with several items selected, Batch Rename |
 | `Delete` | Delete (to trash) |
 | `Shift+Delete` | Delete Permanently (asks for confirmation; cannot be undone) |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / Cut / Paste |
+| `Shift+Alt+C` | Copy Path |
 | `Ctrl+Z` | Undo |
-| `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
-| `F5` | Refresh |
+| `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
+| `F5` or `Ctrl+R` | Refresh |
 
 ### Selection
 
@@ -1165,7 +1305,8 @@ Retention is configurable.
 | `Ctrl`+`↑`/`↓`/`Home`/`End`/`PageUp`/`PageDown` | Move the cursor only |
 | `Ctrl+Space` | Toggle the cursor item |
 | `PageUp` / `PageDown` | Move by one page |
-| `Escape` | Clear selection |
+| `Escape` | Clear the selection; the cursor stays |
+| Type a name | Type-ahead find in the focused or hovered pane |
 
 ### Tabs shortcuts
 
@@ -1173,17 +1314,25 @@ Retention is configurable.
 | --- | --- |
 | `Ctrl+T` | New tab |
 | `Ctrl+W` | Close tab |
+| `Ctrl+Shift+T` | Reopen the last closed tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab in the focused pane |
+| `Alt+1` … `Alt+9` | Go to tab 1–9 |
 | Middle-click | Open folder in new tab |
 
 ### View and panels
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+P` | Go to Anything |
+| `Ctrl+Shift+P` or `F1` | Show All Commands |
 | `Ctrl+B` | Toggle Primary Side Bar |
+| `Ctrl+Alt+B` | Toggle Secondary Side Bar |
 | `Ctrl+J` | Toggle Panel |
 | `` Ctrl+` `` | Toggle Terminal |
-| `Ctrl+Shift+P` | Show All Commands |
+| `Ctrl+\` | Toggle Split Pane |
+| `F6` | Focus the other pane in split view |
+| `Ctrl+1` / `Ctrl+2` | Focus the first / second pane (`Ctrl+2` splits first) |
+| `Ctrl+H` | Show or hide hidden items |
 | `Ctrl+,` | Open Settings |
 
 ### Navigation
@@ -1193,18 +1342,66 @@ Retention is configurable.
 | `Enter` | Open the cursor item: folders open in the pane, files in their application |
 | `Backspace` or `Alt+↑` | Parent folder |
 | `Alt+←` / `Alt+→` | Back / Forward |
-| `Ctrl+L` | Edit the focused pane's path (anywhere except text fields, dialogs, and the Terminal) |
+| `Alt+Home` | Home folder |
+| `Ctrl+L` | Edit the focused pane's path |
 | `Tab` / `Shift+Tab` in the path field | Complete / cycle folder names |
 | `Alt+↓` | List the current folder's subfolders (on a crumb: that folder's) |
-| `Ctrl+Shift+O` | Focus the other pane in split view |
-| `Ctrl+Alt+<key>` | Jump to hotlist favorite |
-| Type while hovering a pane | Type-ahead find |
+| `Ctrl+Alt+<key>` | Jump to hotlist favorite; AltGr never triggers it |
 
 ### Application
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt+F4` | Quit |
+| `Alt+F4` (Windows), `Ctrl+Q` (Linux), `Cmd+Q` (macOS) | Quit |
+
+### Commander keymap
+
+Choose **Commander** in **Settings → Keyboard** for Total Commander and
+Directory Opus keys. Everything not listed here works as above.
+
+| Key | Action |
+| --- | --- |
+| `F1` | User Manual |
+| `F2` / `Shift+F6` | Rename |
+| `F3` / `Shift+F3` | View (opens Preview) / Open With… |
+| `F4` / `Shift+F4` | Edit (opens the file in its default app) / New File |
+| `F5` / `Shift+F5` | Copy To… / Copy Here (duplicate) |
+| `F6` | Move To… |
+| `F7` | New Folder |
+| `F8` / `Shift+F8` | Delete / Delete Permanently |
+| `F9` | Terminal Here |
+| `Tab` / `Shift+Tab` | Focus the other pane in split view |
+| `Ctrl+U` | Swap Panes |
+| `Insert` | Mark the cursor item and move down |
+| `Space` | Mark or unmark the cursor item |
+| `Ctrl+R` | Refresh |
+| `Num +` / `Num *` | Select by Pattern… / Invert Selection |
+
+In the Commander keymap the arrow keys move only the cursor, so marks stay
+put; `Shift` with an arrow marks while moving. Marked items are amber, and
+the footer counts them as "marked". Commands act on the marked items, or on
+the cursor item when nothing is marked. The status bar names the keymap.
+
+### Function-key bar
+
+A clickable strip above the status bar names what each function key does.
+Hold `Shift` to see the Shift layer. **Settings → Keyboard → Function-key
+bar** shows it **With Commander** (the default), **Always**, or **Never**.
+
+### Changing shortcuts
+
+Open **Keyboard Shortcuts** from the Manage menu, the Help menu, or
+**Settings → Keyboard**. Search by command or key, then:
+
+- Click a shortcut to change it, or `+` to add one. Press the new keys;
+  `Escape` cancels. Before you save, Tycho lists commands that already use
+  the keys and warns about keys your desktop or input method may take, such
+  as Super shortcuts on Hyprland or `Ctrl+Space` for fcitx5 and IBus.
+  Shortcuts the system owns, such as `Alt+Tab`, cannot be assigned.
+- Click `×` to remove a shortcut, or the reset button to restore the
+  keymap's shortcuts for that command. **Reset All** clears every change.
+
+Changes belong to the active profile and travel with it when you export it.
 
 ---
 
@@ -1217,7 +1414,9 @@ Retention is configurable.
 | Desktop context actions | Windows Shell | Not yet implemented | GIO Open With and declarative KDE services (host acceptance pending) |
 | Omarchy theme sync | — | — | Where Omarchy is present |
 
-On macOS, read `Ctrl` as `Cmd` in every shortcut above unless noted.
+On macOS, read `Ctrl` as `Cmd` in every shortcut above, except
+`` Ctrl+` ``, `Ctrl+Tab`, `Ctrl+Space`, and the hotlist. Show or hide hidden
+items with `Cmd+Shift+.`, as in Finder.
 
 ---
 
@@ -1232,4 +1431,4 @@ On macOS, read `Ctrl` as `Cmd` in every shortcut above unless noted.
 | **Module** | A self-contained view such as Explorer, Search, or Terminal |
 | **Profile** | A named snapshot of layout, tabs, settings, and theme |
 | **Split view** | Two file listers side by side or stacked |
-| **Type-ahead** | Jump-to-entry by typing while hovering a pane |
+| **Type-ahead** | Jump-to-entry by typing in the focused or hovered pane |

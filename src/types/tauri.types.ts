@@ -52,16 +52,53 @@ export interface ToolbarActionContext {
   selectedPaths: string[];
   workspaceName: string;
   modifierKeys: string[];
+  /** Both panes by position while split (ADR-027 two-pane context). */
+  split?: SplitPaneContext | null;
 }
 
+export interface SplitPaneContext {
+  leftPath: string;
+  rightPath: string;
+  leftSelectedPaths: string[];
+  rightSelectedPaths: string[];
+  focused: "left" | "right";
+}
+
+/** Which toolbar an executable action belongs to; approvals are per surface. */
+export type ToolbarSurface = "mainToolbar" | "paneActionBar";
+
 export interface ToolbarExecutionResult {
-  outcome: "completed" | "cancelled" | "failed" | "timedOut";
+  /** `launched`: a detached tool started; Tycho does not wait for it. */
+  outcome: "completed" | "cancelled" | "failed" | "timedOut" | "launched";
   exitCode: number | null;
   stdout: string;
   stderr: string;
   stdoutTruncated: boolean;
   stderrTruncated: boolean;
   message: string;
+}
+
+export type EntryComparison = "identical" | "different" | "leftOnly" | "rightOnly";
+
+/** One entry of Compare Folders (Alpha UX R22), matched by name. */
+export interface ComparedEntry {
+  name: string;
+  status: EntryComparison;
+  isDirectory: boolean;
+  /** For different files, the side with the later modified time. */
+  newer: "left" | "right" | null;
+}
+
+export interface DirectoryComparison {
+  leftPath: string;
+  rightPath: string;
+  entries: ComparedEntry[];
+  truncated: boolean;
+}
+
+export interface FileComparison {
+  identical: boolean;
+  difference: "size" | "content" | null;
 }
 
 export interface PersonalLuaStatus {

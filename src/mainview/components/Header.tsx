@@ -2,31 +2,45 @@ import { JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
 import { DropdownMenu } from "./DropdownMenu";
 import { WindowControls } from "./WindowControls";
 import { ProductIcon } from "./ProductIcon";
+import type { ProductIconId } from "../utils/productIconIds";
 import { isTauriRuntime } from "../utils/tauri";
 import { layoutPopoverState } from "../state/layoutPopoverState";
 import { LayoutPopover } from "./LayoutPopover";
 import { windowPlatformStore } from "../state/windowPlatformStore";
-import { commandPaletteState } from "../state/commandPaletteState";
+import { commandRegistry } from "../state/commandRegistry";
+import { panelStore } from "../state/panelStore";
+import { settingsStore } from "../state/settingsStore";
+import type { PanelId } from "../state/panelStoreHelpers";
+import { CommandCenter } from "./CommandCenter";
 
 interface HeaderProps {
-  onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
   compactToolbar?: JSX.Element;
 }
 
-/**
- * "Find in project..." bar next to the app menu is a non-functional stub
- * (no search actually wired up yet) — hidden until it can be gated behind
- * a real user setting. Flip to `true` once that setting exists.
- */
-const SHOW_FIND_IN_PROJECT = false;
+/** Label plus the registered shortcut, e.g. "Toggle Panel (Ctrl+J)". */
+function commandTitle(commandId: string, fallbackLabel: string): string {
+  const command = commandRegistry.get(commandId);
+  const label = command?.label ?? fallbackLabel;
+  return command?.keybinding ? `${label} (${command.keybinding})` : label;
+}
+
+/** Stored dock state, so the toggle stays consistent when a narrow window squeezes a dock out. */
+function isDockOpen(panelId: PanelId): boolean {
+  const panel = panelStore.state.panels[panelId];
+  return panel.visible && !panel.collapsed;
+}
 
 export function Header(props: HeaderProps): JSX.Element {
   let layoutButtonRef: HTMLButtonElement | undefined;
-  const [searchQuery, setSearchQuery] = createSignal("");
   const [activeMenu, setActiveMenu] = createSignal<string | null>(null);
   const [collapsedMenuOpen, setCollapsedMenuOpen] = createSignal(false);
 
   const menuItems = ["File", "Edit", "Selection", "View", "Go", "Help"];
+
+  // The compact toolbar shares the title bar, so the Command Center shrinks to its icon.
+  const compactToolbarShown = () =>
+    settingsStore.state.mainToolbarPlacement === "titlebar" &&
+    settingsStore.state.mainToolbarConfig.enabled;
 
   onMount(() => {
     const closeMenu = () => {
@@ -40,6 +54,24 @@ export function Header(props: HeaderProps): JSX.Element {
   const toggleMenu = (item: string) => {
     setActiveMenu(activeMenu() === item ? null : item);
   };
+
+  const dockToggle = (
+    commandId: string,
+    label: string,
+    panelId: PanelId,
+    icon: ProductIconId,
+  ) => (
+    <button
+      type="button"
+      class="header-action-btn"
+      aria-label={label}
+      aria-pressed={isDockOpen(panelId)}
+      title={commandTitle(commandId, label)}
+      onClick={() => commandRegistry.execute(commandId)}
+    >
+      <ProductIcon icon={icon} />
+    </button>
+  );
 
   // Double-clicking empty space in the header (the native title-bar
   // convention) toggles maximize/restore, matching OS window behavior
@@ -140,38 +172,24 @@ export function Header(props: HeaderProps): JSX.Element {
         )}
       </div>
 
-      {/* Search Bar — hidden until gated behind a real user setting; see SHOW_FIND_IN_PROJECT */}
-      {SHOW_FIND_IN_PROJECT && (
-        <div class="header-search">
-          <ProductIcon icon="search" class="header-search-icon" />
-          <input
-            type="text"
-            class="header-search-input"
-            placeholder="Find in project..."
-            value={searchQuery()}
-            onInput={(e) => setSearchQuery(e.currentTarget.value)}
-          />
-        </div>
-      )}
-
       {props.compactToolbar}
 
-      {/* Flexible spacer: grows to fill remaining space between the menu
-          bar and the right-aligned action/window-control groups. Keeping this
-          empty drag region after the compact toolbar preserves window dragging. */}
+      {/* Empty drag regions on both sides center the Command Center and keep
+          the title bar draggable, including after the compact toolbar. */}
       <div class="header-spacer" data-tauri-drag-region />
+      <Show when={!compactToolbarShown()}>
+        <CommandCenter />
+        <div class="header-spacer" data-tauri-drag-region />
+      </Show>
 
       {/* Action Buttons */}
       <div class="header-actions">
-        <button
-          type="button"
-          class="header-action-btn"
-          aria-label="Go to Anything"
-          title="Go to Anything (Ctrl+P)"
-          onClick={() => commandPaletteState.open()}
-        >
-          <ProductIcon icon="search" />
-        </button>
+        <Show when={compactToolbarShown()}>
+          <CommandCenter iconOnly />
+        </Show>
+        {dockToggle("view.toggleLeftPanel", "Toggle Primary Side Bar", "left-sidebar", "layout-sidebar-left")}
+        {dockToggle("view.toggleBottomPanel", "Toggle Panel", "bottom", "layout-panel")}
+        {dockToggle("view.toggleRightPanel", "Toggle Secondary Side Bar", "right-sidebar", "layout-sidebar-right")}
         <div class="header-layout-control">
           <button
             ref={(element) => (layoutButtonRef = element)}
@@ -199,27 +217,6 @@ export function Header(props: HeaderProps): JSX.Element {
             />
           </Show>
         </div>
-        <button
-          class="header-action-btn"
-          title="Toggle left panel"
-          onClick={() => props.onPanelToggle?.("left")}
-        >
-          <ProductIcon icon="layout-sidebar-left" />
-        </button>
-        <button
-          class="header-action-btn"
-          title="Toggle bottom panel"
-          onClick={() => props.onPanelToggle?.("bottom")}
-        >
-          <ProductIcon icon="layout-panel" />
-        </button>
-        <button
-          class="header-action-btn"
-          title="Toggle right panel"
-          onClick={() => props.onPanelToggle?.("right")}
-        >
-          <ProductIcon icon="layout-sidebar-right" />
-        </button>
       </div>
 
       <WindowControls />

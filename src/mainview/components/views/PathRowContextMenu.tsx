@@ -1,4 +1,5 @@
 import { onCleanup, onMount } from "solid-js";
+import { keybindingService } from "../../state/keybindingService";
 import type { JSX } from "solid-js";
 import { ActionMenu } from "../ActionMenu";
 import type { ActionDescriptor } from "../../utils/actionProviderTypes";
@@ -47,7 +48,12 @@ export function PathRowContextMenu(props: PathRowContextMenuProps): JSX.Element 
       `${props.isFavorited ? "Remove from" : "Add to"} ${props.quickAccessLabel}`,
     ),
     pathRowAction("separator", "", "separator"),
-    pathRowAction("editPath", "Edit Path (Ctrl+L)"),
+    pathRowAction(
+      "editPath",
+      keybindingService.labelFor("go.toPath")
+        ? `Edit Path (${keybindingService.labelFor("go.toPath")})`
+        : "Edit Path",
+    ),
   ];
 
   const handleKeyDown = (event: KeyboardEvent) => {

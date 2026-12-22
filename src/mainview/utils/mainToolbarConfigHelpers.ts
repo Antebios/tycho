@@ -15,7 +15,18 @@ export const MAIN_TOOLBAR_TEMPLATE_VARIABLES = [
   { name: "selectionCount", cardinality: "scalar", path: false, description: "Number of selected items" },
   { name: "workspaceName", cardinality: "scalar", path: false, description: "Active workspace profile name" },
   { name: "modifierKeys", cardinality: "list", path: false, description: "Pressed modifier keys as separate arguments" },
+  { name: "leftPath", cardinality: "scalar", path: true, description: "Left (top) pane folder; split view only" },
+  { name: "rightPath", cardinality: "scalar", path: true, description: "Right (bottom) pane folder; split view only" },
+  { name: "otherSelectedPath", cardinality: "scalar", path: true, description: "First selected item in the other pane; split view only" },
+  { name: "otherSelectedPaths", cardinality: "list", path: false, description: "All selected items in the other pane; split view only" },
+  { name: "leftSelectedPaths", cardinality: "list", path: false, description: "Selected items in the left (top) pane; split view only" },
+  { name: "rightSelectedPaths", cardinality: "list", path: false, description: "Selected items in the right (bottom) pane; split view only" },
 ] as const;
+
+/** Variables that need both panes; actions using them are unavailable in one pane. */
+export const SPLIT_TEMPLATE_VARIABLES: ReadonlySet<string> = new Set([
+  "leftPath", "rightPath", "otherSelectedPath", "otherSelectedPaths", "leftSelectedPaths", "rightSelectedPaths",
+]);
 
 const TEMPLATE_VARIABLES = new Map<string, "scalar" | "list">(
   MAIN_TOOLBAR_TEMPLATE_VARIABLES.map((variable) => [variable.name, variable.cardinality]),
@@ -71,9 +82,11 @@ export interface MainToolbarPlatformExecutables {
   linux?: string;
   macos?: string;
 }
+/** `detached` keeps a tool such as Beyond Compare running (ADR-027); absent means `contained`. */
+export type MainToolbarLaunchMode = "contained" | "detached";
 export type MainToolbarAction =
   | { kind: "tychoCommand"; commandId: string }
-  | { kind: "executable"; executables: MainToolbarPlatformExecutables; arguments: string[]; workingDirectory: string | null }
+  | { kind: "executable"; executables: MainToolbarPlatformExecutables; arguments: string[]; workingDirectory: string | null; launch?: MainToolbarLaunchMode }
   | { kind: "pluginCommand"; commandId: string };
 export interface MainToolbarButtonItem {
   kind: "button";
@@ -189,7 +202,11 @@ function normalizeAction(value: unknown): MainToolbarAction | null {
     : typeof value.workingDirectory === "string" && value.workingDirectory.length <= 4 * 1024
       ? value.workingDirectory
       : null;
-  return { kind: "executable", executables, arguments: argumentsValue, workingDirectory };
+  return value.launch === "detached"
+    ? { kind: "executable", executables, arguments: argumentsValue, workingDirectory, launch: "detached" }
+    : value.launch === "contained"
+      ? { kind: "executable", executables, arguments: argumentsValue, workingDirectory, launch: "contained" }
+      : { kind: "executable", executables, arguments: argumentsValue, workingDirectory };
 }
 
 function normalizeItems(values: unknown[], menuDepth: number, seenIds: Set<string>, count: { value: number }): MainToolbarItem[] {
@@ -453,6 +470,10 @@ export function previewMainToolbarTemplate(
     selectedPath: example, selectedPaths: `${example}, ${notes}`,
     selectedName: "example.txt", selectedNames: "example.txt, notes.md", selectionCount: "2",
     workspaceName: "Current workspace", modifierKeys: "Ctrl, Shift",
+    leftPath: workspace, rightPath: target,
+    otherSelectedPath: `${target}${separator}example.txt`,
+    otherSelectedPaths: `${target}${separator}example.txt, ${target}${separator}notes.md`,
+    leftSelectedPaths: example, rightSelectedPaths: `${target}${separator}example.txt`,
   };
   return source
     .replace(/\$\$\{/g, "\u0000")
@@ -461,4 +482,74 @@ export function previewMainToolbarTemplate(
       (match: string, name: string) => samples[name] ?? match,
     )
     .replace(/\u0000/g, "${");
+}
+
+// ---- Pane Action Bar (Alpha UX R22; ADR-027 Pane Action Bar amendment) ----
+
+/** The bar's own item limit under ADR-027. */
+export const MAX_PANE_ACTION_BAR_ITEMS = 64;
+
+/** Commands for the bar; the bar adds a direction arrow to transfer buttons. */
+export const PANE_ACTION_BAR_COMMANDS = [
+  { id: "panes.copyForward", label: "Copy →", icon: "copy" },
+  { id: "panes.copyBack", label: "Copy ←", icon: "copy" },
+  { id: "panes.moveForward", label: "Move →", icon: "export" },
+  { id: "panes.moveBack", label: "Move ←", icon: "export" },
+  { id: "view.swapPanes", label: "Swap Panes", icon: "git-compare" },
+  { id: "view.mirrorPane", label: "Mirror Folder to Other Pane", icon: "multiple-windows" },
+  { id: "panes.compareFolders", label: "Compare Folders", icon: "tycho.dual-pane" },
+  { id: "panes.compareFiles", label: "Compare Files", icon: "files" },
+  { id: "panes.selectSameNames", label: "Select Same Names", icon: "checklist" },
+  { id: "panes.synchronize", label: "Synchronize…", icon: "sync" },
+] as const satisfies readonly { id: string; label: string; icon: ProductIconId }[];
+
+const DEFAULT_PANE_ACTION_BAR_LAYOUT: ReadonlyArray<(typeof PANE_ACTION_BAR_COMMANDS)[number]["id"] | null> = [
+  "panes.copyForward", "panes.copyBack", "panes.moveForward", "panes.moveBack", null,
+  "view.swapPanes", "view.mirrorPane", null,
+  "panes.compareFolders", "panes.compareFiles", "panes.selectSameNames", "panes.synchronize",
+];
+
+/** Fresh profiles show the bar in split view (owner, November 26). */
+export function createDefaultPaneActionBarConfig(): MainToolbarConfig {
+  let separator = 0;
+  return {
+    schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
+    enabled: true,
+    displayMode: "iconOnly",
+    items: DEFAULT_PANE_ACTION_BAR_LAYOUT.map((id): MainToolbarItem => {
+      if (id === null) return { kind: "separator", id: `separator.pane.${++separator}` };
+      const command = PANE_ACTION_BAR_COMMANDS.find((entry) => entry.id === id)!;
+      return {
+        kind: "button", id: `command.${command.id}`, label: command.label,
+        icon: command.icon, enabled: true,
+        action: { kind: "tychoCommand", commandId: command.id },
+      };
+    }),
+  };
+}
+
+function countItems(items: MainToolbarItem[]): number {
+  return items.reduce((total, item) => total + 1 + (item.kind === "menu" ? countItems(item.children) : 0), 0);
+}
+
+/** Like the main toolbar's normalization, with the bar's defaults and 64-item limit. */
+export function normalizePaneActionBarConfig(value: unknown): MainToolbarConfig {
+  if (!isRecord(value) || value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION) {
+    return createDefaultPaneActionBarConfig();
+  }
+  const normalized = normalizeMainToolbarConfig(value);
+  return countItems(normalized.items) > MAX_PANE_ACTION_BAR_ITEMS ? createDefaultPaneActionBarConfig() : normalized;
+}
+
+export function paneActionBarItemCount(config: MainToolbarConfig): number {
+  return countItems(config.items);
+}
+
+/** True when an executable action uses a two-pane variable. */
+export function usesSplitVariables(action: MainToolbarAction): boolean {
+  if (action.kind !== "executable") return false;
+  const templates = [...action.arguments, action.workingDirectory ?? ""];
+  return templates.some((template) =>
+    [...template.matchAll(/\$\{([A-Za-z]+)(?::-[^}]*)?\}/g)].some((match) => SPLIT_TEMPLATE_VARIABLES.has(match[1])),
+  );
 }

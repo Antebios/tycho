@@ -34,6 +34,9 @@ import {
 } from "../utils/settingsSearchIndex";
 import { toastStore } from "../state/toastStore";
 import { Select } from "./Select";
+import { keyboardShortcutsDialogState } from "../state/keyboardShortcutsDialogState";
+import type { FunctionKeyBarMode } from "../utils/keybindings/keyboardSettings";
+import type { KeymapPresetId } from "../utils/keybindings/presets";
 import { ProductIcon } from "./ProductIcon";
 import { FileIcon } from "./FileIcon";
 import { isProductIconId } from "../utils/productIconIds";
@@ -93,6 +96,7 @@ import {
 } from "../utils/explorerSectionConfigHelpers";
 import { TabGroupsSettings } from "./TabGroupsSettings";
 import { MainToolbarSettings } from "./MainToolbarSettings";
+import { PaneActionBarSettings } from "./PaneActionBarSettings";
 import { ContextualHelpButton } from "./ContextualHelpButton";
 
 /**
@@ -108,6 +112,7 @@ const categories: ReadonlyArray<{
   group: "Workspace" | "Interface" | "Advanced";
   icon:
     | "gear"
+    | "key"
     | "color-mode"
     | "terminal"
     | "tools"
@@ -119,6 +124,7 @@ const categories: ReadonlyArray<{
     | "extensions";
 }> = [
   { id: "general", label: "General", group: "Workspace", icon: "gear" },
+  { id: "keyboard", label: "Keyboard", group: "Workspace", icon: "key" },
   {
     id: "appearance",
     label: "Appearance",
@@ -140,6 +146,12 @@ const categories: ReadonlyArray<{
   {
     id: "mainToolbar",
     label: "Main Toolbar",
+    group: "Interface",
+    icon: "layout",
+  },
+  {
+    id: "paneActionBar",
+    label: "Pane Action Bar",
     group: "Interface",
     icon: "layout",
   },
@@ -191,10 +203,12 @@ const categories: ReadonlyArray<{
 
 const SETTINGS_HELP_TOPICS: Record<SettingsCategory, string> = {
   general: "customizing-the-layout",
+  keyboard: "keyboard-reference",
   appearance: "appearance-and-themes",
   activityBar: "customizing-the-layout",
   explorer: "customizing-the-layout",
   mainToolbar: "commands-and-menus",
+  paneActionBar: "tabs-and-split-panes",
   statusBar: "customizing-the-layout",
   fileListColumns: "view-modes",
   fileLister: "view-modes",
@@ -324,11 +338,25 @@ const RADIUS_OPTIONS = [
   { value: "rounded", label: "Rounded" },
 ] as const;
 
+const KEYMAP_OPTIONS: ReadonlyArray<{ value: KeymapPresetId; label: string }> = [
+  { value: "vscode", label: "VS Code" },
+  { value: "commander", label: "Commander" },
+];
+
+const FUNCTION_KEY_BAR_OPTIONS: ReadonlyArray<{ value: FunctionKeyBarMode; label: string }> = [
+  { value: "auto", label: "With Commander" },
+  { value: "always", label: "Always" },
+  { value: "never", label: "Never" },
+];
+
 const STATUS_BAR_SEGMENT_LABELS: Record<StatusBarSegmentId, string> = {
+  profile: "Active workspace profile",
+  operations: "File operations in progress",
+  keymap: "Keymap name (when it is not VS Code)",
+  goTo: "Go to Anything shortcut",
+  activity: "Notifications (Activity History)",
   selection: "Selection summary (count + total size)",
   sortView: "Sort order / view mode indicators",
-  activity: "Background activity indicator",
-  profile: "Active workspace profile",
   git: "Git branch info",
 };
 
@@ -2592,6 +2620,93 @@ export function SettingsDialog(): JSX.Element | null {
 
               <Show when={activeCategory() === "mainToolbar"}>
                 <MainToolbarSettings />
+              </Show>
+
+              <Show when={activeCategory() === "paneActionBar"}>
+                <PaneActionBarSettings />
+              </Show>
+
+              <Show when={activeCategory() === "keyboard"}>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Keyboard</h3>
+                  <p class="settings-dialog-hint">
+                    One keymap supplies every shortcut. Text fields and the
+                    Terminal keep their own keys.
+                  </p>
+                  <fieldset class="lister-default-option-group">
+                    <legend class="visually-hidden">Keymap</legend>
+                    <div class="lister-default-option-copy">
+                      <strong>Keymap</strong>
+                      <span>
+                        VS Code is the default. Commander adds Total Commander
+                        and Directory Opus keys: F5 Copy, F6 Move, Tab for the
+                        other pane, and Insert or Space to mark.
+                      </span>
+                    </div>
+                    <div class="lister-default-toggle-group" role="radiogroup" aria-label="Keymap">
+                      <For each={KEYMAP_OPTIONS}>
+                        {(option) => (
+                          <label class="lister-default-toggle">
+                            <input
+                              type="radio"
+                              name="keyboard-keymap"
+                              value={option.value}
+                              checked={settingsStore.state.keymap === option.value}
+                              onChange={() => settingsStore.setKeymap(option.value)}
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        )}
+                      </For>
+                    </div>
+                  </fieldset>
+                  <fieldset class="lister-default-option-group">
+                    <legend class="visually-hidden">Function-key bar</legend>
+                    <div class="lister-default-option-copy">
+                      <strong>Function-key bar</strong>
+                      <span>
+                        A clickable strip above the status bar that names
+                        each function key. Hold Shift to see its Shift layer.
+                      </span>
+                    </div>
+                    <div
+                      class="lister-default-toggle-group"
+                      role="radiogroup"
+                      aria-label="Function-key bar"
+                    >
+                      <For each={FUNCTION_KEY_BAR_OPTIONS}>
+                        {(option) => (
+                          <label class="lister-default-toggle">
+                            <input
+                              type="radio"
+                              name="keyboard-function-key-bar"
+                              value={option.value}
+                              checked={settingsStore.state.functionKeyBar === option.value}
+                              onChange={() => settingsStore.setFunctionKeyBar(option.value)}
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        )}
+                      </For>
+                    </div>
+                  </fieldset>
+                  <div class="lister-default-option-group">
+                    <div class="lister-default-option-copy">
+                      <strong>Keyboard Shortcuts</strong>
+                      <span>
+                        Search every shortcut, record your own, and reset it
+                        to the keymap's.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class="settings-dialog-secondary-button"
+                      onClick={() => keyboardShortcutsDialogState.open()}
+                    >
+                      Edit Keyboard Shortcuts…
+                    </button>
+                  </div>
+                </section>
               </Show>
 
               <Show when={activeCategory() === "statusBar"}>

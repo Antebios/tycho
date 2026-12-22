@@ -20,6 +20,46 @@ explicitly opted-in packages can use approved, invocation-scoped
 clipboard, and network APIs remain out of scope. See `docs/ROADMAP.md`,
 `docs/STATUS.md`, and `docs/HANDOFF/SESSION-RESUME.md` before continuing.
 
+## Alpha UX Delivery (October 12–December 21, 2026)
+
+The [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md) tracks every
+recommendation and render-parity item with a status. These are done and
+accepted on Windows and Linux:
+
+- **P0, R1–R6 and R21:**
+  - window geometry and VS Code-style dock defaults;
+  - hidden Git surfaces;
+  - greyed menus and the Go menu;
+  - the icon path row with `Ctrl+L`;
+  - keyboard basics;
+  - the Manage menu.
+- **P1, R7–R14:**
+  - the Layout popover and Split control;
+  - Go to Anything (ADR-029);
+  - dual-pane commands with footer free space;
+  - the developer toolbar;
+  - breadcrumb chevrons;
+  - selection tools;
+  - settings search;
+  - platform title bars.
+- **P2, R17, R19, and R20:**
+  - folder sizes on demand and the date format;
+  - Activity Bar groups and dock tab overflow;
+  - one pane controller. Both panes share `components/views/pane/`
+    (navigation, path editor, Tree keys, key dispatcher, and `PanePathRow`),
+    so new pane keyboard or path-row behavior goes there.
+
+**Windows and Linux acceptance (owner, December 21):**
+
+1. Render Parity passed, including G2 (`Ctrl+J` with terminal focus).
+2. R15, the keybinding service (ADR-030), passed.
+3. R22, the Pane Action Bar, passed including **Exit comparison**.
+   The bar brings absolute-direction transfers, Compare
+   Folders and Compare Files, a shared toolbar editor, per-toolbar
+   approvals, and detached launch.
+
+R16 and R18 are deferred to MVP3/MVP4.
+
 ## Per-Tab Explorer Following (September 3, updated September 9, 2026)
 
 Directory tabs now persist one Explorer source section in workspace schema v7.

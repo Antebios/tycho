@@ -20,6 +20,10 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: "general.paneFeedback", label: "Highlight the active pane and drag destination", category: "general", keywords: ["focus", "feedback"] },
   { id: "general.feedbackColor", label: "Feedback color", category: "general", keywords: ["accent", "colour", "pane"] },
 
+  { id: "keyboard.keymap", label: "Keymap", category: "keyboard", keywords: ["shortcuts", "keybindings", "vs code", "commander", "total commander", "function keys"] },
+  { id: "keyboard.functionKeyBar", label: "Function-key bar", category: "keyboard", keywords: ["f-keys", "commander", "shortcuts"] },
+  { id: "keyboard.shortcuts", label: "Keyboard Shortcuts", category: "keyboard", keywords: ["rebind", "keybindings", "customize", "shortcut"] },
+
   { id: "appearance.colorTheme", label: "Color theme", category: "appearance", keywords: ["dark", "light", "colour"] },
   { id: "appearance.themeSource", label: "Theme source", category: "appearance", keywords: ["system", "omarchy", "dark", "light"] },
   { id: "appearance.fileIcons", label: "File icons", category: "appearance", keywords: ["icon theme"] },
@@ -36,7 +40,10 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
   { id: "mainToolbar.items", label: "Main Toolbar", category: "mainToolbar", keywords: ["buttons", "customize"] },
   { id: "mainToolbar.buttonDisplay", label: "Button display", category: "mainToolbar", keywords: ["labels", "icons"] },
   { id: "mainToolbar.placement", label: "Toolbar placement", category: "mainToolbar", keywords: ["title bar", "compact", "separate row"] },
-  { id: "statusBar.segments", label: "Status Bar Segments", category: "statusBar" },
+  { id: "paneActionBar.show", label: "Show the pane action bar in split view", category: "paneActionBar", keywords: ["split", "dual pane", "copy", "move", "compare", "beyond compare", "toolbar"] },
+  { id: "paneActionBar.labels", label: "Show labels next to icons (horizontal split only)", category: "paneActionBar", keywords: ["pane action bar", "labels"] },
+  { id: "paneActionBar.buttons", label: "Toolbar configuration JSON", category: "paneActionBar", keywords: ["pane action bar", "import", "export", "buttons", "executable"] },
+  { id: "statusBar.segments", label: "Status Bar Segments", category: "statusBar", keywords: ["file operations", "notifications", "go to", "profile"] },
   { id: "fileListColumns.columns", label: "File List Columns", category: "fileListColumns", keywords: ["size", "modified", "type"] },
   { id: "fileListColumns.order", label: "Column Order", category: "fileListColumns", keywords: ["reorder"] },
 

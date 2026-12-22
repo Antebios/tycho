@@ -17,6 +17,8 @@ async function installMockTauri(page: Page) {
       "/": [["work", true]],
       "/work": [["other", true], ["project", true], ["notes.txt", false]],
       "/work/other": [["deep", true]],
+      "/work/other/deep": [["an-unusually-long-folder-name", true]],
+      "/work/other/deep/an-unusually-long-folder-name": [["leaf.txt", false]],
       "/work/project": [["src", true], ["a.txt", false]],
     };
 
@@ -178,4 +180,36 @@ test("the secondary pane has the same folder list and completion", async ({ page
   await input.fill("/work/other/d");
   await input.press("Tab");
   await expect(input).toHaveValue("/work/other/deep");
+});
+
+test("narrow panes collapse leading crumbs into a parent-folder menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.getByTitle("Split vertically").click();
+  const primary = pane(page, "primary");
+  await primary.locator("tbody [data-file-entry]").first().click();
+  await page.keyboard.press("Control+l");
+  await page.keyboard.type("/work/other/deep/an-unusually-long-folder-name");
+  await page.keyboard.press("Enter");
+  await expect(currentFolder(page, "primary")).toHaveText("an-unusually-long-folder-name");
+
+  const ellipsis = primary.getByRole("button", { name: "Show parent folders" });
+  await expect(ellipsis).toBeVisible();
+  await expect(primary.locator(".file-list-breadcrumb-segment", { hasText: "work" })).toHaveCount(0);
+
+  await ellipsis.click();
+  const menu = page.getByRole("menu", { name: "Parent folders" });
+  await expect(menu.getByRole("menuitem", { name: "work", exact: true })).toBeVisible();
+  await expect(primary.getByLabel("Edit current path")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(ellipsis).toBeFocused();
+
+  await ellipsis.click();
+  await menu.getByRole("menuitem", { name: "other", exact: true }).click();
+  await expect(currentFolder(page, "primary")).toHaveText("other");
+
+  // Widening the window brings every crumb back.
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect(ellipsis).toBeHidden();
+  await expect(primary.locator(".file-list-breadcrumb-segment")).toHaveText(["root", "work", "other"]);
 });

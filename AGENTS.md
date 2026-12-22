@@ -1,6 +1,6 @@
 # Tycho Agent Entry
 
-> **Session briefing — last reviewed November 5, 2026.** Inspect `git status`
+> **Session briefing — last reviewed December 21, 2026.** Inspect `git status`
 > and preserve the existing working tree before editing or restoring docs.
 > This file is a concise entry point, not a competing source of truth; confirm
 > current details in [docs/STATUS.md](docs/STATUS.md) and
@@ -27,6 +27,24 @@ privileged APIs before their Rust-owned boundaries exist.
 
 ## Work Completed Recently
 
+- **November 26, 2026 — Alpha UX delivery, accepted December 21:**
+  - the ten [Render Parity](docs/PLANS/ALPHA-UX-REVIEW.md#render-parity)
+    items, from the Command Center to the theme pickers;
+  - R15: one keybinding service (ADR-030) with the VS Code and Commander
+    keymaps, rebinding, and the function-key bar;
+  - R22: the Pane Action Bar with Compare Folders and Compare Files
+    (ADR-027's Pane Action Bar amendment).
+
+  The owner's Windows and Linux passes are in
+  [docs/MANUAL-TESTING.md](docs/MANUAL-TESTING.md).
+- **November 5–8, 2026 — Alpha UX P2:**
+  - R20 (one pane controller), R17 (folder sizes and date format), and R19
+    (Activity Bar grouped by dock) were implemented and accepted on Linux and
+    Windows on November 6. Their plans were retired November 26.
+  - Explorer Following was closed on Windows on November 8.
+  - On November 26 the owner decided ADR-030 (keybinding service) with an
+    Unreleased Keymap Amendment, and made
+    [ALPHA-UX-REVIEW](docs/PLANS/ALPHA-UX-REVIEW.md) the delivery tracker.
 - **October 28–31, 2026 (Linux, Omarchy/Hyprland) — Linux regression closed:**
   every Windows-accepted item from October 6–16 is now accepted on Linux:
   - Alpha UX P0 (R1–R6, R21) and P1 (R7–R14);
@@ -72,13 +90,20 @@ privileged APIs before their Rust-owned boundaries exist.
 - Theme support includes built-in themes, System mode, local data-only theme
   packs, and read-only Omarchy synchronization on Linux. Appearance and
   complete settings snapshots persist per workspace profile.
-- The latest recorded validation is the October 28–30 Linux regression entry
-  in [docs/STATUS.md](docs/STATUS.md). These pass:
-  - Rust 284/284 and solid-tree 149/149;
-  - Vitest 835/835 (only the known Lua store suites fail at import);
-  - TypeScript and the production build;
-  - Playwright on Chromium 251/255 (only the four Edge/win32 visual
+- The latest recorded validation is in [docs/STATUS.md](docs/STATUS.md).
+  November 6 (Linux):
+  - Vitest 868/868;
+  - Playwright on Chromium 265/269 (only the four Edge/win32 visual
     baselines differ).
+
+  November 26 (Linux, after R22):
+  - typecheck and the production build;
+  - Rust 292/292 and solid-tree 149/149;
+  - Vitest 1016/1016. Only the known Lua store suites fail at import, and
+    Node 25 and later need the `--no-webstorage` worker flag, which
+    `vitest.config.ts` passes automatically;
+  - Playwright on Chromium 332/336 (only the four Edge/win32 visual
+    baselines differ; they need refreshing on Windows).
 
 Use [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) for the
 current handoff and surviving constraints, [docs/HISTORY.md](docs/HISTORY.md)
@@ -95,13 +120,24 @@ debugging detail.
   multi-file drag, and cancellation) before describing it as supported.
   Windows OLE drag-out is established; Linux GTK/Wayland has passed manual
   Omarchy/Hyprland validation.
-3. **Alpha UX P2 (decided November 5):** R20, R17, and R19 are implemented
-  and await Windows manual passes. Next is the
-  [Pane Action Bar](docs/PLANS/PANE-ACTION-BAR.md) (R22), from Work Order
-  step 2. The [Keybinding Service](docs/PLANS/KEYBINDING-SERVICE.md) (R15)
-  must not start until the owner decides ADR-030. R16 and R18 are deferred.
-  New pane keyboard or path-row behavior belongs in
-  `src/mainview/components/views/pane/`, not in either pane view.
+3. **Alpha UX delivery (owner, November 26):**
+   [ALPHA-UX-REVIEW](docs/PLANS/ALPHA-UX-REVIEW.md) tracks the status of
+   every recommendation and render-parity item. It stays open until
+   everything is delivered, including the deferred R16 and R18. Windows
+   and Linux results (owner, December 21):
+   1. the review's [Render Parity](docs/PLANS/ALPHA-UX-REVIEW.md#render-parity)
+      items: passed, including G2 (`Ctrl+J` with terminal focus)
+      ([checklist](docs/MANUAL-TESTING.md#alpha-ux-render-parity));
+   2. the R15 [Keybinding Service](docs/PLANS/KEYBINDING-SERVICE.md)
+      (ADR-030): [passed](docs/MANUAL-TESTING.md#alpha-ux-r15-keybinding-service);
+   3. the R22 [Pane Action Bar](docs/PLANS/PANE-ACTION-BAR.md) (ADR-027's
+      Pane Action Bar amendment): passed, including the new
+      [Exit comparison check](docs/MANUAL-TESTING.md#alpha-ux-r22-pane-action-bar).
+
+   Only the deferred R16 and R18 keep the tracker open.
+
+   New pane keyboard or path-row behavior belongs in
+   `src/mainview/components/views/pane/`, not in either pane view.
 4. **macOS acceptance:** the macOS columns of the open platform gates in
   [docs/HANDOFF/SESSION-RESUME.md](docs/HANDOFF/SESSION-RESUME.md) need a
   real Mac; Windows and Linux results never substitute.

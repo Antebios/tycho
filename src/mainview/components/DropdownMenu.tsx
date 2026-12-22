@@ -231,6 +231,7 @@ export function DropdownMenu(props: DropdownMenuProps): JSX.Element {
           favorite.hotkey ? formatHotkeyLabel(favorite.hotkey) : undefined,
         ),
       );
+    const focusOtherPane = commandRegistry.get("view.focusOtherPane");
     return [
       ...leaves,
       {
@@ -248,6 +249,8 @@ export function DropdownMenu(props: DropdownMenuProps): JSX.Element {
         ariaLabel: "Favorites Go menu",
         items: favorites,
       },
+      // Also in View → Layout; the Go menu ends with it (Alpha UX render 03).
+      ...(focusOtherPane ? [{ ...commandLeaf(focusOtherPane), separatorBefore: true }] : []),
     ];
   });
 

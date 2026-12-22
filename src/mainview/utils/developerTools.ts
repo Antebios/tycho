@@ -15,15 +15,30 @@ type OpenInEditorResult =
   | { outcome: "approvalRequired"; executablePath: string }
   | { outcome: "unavailable" };
 
+interface VsCodeStatus {
+  executablePath: string | null;
+  approved: boolean;
+}
+
 const [vscodePath, setVscodePath] = createSignal<string | null>(null);
+const [vscodeApproved, setVscodeApproved] = createSignal(false);
 
 export { vscodePath };
 
+/** VS Code is installed but not yet approved for the active profile (Alpha UX render 02). */
+export const vscodeNeedsApproval = () => vscodePath() !== null && !vscodeApproved();
+
+/** Re-run when the active profile changes, because approvals are per profile. */
 export async function detectDeveloperTools(): Promise<void> {
   try {
-    setVscodePath((await invoke<string | null>("detect_vscode")) ?? null);
+    const status = await invoke<VsCodeStatus>("vscode_status", {
+      profileName: profileName(),
+    });
+    setVscodePath(status.executablePath ?? null);
+    setVscodeApproved(status.approved);
   } catch {
     setVscodePath(null);
+    setVscodeApproved(false);
   }
 }
 
@@ -35,12 +50,16 @@ export async function openInVSCode(folder: string): Promise<void> {
       profileName: profileName(),
       path: folder,
     });
-    if (result.outcome === "launched") return;
+    if (result.outcome === "launched") {
+      setVscodeApproved(true);
+      return;
+    }
     if (result.outcome === "unavailable") {
       setVscodePath(null);
       toastStore.show({ message: "VS Code was not found on this computer.", variant: "warning" });
       return;
     }
+    setVscodeApproved(false);
     executableApprovalDialogState.open({
       title: "Allow Open in VS Code?",
       executablePath: result.executablePath,

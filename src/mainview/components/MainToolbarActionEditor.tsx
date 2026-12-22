@@ -14,17 +14,17 @@ import { insertLuaSnippet } from "../utils/luaEditorHelpers";
 import { ProductIcon } from "./ProductIcon";
 import { Select } from "./Select";
 
-function defaultAction(): MainToolbarAction {
-  return { kind: "tychoCommand", commandId: MAIN_TOOLBAR_COMMANDS[0].id };
-}
-
 export function MainToolbarActionEditor(props: {
   item: MainToolbarButtonItem;
   onChange: (item: MainToolbarButtonItem) => void;
   onStatusChange?: (status: string) => void;
   defaultPluginCommandId?: string;
   approvalInstruction?: string;
+  /** Tycho commands this toolbar offers; the main toolbar's by default. */
+  commands?: readonly { id: string; label: string }[];
 }): JSX.Element {
+  const commands = () => props.commands ?? MAIN_TOOLBAR_COMMANDS;
+  const defaultAction = (): MainToolbarAction => ({ kind: "tychoCommand", commandId: commands()[0].id });
   const argumentsId = createUniqueId();
   const workingDirectoryId = createUniqueId();
   let argumentsRef: HTMLTextAreaElement | undefined;
@@ -143,7 +143,7 @@ export function MainToolbarActionEditor(props: {
             <Select
               ariaLabel="Tycho command"
               value={action().commandId}
-              options={MAIN_TOOLBAR_COMMANDS.map((command) => ({ value: command.id, label: command.label }))}
+              options={commands().map((command) => ({ value: command.id, label: command.label }))}
               onChange={(commandId) => updateAction({ kind: "tychoCommand", commandId })}
             />
           </label>
@@ -195,6 +195,22 @@ export function MainToolbarActionEditor(props: {
                 </div>
               )}
             </For>
+            <label class="settings-dialog-field">
+              <span>Launch</span>
+              <Select
+                ariaLabel="Executable launch mode"
+                value={action().launch ?? "contained"}
+                options={[
+                  { value: "contained", label: "Wait for exit" },
+                  { value: "detached", label: "Open and keep running" },
+                ]}
+                onChange={(value) => {
+                  const { launch: _previous, ...rest } = action();
+                  updateAction(value === "detached" ? { ...rest, launch: "detached" } : rest);
+                  props.onStatusChange?.("Changing the launch mode needs a new approval.");
+                }}
+              />
+            </label>
             <div class="settings-toolbar-approval-notice">
               <ProductIcon icon="shield" />
               <div>

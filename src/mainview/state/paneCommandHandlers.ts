@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import type { ViewMode } from "./settingsStore";
 import type { SortBy } from "./fileListStore";
 import type { ListerItemSeparation } from "../utils/listerPresentationHelpers";
+import type { TransferConflictChoice } from "../utils/transferDialogHelpers";
 
 /**
  * File-operation and selection actions the currently-registered file list
@@ -51,10 +52,30 @@ export interface PaneFileCommands {
   selectedPaths: () => string[];
   /** The other pane's folder when split, otherwise the focused pane's folder. */
   transferDestination: () => string | null;
-  transferTo: (kind: "copy" | "cut", sourcePaths: string[], destination: string) => Promise<void>;
+  /** `conflictChoice` presets how existing names are handled; "ask" (default) asks. */
+  transferTo: (
+    kind: "copy" | "cut",
+    sourcePaths: string[],
+    destination: string,
+    conflictChoice?: TransferConflictChoice,
+  ) => Promise<void>;
   swapPanes: () => void;
   mirrorToOtherPane: () => void;
   focusOtherPane: () => void;
+  /** Focuses a pane's list; the secondary pane only while split. */
+  focusPane: (pane: "primary" | "secondary") => void;
+  /** Each pane's folder; the secondary pane's only while split. */
+  paneDirectory: (pane: "primary" | "secondary") => string | null;
+  /**
+   * Pane Action Bar transfers (Alpha UX R22): `forward` is left (top) to
+   * right (bottom) whatever pane has focus; no dialog, the usual conflict
+   * handling and undo.
+   */
+  transferBetweenPanes: (kind: "copy" | "cut", direction: "forward" | "back", names?: string[]) => void;
+  /** Selects these names in each pane, replacing both selections. */
+  selectNamesInPanes: (left: string[], right: string[]) => void;
+  /** Selects every name both panes show, in both panes. */
+  selectSameNames: () => void;
 }
 
 const [handlers, setHandlers] = createSignal<PaneFileCommands | null>(null);

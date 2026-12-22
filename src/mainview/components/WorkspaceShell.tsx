@@ -4,6 +4,7 @@ import {
   Show,
   createEffect,
   createSignal,
+  on,
   onMount,
   onCleanup,
 } from "solid-js";
@@ -13,6 +14,7 @@ import { MainToolbar } from "./MainToolbar";
 import { WorkspaceDisplayToolbar } from "./WorkspaceDisplayToolbar";
 import { ProductIcon } from "./ProductIcon";
 import { CommandPalette } from "./CommandPalette";
+import { QuickPick } from "./QuickPick";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
 import { AboutDialog } from "./AboutDialog";
 import { UserManualDialog } from "./UserManualDialog";
@@ -31,13 +33,10 @@ import { panelStore } from "../state/panelStore";
 import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
-import { directoryTabsStore } from "../state/directoryTabsStore";
-import { paneStore } from "../state/paneStore";
-import { explorerStore, fileListNavigation } from "../state/explorerStore";
-import { typeAheadState } from "../state/typeAheadState";
 import { registerDefaultCommands } from "../state/registerDefaultCommands";
-import { commandRegistry } from "../state/commandRegistry";
-import { activityHistoryStore } from "../state/activityHistoryStore";
+import { keybindingService } from "../state/keybindingService";
+import { functionKeyBarVisible } from "../utils/keybindings/keyboardSettings";
+import { FunctionKeyBar } from "./FunctionKeyBar";
 import { appearanceStore } from "../state/appearanceStore";
 import { extensionStore } from "../state/extensionStore";
 import { iconThemeStore } from "../state/iconThemeStore";
@@ -46,12 +45,10 @@ import { packagedLuaStore } from "../state/packagedLuaStore";
 import { toastStore } from "../state/toastStore";
 import { windowPlatformStore } from "../state/windowPlatformStore";
 import { workspaceStore } from "../state/workspaceStore";
-import {
-  buildHotkeyFromKey,
-  consumeReservedHotkeyMigrationWarning,
-} from "../utils/explorerFavoritesHelpers";
+import { consumeReservedHotkeyMigrationWarning } from "../utils/explorerFavoritesHelpers";
 import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
 import { isTauriRuntime } from "../utils/tauri";
+import { detectDeveloperTools } from "../utils/developerTools";
 import { fitSideDockWidths } from "../state/panelStoreHelpers";
 import type {
   ModuleDock,
@@ -85,12 +82,6 @@ function renderEmptyDock(message: string): JSX.Element {
       <div class="panel-placeholder-text">{message}</div>
     </div>
   );
-}
-
-function panelIdFromHeaderToggle(panel: "left" | "right" | "bottom") {
-  if (panel === "left") return "left-sidebar";
-  if (panel === "right") return "right-sidebar";
-  return "bottom";
 }
 
 export function WorkspaceShell(): JSX.Element {
@@ -217,266 +208,17 @@ export function WorkspaceShell(): JSX.Element {
     onCleanup(installFolderSizeAutomation());
   });
 
-  // -------------------------------------------------------------------------
-  // Global tab keyboard shortcuts — active regardless of which element has focus
-  // -------------------------------------------------------------------------
-  onMount(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Hover type-ahead find (see typeAheadState.ts): buffers printable
-      // characters typed while the mouse hovers a file lister pane, and
-      // resets the buffer on Escape or any of the panes' existing
-      // navigation/action shortcuts firing (so a shortcut never partially
-      // "consumes" a character as part of the type-ahead search).
-      const target = e.target as HTMLElement | null;
-      const isTypingTarget =
-        !!target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable);
+  // VS Code approvals are per profile, so detection re-runs on profile switches.
+  createEffect(
+    on(
+      () => workspaceStore.getActiveProfileName(),
+      () => void detectDeveloperTools(),
+    ),
+  );
 
-      const isNavShortcutKey =
-        e.key === "Escape" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowUp" ||
-        e.key === "Home" ||
-        e.key === "End" ||
-        e.key === "Enter" ||
-        e.key === "Delete" ||
-        e.key === "F2" ||
-        e.key === "Tab";
-
-      if (!isTypingTarget && isNavShortcutKey) {
-        typeAheadState.reset();
-      } else if (
-        !isTypingTarget &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        e.key.length === 1 &&
-        typeAheadState.state.hoveredPane
-      ) {
-        typeAheadState.append(e.key);
-      }
-
-      // Directory Hotlist (§18): Ctrl+Alt+<key> jumps to an assigned favorite.
-      // Ctrl+Alt+B is reserved for toggling the Secondary Side Bar.
-      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
-        const hotkey = buildHotkeyFromKey(e.key);
-        if (hotkey) {
-          const favorite = workspaceStore.state.favorites.find(
-            (f) => f.hotkey === hotkey,
-          );
-          if (favorite) {
-            e.preventDefault();
-            if (
-              paneStore.state.orientation !== "single" &&
-              paneStore.state.focusedPane === "secondary"
-            ) {
-              const tabs = paneStore.getSecondaryTabs();
-              const newTab = tabs.openTab(favorite.path, {
-                explorerSourceId: "favorites",
-              });
-              tabs.activateTab(newTab.id);
-              paneStore.navigateSecondary(favorite.path);
-            } else {
-              const newTab = directoryTabsStore.openTab(favorite.path, {
-                explorerSourceId: "favorites",
-              });
-              directoryTabsStore.activateTab(newTab.id);
-              fileListNavigation.navigate(favorite.path);
-            }
-            return;
-          }
-        }
-      }
-
-      if (!e.ctrlKey && !e.metaKey) return;
-
-      // Any Ctrl/Cmd-combo shortcut (copy/cut/paste/close-tab/etc.) also
-      // cancels an in-progress type-ahead search.
-      typeAheadState.reset();
-
-      const key = e.key.toLowerCase();
-
-      // Ctrl+L: edit the focused pane's path from anywhere in the window.
-      // Inside the file lister the pane's own handler owns it; text fields
-      // (including the terminal, where Ctrl+L clears the screen) and open
-      // dialogs keep the key.
-      if (
-        key === "l" &&
-        !e.shiftKey &&
-        !e.altKey &&
-        !isTypingTarget &&
-        !target?.closest(".file-list-container, [role='dialog'], [aria-modal='true']")
-      ) {
-        if (commandRegistry.execute("go.toPath")) e.preventDefault();
-        return;
-      }
-
-      if (e.ctrlKey && e.altKey && !e.shiftKey && key === "b") {
-        e.preventDefault();
-        commandRegistry.execute("view.toggleRightPanel");
-        return;
-      }
-
-      if (key === "," && !e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        commandRegistry.execute("view.openSettings");
-        return;
-      }
-
-      if (e.code === "Backquote" && !e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        commandRegistry.execute("view.toggleTerminal");
-        return;
-      }
-
-      if (key === "o" && e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        commandRegistry.execute("view.focusOtherPane");
-        return;
-      }
-
-      if (key === "z") {
-        // Ctrl+Z / Ctrl+Shift+Z: undo/redo the most recent reversible file
-        // operation (MVP2 Phase 4, §3) — a single global stack shared by
-        // all panes' file operations.
-        e.preventDefault();
-        if (e.shiftKey) {
-          void activityHistoryStore.redo();
-        } else {
-          void activityHistoryStore.undo();
-        }
-        return;
-      }
-
-      if (key === "y" && !e.shiftKey) {
-        // Ctrl+Y: common alternate redo shortcut (Windows convention).
-        e.preventDefault();
-        void activityHistoryStore.redo();
-        return;
-      }
-
-      if (key === "w") {
-        // Ctrl+W: Close the active tab of the focused pane. Same reasoning as
-        // Ctrl+T below — tab shortcuts follow focus, not the primary pane.
-        if (
-          paneStore.state.orientation !== "single" &&
-          paneStore.state.focusedPane === "secondary"
-        ) {
-          const secondaryTabs = paneStore.getSecondaryTabs();
-          const secondaryTabId = secondaryTabs.state.activeTabId;
-          if (!secondaryTabId) return;
-          e.preventDefault();
-          paneStore.closeTab("secondary", secondaryTabId);
-          return;
-        }
-
-        const tabId = directoryTabsStore.state.activeTabId;
-        if (!tabId) return;
-        e.preventDefault();
-        paneStore.closeTab("primary", tabId);
-        return;
-      }
-
-      if (key === "t" && e.shiftKey) {
-        e.preventDefault();
-        const pane =
-          paneStore.state.orientation !== "single" &&
-          paneStore.state.focusedPane === "secondary"
-            ? "secondary"
-            : "primary";
-        paneStore.reopenClosedTab(pane);
-        return;
-      }
-
-      if (key === "n") {
-        // Ctrl+N / Ctrl+Shift+N: New File / New Folder in the active pane.
-        // Dispatched through the registry so the palette and the File menu,
-        // which already advertise these shortcuts, stay the single source of
-        // truth — and so each command's `when` guard is respected. Ctrl+N used
-        // to be swallowed by the new-tab shortcut below, which meant the
-        // advertised binding silently did something else entirely.
-        e.preventDefault();
-        commandRegistry.execute(e.shiftKey ? "file.newFolder" : "file.newFile");
-        return;
-      }
-
-      if (key === "h" && !e.shiftKey) {
-        e.preventDefault();
-        commandRegistry.execute("view.fileLister.toggleHiddenItems");
-        return;
-      }
-
-      if (key === "t") {
-        // Ctrl+T: Open a new tab (duplicate of the current directory) in the
-        // pane that currently has focus. Routing through `focusedPane` is what
-        // stops a Ctrl+T pressed inside the split pane from silently adding a
-        // tab to the primary pane's strip instead.
-        if (
-          paneStore.state.orientation !== "single" &&
-          paneStore.state.focusedPane === "secondary"
-        ) {
-          const secondaryTabs = paneStore.getSecondaryTabs();
-          const path =
-            paneStore.state.secondaryPath ??
-            secondaryTabs.state.tabs.find(
-              (t) => t.id === secondaryTabs.state.activeTabId,
-            )?.path;
-          if (!path) return;
-          e.preventDefault();
-          const newTab = secondaryTabs.openTab(path);
-          secondaryTabs.activateTab(newTab.id);
-          return;
-        }
-
-        const path =
-          explorerStore.state.selectedPath ??
-          directoryTabsStore.state.tabs.find(
-            (t) => t.id === directoryTabsStore.state.activeTabId,
-          )?.path;
-        if (!path) return;
-        e.preventDefault();
-        const newTab = directoryTabsStore.openTab(path);
-        directoryTabsStore.activateTab(newTab.id);
-        fileListNavigation.navigate(path);
-        return;
-      }
-
-      if (e.key === "Tab") {
-        const secondaryFocused =
-          paneStore.state.orientation !== "single" &&
-          paneStore.state.focusedPane === "secondary";
-        const store = secondaryFocused
-          ? paneStore.getSecondaryTabs()
-          : directoryTabsStore;
-        const tabs = store.state.tabs;
-        if (tabs.length <= 1) return;
-        e.preventDefault();
-        const currentIdx = tabs.findIndex(
-          (t) => t.id === store.state.activeTabId,
-        );
-        const nextIdx = e.shiftKey
-          ? currentIdx <= 0
-            ? tabs.length - 1
-            : currentIdx - 1
-          : currentIdx >= tabs.length - 1
-            ? 0
-            : currentIdx + 1;
-        const nextTab = tabs[nextIdx];
-        if (nextTab) {
-          // Matches a tab click: the secondary pane follows its active tab.
-          store.activateTab(nextTab.id);
-          if (!secondaryFocused) fileListNavigation.navigate(nextTab.path);
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleGlobalKeyDown, true);
-    onCleanup(() =>
-      window.removeEventListener("keydown", handleGlobalKeyDown, true),
-    );
-  });
+  // Keyboard shortcuts (ADR-030): one service dispatches every binding by
+  // context, including the Directory Hotlist and type-ahead.
+  onMount(() => onCleanup(keybindingService.install()));
 
   const left = () => panelStore.state.panels["left-sidebar"];
   const center = () => panelStore.state.panels.center;
@@ -626,6 +368,9 @@ export function WorkspaceShell(): JSX.Element {
   const closedDockSize = (isClosed: boolean, openSize: number) =>
     isClosed ? (dragState.isActive() ? 10 : 0) : openSize;
 
+  const functionKeyBarShown = () =>
+    functionKeyBarVisible(settingsStore.state.functionKeyBar, settingsStore.state.keymap);
+
   const style = () => ({
     "--left-width": `${closedDockSize(leftClosed(), fittedSideDocks().left)}px`,
     "--right-width": `${closedDockSize(rightClosed(), fittedSideDocks().right)}px`,
@@ -635,19 +380,17 @@ export function WorkspaceShell(): JSX.Element {
       settingsStore.state.mainToolbarPlacement === "separate"
       ? "32px"
       : "0px",
+    "--fkey-bar-height": functionKeyBarShown() ? "24px" : "0px",
   });
 
   return (
-    <main class="workspace-shell" style={style()}>
+    <main class="workspace-shell" style={style()} data-keymap={settingsStore.state.keymap}>
       <Header
         compactToolbar={
           settingsStore.state.mainToolbarPlacement === "titlebar" &&
           settingsStore.state.mainToolbarConfig.enabled ? (
             <MainToolbar compact />
           ) : undefined
-        }
-        onPanelToggle={(panel) =>
-          panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))
         }
       />
       <Show
@@ -825,6 +568,12 @@ export function WorkspaceShell(): JSX.Element {
         </Show>
       </div>
 
+      <div class="grid-fkeys">
+        <Show when={functionKeyBarShown()}>
+          <FunctionKeyBar />
+        </Show>
+      </div>
+
       <div class="grid-status">
         <StatusBar />
       </div>
@@ -885,6 +634,7 @@ export function WorkspaceShell(): JSX.Element {
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />
+      <QuickPick />
       <UserManualDialog />
       <KeyboardShortcutsDialog />
       <AboutDialog />

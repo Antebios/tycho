@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
   untrack,
@@ -85,6 +86,11 @@ import {
 import { activityHistoryStore } from "../../state/activityHistoryStore";
 import { toastStore } from "../../state/toastStore";
 import { paneCommandHandlers } from "../../state/paneCommandHandlers";
+import { keybindingService } from "../../state/keybindingService";
+import { paneKeyActions } from "../../state/paneKeyActions";
+import { folderComparisonStore } from "../../state/folderComparisonStore";
+import { PaneActionBar } from "../PaneActionBar";
+import { CompareSummary } from "../CompareSummary";
 import { panelStore } from "../../state/panelStore";
 import {
   getVisibleDirectoryWatchPaths,
@@ -192,6 +198,7 @@ import type {
   ConflictPolicy,
   OpenWithOptions,
 } from "../../../types/tauri.types";
+import type { TransferConflictChoice } from "../../utils/transferDialogHelpers";
 import "./FileListView.css";
 
 
@@ -838,6 +845,7 @@ export function FileListView(): JSX.Element {
     scrollRowIntoView: (path) => scrollTreeRowIntoView(path),
     announce: setTreeAnnouncement,
     isolateEvents: false,
+    cursorOnly: () => keybindingService.preset().cursorModel === "mark",
   });
 
   const loadDirectoryEntries = (
@@ -2208,14 +2216,6 @@ export function FileListView(): JSX.Element {
     openRowInNewTab(path);
   };
 
-  const getSelectedEntry = () => {
-    const current = fileListStore.selectedIndex;
-    const entries = filteredAndSortedEntries();
-    if (current === null || !entries[current]) {
-      return null;
-    }
-    return entries[current];
-  };
 
   const renameEntry = (entry: FileEntry) => {
     openRenameDialog(entry);
@@ -2312,6 +2312,12 @@ export function FileListView(): JSX.Element {
     sourcePaths: string[],
     targetDirectory: string,
     targetPane: "primary" | "secondary" = "primary",
+    options: {
+      /** Skips the conflict dialog with a chosen policy. */
+      conflictPolicy?: ConflictPolicy;
+      /** Lists a destination no pane shows, so its conflicts can be asked about too. */
+      askForUndisplayedTarget?: boolean;
+    } = {},
   ) => {
     if (sourcePaths.length === 0) return;
 
@@ -2336,17 +2342,31 @@ export function FileListView(): JSX.Element {
     // Use whichever pane owns the destination when its displayed directory
     // is the target. Folder-row targets retain the backend's safe auto-rename
     // fallback because their children are not necessarily loaded.
-    let conflictPolicy: ConflictPolicy | undefined;
+    let conflictPolicy: ConflictPolicy | undefined = options.conflictPolicy;
     const displayedTarget =
       targetPane === "primary"
         ? explorerStore.state.selectedPath
         : paneStore.state.secondaryPath;
-    if (normalizedTarget === normalize(displayedTarget ?? "")) {
+    let existingNames: Set<string> | null = null;
+    if (conflictPolicy) {
+      // A preset policy from Copy To / Move To needs no conflict check.
+    } else if (normalizedTarget === normalize(displayedTarget ?? "")) {
       const targetEntries =
         targetPane === "primary"
           ? fileListStore.entries
           : paneStore.getSecondaryController().state.entries;
-      const existingNames = new Set(targetEntries.map((e) => e.name));
+      existingNames = new Set(targetEntries.map((e) => e.name));
+    } else if (options.askForUndisplayedTarget) {
+      try {
+        const listing = await invoke<DirectoryListing>("list_directory", {
+          path: targetDirectory,
+        });
+        existingNames = new Set(listing.entries.map((entry) => entry.name));
+      } catch {
+        // Unlistable destinations keep the backend's safe auto-rename fallback.
+      }
+    }
+    if (existingNames) {
       const conflictNames = sourcePaths
         .map((sourcePath) => sourcePath.split(/[/\\]/).pop() ?? sourcePath)
         .filter((name) => existingNames.has(name));
@@ -2692,10 +2712,13 @@ export function FileListView(): JSX.Element {
    * Ctrl+A and friends act on the split pane when it has focus, rather than
    * silently mutating the primary pane behind the user's back.
    */
+  // Each pane registers its selection (Tree view highlights and the
+  // Commander cursor fallback included); before mount, read stores directly.
   const focusedPaneSelection = (): FileEntry[] =>
-    paneStore.state.focusedPane !== "secondary"
+    paneKeyActions.focused()?.selectedEntries() ??
+    (paneStore.state.focusedPane !== "secondary"
       ? getSelectedEntries()
-      : focusedSelectedEntries();
+      : focusedSelectedEntries());
 
   const focusedPaneDirectory = (): string | null =>
     paneStore.state.focusedPane === "secondary"
@@ -3035,6 +3058,7 @@ export function FileListView(): JSX.Element {
     kind: "copy" | "cut",
     sourcePaths: string[],
     destination: string,
+    conflictChoice: TransferConflictChoice = "ask",
   ) => {
     const normalize = (value: string | null) =>
       (value ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
@@ -3042,7 +3066,15 @@ export function FileListView(): JSX.Element {
       isSplitLayout() && normalize(destination) === normalize(paneStore.state.secondaryPath)
         ? "secondary"
         : "primary";
-    await transferIntoDirectory(kind, sourcePaths, destination, targetPane);
+    await transferIntoDirectory(
+      kind,
+      sourcePaths,
+      destination,
+      targetPane,
+      conflictChoice === "ask"
+        ? { askForUndisplayedTarget: true }
+        : { conflictPolicy: conflictChoice },
+    );
   };
 
   const swapPanes = () => {
@@ -3067,16 +3099,85 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  const focusOtherPane = () => {
-    if (!isSplitLayout()) return;
-    const other = focusedIsSecondary() ? "primary" : "secondary";
-    paneStore.setFocusedPane(other);
+  const focusPane = (pane: "primary" | "secondary") => {
+    if (pane === "secondary" && !isSplitLayout()) return;
+    paneStore.setFocusedPane(pane);
     const target =
-      other === "secondary"
+      pane === "secondary"
         ? containerRef?.querySelector<HTMLElement>('[data-pane="secondary"]')
         : containerRef;
     target?.focus();
   };
+
+  const focusOtherPane = () => {
+    if (!isSplitLayout()) return;
+    focusPane(focusedIsSecondary() ? "primary" : "secondary");
+  };
+
+  const paneDirectory = (pane: "primary" | "secondary"): string | null =>
+    pane === "primary" ? currentDirectory() : isSplitLayout() ? paneStore.state.secondaryPath : null;
+
+  const transferBetweenPanes = (
+    kind: "copy" | "cut",
+    direction: "forward" | "back",
+    names?: string[],
+  ) => {
+    if (!isSplitLayout()) return;
+    const source = direction === "forward" ? "primary" : "secondary";
+    const target = direction === "forward" ? "secondary" : "primary";
+    const sourceFolder = paneDirectory(source);
+    const destination = paneDirectory(target);
+    if (!sourceFolder || !destination) return;
+    const separator = sourceFolder.includes("\\") ? "\\" : "/";
+    const paths = names
+      ? names.map((name) => `${sourceFolder.replace(/[\\/]+$/, "")}${separator}${name}`)
+      : (paneKeyActions.forPane(source)?.selectedEntries() ?? []).map((entry) => entry.path);
+    if (paths.length > 0) void transferIntoDirectory(kind, paths, destination, target);
+  };
+
+  const selectNamesInPanes = (left: string[], right: string[]) => {
+    const indicesOf = (entries: FileEntry[], names: string[]) => {
+      const wanted = new Set(names);
+      return entries.flatMap((entry, index) => (wanted.has(entry.name) ? [index] : []));
+    };
+    fileListActions.selectEntries(indicesOf(filteredAndSortedEntries(), left));
+    if (isSplitLayout()) {
+      const secondary = paneStore.getSecondaryController();
+      secondary.actions.selectEntries(indicesOf(secondary.filteredAndSortedEntries(), right));
+    }
+  };
+
+  const selectSameNames = () => {
+    if (!isSplitLayout()) return;
+    const right = new Set(
+      paneStore.getSecondaryController().filteredAndSortedEntries().map((entry) => entry.name),
+    );
+    const common = filteredAndSortedEntries()
+      .map((entry) => entry.name)
+      .filter((name) => right.has(name));
+    selectNamesInPanes(common, common);
+  };
+
+  // Compare Folders results describe two folders; they clear as soon as
+  // either pane shows another folder or the split closes.
+  createEffect(() =>
+    folderComparisonStore.keepIfCurrent(
+      currentDirectory(),
+      isSplitLayout() ? paneStore.state.secondaryPath : null,
+    ),
+  );
+  // A reload of either folder (Copy newer, another file operation, or an
+  // external change) re-runs the comparison, so marks never describe old files.
+  createEffect(
+    on(
+      () => [
+        fileListStore.entries,
+        isSplitLayout() ? paneStore.getSecondaryController().state.entries : null,
+      ],
+      () => folderComparisonStore.listingsChanged(),
+      { defer: true },
+    ),
+  );
 
   const calculateFolderSizesCommand = () => {
     const selected = focusedPaneSelection().filter((entry) => entry.isDirectory);
@@ -3127,6 +3228,11 @@ export function FileListView(): JSX.Element {
       swapPanes,
       mirrorToOtherPane,
       focusOtherPane,
+      focusPane,
+      paneDirectory,
+      transferBetweenPanes,
+      selectNamesInPanes,
+      selectSameNames,
     };
     paneCommandHandlers.register(commands);
     onCleanup(() => paneCommandHandlers.unregister(commands));
@@ -3141,56 +3247,23 @@ export function FileListView(): JSX.Element {
     window.removeEventListener("contextmenu", dismissContextMenus, true);
   });
 
-  const clipboardFeedback = (verb: "Copied" | "Cut", entries: FileEntry[]) =>
-    entries.length === 1 ? `${verb} ${entries[0].name}` : `${verb} ${entries.length} items`;
-
-  const queueClipboard = (kind: "copy" | "cut", entries: FileEntry[]) => {
-    setClipboardOperation({ kind, sourcePaths: entries.map((entry) => entry.path) });
-    setTimedOperationFeedback({
-      kind: "info",
-      message: clipboardFeedback(kind === "copy" ? "Copied" : "Cut", entries),
-    });
-    dismissContextMenus();
-  };
-
-  const handleContainerKeyDown = createPaneKeyHandler({
+  const paneKeys = createPaneKeyHandler({
     isolateEvents: false,
     // Keep keyboard routing inside the modal while an operation dialog is open.
     isModalOpen: () => Boolean(operationDialog()),
-    focusOrEnterPathEdit: () => pathEditor.focusOrEnter(),
     openCurrentFolderList: () => breadcrumbTrail?.openCurrentFolderList(),
-    treeKeys: [treeKeyboard.handleCursorKey, treeKeyboard.handleArrowKey],
+    tree: treeKeyboard,
     entries: () => filteredAndSortedEntries(),
     selectedIndex: () => fileListStore.selectedIndex,
     selection: fileListActions,
     getSelectedEntries,
-    copy: (entries) => queueClipboard("copy", entries),
-    cut: (entries) => queueClipboard("cut", entries),
-    currentPath: () => currentPath(),
-    canPaste: () => canPaste(),
-    paste: (directory) => void pasteIntoDirectory(directory, "primary"),
-    rename: () => {
-      // Rename is a single-item action — no-op when multiple rows are selected.
-      if (fileListStore.selectedIndices.length > 1) return false;
-      const selected = getSelectedEntry();
-      if (!selected) return false;
-      renameEntry(selected);
-      return true;
-    },
-    remove: (permanent) => {
-      const selected = getSelectedEntries();
-      if (selected.length === 0) return false;
-      if (permanent) deleteEntriesPermanently(selected);
-      else deleteEntries(selected);
-      return true;
-    },
     openEntry: (entry) => handleRowDblClick(entry),
-    goUp: () => navigation.goUp(),
-    goBack: () => navigation.goBack(),
-    goForward: () => navigation.goForward(),
     pageStep: () => measurePageStep(primaryPaneElement()),
     scrollRowIntoView,
+    cursorModel: () => keybindingService.preset().cursorModel,
   });
+  const handleContainerKeyDown = paneKeys.onKeyDown;
+  onMount(() => onCleanup(paneKeyActions.register("primary", paneKeys.actions)));
 
   // Hover type-ahead find: react to new characters buffered while this
   // pane is the hovered one (see typeAheadState.ts), select the first
@@ -3856,6 +3929,9 @@ export function FileListView(): JSX.Element {
     });
   });
 
+  /** Alpha UX R22: the bar replaces the splitter and stays the resize handle. */
+  const paneActionBarShown = () => settingsStore.state.paneActionBarConfig.enabled;
+
   const handleSplitterMouseDown = (event: MouseEvent) => {
     if (!splitZoneRef) return;
     event.preventDefault();
@@ -4086,14 +4162,17 @@ export function FileListView(): JSX.Element {
           vertical: paneStore.state.orientation === "vertical",
           horizontal: paneStore.state.orientation === "horizontal",
         }}
+        data-hide-identical={
+          folderComparisonStore.hideIdentical() && folderComparisonStore.result() ? "true" : undefined
+        }
         style={
           paneStore.state.orientation === "vertical"
             ? {
-                "grid-template-columns": `minmax(0, ${paneStore.state.splitRatio}fr) 6px minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
+                "grid-template-columns": `minmax(0, ${paneStore.state.splitRatio}fr) ${paneActionBarShown() ? "34px" : "6px"} minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
               }
             : paneStore.state.orientation === "horizontal"
               ? {
-                  "grid-template-rows": `minmax(0, ${paneStore.state.splitRatio}fr) 6px minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
+                  "grid-template-rows": `minmax(0, ${paneStore.state.splitRatio}fr) ${paneActionBarShown() ? "32px" : "6px"} minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
                 }
               : undefined
         }
@@ -5070,6 +5149,7 @@ export function FileListView(): JSX.Element {
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
                                   data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
@@ -5221,6 +5301,7 @@ export function FileListView(): JSX.Element {
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
                                   data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
@@ -5387,6 +5468,7 @@ export function FileListView(): JSX.Element {
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
                                   data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
@@ -5576,6 +5658,7 @@ export function FileListView(): JSX.Element {
                             data-row-path={row.entry.path}
                             data-tree-depth={row.depth}
                             data-file-entry
+                            data-compare={folderComparisonStore.statusFor("primary", row.entry.path, row.entry.name)}
                             data-file-path={row.entry.path}
                             data-file-directory={row.entry.isDirectory}
                             aria-level={row.depth + 1}
@@ -5807,6 +5890,7 @@ export function FileListView(): JSX.Element {
                                   <tr
                                     data-row-index={index()}
                                     data-file-entry
+                                    data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
                                     data-file-path={entry.path}
                                     data-file-directory={entry.isDirectory}
                                     aria-selected={isRowSelected(index())}
@@ -5886,14 +5970,34 @@ export function FileListView(): JSX.Element {
         </section>
 
         <Show when={paneStore.state.orientation !== "single"}>
-          <div
-            class="splitter"
-            classList={{
-              vertical: paneStore.state.orientation === "vertical",
-              horizontal: paneStore.state.orientation === "horizontal",
-            }}
-            onMouseDown={handleSplitterMouseDown}
-          />
+          <Show
+            when={paneActionBarShown()}
+            fallback={
+              <div
+                class="splitter"
+                classList={{
+                  vertical: paneStore.state.orientation === "vertical",
+                  horizontal: paneStore.state.orientation === "horizontal",
+                }}
+                onMouseDown={handleSplitterMouseDown}
+              />
+            }
+          >
+            <PaneActionBar
+              orientation={paneStore.state.orientation === "horizontal" ? "horizontal" : "vertical"}
+              onResizeStart={handleSplitterMouseDown}
+            />
+          </Show>
+          <Show when={folderComparisonStore.summaryOpen()}>
+            <CompareSummary
+              orientation={paneStore.state.orientation === "horizontal" ? "horizontal" : "vertical"}
+              anchor={() =>
+                splitZoneRef?.querySelector<HTMLElement>('[data-command="panes.compareFolders"]') ??
+                splitZoneRef?.querySelector<HTMLElement>('[data-pane="secondary"]') ??
+                undefined
+              }
+            />
+          </Show>
           <SplitPaneView
             onQueueClipboard={queueClipboardEntries}
             onPaste={(targetDirectory) =>

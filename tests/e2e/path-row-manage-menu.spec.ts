@@ -47,6 +47,12 @@ async function installMockTauri(page: Page) {
           ],
         };
       }
+      // A test can set `__personalLuaStatus` to simulate a pending approval.
+      const luaStatus = (window as any).__personalLuaStatus;
+      if (luaStatus && (cmd === "get_personal_lua_status" || cmd === "refresh_personal_lua_health")) {
+        return luaStatus;
+      }
+      if (luaStatus && cmd === "list_personal_lua_commands") return [];
       throw new Error(`Unsupported invoke command: ${cmd}`);
     };
 
@@ -279,7 +285,7 @@ test.describe("path row", () => {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await page
       .locator('.dropdown-menu[aria-label="Edit menu"]')
-      .getByRole("menuitem", { name: "Copy Path", exact: true })
+      .getByRole("menuitem", { name: /^Copy Path/ })
       .click();
     await expect.poll(() => copiedText(page)).toBe("/work/project");
     await expect(page.getByLabel("Notifications")).toContainText(
@@ -313,6 +319,7 @@ test.describe("Manage menu", () => {
     );
     await expect(gear).toHaveAttribute("aria-haspopup", "menu");
     await expect(gear).toHaveAttribute("aria-expanded", "false");
+    await expect(gear.locator(".activity-btn-attention")).toHaveCount(0);
 
     await gear.click();
     await expect(gear).toHaveAttribute("aria-expanded", "true");
@@ -322,7 +329,7 @@ test.describe("Manage menu", () => {
       /Settings\s*Ctrl\+,/,
       "Keyboard Shortcuts",
       "Extensions",
-      "Themes…",
+      /^Themes/,
       "Layout…",
       "Manage Profiles…",
     ]);
@@ -336,6 +343,91 @@ test.describe("Manage menu", () => {
         .locator(".settings-dialog-categories")
         .getByRole("button", { name: "Extensions" }),
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  test("the gear shows a dot that the Manage menu explains", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).__personalLuaStatus = {
+        enabled: true,
+        loaded: false,
+        commandCount: 0,
+        requestedCapabilities: ["processRun"],
+        approvedCapabilities: [],
+        approvalRequired: true,
+      };
+    });
+    await page.reload();
+    const gear = page
+      .getByRole("navigation", { name: "Activity" })
+      .getByRole("button", { name: "Manage", exact: true });
+    await expect(gear.locator(".activity-btn-attention")).toBeVisible();
+    await expect(gear).toHaveAttribute("aria-description", /waiting for capability approval/);
+
+    await gear.click();
+    const extensions = page
+      .getByRole("menu", { name: "Manage" })
+      .getByRole("menuitem", { name: /^Extensions/ });
+    await expect(extensions).toContainText(
+      "Your personal Lua script is waiting for capability approval.",
+    );
+  });
+
+  test("Themes opens a submenu with the arrow keys", async ({ page }) => {
+    const gear = page.getByRole("button", { name: "Manage", exact: true });
+    await gear.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "Manage" });
+    const themes = menu.getByRole("menuitem", { name: /^Themes/ });
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(themes).toBeFocused();
+
+    await page.keyboard.press("ArrowRight");
+    const submenu = menu.getByRole("menu", { name: "Themes" });
+    await expect(submenu.getByRole("menuitem")).toHaveText([
+      "Color Theme…",
+      "File Icon Theme…",
+      "Product Icon Theme…",
+    ]);
+    await expect(submenu.getByRole("menuitem", { name: "Color Theme…" })).toBeFocused();
+    await expect(themes).toHaveAttribute("aria-expanded", "true");
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(submenu).toHaveCount(0);
+    await expect(themes).toBeFocused();
+  });
+
+  test("Color Theme… previews with the arrow keys, reverts on Escape, and applies on Enter", async ({
+    page,
+  }) => {
+    const root = page.locator("html");
+    const originalSource = await root.getAttribute("data-theme-source");
+    const openPicker = async () => {
+      await page.getByRole("button", { name: "Manage", exact: true }).click();
+      const menu = page.getByRole("menu", { name: "Manage" });
+      await menu.getByRole("menuitem", { name: /^Themes/ }).click();
+      await menu.getByRole("menu", { name: "Themes" }).getByRole("menuitem", { name: "Color Theme…" }).click();
+      return page.getByRole("dialog", { name: "Select Color Theme" });
+    };
+
+    let picker = await openPicker();
+    await expect(picker.getByRole("combobox", { name: "Select Color Theme" })).toBeFocused();
+    await expect(picker.getByRole("option", { name: /Tycho Light/ })).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(root).toHaveAttribute("data-theme-source", "tycho");
+    const previewed = await root.getAttribute("data-theme-id");
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(root).toHaveAttribute("data-theme-source", originalSource ?? "");
+    expect(previewed).not.toBeNull();
+
+    picker = await openPicker();
+    await page.keyboard.type("tycho light");
+    await page.keyboard.press("Enter");
+    await expect(picker).toBeHidden();
+    await expect(root).toHaveAttribute("data-theme-id", "tycho-light");
+    await expect(root).toHaveAttribute("data-theme-source", "tycho");
   });
 
   test("Layout opens from Manage and the View menu", async ({ page }) => {

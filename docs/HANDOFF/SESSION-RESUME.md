@@ -1,6 +1,6 @@
 # Tycho Session Resume Guide
 
-> **Current as of November 5, 2026.** This document is the concise handoff for
+> **Current as of December 21, 2026.** This document is the concise handoff for
 > the next implementation session. [../STATUS.md](../STATUS.md) remains the
 > authoritative dated delivery record.
 
@@ -20,26 +20,32 @@
   Their group plans are retired (see [HISTORY](../HISTORY.md)); the lasting
   contracts live in ADR-029, the ADR-023 R7 and ADR-027 Detached Launch
   amendments, [ARCHITECTURE](../ARCHITECTURE.md), and the
-  [User Manual](../USER-MANUAL.md). On November 5 the owner decided the P2
-  items:
-  - R20 ([Pane Controller](../PLANS/PANE-CONTROLLER.md)) is implemented and
-    passed the owner's Linux and Windows passes on November 6.
-  - R17 and R19
-    ([Folder Sizes, Dates, and Activity Groups](../PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md))
-    are implemented. R17 passed on Linux and Windows on November 6, including
-    the folder-size modes and Details/Preview following the secondary pane.
-    R19 passed
-    (§E), as did its narrow Search layout, Dock tab labels, and More
-    dropdown follow-ups. Windows acceptance is complete for R20, R17, and R19.
-  - R22 ([Pane Action Bar](../PLANS/PANE-ACTION-BAR.md)) has its ADR-027
-    amendment recorded; implementation is next.
-  - R15 ([Keybinding Service](../PLANS/KEYBINDING-SERVICE.md)) waits on
-    ADR-030, which is proposed.
-  - R16 and R18 are deferred.
-  The review's Phase F is complete; the owner may retire it. Everything
-  waiting on the owner (the ADR-030 decision, the Linux and Windows manual
-  passes, and the Edge baselines) is listed step by step in
-  [Pending Owner Review](../MANUAL-TESTING.md#pending-owner-review-november-5-2026).
+  [User Manual](../USER-MANUAL.md).
+  - **P2 decisions (November 5):** R20, R17, and R19 were implemented and
+    accepted on Linux and Windows November 6. Their plans were retired
+    November 26 (see [HISTORY](../HISTORY.md)). R16 and R18 are deferred.
+  - **Delivery (owner, November 26):** the
+    [Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md) is the delivery tracker.
+    It marks every recommendation and render-parity item Done, In progress,
+    To do, or Deferred. It stays open until everything is delivered,
+    including R16 and R18. The owner confirmed Windows and Linux acceptance
+    on December 21 for:
+    1. the review's
+       [Render Parity](../PLANS/ALPHA-UX-REVIEW.md#render-parity) items
+       (G1–G8, plus the R21 gear dot and theme pickers), including
+       [G2 with terminal focus](../MANUAL-TESTING.md#alpha-ux-render-parity);
+    2. R15 [Keybinding Service](../PLANS/KEYBINDING-SERVICE.md)
+       ([ADR-030](../DECISIONS.md#adr-030-one-keybinding-service-dispatches-commands-by-context)).
+       See the [checks](../MANUAL-TESTING.md#alpha-ux-r15-keybinding-service). The
+       owner delegated the keymap tables, which were adopted for review
+       before commit;
+    3. R22 [Pane Action Bar](../PLANS/PANE-ACTION-BAR.md), including
+       [Exit comparison](../MANUAL-TESTING.md#alpha-ux-r22-pane-action-bar).
+       Its
+       [Implementation Notes](../PLANS/PANE-ACTION-BAR.md#implementation-notes)
+       list the choices made while building it.
+  - `Ctrl+B`, `Ctrl+J`, and `F5` were shown but never dispatched; R15
+    fixed them November 26.
 - **Linux regression closed (October 28–30, Omarchy/Hyprland):** the automated
   harness and all nine manual checks passed, and six Linux findings were fixed
   with tests. The results are in [STATUS](../STATUS.md). The
@@ -134,8 +140,15 @@ These predate the current work; do not treat them as regressions:
 - the `packagedLuaStore` and `personalLuaStore` suites failing at Solid
   `createStore` import (the four stale `settingsStoreHelpers` `help`
   expectations were fixed October 13);
+- on Node 25 and later, Node's built-in Web Storage hides happy-dom's
+  `localStorage` in Vitest unless workers run with `--no-webstorage`.
+  `vitest.config.ts` has passed that flag automatically since November 26,
+  2026. Before then, a Go to Anything storage test failed on Node 26;
 - the `lua_host_protocol` process-run test and an unused import in
   `tests/lua_host_supervisor.rs`;
+- on Linux, strict Clippy (`-D warnings`) flags a `needless_return` in
+  `src-tauri/src/window_platform.rs`. It is on a Linux-only branch, added
+  October 16; Windows Clippy runs never compile that branch;
 - an occasional `metadata-panel-columns` folder-size timing flake in the full
   Edge suite;
 - Node-type diagnostics (`fs/promises`, `Buffer`) in untouched E2E specs
@@ -499,6 +512,16 @@ Read these before a non-trivial change:
   `tests/e2e/lister-sections.spec.ts-snapshots/*-edge-win32.png`.
 
 ## Next Work
+
+**Alpha UX delivery (December 21, 2026):** the
+[Render Parity](../PLANS/ALPHA-UX-REVIEW.md#render-parity) items, R15
+[Keybinding Service](../PLANS/KEYBINDING-SERVICE.md), and R22
+[Pane Action Bar](../PLANS/PANE-ACTION-BAR.md) passed the owner's
+[Windows and Linux checks](../MANUAL-TESTING.md#alpha-ux-november-26-pass).
+Only the deferred R16 and R18 keep the
+[Alpha UX Review](../PLANS/ALPHA-UX-REVIEW.md) tracker open. The
+[Edge baseline procedure](../MANUAL-TESTING.md#8-windows-edge-visual-baselines)
+remains separate from manual acceptance.
 
 **Selected Lua-first extension foundation (September 11):** ADR-026 now makes
 Lua 5.4 Tycho's native customization/plugin language, with the configurable

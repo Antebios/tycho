@@ -39,6 +39,8 @@ pub enum ProcessExecutionOutcome {
     Cancelled,
     Failed,
     TimedOut,
+    /// A detached launch started; Tycho does not wait for the tool.
+    Launched,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -51,6 +53,47 @@ pub struct ProcessExecutionResult {
     pub stdout_truncated: bool,
     pub stderr_truncated: bool,
     pub message: String,
+}
+
+/// Starts a tool that outlives Tycho (ADR-027 detached launch): no shell,
+/// null standard streams, its own process group, and no timeout or
+/// cancellation. Only the launcher process is reaped.
+pub fn spawn_detached<I, S>(
+    executable: &Path,
+    arguments: I,
+    working_directory: Option<&Path>,
+) -> Result<(), String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
+    let mut command = Command::new(executable);
+    command
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(directory) = working_directory {
+        command.current_dir(directory);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|_| "The executable could not be started.".to_string())?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 pub fn canonical_executable(path: &Path) -> Result<PathBuf, String> {
@@ -229,6 +272,8 @@ pub fn run_process_request(
             ProcessExecutionOutcome::Cancelled => ProcessRunOutcome::Cancelled,
             ProcessExecutionOutcome::Failed => ProcessRunOutcome::Failed,
             ProcessExecutionOutcome::TimedOut => ProcessRunOutcome::TimedOut,
+            // `run_process` never detaches; Lua callers cannot request it (ADR-027).
+            ProcessExecutionOutcome::Launched => ProcessRunOutcome::Failed,
         },
         exit_code: result.exit_code,
         stdout: result.stdout,

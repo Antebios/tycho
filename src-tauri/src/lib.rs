@@ -15,6 +15,7 @@ mod diagnostics;
 mod directory_watcher;
 mod extensions;
 mod external_drag;
+mod folder_compare;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod kde_service;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
@@ -2996,6 +2997,7 @@ pub fn run() {
         .manage(personal_lua::PersonalLuaState::default())
         .manage(lua_plugins::PackagedLuaPluginState::default())
         .manage(toolbar_execution::ToolbarExecutionState::default())
+        .manage(folder_compare::FolderCompareState::default())
         .manage(linux_actions::LinuxActionState::default())
         .manage(thumbnails::ThumbnailState::default())
         .manage(window_geometry::WindowGeometryState::default())
@@ -3094,8 +3096,11 @@ pub fn run() {
             toolbar_execution::revoke_toolbar_executable_approvals,
             toolbar_execution::invoke_toolbar_executable,
             toolbar_execution::cancel_toolbar_executable,
-            developer_tools::detect_vscode,
+            developer_tools::vscode_status,
             developer_tools::open_in_vscode,
+            folder_compare::compare_directories,
+            folder_compare::cancel_directory_comparison,
+            folder_compare::compare_files,
             finish_startup_splash,
             diagnostics::report_frontend_diagnostic,
             diagnostics::get_diagnostics_info,

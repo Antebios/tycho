@@ -1,4 +1,4 @@
-import { Show, For, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { Show, For, createEffect, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
@@ -14,6 +14,9 @@ import { fileDragState } from "../../state/fileDragState";
 import { typeAheadState } from "../../state/typeAheadState";
 import { toastStore } from "../../state/toastStore";
 import { paneCommandHandlers } from "../../state/paneCommandHandlers";
+import { keybindingService } from "../../state/keybindingService";
+import { paneKeyActions } from "../../state/paneKeyActions";
+import { folderComparisonStore } from "../../state/folderComparisonStore";
 import { panelStore } from "../../state/panelStore";
 import { explorerStore } from "../../state/explorerStore";
 import { workspaceStore } from "../../state/workspaceStore";
@@ -1348,6 +1351,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     scrollRowIntoView: (path) => scrollTreeRowIntoView(path),
     announce: setTreeAnnouncement,
     isolateEvents: true,
+    cursorOnly: () => keybindingService.preset().cursorModel === "mark",
   });
 
   const getSelectedEntries = (): FileEntry[] => {
@@ -1369,43 +1373,26 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   };
 
   /**
-   * Keyboard navigation and pane-local clipboard routing. Handled keys stop
-   * here so they cannot bubble into FileListView's primary-pane handler.
+   * Cursor movement and Tree view arrows. Shortcuts are commands the
+   * keybinding service dispatches; handled keys stop here so they cannot
+   * bubble into FileListView's primary-pane handler.
    */
-  const handleContainerKeyDown = createPaneKeyHandler({
+  const paneKeys = createPaneKeyHandler({
     isolateEvents: true,
     focusPane: () => paneStore.setFocusedPane("secondary"),
-    focusOrEnterPathEdit: () => pathEditor.focusOrEnter(),
     openCurrentFolderList: () => breadcrumbTrail?.openCurrentFolderList(),
-    treeKeys: [treeKeyboard.handleCursorKey, treeKeyboard.handleArrowKey],
+    tree: treeKeyboard,
     entries: () => filteredAndSortedEntries(),
     selectedIndex: () => state.selectedIndex,
     selection: actions,
     getSelectedEntries,
-    copy: (entries) => props.onQueueClipboard("copy", entries),
-    cut: (entries) => props.onQueueClipboard("cut", entries),
-    currentPath,
-    canPaste: () => props.canPaste(),
-    paste: (directory) => props.onPaste(directory),
-    rename: () => {
-      if (getSelectedEntries().length === 0) return false;
-      runPaneCommand((commands) => commands.renameFocused());
-      return true;
-    },
-    remove: (permanent) => {
-      if (getSelectedEntries().length === 0) return false;
-      runPaneCommand((commands) =>
-        permanent ? commands.deleteSelectedPermanently() : commands.deleteSelected(),
-      );
-      return true;
-    },
     openEntry: (entry) => handleRowDblClick(entry),
-    goUp,
-    goBack,
-    goForward,
     pageStep: () => measurePageStep(containerRef),
     scrollRowIntoView,
+    cursorModel: () => keybindingService.preset().cursorModel,
   });
+  const handleContainerKeyDown = paneKeys.onKeyDown;
+  onMount(() => onCleanup(paneKeyActions.register("secondary", paneKeys.actions)));
 
   // Hover type-ahead find: mirrors the primary pane's effect in
   // FileListView.tsx — reacts to buffered characters while this pane is
@@ -2092,6 +2079,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               }${entry.isDirectory ? " is-directory" : ""}`}
                               data-row-index={index()}
                               data-file-entry
+                              data-compare={folderComparisonStore.statusFor("secondary", entry.path, entry.name)}
                               data-file-drag-handle
                               data-file-path={entry.path}
                               data-file-directory={entry.isDirectory}
@@ -2172,6 +2160,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               }${entry.isDirectory ? " is-directory" : ""}`}
                               data-row-index={index()}
                               data-file-entry
+                              data-compare={folderComparisonStore.statusFor("secondary", entry.path, entry.name)}
                               data-file-drag-handle
                               data-file-path={entry.path}
                               data-file-directory={entry.isDirectory}
@@ -2259,6 +2248,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               }${entry.isDirectory ? " is-directory" : ""}`}
                               data-row-index={index()}
                               data-file-entry
+                              data-compare={folderComparisonStore.statusFor("secondary", entry.path, entry.name)}
                               data-file-drag-handle
                               data-file-path={entry.path}
                               data-file-directory={entry.isDirectory}
@@ -2372,6 +2362,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                         data-row-path={row.entry.path}
                         data-tree-depth={row.depth}
                         data-file-entry
+                        data-compare={folderComparisonStore.statusFor("secondary", row.entry.path, row.entry.name)}
                         data-file-path={row.entry.path}
                         data-file-directory={row.entry.isDirectory}
                         aria-level={row.depth + 1}
@@ -2510,6 +2501,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                                 }${entry.isDirectory ? " is-directory" : ""}`}
                                 data-row-index={index()}
                                 data-file-entry
+                                data-compare={folderComparisonStore.statusFor("secondary", entry.path, entry.name)}
                                 data-file-path={entry.path}
                                 data-file-directory={entry.isDirectory}
                                 classList={{

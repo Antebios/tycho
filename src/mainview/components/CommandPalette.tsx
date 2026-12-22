@@ -5,7 +5,6 @@ import {
   For,
   on,
   onCleanup,
-  onMount,
   Show,
 } from "solid-js";
 import type { JSX } from "solid-js";
@@ -521,33 +520,6 @@ export function CommandPalette(): JSX.Element {
       completePath();
     }
   };
-
-  const handleGlobalKeyDown = (event: KeyboardEvent) => {
-    const key = event.key.toLowerCase();
-    const ctrlOrMeta = event.ctrlKey || event.metaKey;
-
-    if (ctrlOrMeta && event.shiftKey && !event.altKey && key === "p") {
-      event.preventDefault();
-      event.stopPropagation();
-      commandPaletteState.open(">");
-    } else if (
-      ctrlOrMeta &&
-      !event.shiftKey &&
-      !event.altKey &&
-      key === "p"
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      commandPaletteState.open();
-    }
-  };
-
-  onMount(() => {
-    window.addEventListener("keydown", handleGlobalKeyDown, true);
-    onCleanup(() =>
-      window.removeEventListener("keydown", handleGlobalKeyDown, true),
-    );
-  });
 
   const onQueryInput = (value: string) => {
     commandPaletteState.setQuery(value);

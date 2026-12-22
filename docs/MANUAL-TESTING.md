@@ -38,29 +38,23 @@ that are not backed up.
 - [ ] Give the tabs visibly different view, sort, filter, or organization state.
 - [ ] Open a split view and place one tab in each pane.
 
-## Pending Owner Review (November 5, 2026)
+## Alpha UX P2: Pane Keyboard, Folder Sizes, And Activity Bar Groups
 
-This is the single to-do list for everything waiting on the owner after the
-Alpha UX P2 work: two decisions, a Linux pass, and a Windows pass. Tick boxes
-as you go, then tell the agent (or update the owning plan) so the results are
-recorded. Remove this section once every box is ticked.
-
-### A. Decisions (no testing)
-
-- [ ] **ADR-030 (keybinding service, R15):** read
-      [ADR-030](DECISIONS.md#adr-030-one-keybinding-service-dispatches-commands-by-context)
-      and approve it, request changes, or reject it. R15 cannot start until
-      you decide.
-- [ ] **Retire the Alpha UX Review (optional):** every recommendation now has
-      a decision, so [ALPHA-UX-REVIEW](PLANS/ALPHA-UX-REVIEW.md) can be retired
-      to Git history.
-- [ ] **Commit and push** the November 5 work after reviewing `git diff`.
+These checks cover Alpha UX R20 (the shared pane controller), R17 (folder
+sizes and date format), and R19 (Activity Bar groups and dock tabs). All of
+them passed on Linux and Windows on November 6, 2026 (owner). Their plans were
+retired November 26 (see [HISTORY](HISTORY.md)). Repeat them after changes to
+pane keyboard handling, the path row, folder sizes, dates, or the Activity
+Bar. R15 may change these chords; use the approved keymap tables in
+[Keybinding Service](PLANS/KEYBINDING-SERVICE.md) once they land.
 
 ### B. Setup
 
 1. Build and launch: `bun run tauri dev` (or
    `bun run tauri build --no-bundle`, then
-   `src-tauri/target/release/tycho-tauri`).
+   `src-tauri/target/release/tycho-tauri`). On Linux,
+   `bun run install:linux` builds the release and adds it to the app
+   launcher (Omarchy: `Super + Space`); run it again after each change.
 2. Optionally create disposable test folders with
    `scripts/linux-native-harness/fixtures.sh` (Linux), which writes to
    `/tmp/tycho-linux-regression/fixture`. Otherwise use any backed-up folder
@@ -208,14 +202,237 @@ On the Windows computer, repeat sections C–E in the desktop build, then:
 
 ### G. Recording results
 
-When a section passes, tick its boxes here and in the owning plan's
-**Acceptance** list:
+Record new results in [STATUS](STATUS.md) with the date, platform, and build.
+Note anything that fails as a finding in the
+[Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) tracker.
 
-- C → [Pane Controller](PLANS/PANE-CONTROLLER.md)
-- D and E →
-  [Folder Sizes, Dates, and Activity Groups](PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md)
+## Alpha UX November 26 Pass
 
-Or tell the agent which items passed and on which platform.
+**Windows and Linux (Omarchy), December 21, 2026: passed (owner report).**
+Checked boxes below apply to both platforms unless labeled otherwise.
+Each platform passed 32 top-level checks, with AltGr on Windows and IME on Linux.
+
+Three checklists cover the Alpha UX work implemented November 26, 2026:
+[Render Parity](#alpha-ux-render-parity),
+[R15 Keybinding Service](#alpha-ux-r15-keybinding-service), and
+[R22 Pane Action Bar](#alpha-ux-r22-pane-action-bar). An existing profile
+picks up the changes without new settings:
+- the Pane Action Bar appears in split view;
+- the status bar shows file operations, **Go to…**, and a bell;
+- the keymap stays VS Code, but `F6` now focuses the other pane
+  (`Ctrl+Shift+O` no longer does).
+
+Start with the checks most likely to break:
+1. R15 **Text fields** and **Terminal**: check that editing and shell keys
+   stay local, but `Ctrl+J` can close the panel from the terminal.
+2. R22 **Directions**, then **Compare Folders** with **Copy newer →**.
+3. R22 **Beyond Compare or Meld** and **Approval migration**.
+4. R15 **Commander**: mark two files with `Insert` and press `F5`.
+
+Then work through the rest in any order.
+
+## Alpha UX Render Parity
+
+These checks cover the
+[Render Parity](PLANS/ALPHA-UX-REVIEW.md#render-parity) items G1–G8, R21a,
+and R21b, implemented November 26, 2026. The render to compare with is in
+brackets; see [12-Alpha-UX-Review](renderings/12-Alpha-UX-Review/). The
+renders show toolbar labels, which **Settings → Main Toolbar → Display mode →
+Icons and labels** reproduces. Use the [setup above](#b-setup). Pass each item
+on Linux and Windows, and tick its **Status** in the tracker.
+
+**Result (Linux, December 21, 2026):** 10/10 passed, including the G2
+`Ctrl+J` retest with terminal focus.
+**Result (Windows, December 21, 2026):** 10/10 passed (owner report).
+
+- [x] **G1 Command Center** [02, 03]: the middle of the title bar shows the
+      focused pane's folder in bold, its parent path, and `Ctrl+P`. On Linux,
+      a path in your home folder starts with `~`. Focus the other pane; the
+      text follows. Narrow the window; the parent path shortens with `…` and
+      the folder name stays. Hover for the full path; click to open Go to
+      Anything. With **Toolbar placement → Compact — in the title bar**, it
+      shrinks to a search icon. The title bar is 30 px.
+- [x] **G2 Title-bar toggles** [02]: Toggle Primary Side Bar, Toggle Panel,
+      and Toggle Secondary Side Bar look pressed while their dock is open;
+      **Layout** comes last and looks pressed while its popover is open. Each
+      click toggles its dock. Their tooltips show `Ctrl+B`, `Ctrl+J`, and
+      `Ctrl+Alt+B`, and those keys toggle the same docks. With Terminal as
+      the active bottom module, press `Ctrl+J` to open it. Without clicking
+      elsewhere, press `Ctrl+J` again. The panel closes, its toggle is no
+      longer pressed, and the shell receives no newline.
+- [x] **G3 Open in VS Code** [02]: with VS Code installed but not approved for
+      this profile, the toolbar button shows an amber dot, and its tooltip
+      ends with "Needs one-time approval before it opens VS Code." Approve it;
+      the dot disappears. Switch to another profile; the dot returns.
+- [x] **G4 Collapsed breadcrumbs** [02 `split`]: split the view and open a
+      deep folder in a narrow pane. The leading crumbs collapse into `…`, and
+      the current folder stays visible. Click `…`; a **Parent folders** menu
+      lists them root first, and choosing one opens it. Widen the pane; the
+      crumbs return. Clicking the empty path area still edits the path.
+- [x] **G5 Heights** [02 `budget`]: the path row is 33 px and the pane footer
+      24 px (DevTools → Inspect). Nothing in either row is clipped, including
+      the Advanced filter button.
+  - [x] **Windows only:** verify the G1 and G5 heights in all four Edge
+        layouts. See [section 8](#8-windows-edge-visual-baselines) for the
+        separate baseline refresh procedure.
+- [x] **G6 Status bar** [02]: the left shows the profile, then "No file
+      operations". Copy a large folder; it shows "Copying…" until done. On
+      the right, **Go to…** opens Go to Anything, and the bell toggles
+      Activity History and shows the unread count. **Settings → Status Bar**
+      can hide **File operations in progress** and **Go to Anything
+      shortcut**.
+- [x] **G7 Go menu** [03 `go-menu`]: **Go** ends with a separator and **Focus
+      Other Pane**. It is greyed out without a split; with one, it moves focus.
+- [x] **G8 Copy To… and Move To…** [04 `copy`]: select two files and choose
+      **Copy To…**.
+  - The dialog says "Copy 2 items from" the folder, lists the items with
+    their total size, and prefills the other pane's folder.
+  - Type part of a path and press `Tab`; it completes. Before you type,
+    `Tab` moves focus instead.
+  - **If a name already exists** offers Ask each time, Skip, Keep both, and
+    Overwrite. Try each against a folder that already has one of the names;
+    Ask each time shows the conflict dialog.
+  - **Queue (MVP4)** is disabled. `Escape` cancels and `Enter` copies.
+  - Repeat with **Move To…**.
+- [x] **R21a Manage dot** [R21 design]: while a Lua package or your personal
+      `init.lua` waits for capability approval, the Manage gear shows a dot,
+      and **Extensions** in the Manage menu explains why. Approve it; the dot
+      clears. An icon theme that fails to load adds a note to **Themes**.
+- [x] **R21b Theme pickers** [R21 design]: Manage → **Themes ▸** opens a
+      submenu with **Color Theme…**, **File Icon Theme…**, and **Product Icon
+      Theme…**; the arrow keys reach it too. Each opens a picker that
+      previews as you move. `Enter` keeps the choice; `Escape` restores the
+      previous theme.
+
+## Alpha UX R15: Keybinding Service
+
+These checks cover the [Keybinding Service](PLANS/KEYBINDING-SERVICE.md),
+implemented November 26, 2026. The keymap tables are in that plan and in the
+[User Manual](USER-MANUAL.md#keyboard-reference). Pass them on Linux
+(Hyprland, with fcitx5 if installed) and Windows; macOS remains a release
+gate.
+
+**Result (Linux, December 21, 2026):** 10/10 passed (owner report).
+**Result (Windows, December 21, 2026):** 10/10 passed (owner report).
+
+- [x] **Shown means working:** with focus in a file list, `Ctrl+B`,
+      `Ctrl+Alt+B`, `Ctrl+J`, `` Ctrl+` ``, `F5`, `F1`, `Ctrl+\`, `F6`,
+      `Ctrl+1`, `Ctrl+2`, `Alt+Home`, `Shift+Alt+C`, and `Alt+1` to `Alt+9`
+      do what their menus and tooltips say. On Linux, `Ctrl+Q` quits.
+- [x] **Text fields:** in a rename field, `Ctrl+Z` undoes typing and
+      `Ctrl+W`, `Ctrl+N`, and `Ctrl+H` do nothing to the workspace.
+      `Ctrl+P` still opens Go to Anything.
+- [x] **Terminal:** run `sleep 100` and press `Ctrl+Z`; the shell suspends
+      it, and no file operation is undone. `Ctrl+W`, `Ctrl+H`, `Ctrl+L`, and
+      `Ctrl+B` reach the shell. `Ctrl+P`, `Ctrl+J`, and `` Ctrl+` `` still
+      reach Tycho (see G2 for the panel retest).
+- [x] **Webview keys:** `F5`, `Ctrl+R`, `Ctrl+F`, `F3`, `F7`, and `Ctrl+J`
+      never reload, search, offer caret browsing, or open Downloads, in a
+      text field or not.
+- [x] **AltGr (Windows):** with a German layout and a favorite on `Q`,
+      `AltGr+Q` types `@` in the path field; the left `Ctrl+Alt+Q` jumps to
+      the favorite.
+- [x] **IME (Linux):** composing text with fcitx5 in the path field never
+      runs a shortcut.
+- [x] **Type-ahead:** focus a pane with `Ctrl+1`, move the pointer away, and
+      type a name; the matching entry is selected.
+- [x] **Commander:** choose **Settings → Keyboard → Commander**.
+  - The function-key bar appears, and holding `Shift` shows its Shift
+    layer. The status bar says "Commander keymap".
+  - Arrows move only the cursor; `Insert` and `Space` mark. Marks are
+    amber, and the footer says "N marked".
+  - `F5`, `Shift+F5`, `F6`, `F7`, `F8`, `Shift+F8`, `F9`, `F3`, `F4`,
+    `Ctrl+U`, `Num +`, and `Num *` act on the marks, or on the cursor item
+    when nothing is marked. `Tab` switches panes in split view.
+  - Clicking a key on the bar runs the same command.
+  - `Escape` clears the marks and keeps the cursor where it was.
+  - Switch back to **VS Code**; the function-key bar and the "Commander
+    keymap" status item disappear.
+- [x] **Function-key bar setting:** in **Settings → Keyboard → Function-key
+      bar**, **Always** shows the bar with the VS Code keymap, **Never**
+      hides it with Commander, and **With Commander** (the default) follows
+      the keymap.
+- [x] **Rebinding:** in **Keyboard Shortcuts**, change Toggle Primary Side
+      Bar to another chord. Picking `F2` first lists Rename as a conflict.
+      Save; the new chord works, the old one does not, and the title-bar
+      tooltip shows the new chord. Switch profiles; the change belongs to
+      the first profile only. Reset restores `Ctrl+B`.
+- [x] **Shortcut editor:** searching for `F2` finds Rename by its key. Use
+      **Add a shortcut** to give a command a second chord, then remove it.
+      While recording, `Escape` cancels, and a plain letter such as `Q`
+      warns that it would replace type-ahead. **Reset All** restores the
+      keymap's shortcuts.
+
+## Alpha UX R22: Pane Action Bar
+
+These checks cover the [Pane Action Bar](PLANS/PANE-ACTION-BAR.md),
+implemented November 26, 2026 and described in the
+[User Manual](USER-MANUAL.md#pane-action-bar). Use the
+[safe test workspace](#safe-test-workspace). Pass them on Windows, then on
+Linux (WebKitGTK on Hyprland); macOS remains a release gate.
+
+**Result (Windows, December 21, 2026):** 12/12 passed (owner report).
+**Result (Linux, December 21, 2026):** 12/12 passed, including the new
+**Exit comparison** check.
+
+- [x] **The bar:** split vertically, then horizontally. The bar is a column,
+      then a row, and its arrows turn from →/← to ↓/↑. Dragging a gap
+      between buttons resizes the panes, and the split position is restored
+      after a restart.
+- [x] **Directions:** select files in the left pane and focus the right
+      pane. **Copy →** copies the left selection into the right folder, and
+      its tooltip names that folder. **Move ←** moves the right pane's
+      selection to the left. A name collision shows the usual conflict
+      dialog, and `Ctrl+Z` undoes the move.
+- [x] **Compare Folders:** compare two folders that share some names. Rows
+      are yellow, accent-colored, or green in both panes; the summary counts
+      match the marks. **Hide identical items** and **Select differences**
+      work. **Copy newer →** copies, and the marks and counts update. The
+      status bar says "Compared N items · M differ"; clicking it, or
+      **Compare Folders** again, reopens the summary. Changing either folder
+      clears the marks.
+- [x] **Exit comparison:** turn on **Hide identical items**, then press
+      `Escape`. Only the summary closes. Click the comparison count in the
+      status bar and choose **Exit comparison**. Both panes show identical
+      items again, the marks and status count disappear, and the folders
+      and selections stay unchanged. Repeat using **Exit Folder Comparison**
+      in the Command Palette.
+- [x] **Content and cancel:** on a large folder, tick **Also compare
+      content (slower)**; the summary shows **Comparing…**, and **Cancel**
+      stops it without marks.
+- [x] **Compare Files:** with one file selected in each pane, the toast says
+      whether they are identical or differ.
+- [x] **Other buttons:** **Swap Panes** and **Mirror Folder to Other Pane**
+      work as in **View → Layout**. **Select Same Names** selects the items
+      whose names appear in both panes, in both panes.
+- [x] **Keyboard and More:** in the VS Code keymap, `Shift+Tab` from the
+      right (bottom) pane's file list moves into the bar. The arrow keys,
+      `Home`, and `End` move between buttons and skip disabled ones, and
+      `Enter` presses one. Make the window short (on Hyprland, float it
+      first); buttons that no longer fit move into **More** (`…`) and come
+      back when it grows. **More → Customize…** opens **Settings → Pane
+      Action Bar**.
+- [x] **Settings → Pane Action Bar:** turn the bar off; the plain divider
+      returns. Turn it on, show labels in a horizontal split, then disable,
+      reorder, and remove a button. **Reset to Defaults** restores the set.
+- [x] **Beyond Compare or Meld:** add an executable button (Windows
+      `BCompare.exe`; Linux `/usr/bin/bcompare` or `/usr/bin/meld`) with the
+      arguments `${leftPath}` and `${rightPath}` and **Launch: Open and keep
+      running**. Approve it once. It opens both folders, stays open past the
+      toolbar timeout, and stays open after Tycho closes. Changing Launch
+      asks for approval again.
+- [x] **Approval migration:** with an existing approved main-toolbar
+      executable or **Open in VS Code**, start the new build; it runs
+      without asking again, and an approved **Open in VS Code** shows no
+      amber dot.
+- [x] **Single pane:** a main-toolbar button that uses `${leftPath}` is
+      unavailable until the view is split.
+
+**Expected, not bugs:** **Synchronize…** stays greyed out until the MVP4
+File Operation Queue, and the bar's commands have no default shortcuts. A
+folder that exists in both panes counts as identical, because Compare
+Folders does not look inside folders yet. Modified times within 2 seconds
+count as equal.
 
 ## Explorer Following
 

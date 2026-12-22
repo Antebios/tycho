@@ -1,5 +1,6 @@
 import type { FileEntry } from "../../../../types/tauri.types";
-import { resolvePaneKey } from "../../../utils/paneKeyboard";
+import type { PaneKeyActions } from "../../../state/paneKeyActions";
+import { nextCursorIndex, resolvePaneKey } from "../../../utils/paneKeyboard";
 
 export interface PaneKeySelection {
   selectEntry: (index: number) => void;
@@ -10,158 +11,110 @@ export interface PaneKeySelection {
   clearSelection: () => void;
 }
 
+/** The pane's Tree view keyboard (see `createPaneTreeKeyboard`). */
+export interface PaneTreeKeys {
+  handleArrowKey: (event: KeyboardEvent) => boolean;
+  openActive: () => boolean;
+  toggleActive: () => boolean;
+  moveCursorBy: (direction: 1 | -1) => boolean;
+  /** The active Tree view row's entry, or `null` outside Tree view. */
+  activeEntry: () => FileEntry | null;
+}
+
 export interface PaneKeyHandlerOptions {
   /** The secondary pane is nested in the primary pane's DOM, so it stops propagation. */
   isolateEvents: boolean;
   /** Marks this pane as focused before path-row actions. */
   focusPane?: () => void;
-  /** While true (an operation dialog is open), only `Ctrl+L` is handled. */
+  /** While true (an operation dialog is open), the pane ignores keys. */
   isModalOpen?: () => boolean;
-  focusOrEnterPathEdit: () => void;
   openCurrentFolderList: () => void;
-  /** Tree view handlers; each returns true when it consumed the key. */
-  treeKeys: Array<(event: KeyboardEvent) => boolean>;
+  tree?: PaneTreeKeys;
   entries: () => FileEntry[];
   selectedIndex: () => number | null;
   selection: PaneKeySelection;
+  /** The pane's selection, including Tree view's nested highlight. */
   getSelectedEntries: () => FileEntry[];
-  copy: (entries: FileEntry[]) => void;
-  cut: (entries: FileEntry[]) => void;
-  currentPath: () => string;
-  canPaste: () => boolean;
-  paste: (directory: string) => void;
-  /** Returns true when a rename started. */
-  rename: () => boolean;
-  /** Returns true when a delete confirmation opened. */
-  remove: (permanent: boolean) => boolean;
   openEntry: (entry: FileEntry) => void;
-  goUp: () => void;
-  goBack: () => void;
-  goForward: () => void;
   pageStep: () => number;
   scrollRowIntoView: (index: number) => void;
+  /** `mark` (Commander keymap): plain arrows move only the cursor. */
+  cursorModel?: () => "select" | "mark";
 }
 
-const isMod = (event: KeyboardEvent) => event.ctrlKey || event.metaKey;
-const isModLetter = (event: KeyboardEvent, letter: string) =>
-  isMod(event) && event.key.toLowerCase() === letter;
-
 /**
- * Keydown dispatcher shared by both file panes. Order: path row, guards,
- * Tree view, clipboard and selection shortcuts, rename and delete, then the
- * cursor model from `resolvePaneKey`.
+ * Keyboard model shared by both file panes. Shortcuts are commands that the
+ * keybinding service dispatches (ADR-030); the pane keeps cursor movement
+ * and Tree view arrows, and exposes cursor-level `actions` for commands.
  */
 export function createPaneKeyHandler(options: PaneKeyHandlerOptions) {
-  const stop = (event: KeyboardEvent) => {
-    if (options.isolateEvents) event.stopPropagation();
+  const cursorEntry = (): FileEntry | undefined => {
+    const treeEntry = options.tree?.activeEntry();
+    if (treeEntry) return treeEntry;
+    const current = options.selectedIndex();
+    return current === null ? undefined : options.entries()[current];
   };
-  const consume = (event: KeyboardEvent) => {
-    event.preventDefault();
-    stop(event);
-  };
 
-  return (event: KeyboardEvent) => {
-    if (isModLetter(event, "l") && !event.shiftKey && !event.altKey) {
-      consume(event);
-      options.focusPane?.();
-      options.focusOrEnterPathEdit();
-      return;
-    }
-
-    if (options.isModalOpen?.()) return;
-    if ((event.target as HTMLElement | null)?.tagName === "INPUT") return;
-
-    if (event.altKey && !isMod(event) && !event.shiftKey && event.key === "ArrowDown") {
-      consume(event);
+  const actions: PaneKeyActions = {
+    selectedEntries: () => {
+      const selected = options.getSelectedEntries();
+      if (selected.length > 0 || options.cursorModel?.() !== "mark") return selected;
+      const entry = cursorEntry();
+      return entry ? [entry] : [];
+    },
+    openCursor: () => {
+      if (options.tree?.openActive()) return;
+      const entry = cursorEntry();
+      if (entry) options.openEntry(entry);
+    },
+    toggleCursor: () => {
+      if (options.tree?.toggleActive()) return;
+      if (options.selectedIndex() !== null) options.selection.toggleCursorSelection();
+    },
+    markAndMoveDown: () => {
+      actions.toggleCursor();
+      if (options.tree?.moveCursorBy(1)) return;
+      const next = nextCursorIndex(options.selectedIndex(), options.entries().length, "ArrowDown", 1);
+      if (next === null) return;
+      options.selection.moveCursor(next);
+      options.scrollRowIntoView(next);
+    },
+    openFolderList: () => {
       options.focusPane?.();
       options.openCurrentFolderList();
-      return;
-    }
-
-    // A focused button or select handles its own Enter/Space.
-    if (
-      (event.key === "Enter" || event.key === " ") &&
-      (event.target as HTMLElement | null)?.closest?.("button, select, textarea")
-    ) {
-      return;
-    }
-
-    if (options.treeKeys.some((handle) => handle(event))) return;
-
-    if (isModLetter(event, "c") || isModLetter(event, "x")) {
-      stop(event);
-      const selected = options.getSelectedEntries();
-      if (selected.length === 0) return;
-      event.preventDefault();
-      if (event.key.toLowerCase() === "c") options.copy(selected);
-      else options.cut(selected);
-      return;
-    }
-
-    if (isModLetter(event, "v")) {
-      stop(event);
-      const directory = options.currentPath();
-      if (directory && options.canPaste()) {
-        event.preventDefault();
-        options.paste(directory);
-      }
-      return;
-    }
-
-    if (isModLetter(event, "a")) {
-      stop(event);
-      const count = options.entries().length;
-      if (count > 0) {
-        event.preventDefault();
-        options.selection.selectAll(count);
-      }
-      return;
-    }
-
-    if (event.key === "F2" || event.key === "Delete") {
-      stop(event);
-      const started =
-        event.key === "F2" ? options.rename() : options.remove(event.shiftKey);
-      if (started) event.preventDefault();
-      return;
-    }
-
-    if (event.key === "Escape") {
-      stop(event);
+    },
+    editCursor: () => {
+      const entry = cursorEntry();
+      if (entry && !entry.isDirectory) options.openEntry(entry);
+    },
+    clearSelection: () => {
+      const cursor = options.selectedIndex();
       options.selection.clearSelection();
-      return;
-    }
-
-    const entries = options.entries();
-    const current = options.selectedIndex();
-    const pageKey = event.key === "PageUp" || event.key === "PageDown";
-    const action = resolvePaneKey(event, current, entries.length, pageKey ? options.pageStep() : 1);
-    if (!action) return;
-    consume(event);
-    switch (action.kind) {
-      case "move":
-        if (action.mode === "extend") options.selection.selectRange(action.index);
-        else if (action.mode === "cursor") options.selection.moveCursor(action.index);
-        else options.selection.selectEntry(action.index);
-        options.scrollRowIntoView(action.index);
-        break;
-      case "toggleCursor":
-        options.selection.toggleCursorSelection();
-        break;
-      case "open": {
-        const entry = current === null ? undefined : entries[current];
-        if (entry) options.openEntry(entry);
-        break;
-      }
-      case "parent":
-        options.goUp();
-        break;
-      case "back":
-        options.goBack();
-        break;
-      case "forward":
-        options.goForward();
-        break;
-    }
+      if (cursor !== null) options.selection.moveCursor(cursor);
+    },
   };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (options.isModalOpen?.()) return;
+    if ((event.target as HTMLElement | null)?.tagName === "INPUT") return;
+    if (options.tree?.handleArrowKey(event)) return;
+
+    const pageKey = event.key === "PageUp" || event.key === "PageDown";
+    const action = resolvePaneKey(
+      event,
+      options.selectedIndex(),
+      options.entries().length,
+      pageKey ? options.pageStep() : 1,
+      options.cursorModel?.() ?? "select",
+    );
+    if (action?.kind !== "move") return;
+    event.preventDefault();
+    if (options.isolateEvents) event.stopPropagation();
+    if (action.mode === "extend") options.selection.selectRange(action.index);
+    else if (action.mode === "cursor") options.selection.moveCursor(action.index);
+    else options.selection.selectEntry(action.index);
+    options.scrollRowIntoView(action.index);
+  };
+
+  return { onKeyDown, actions };
 }

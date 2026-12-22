@@ -117,7 +117,7 @@
   --dpu-row-padding-x: 10px;
   --dpu-font-body: 12px;
   --dpu-font-ui: 11px;
-  --dpu-menu-height: 28px;
+  --dpu-menu-height: 30px;
 
   /* Typography */
   --font-ui: "Inter Variable", "Inter", "Segoe UI", sans-serif;
@@ -237,9 +237,10 @@ html[data-density="spacious"] {
     "toolbar toolbar toolbar toolbar"
     "activity left center right"
     "activity bottom bottom bottom"
+    "fkeys fkeys fkeys fkeys"
     "status status status status";
   grid-template-columns: 48px var(--left-width) 1fr var(--right-width);
-  grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) 22px;
+  grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) var(--fkey-bar-height, 0px) 22px;
   height: 100%;
   width: 100%;
   overflow: hidden;
@@ -474,6 +475,23 @@ html[data-density="spacious"] {
   color: var(--dpu-text-dim);
   cursor: default;
   opacity: 0.5;
+}
+
+.main-toolbar-btn {
+  position: relative;
+}
+
+/* A pending one-time step, such as VS Code approval (Alpha UX render 02). */
+.main-toolbar-btn-attention {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dpu-yellow);
+  box-shadow: 0 0 0 1.5px var(--dpu-menu);
+  pointer-events: none;
 }
 
 .main-toolbar-menu-trigger > .tycho-icon:last-child:not(:first-child) {
@@ -804,6 +822,12 @@ html[data-density="spacious"] {
   font-size: 11px;
 }
 
+/* Theme pickers reuse the Go to Anything overlay (Alpha UX R21). */
+.quick-pick-current {
+  color: var(--dpu-text-dim);
+  font-size: 11px;
+}
+
 .command-palette-empty {
   padding: 10px;
   color: var(--dpu-text-dim);
@@ -1108,41 +1132,105 @@ html[data-density="spacious"] {
   cursor: not-allowed;
 }
 
-.header-search {
-  min-width: 0;
-  flex: 1;
-  max-width: 560px;
-  height: 24px;
+/* Title-bar Command Center (Alpha UX R8; renders 02 and 03). */
+.command-center {
+  container-type: inline-size;
+  flex: 0 1 470px;
+  min-width: 28px;
+  height: 22px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
-  background: var(--dpu-table);
+  padding: 0 6px 0 9px;
+  overflow: hidden;
   border: 1px solid var(--outline);
-  border-radius: 4px;
+  border-radius: 6px;
+  background: var(--dpu-table);
+  color: var(--dpu-text-dim);
+  font-family: var(--font-ui);
+  font-size: var(--dpu-font-ui);
+  cursor: pointer;
+  transition: border-color 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.header-search:focus-within {
-  border-color: var(--primary);
+.command-center:hover {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--outline));
 }
 
-.header-search-icon {
-  font-size: 16px;
-  color: var(--dpu-text-faint);
-}
-
-.header-search-input {
-  min-width: 0;
-  width: 100%;
-  border: none;
+.command-center:focus-visible,
+.command-center.is-active {
   outline: none;
-  background: transparent;
-  color: var(--on-surface);
-  font-size: 12px;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
-.header-search-input::placeholder {
+.command-center.is-icon-only {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
   color: var(--dpu-text-faint);
+}
+
+.command-center.is-icon-only:hover {
+  background: var(--dpu-row-hover);
+  color: var(--primary);
+}
+
+.command-center-icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--dpu-text-faint);
+}
+
+.command-center.is-icon-only .command-center-icon {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+
+.command-center-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.command-center-text strong {
+  color: var(--on-surface);
+  font-weight: 600;
+}
+
+.command-center-kbd {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid var(--outline);
+  border-radius: 3px;
+  background: var(--dpu-panel);
+  color: var(--dpu-text-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+@container (max-width: 200px) {
+  .command-center-kbd {
+    display: none;
+  }
+}
+
+@container (max-width: 72px) {
+  .command-center-text {
+    display: none;
+  }
 }
 
 
@@ -1467,6 +1555,24 @@ html[data-density="spacious"] {
   color: var(--primary);
 }
 
+/* Open docks and an open Layout popover read as pressed (Alpha UX render 02). */
+.header-action-btn[aria-pressed="true"],
+.header-action-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  color: var(--on-surface);
+}
+
+.header-action-btn[aria-pressed="true"]:hover,
+.header-action-btn[aria-expanded="true"]:hover {
+  background: color-mix(in srgb, var(--primary) 28%, transparent);
+  color: var(--primary);
+}
+
+.header-action-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
 .header-action-btn .tycho-icon {
   width: 20px;
   height: 20px;
@@ -1608,6 +1714,37 @@ html[data-density="spacious"] {
   font-family: var(--font-ui);
 }
 
+/* Manage gear: something needs action, such as a Lua approval (Alpha UX R21). */
+.activity-btn-attention {
+  position: absolute;
+  top: 9px;
+  right: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dpu-yellow);
+  box-shadow: 0 0 0 2px var(--dpu-shell);
+  pointer-events: none;
+}
+
+.manage-menu-item-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--dpu-text-dim);
+  font-size: 11px;
+  white-space: normal;
+}
+
+.manage-menu-item-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dpu-yellow);
+}
+
 .grid-left {
   grid-area: left;
   min-width: 0;
@@ -1643,6 +1780,63 @@ html[data-density="spacious"] {
   overflow: hidden;
   border-top: 1px solid var(--outline);
   background: var(--dpu-panel);
+}
+
+.grid-fkeys {
+  grid-area: fkeys;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.function-key-bar {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  height: 100%;
+  border-top: 1px solid var(--outline);
+  background: var(--surface-container);
+}
+
+.function-key-bar-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  border-right: 1px solid var(--outline);
+  background: transparent;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.function-key-bar-key:last-child {
+  border-right: 0;
+}
+
+.function-key-bar-key:hover:not(:disabled) {
+  background: var(--dpu-row-hover);
+}
+
+.function-key-bar-key:disabled {
+  color: var(--on-surface-variant);
+  cursor: default;
+}
+
+.function-key-bar-key kbd {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.function-key-bar-key span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .grid-status {
@@ -2424,6 +2618,50 @@ html[data-density="spacious"] {
   font-family: var(--font-mono);
 }
 
+/* Right-aligned global segments: the Go to Anything hint and notifications. */
+.status-bar-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.status-item-button {
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dpu-status-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-item-button:hover {
+  background: color-mix(in srgb, var(--dpu-status-text) 14%, transparent);
+}
+
+.status-item-button:focus-visible {
+  outline: 1px solid var(--dpu-status-text);
+  outline-offset: -1px;
+}
+
+.status-item-operations.is-running .status-item-icon {
+  animation: status-item-spin 1.2s linear infinite;
+}
+
+@keyframes status-item-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-item-operations.is-running .status-item-icon {
+    animation: none;
+  }
+}
+
 /* Type-ahead find feedback (bottom footer) — shown while the buffer is
    active so keystrokes are never silently dropped without visual
    confirmation (see typeAheadState.ts). */
@@ -2980,9 +3218,10 @@ html[data-density="spacious"] {
       "toolbar toolbar"
       "activity center"
       "activity bottom"
+      "fkeys fkeys"
       "status status";
     grid-template-columns: 48px 1fr;
-    grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) 22px;
+    grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) var(--fkey-bar-height, 0px) 22px;
   }
 
   .grid-left,
@@ -2998,9 +3237,6 @@ html[data-density="spacious"] {
     display: block;
   }
 
-  .header-search {
-    max-width: none;
-  }
 }
 
 /* Manage menu (Activity Bar gear): opens beside the gear and grows upward. */
@@ -3534,9 +3770,9 @@ html[data-density="spacious"] {
 }
 
 .keyboard-shortcuts-dialog {
-  width: min(540px, 95vw);
+  width: min(720px, 95vw);
   min-width: 0;
-  height: min(560px, 85vh);
+  height: min(640px, 85vh);
   resize: none;
 }
 
@@ -3924,6 +4160,131 @@ html[data-density="spacious"] {
   }
 }
 
+/* Copy To / Move To (Alpha UX R9; render 04 `copy`). */
+.transfer-dialog {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.transfer-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.transfer-dialog-label {
+  margin: 0 0 6px;
+  padding: 0;
+  color: var(--theme-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.transfer-dialog-path {
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.transfer-dialog-chips,
+.transfer-dialog-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.transfer-dialog-chip {
+  max-width: 180px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  background: var(--dpu-table);
+  color: var(--on-surface);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-dialog-chip.is-more,
+.transfer-dialog-size {
+  color: var(--theme-text-muted);
+}
+
+.transfer-dialog-size {
+  font-size: 12px;
+}
+
+.transfer-dialog-hint {
+  margin: -4px 0 0;
+  color: var(--theme-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.transfer-dialog kbd {
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.transfer-dialog-conflicts {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.transfer-dialog-choice {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--theme-border);
+  border-radius: 999px;
+  color: var(--on-surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.transfer-dialog-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.transfer-dialog-choice.is-selected {
+  border-color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 20%, transparent);
+}
+
+.transfer-dialog-choice:focus-within {
+  outline: 2px solid var(--theme-focus);
+  outline-offset: 1px;
+}
+
+.transfer-dialog-actions {
+  align-items: center;
+}
+
+.transfer-dialog-actions .transfer-dialog-queue:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.transfer-dialog-spacer {
+  flex: 1;
+}
+
+@media (max-width: 420px) {
+  .transfer-dialog-spacer {
+    display: none;
+  }
+}
+
 .about-dialog-brand {
   display: flex;
   align-items: center;
@@ -3979,10 +4340,12 @@ html[data-density="spacious"] {
 
 .keyboard-shortcuts-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px 16px;
   min-height: 32px;
+  padding: 2px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
   color: var(--on-surface);
   font-size: 12px;
@@ -4012,6 +4375,134 @@ html[data-density="spacious"] {
   color: var(--on-surface);
   font-family: var(--font-mono);
   font-size: 11px;
+}
+
+.keyboard-shortcuts-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.keyboard-shortcuts-search {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 12px;
+}
+
+.keyboard-shortcuts-keymap {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.keyboard-shortcuts-errors {
+  margin: 0 0 10px;
+  padding: 6px 10px 6px 24px;
+  border: 1px solid color-mix(in srgb, var(--error) 50%, transparent);
+  border-radius: 4px;
+  color: var(--error);
+  font-size: 11px;
+}
+
+.keyboard-shortcuts-row.is-customized {
+  box-shadow: inset 2px 0 0 var(--primary);
+  padding-left: 6px;
+}
+
+.keyboard-shortcuts-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.keyboard-shortcuts-key {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--outline-variant);
+  border-radius: 3px;
+  background: var(--surface-container);
+}
+
+.keyboard-shortcuts-key.is-user {
+  border-color: var(--primary);
+}
+
+.keyboard-shortcuts-row .keyboard-shortcuts-key kbd {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.keyboard-shortcuts-key-change,
+.keyboard-shortcuts-key-remove,
+.keyboard-shortcuts-add,
+.keyboard-shortcuts-reset {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.keyboard-shortcuts-key-remove,
+.keyboard-shortcuts-add,
+.keyboard-shortcuts-reset {
+  color: var(--on-surface-variant);
+}
+
+.keyboard-shortcuts-key-change:hover,
+.keyboard-shortcuts-key-remove:hover,
+.keyboard-shortcuts-add:hover,
+.keyboard-shortcuts-reset:hover {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+.keyboard-shortcuts-recorder {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 2px 0 6px;
+  padding: 8px;
+  border: 1px dashed var(--primary);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+
+.keyboard-shortcuts-recording {
+  color: var(--on-surface-variant);
+}
+
+.keyboard-shortcuts-note {
+  flex-basis: 100%;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}
+
+.keyboard-shortcuts-note.is-error {
+  color: var(--error);
+}
+
+.keyboard-shortcuts-recorder-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .settings-dialog-section + .settings-dialog-section {

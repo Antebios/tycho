@@ -10,15 +10,31 @@ import {
 
 const [commands, setCommands] = createSignal<Command[]>([]);
 
+/** Supplies each command's effective shortcut label (the keybinding service). */
+let keybindingLabel: ((id: string) => string | undefined) | null = null;
+
+function withKeybinding(command: Command): Command {
+  if (!keybindingLabel) return command;
+  const keybinding = keybindingLabel(command.id);
+  return keybinding === command.keybinding ? command : { ...command, keybinding };
+}
+
 /**
  * Central registry of user-invocable commands (file operations, view
  * toggles, navigation, etc.), consumed by the menu bar, command palette,
  * main toolbar, and directory-hotlist keybindings so they never diverge
  * from a single source of truth. Register commands once at module init
- * (idempotent — re-registering the same id overwrites it).
+ * (idempotent — re-registering the same id overwrites it). Each command's
+ * `keybinding` is the effective shortcut from the keybinding service.
  */
 export const commandRegistry = {
-  commands,
+  commands: (): Command[] => commands().map(withKeybinding),
+
+  /** Called once by the keybinding service (ADR-030). */
+  setKeybindingLabelProvider(provider: (id: string) => string | undefined): void {
+    keybindingLabel = provider;
+    setCommands((list) => [...list]);
+  },
 
   register(command: Command): void {
     setCommands((list) => upsertCommandList(list, command));
@@ -35,12 +51,13 @@ export const commandRegistry = {
   },
 
   get(id: string): Command | undefined {
-    return findCommandInList(commands(), id);
+    const command = findCommandInList(commands(), id);
+    return command && withKeybinding(command);
   },
 
   /** Commands available for display in menus/palette/toolbar right now (respects `when`). */
   listEnabled(): Command[] {
-    return listEnabledCommands(commands());
+    return listEnabledCommands(commands()).map(withKeybinding);
   },
 
   /** Executes a command by id if it exists and is currently enabled. Returns whether it ran. */

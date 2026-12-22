@@ -79,10 +79,24 @@ pub enum ToolbarAction {
         executables: PlatformExecutables,
         arguments: Vec<String>,
         working_directory: Option<String>,
+        /// ADR-027 Pane Action Bar amendment; absent in older configurations.
+        #[serde(default)]
+        launch: LaunchMode,
     },
     PluginCommand {
         command_id: ContributionId,
     },
+}
+
+/// How an executable action runs (ADR-027 Pane Action Bar amendment).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LaunchMode {
+    /// Waits for exit inside Tycho's job object or process group, with a timeout.
+    #[default]
+    Contained,
+    /// Starts a tool that keeps running, such as Beyond Compare.
+    Detached,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -162,14 +176,23 @@ pub enum TemplateVariable {
     SelectionCount,
     WorkspaceName,
     ModifierKeys,
+    LeftPath,
+    RightPath,
+    OtherSelectedPath,
+    OtherSelectedPaths,
+    LeftSelectedPaths,
+    RightSelectedPaths,
 }
 
 impl TemplateVariable {
     pub fn cardinality(self) -> TemplateCardinality {
         match self {
-            Self::SelectedPaths | Self::SelectedNames | Self::ModifierKeys => {
-                TemplateCardinality::List
-            }
+            Self::SelectedPaths
+            | Self::SelectedNames
+            | Self::ModifierKeys
+            | Self::OtherSelectedPaths
+            | Self::LeftSelectedPaths
+            | Self::RightSelectedPaths => TemplateCardinality::List,
             _ => TemplateCardinality::Scalar,
         }
     }
@@ -186,6 +209,12 @@ impl TemplateVariable {
             "selectionCount" => Ok(Self::SelectionCount),
             "workspaceName" => Ok(Self::WorkspaceName),
             "modifierKeys" => Ok(Self::ModifierKeys),
+            "leftPath" => Ok(Self::LeftPath),
+            "rightPath" => Ok(Self::RightPath),
+            "otherSelectedPath" => Ok(Self::OtherSelectedPath),
+            "otherSelectedPaths" => Ok(Self::OtherSelectedPaths),
+            "leftSelectedPaths" => Ok(Self::LeftSelectedPaths),
+            "rightSelectedPaths" => Ok(Self::RightSelectedPaths),
             _ => Err(TemplateError::UnknownVariable),
         }
     }
@@ -215,10 +244,42 @@ pub struct ToolbarActionContext {
     pub selected_paths: Vec<String>,
     pub workspace_name: String,
     pub modifier_keys: Vec<String>,
+    /// Both panes while the view is split; two-pane variables need it.
+    #[serde(default)]
+    pub split: Option<SplitPaneContext>,
+}
+
+/// Left (top) and right (bottom) panes by position (ADR-027 two-pane context).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitPaneContext {
+    pub left_path: String,
+    pub right_path: String,
+    pub left_selected_paths: Vec<String>,
+    pub right_selected_paths: Vec<String>,
+    /// The pane with focus; the other side supplies the `other…` variables.
+    pub focused: PaneSide,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PaneSide {
+    Left,
+    Right,
+}
+
+impl SplitPaneContext {
+    pub fn other_selected_paths(&self) -> &[String] {
+        match self.focused {
+            PaneSide::Left => &self.right_selected_paths,
+            PaneSide::Right => &self.left_selected_paths,
+        }
+    }
 }
 
 impl ToolbarActionContext {
     fn scalar(&self, variable: TemplateVariable) -> Option<String> {
+        let split = self.split.as_ref();
         match variable {
             TemplateVariable::ActivePath => Some(self.active_path.clone()),
             TemplateVariable::SourcePath => Some(self.source_path.clone()),
@@ -227,17 +288,36 @@ impl ToolbarActionContext {
             TemplateVariable::SelectedName => self.selected_names().into_iter().next(),
             TemplateVariable::SelectionCount => Some(self.selected_paths.len().to_string()),
             TemplateVariable::WorkspaceName => Some(self.workspace_name.clone()),
+            TemplateVariable::LeftPath => split.map(|split| split.left_path.clone()),
+            TemplateVariable::RightPath => split.map(|split| split.right_path.clone()),
+            TemplateVariable::OtherSelectedPath => {
+                split.and_then(|split| split.other_selected_paths().first().cloned())
+            }
             TemplateVariable::SelectedPaths
             | TemplateVariable::SelectedNames
-            | TemplateVariable::ModifierKeys => None,
+            | TemplateVariable::ModifierKeys
+            | TemplateVariable::OtherSelectedPaths
+            | TemplateVariable::LeftSelectedPaths
+            | TemplateVariable::RightSelectedPaths => None,
         }
     }
 
+    /// `None` means unavailable: two-pane lists need a split view.
     fn list(&self, variable: TemplateVariable) -> Option<Vec<String>> {
+        let split = self.split.as_ref();
         match variable {
             TemplateVariable::SelectedPaths => Some(self.selected_paths.clone()),
             TemplateVariable::SelectedNames => Some(self.selected_names()),
             TemplateVariable::ModifierKeys => Some(self.modifier_keys.clone()),
+            TemplateVariable::OtherSelectedPaths => {
+                split.map(|split| split.other_selected_paths().to_vec())
+            }
+            TemplateVariable::LeftSelectedPaths => {
+                split.map(|split| split.left_selected_paths.clone())
+            }
+            TemplateVariable::RightSelectedPaths => {
+                split.map(|split| split.right_selected_paths.clone())
+            }
             _ => None,
         }
     }
@@ -267,7 +347,9 @@ pub fn expand_argument_template(
         else {
             unreachable!("list templates contain one variable");
         };
-        return Ok(context.list(*variable).unwrap_or_default());
+        return context
+            .list(*variable)
+            .ok_or(TemplateExpansionError::MissingValue(*variable));
     }
     Ok(vec![expand_scalar_segments(&parsed.segments, context)?])
 }
@@ -462,6 +544,7 @@ fn validate_action(action: &ToolbarAction) -> Result<(), ToolbarContractError> {
             executables,
             arguments,
             working_directory,
+            ..
         } => {
             executables.validate()?;
             if arguments.len() > MAX_ARGUMENTS {
@@ -665,7 +748,66 @@ mod tests {
             ],
             workspace_name: "Default".to_string(),
             modifier_keys: vec!["shift".to_string()],
+            split: None,
         }
+    }
+
+    #[test]
+    fn expands_two_pane_variables_only_in_split_view() {
+        let mut context = action_context();
+        assert_eq!(
+            expand_argument_template("${leftPath}", &context),
+            Err(TemplateExpansionError::MissingValue(TemplateVariable::LeftPath))
+        );
+        assert_eq!(
+            expand_argument_template("${otherSelectedPaths}", &context),
+            Err(TemplateExpansionError::MissingValue(
+                TemplateVariable::OtherSelectedPaths
+            ))
+        );
+        context.split = Some(SplitPaneContext {
+            left_path: "C:/Work".to_string(),
+            right_path: "D:/Backup".to_string(),
+            left_selected_paths: vec!["C:/Work/a.txt".to_string()],
+            right_selected_paths: vec![
+                "D:/Backup/b.txt".to_string(),
+                "D:/Backup/c.txt".to_string(),
+            ],
+            focused: PaneSide::Left,
+        });
+        let expand = |template: &str| expand_argument_template(template, &context).unwrap();
+        assert_eq!(expand("${leftPath}"), vec!["C:/Work"]);
+        assert_eq!(expand("${rightPath}"), vec!["D:/Backup"]);
+        assert_eq!(expand("${otherSelectedPath}"), vec!["D:/Backup/b.txt"]);
+        assert_eq!(expand("${otherSelectedPaths}").len(), 2);
+        assert_eq!(expand("${leftSelectedPaths}"), vec!["C:/Work/a.txt"]);
+        assert_eq!(expand("${rightSelectedPaths}").len(), 2);
+    }
+
+    #[test]
+    fn executable_actions_default_to_contained_launch() {
+        let contained: ToolbarAction = serde_json::from_str(
+            r#"{"kind":"executable","executables":{"linux":"/usr/bin/meld"},"arguments":[],"workingDirectory":null}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            contained,
+            ToolbarAction::Executable {
+                launch: LaunchMode::Contained,
+                ..
+            }
+        ));
+        let detached: ToolbarAction = serde_json::from_str(
+            r#"{"kind":"executable","executables":{"linux":"/usr/bin/meld"},"arguments":[],"workingDirectory":null,"launch":"detached"}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            detached,
+            ToolbarAction::Executable {
+                launch: LaunchMode::Detached,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -750,6 +892,7 @@ mod tests {
                     },
                     arguments: vec!["${selectedPaths}".to_string()],
                     working_directory: Some("${activePath}".to_string()),
+                    launch: LaunchMode::Contained,
                 },
             }],
         };

@@ -33,7 +33,9 @@
     "serve": "vite preview",
     "serve:host": "vite preview --host",
     "tauri": "tauri",
-    "tauri:arch": "APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true tauri build --bundles appimage"
+    "tauri:arch": "APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true tauri build --bundles appimage",
+    "install:linux": "bash scripts/install-linux.sh",
+    "uninstall:linux": "bash scripts/install-linux.sh --uninstall"
   },
   "license": "GPL-3.0-only",
   "dependencies": {

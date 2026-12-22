@@ -1,32 +1,60 @@
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import type { JSX } from "solid-js";
 import { paneCommandHandlers } from "../state/paneCommandHandlers";
 import { transferDialogState } from "../state/transferDialogState";
+import { getParentPath } from "../utils/fileListViewHelpers";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
+import {
+  TRANSFER_CONFLICT_CHOICES,
+  summarizeTransferSources,
+  type TransferConflictChoice,
+} from "../utils/transferDialogHelpers";
+import { createPathCompletion } from "./views/pane/pathCompletion";
 import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon } from "./ProductIcon";
 
-/** Copy To / Move To (Alpha UX R9): destination defaults to the other pane's folder. */
+/**
+ * Copy To / Move To (Alpha UX R9; render 04 `copy`). The destination defaults
+ * to the other pane's folder. The dialog lists the sources and their size,
+ * offers a conflict choice, and completes folder names with Tab.
+ */
 export function TransferToDialog(): JSX.Element {
   let dialogRef: HTMLDivElement | undefined;
   let destinationInput: HTMLInputElement | undefined;
   const [destination, setDestination] = createSignal("");
   const [message, setMessage] = createSignal("");
+  const [conflictChoice, setConflictChoice] = createSignal<TransferConflictChoice>("ask");
+  // Tab completes only after typing in the field, so Tab still moves focus otherwise.
+  const [edited, setEdited] = createSignal(false);
+  const completePath = createPathCompletion(destination, setDestination);
 
   const request = transferDialogState.request;
   const verb = () => (request()?.kind === "copy" ? "Copy" : "Move");
-  const itemLabel = () => {
-    const count = request()?.sourcePaths.length ?? 0;
-    if (count !== 1) return `${count} items`;
-    const path = request()?.sourcePaths[0] ?? "";
-    return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  const summary = createMemo(() => {
+    const current = request();
+    if (!current) return null;
+    const sources =
+      current.sources ??
+      current.sourcePaths.map((path) => ({
+        name: path.split(/[\\/]/).filter(Boolean).pop() ?? path,
+        isDirectory: false,
+      }));
+    return summarizeTransferSources(sources);
+  });
+  const sourceFolder = () => {
+    const first = request()?.sourcePaths[0];
+    return first ? getParentPath(first) : "";
   };
+  const itemCount = () => request()?.sourcePaths.length ?? 0;
+  const itemLabel = () => `${itemCount()} ${itemCount() === 1 ? "item" : "items"}`;
 
   createEffect(
     on(request, (current) => {
       if (!current) return;
       setDestination(current.destination);
       setMessage("");
+      setConflictChoice("ask");
+      setEdited(false);
       queueMicrotask(() => {
         destinationInput?.focus();
         destinationInput?.select();
@@ -45,7 +73,9 @@ export function TransferToDialog(): JSX.Element {
       return;
     }
     close();
-    void paneCommandHandlers.handlers()?.transferTo(current.kind, current.sourcePaths, target);
+    void paneCommandHandlers
+      .handlers()
+      ?.transferTo(current.kind, current.sourcePaths, target, conflictChoice());
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -64,12 +94,15 @@ export function TransferToDialog(): JSX.Element {
       <div class="settings-dialog-overlay">
         <div
           ref={dialogRef}
-          class="settings-dialog tab-group-dialog"
+          class="settings-dialog tab-group-dialog transfer-dialog"
           role="dialog"
           aria-modal="true"
           aria-labelledby="transfer-to-title"
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => trapModalFocus(event, dialogRef)}
+          onKeyDown={(event) => {
+            // Path completion already handled this Tab.
+            if (!event.defaultPrevented) trapModalFocus(event, dialogRef);
+          }}
         >
           <header class="settings-dialog-header">
             <h2 id="transfer-to-title" class="settings-dialog-title">
@@ -85,39 +118,101 @@ export function TransferToDialog(): JSX.Element {
               </button>
             </div>
           </header>
-          <div class="tab-group-dialog-content">
-            <p class="tab-group-dialog-description">
-              {verb()} {itemLabel()} to this folder.
-            </p>
+          <form
+            class="tab-group-dialog-content transfer-dialog-content"
+            onSubmit={(event) => {
+              event.preventDefault();
+              apply();
+            }}
+          >
+            <section class="transfer-dialog-sources" aria-label={`${verb()} ${itemLabel()}`}>
+              <p class="transfer-dialog-label">
+                {verb()} {itemLabel()} from <span class="transfer-dialog-path">{sourceFolder()}</span>
+              </p>
+              <div class="transfer-dialog-chips">
+                <For each={summary()?.shownNames ?? []}>
+                  {(name) => <span class="transfer-dialog-chip">{name}</span>}
+                </For>
+                <Show when={(summary()?.hiddenCount ?? 0) > 0}>
+                  <span class="transfer-dialog-chip is-more">+{summary()?.hiddenCount} more</span>
+                </Show>
+                <span class="transfer-dialog-size">{summary()?.sizeLabel}</span>
+              </div>
+            </section>
             <label class="settings-dialog-field tab-group-dialog-field">
               <span>Destination folder</span>
               <input
                 ref={destinationInput}
                 value={destination()}
                 spellcheck={false}
-                onInput={(event) => setDestination(event.currentTarget.value)}
+                aria-describedby="transfer-dialog-destination-hint"
+                onInput={(event) => {
+                  setDestination(event.currentTarget.value);
+                  setEdited(true);
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    apply();
-                  }
+                  if (event.key === "Tab" && edited()) void completePath(event);
                 }}
               />
             </label>
+            <p id="transfer-dialog-destination-hint" class="transfer-dialog-hint">
+              Starts at the other pane's folder. While you type, <kbd>Tab</kbd> completes folder
+              names.
+            </p>
+            <fieldset class="transfer-dialog-conflicts">
+              <legend class="transfer-dialog-label">If a name already exists</legend>
+              <div class="transfer-dialog-choices">
+                <For each={TRANSFER_CONFLICT_CHOICES}>
+                  {(choice) => (
+                    <label
+                      class="transfer-dialog-choice"
+                      classList={{ "is-selected": conflictChoice() === choice.value }}
+                    >
+                      <input
+                        type="radio"
+                        name="transfer-conflict-choice"
+                        value={choice.value}
+                        checked={conflictChoice() === choice.value}
+                        onChange={() => setConflictChoice(choice.value)}
+                      />
+                      {choice.label}
+                    </label>
+                  )}
+                </For>
+              </div>
+            </fieldset>
             <Show when={message()}>
               <p class="settings-dialog-error tab-group-dialog-error" role="alert">
                 {message()}
               </p>
             </Show>
-            <div class="tab-group-dialog-actions">
-              <button type="button" class="settings-dialog-secondary-button" onClick={close}>
-                Cancel
+            <p class="transfer-dialog-hint">
+              Uses the existing transfer, conflict, and undo handling. Background queueing arrives
+              with the MVP4 File Operation Queue.
+            </p>
+            <div class="tab-group-dialog-actions transfer-dialog-actions">
+              <button
+                type="button"
+                class="settings-dialog-secondary-button transfer-dialog-queue"
+                disabled
+                title="Available with the MVP4 File Operation Queue"
+              >
+                Queue (MVP4)
               </button>
-              <button type="button" class="tab-group-dialog-primary-button" onClick={apply}>
-                {verb()}
+              <span class="transfer-dialog-spacer" />
+              <button
+                type="button"
+                class="settings-dialog-secondary-button"
+                aria-label="Cancel"
+                onClick={close}
+              >
+                Cancel <kbd>Esc</kbd>
+              </button>
+              <button type="submit" class="tab-group-dialog-primary-button" aria-label={verb()}>
+                {verb()} <kbd>Enter</kbd>
               </button>
             </div>
-          </div>
+          </form>
         </div>
       </div>
     </Show>

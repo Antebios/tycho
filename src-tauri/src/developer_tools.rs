@@ -4,12 +4,11 @@
 //! editor detached (ADR-027 Detached Launch Amendment): a GUI editor outlives
 //! the action, so the contained, timed runner would close it.
 
-use crate::process_execution::{canonical_directory, canonical_executable};
+use crate::process_execution::{canonical_directory, canonical_executable, spawn_detached};
 use crate::toolbar_execution::{is_executable_approved, ToolbarExecutionState};
 use serde::Serialize;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 pub const VSCODE_ITEM_ID: &str = "suggested.openInVSCode";
 
@@ -76,37 +75,34 @@ fn detect() -> Option<PathBuf> {
     .and_then(|path| canonical_executable(&path).ok())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VsCodeStatus {
+    executable_path: Option<String>,
+    approved: bool,
+}
+
+/// Detects VS Code and reports this profile's local approval, so the toolbar
+/// can mark the suggested button while it still needs one-time approval.
+/// Read-only: it never launches anything or changes trust.
 #[tauri::command]
-pub fn detect_vscode() -> Option<String> {
-    detect().map(|path| path.to_string_lossy().into_owned())
+pub fn vscode_status(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ToolbarExecutionState>,
+    profile_name: String,
+) -> Result<VsCodeStatus, String> {
+    let Some(executable) = detect() else {
+        return Ok(VsCodeStatus { executable_path: None, approved: false });
+    };
+    let approved = is_executable_approved(&app, &state, &profile_name, VSCODE_ITEM_ID, &executable)?;
+    Ok(VsCodeStatus {
+        executable_path: Some(executable.to_string_lossy().into_owned()),
+        approved,
+    })
 }
 
 fn launch_detached(executable: &Path, folder: &Path) -> Result<(), String> {
-    let mut command = Command::new(executable);
-    command
-        .arg(folder)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|_| "VS Code could not be started.".to_string())?;
-    // Reap the launcher when it exits; the editor itself is not owned by Tycho.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    spawn_detached(executable, [folder], None).map_err(|_| "VS Code could not be started.".to_string())
 }
 
 #[tauri::command]
@@ -191,6 +187,14 @@ mod tests {
         assert_eq!(
             serde_json::to_value(OpenInEditorResult::Launched).unwrap(),
             serde_json::json!({ "outcome": "launched" })
+        );
+        assert_eq!(
+            serde_json::to_value(VsCodeStatus {
+                executable_path: Some("/x/code".to_string()),
+                approved: false,
+            })
+            .unwrap(),
+            serde_json::json!({ "executablePath": "/x/code", "approved": false })
         );
     }
 }

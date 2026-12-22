@@ -1,7 +1,8 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
-import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import { usesSplitVariables, type MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import { paneStore } from "../state/paneStore";
 import { executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
@@ -28,9 +29,12 @@ function itemAvailability(item: MainToolbarItem): ItemAvailability {
   if (!item.enabled) return { disabled: true, reason: "Disabled in toolbar settings." };
   if (item.kind === "menu") return { disabled: false };
   if (item.action.kind === "executable") {
-    return executableForCurrentPlatform(item.action.executables)
-      ? { disabled: false }
-      : { disabled: true, reason: "No executable is configured for this platform." };
+    if (!executableForCurrentPlatform(item.action.executables)) {
+      return { disabled: true, reason: "No executable is configured for this platform." };
+    }
+    return usesSplitVariables(item.action) && paneStore.state.orientation === "single"
+      ? { disabled: true, reason: "Uses two-pane variables; available in split view." }
+      : { disabled: false };
   }
   const command = commandRegistry.get(item.action.commandId);
   if (!command) {

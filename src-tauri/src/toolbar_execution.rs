@@ -1,11 +1,11 @@
 use crate::process_execution::{
     canonical_directory, canonical_executable, canonical_existing_path, run_process,
-    ProcessEnvironment, ProcessExecutionResult, ProcessOutputPolicy, DEFAULT_TIMEOUT_MS,
-    MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
+    spawn_detached, ProcessEnvironment, ProcessExecutionOutcome, ProcessExecutionResult,
+    ProcessOutputPolicy, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
 };
 use crate::toolbar_contracts::{
-    expand_argument_template, expand_scalar_template, ToolbarAction, ToolbarActionContext,
-    ToolbarConfiguration, ToolbarItem,
+    expand_argument_template, expand_scalar_template, LaunchMode, SplitPaneContext,
+    ToolbarAction, ToolbarActionContext, ToolbarConfiguration, ToolbarItem,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -21,6 +21,17 @@ use std::{
 use tauri::Manager;
 
 const TRUST_FILE_NAME: &str = "toolbar-executable-approvals.json";
+/// ADR-027 Pane Action Bar amendment: the bar's own item limit.
+pub const MAX_PANE_ACTION_BAR_ITEMS: usize = 64;
+
+/// The toolbar an action belongs to; approvals are kept per surface.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolbarSurface {
+    #[default]
+    MainToolbar,
+    PaneActionBar,
+}
 
 #[derive(Clone, Default)]
 pub struct ToolbarExecutionState {
@@ -34,6 +45,10 @@ pub struct ApproveToolbarExecutableRequest {
     profile_name: String,
     item_id: String,
     executable_path: String,
+    #[serde(default)]
+    surface: ToolbarSurface,
+    #[serde(default)]
+    launch: LaunchMode,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -42,6 +57,8 @@ pub struct InvokeToolbarExecutableRequest {
     invocation_id: String,
     profile_name: String,
     item_id: String,
+    #[serde(default)]
+    surface: ToolbarSurface,
     configuration: ToolbarConfiguration,
     context: ToolbarActionContext,
     output_policy: ToolbarOutputPolicy,
@@ -57,6 +74,12 @@ struct ExecutableApproval {
     profile_name: String,
     item_id: String,
     executable_path: String,
+    // Approvals stored before the Pane Action Bar amendment carry neither
+    // field; they load as main-toolbar, contained approvals.
+    #[serde(default)]
+    surface: ToolbarSurface,
+    #[serde(default)]
+    launch: LaunchMode,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -78,6 +101,8 @@ pub fn approve_toolbar_executable(
         profile_name: request.profile_name,
         item_id: request.item_id,
         executable_path: path_identity(&executable),
+        surface: request.surface,
+        launch: request.launch,
     };
     let _guard = state
         .approvals
@@ -86,7 +111,9 @@ pub fn approve_toolbar_executable(
     let path = approval_file_path(&app)?;
     let mut approvals = read_approvals(&path);
     approvals.retain(|candidate| {
-        candidate.profile_name != approval.profile_name || candidate.item_id != approval.item_id
+        candidate.profile_name != approval.profile_name
+            || candidate.surface != approval.surface
+            || candidate.item_id != approval.item_id
     });
     approvals.insert(approval);
     write_approvals(&path, approvals)
@@ -122,13 +149,36 @@ pub async fn invoke_toolbar_executable(
         .configuration
         .validate()
         .map_err(|error| error.to_string())?;
+    if request.surface == ToolbarSurface::PaneActionBar
+        && count_items(&request.configuration.items) > MAX_PANE_ACTION_BAR_ITEMS
+    {
+        return Err("The pane action bar has too many items.".to_string());
+    }
 
     let action = find_enabled_executable(&request.configuration.items, &request.item_id)
         .ok_or_else(|| "The executable toolbar action is unavailable.".to_string())?;
     let executable = canonical_executable(Path::new(platform_executable(&action)?))?;
-    ensure_approved(&app, &state, &request, &executable)?;
+    ensure_approved(&app, &state, &request, &action, &executable)?;
     let context = canonical_context(request.context)?;
     let (arguments, working_directory) = expand_action(&action, &context)?;
+    if matches!(
+        action,
+        ToolbarAction::Executable {
+            launch: LaunchMode::Detached,
+            ..
+        }
+    ) {
+        spawn_detached(&executable, &arguments, working_directory.as_deref())?;
+        return Ok(ToolbarExecutionResult {
+            outcome: ProcessExecutionOutcome::Launched,
+            exit_code: None,
+            stdout: String::new(),
+            stderr: String::new(),
+            stdout_truncated: false,
+            stderr_truncated: false,
+            message: "Started.".to_string(),
+        });
+    }
     let timeout = Duration::from_millis(
         request
             .timeout_ms
@@ -187,6 +237,16 @@ pub fn cancel_toolbar_executable(
     };
     cancellation.store(true, Ordering::Release);
     Ok(true)
+}
+
+fn count_items(items: &[ToolbarItem]) -> usize {
+    items
+        .iter()
+        .map(|item| match item {
+            ToolbarItem::Menu { children, .. } => 1 + count_items(children),
+            _ => 1,
+        })
+        .sum()
 }
 
 fn find_enabled_executable(items: &[ToolbarItem], item_id: &str) -> Option<ToolbarAction> {
@@ -256,7 +316,33 @@ fn canonical_context(mut context: ToolbarActionContext) -> Result<ToolbarActionC
     {
         return Err("The selected items no longer belong to the source directory.".to_string());
     }
+    context.split = context.split.map(canonical_split).transpose()?;
     Ok(context)
+}
+
+/// Revalidates both panes: each folder exists and each selection belongs to
+/// its own pane's folder.
+fn canonical_split(mut split: SplitPaneContext) -> Result<SplitPaneContext, String> {
+    let left = canonical_directory(Path::new(&split.left_path))?;
+    let right = canonical_directory(Path::new(&split.right_path))?;
+    split.left_selected_paths = canonical_selection(&split.left_selected_paths, &left)?;
+    split.right_selected_paths = canonical_selection(&split.right_selected_paths, &right)?;
+    split.left_path = left.to_string_lossy().into_owned();
+    split.right_path = right.to_string_lossy().into_owned();
+    Ok(split)
+}
+
+fn canonical_selection(paths: &[String], folder: &Path) -> Result<Vec<String>, String> {
+    paths
+        .iter()
+        .map(|path| {
+            let canonical = canonical_existing_path(Path::new(path))?;
+            if canonical.parent() != Some(folder) {
+                return Err("A pane's selection no longer belongs to its folder.".to_string());
+            }
+            Ok(canonical.to_string_lossy().into_owned())
+        })
+        .collect()
 }
 
 fn expand_action(
@@ -292,6 +378,7 @@ fn ensure_approved(
     app: &tauri::AppHandle,
     state: &ToolbarExecutionState,
     request: &InvokeToolbarExecutableRequest,
+    action: &ToolbarAction,
     executable: &Path,
 ) -> Result<(), String> {
     let _guard = state
@@ -299,15 +386,38 @@ fn ensure_approved(
         .lock()
         .map_err(|_| "Executable approval state is unavailable.".to_string())?;
     let approvals = read_approvals(&approval_file_path(app)?);
-    let expected = ExecutableApproval {
+    if approvals.contains(&expected_approval(request, action, executable)) {
+        Ok(())
+    } else {
+        Err(match request.surface {
+            ToolbarSurface::MainToolbar => {
+                "Approve this executable in Main Toolbar settings before running it."
+            }
+            ToolbarSurface::PaneActionBar => {
+                "Approve this executable in Pane Action Bar settings before running it."
+            }
+        }
+        .to_string())
+    }
+}
+
+/// The approval an invocation needs: changing the surface or the launch mode
+/// requires a new approval (ADR-027 Pane Action Bar amendment).
+fn expected_approval(
+    request: &InvokeToolbarExecutableRequest,
+    action: &ToolbarAction,
+    executable: &Path,
+) -> ExecutableApproval {
+    let launch = match action {
+        ToolbarAction::Executable { launch, .. } => *launch,
+        _ => LaunchMode::Contained,
+    };
+    ExecutableApproval {
         profile_name: request.profile_name.clone(),
         item_id: request.item_id.clone(),
         executable_path: path_identity(executable),
-    };
-    if approvals.contains(&expected) {
-        Ok(())
-    } else {
-        Err("Approve this executable in Main Toolbar settings before running it.".to_string())
+        surface: request.surface,
+        launch,
     }
 }
 
@@ -327,10 +437,14 @@ pub(crate) fn is_executable_approved(
         .lock()
         .map_err(|_| "Executable approval state is unavailable.".to_string())?;
     let approvals = read_approvals(&approval_file_path(app)?);
+    // Suggested tools (Open in VS Code) keep the main-toolbar approval key
+    // they were first approved under.
     Ok(approvals.contains(&ExecutableApproval {
         profile_name: profile_name.to_string(),
         item_id: item_id.to_string(),
         executable_path: path_identity(executable),
+        surface: ToolbarSurface::MainToolbar,
+        launch: LaunchMode::Contained,
     }))
 }
 
@@ -407,6 +521,74 @@ mod tests {
     use crate::toolbar_contracts::{PlatformExecutables, ToolbarItemId};
 
     #[test]
+    fn approvals_from_before_the_amendment_load_as_main_toolbar_contained() {
+        let file: ExecutableApprovalFile = serde_json::from_str(
+            r#"{"approvals":[{"profileName":"Default","itemId":"run","executablePath":"/tool"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(file.approvals[0].surface, ToolbarSurface::MainToolbar);
+        assert_eq!(file.approvals[0].launch, LaunchMode::Contained);
+    }
+
+    #[test]
+    fn surface_and_launch_mode_are_part_of_the_approval() {
+        let request: InvokeToolbarExecutableRequest = serde_json::from_value(serde_json::json!({
+            "invocationId": "invocation-1",
+            "profileName": "Default",
+            "itemId": "run",
+            "surface": "paneActionBar",
+            "configuration": {
+                "schemaVersion": 1, "enabled": true, "displayMode": "iconOnly", "items": []
+            },
+            "context": {
+                "activePath": "/", "sourcePath": "/", "targetPath": null,
+                "selectedPaths": [], "workspaceName": "Default", "modifierKeys": []
+            },
+            "outputPolicy": "discard",
+            "timeoutMs": null
+        }))
+        .unwrap();
+        let detached = ToolbarAction::Executable {
+            executables: PlatformExecutables {
+                linux: Some("/tool".to_string()),
+                ..Default::default()
+            },
+            arguments: vec![],
+            working_directory: None,
+            launch: LaunchMode::Detached,
+        };
+        let approval = expected_approval(&request, &detached, Path::new("/tool"));
+        assert_eq!(approval.surface, ToolbarSurface::PaneActionBar);
+        assert_eq!(approval.launch, LaunchMode::Detached);
+        let main_toolbar = ExecutableApproval {
+            surface: ToolbarSurface::MainToolbar,
+            ..approval.clone()
+        };
+        assert_ne!(main_toolbar, approval);
+    }
+
+    #[test]
+    fn split_selections_must_belong_to_their_own_pane() {
+        let root = std::env::temp_dir().join(format!("tycho-split-{}", std::process::id()));
+        let left = root.join("left");
+        let right = root.join("right");
+        fs::create_dir_all(&left).unwrap();
+        fs::create_dir_all(&right).unwrap();
+        fs::write(left.join("a.txt"), b"a").unwrap();
+        let split = |right_selection: Vec<String>| SplitPaneContext {
+            left_path: left.to_string_lossy().into_owned(),
+            right_path: right.to_string_lossy().into_owned(),
+            left_selected_paths: vec![left.join("a.txt").to_string_lossy().into_owned()],
+            right_selected_paths: right_selection,
+            focused: crate::toolbar_contracts::PaneSide::Left,
+        };
+        assert!(canonical_split(split(vec![])).is_ok());
+        let wrong_pane = vec![left.join("a.txt").to_string_lossy().into_owned()];
+        assert!(canonical_split(split(wrong_pane)).is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn resolves_only_enabled_executable_actions() {
         let action = ToolbarAction::Executable {
             executables: PlatformExecutables {
@@ -416,6 +598,7 @@ mod tests {
             },
             arguments: vec![],
             working_directory: None,
+            launch: crate::toolbar_contracts::LaunchMode::Contained,
         };
         let items = vec![ToolbarItem::Button {
             id: ToolbarItemId::parse("run").unwrap(),

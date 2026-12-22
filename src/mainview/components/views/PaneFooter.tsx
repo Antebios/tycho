@@ -3,6 +3,7 @@ import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { FileEntry } from "../../../types/tauri.types";
 import { computeSelectionSummary, formatStatusBarSize } from "../../utils/statusBarHelpers";
+import { keybindingService } from "../../state/keybindingService";
 
 interface VolumeSpace {
   totalBytes: number;
@@ -54,7 +55,9 @@ export function PaneFooter(props: PaneFooterProps): JSX.Element {
       <span class="file-list-footer-summary">
         {summary().totalCount} item{summary().totalCount !== 1 ? "s" : ""}
         <Show when={summary().selectedCount > 0}>
-          {` · ${summary().selectedCount} selected`}
+          {` · ${summary().selectedCount} ${
+            keybindingService.preset().cursorModel === "mark" ? "marked" : "selected"
+          }`}
           <Show when={summary().selectedSize > 0}>
             {` (${formatStatusBarSize(summary().selectedSize)})`}
           </Show>

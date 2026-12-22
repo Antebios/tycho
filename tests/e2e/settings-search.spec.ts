@@ -51,10 +51,12 @@ test("every indexed setting is rendered in its category", async ({ page }) => {
   const content = dialog.locator(".settings-dialog-content");
   const categoryLabels: Record<string, string> = {
     general: "General",
+    keyboard: "Keyboard",
     appearance: "Appearance",
     activityBar: "Activity Bar",
     explorer: "Explorer",
     mainToolbar: "Main Toolbar",
+    paneActionBar: "Pane Action Bar",
     statusBar: "Status Bar",
     fileListColumns: "File List Columns",
     fileLister: "File Lister",

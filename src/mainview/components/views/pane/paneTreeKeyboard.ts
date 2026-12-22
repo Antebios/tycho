@@ -34,6 +34,8 @@ export interface PaneTreeKeyboardOptions {
   announce: (message: string) => void;
   /** The secondary pane is nested in the primary pane's DOM, so it stops propagation. */
   isolateEvents: boolean;
+  /** Commander keymap: plain Up/Down move only the cursor, as Ctrl does. */
+  cursorOnly?: () => boolean;
 }
 
 /** First entry row at or after `startIndex` in `direction`, skipping group headers. */
@@ -101,21 +103,28 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
     options.announce(`Cursor on ${row.entry.name}`);
   };
 
-  /** Enter opens and Ctrl+Space toggles the active row, nested or not. */
-  const handleCursorKey = (event: KeyboardEvent): boolean => {
-    if (options.viewMode() !== "tree" || event.altKey || event.shiftKey) return false;
-    const mod = event.ctrlKey || event.metaKey;
-    const isEnter = event.key === "Enter" && !mod;
-    const isToggle = event.key === " " && mod;
-    if (!isEnter && !isToggle) return false;
+  /** The active row when it is an entry, in Tree view only. */
+  const activeEntry = () => {
+    if (options.viewMode() !== "tree") return null;
     const rows = options.rows();
     const index = activeRowIndex(rows);
     const row = index === null ? undefined : rows[index];
-    if (!row || row.type !== "entry") return false;
-    handled(event);
-    if (isEnter) {
-      options.openEntry(row.entry);
-    } else if (row.topLevelIndex >= 0) {
+    return row?.type === "entry" ? row : null;
+  };
+
+  /** Enter: opens the active row, nested or not. Returns false outside Tree view. */
+  const openActive = (): boolean => {
+    const row = activeEntry();
+    if (!row) return false;
+    options.openEntry(row.entry);
+    return true;
+  };
+
+  /** Ctrl+Space: toggles the active row. Returns false outside Tree view. */
+  const toggleActive = (): boolean => {
+    const row = activeEntry();
+    if (!row) return false;
+    if (row.topLevelIndex >= 0) {
       options.setHighlightedPath(null);
       options.selection.moveCursor(row.topLevelIndex);
       options.selection.toggleCursorSelection();
@@ -126,6 +135,18 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
       options.selection.clearSelection();
       options.setHighlightedPath(row.entry.path);
     }
+    return true;
+  };
+
+  /** Moves only the cursor to the next entry row. Returns false outside Tree view. */
+  const moveCursorBy = (direction: 1 | -1): boolean => {
+    if (options.viewMode() !== "tree") return false;
+    const rows = options.rows();
+    const activeIndex = activeRowIndex(rows);
+    const startIndex =
+      activeIndex === null ? (direction === 1 ? 0 : rows.length - 1) : activeIndex + direction;
+    const nextIndex = findTreeEntryRowIndex(rows, startIndex, direction);
+    if (nextIndex !== null) moveCursorTo(rows, nextIndex);
     return true;
   };
 
@@ -149,7 +170,7 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
         activeIndex === null ? (direction === 1 ? 0 : rows.length - 1) : activeIndex + direction;
       const nextIndex = findTreeEntryRowIndex(rows, startIndex, direction);
       if (nextIndex === null) return true;
-      if (event.ctrlKey || event.metaKey) moveCursorTo(rows, nextIndex);
+      if (event.ctrlKey || event.metaKey || options.cursorOnly?.()) moveCursorTo(rows, nextIndex);
       else selectRowAt(rows, nextIndex);
       return true;
     }
@@ -164,5 +185,14 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
     return true;
   };
 
-  return { activeRowIndex, selectRowAt, moveCursorTo, handleCursorKey, handleArrowKey };
+  return {
+    activeRowIndex,
+    selectRowAt,
+    moveCursorTo,
+    openActive,
+    toggleActive,
+    moveCursorBy,
+    activeEntry: (): FileEntry | null => activeEntry()?.entry ?? null,
+    handleArrowKey,
+  };
 }

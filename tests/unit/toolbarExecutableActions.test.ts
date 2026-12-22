@@ -63,6 +63,20 @@ describe("toolbar executable actions", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it("keys approvals by toolbar surface and launch mode", async () => {
+    setTauriRuntime(true);
+    invoke.mockResolvedValue(undefined);
+
+    await approveToolbarExecutable("bc.folders", "/usr/bin/bcompare", {
+      surface: "paneActionBar",
+      launch: "detached",
+    });
+
+    expect(invoke).toHaveBeenCalledWith("approve_toolbar_executable", {
+      request: expect.objectContaining({ surface: "paneActionBar", launch: "detached" }),
+    });
+  });
+
   it("forwards approval and revocation through typed IPC arguments", async () => {
     setTauriRuntime(true);
     invoke.mockResolvedValue(undefined);
@@ -75,6 +89,8 @@ describe("toolbar executable actions", () => {
         profileName: "Default",
         itemId: "tools.external",
         executablePath: "C:\\Tools\\tool.exe",
+        surface: "mainToolbar",
+        launch: "contained",
       },
     });
     expect(invoke).toHaveBeenNthCalledWith(

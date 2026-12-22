@@ -3,7 +3,7 @@ export interface Command {
   label: string;
   category: string;
   handler: (context?: CommandInvocationContext) => void;
-  /** Human-readable default keybinding, e.g. "Mod+Shift+P". Display-only for now. */
+  /** Effective shortcut label, e.g. "Mod+Shift+P"; set by the keybinding service. */
   keybinding?: string;
   /** Optional enablement predicate; a command with `when` returning false is filtered from menus/palette but can still be looked up. */
   when?: () => boolean;

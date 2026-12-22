@@ -4,8 +4,9 @@ This log documents major architectural and technology decisions made during Tych
 
 ## ADR-030: One Keybinding Service Dispatches Commands By Context
 
-**Status:** PROPOSED (November 5, 2026). Awaiting owner review; no code until
-it is decided.
+**Status:** DECIDED (November 26, 2026), with the Unreleased Keymap Amendment
+below. Proposed November 5, 2026. Implemented November 26, 2026 (see the
+Implementation Notes).
 **Date:** 2026-11-05
 **Affected Components:** command registry, WorkspaceShell key routing, both
 file panes, the Keyboard Shortcuts dialog, settings and profiles
@@ -66,6 +67,51 @@ rebinding.
   display.
 - macOS `Mod` handling and the Commander preset need real-Mac acceptance
   before a macOS release.
+
+### Unreleased Keymap Amendment (November 26, 2026)
+
+Tycho has not been released, so no user depends on today's shortcuts. The
+owner approved ADR-030 with these changes:
+
+- **Decision 4:** the **VS Code** preset is a redesigned VS Code-style keymap
+  that the owner approves. It replaces "the current bindings, which stay the
+  default". R15's first step inventories every shortcut and proposes the
+  VS Code and Commander tables, listing each current and proposed chord with
+  a reason. The owner approves the tables before dispatch moves to the
+  service.
+- **Migration gate:** "every existing default shortcut keeps working under
+  the VS Code preset" is replaced. The approved keymap tables must pass as
+  table-driven tests, and every action that has a shortcut today keeps one
+  unless the owner drops it.
+- **Evidence:** `Ctrl+B` (Primary side bar), `Ctrl+J` (bottom panel), and
+  `F5` (Refresh) appear in menus, tooltips, and the User Manual, but no
+  handler exists. The service makes every displayed binding real, so this
+  can't recur.
+- **Webview defaults:** the service also owns the webview's built-in
+  accelerators that conflict with Tycho commands. Examples on WebView2 are
+  `F5` and `Ctrl+R` reload, `Ctrl+F` find, `Ctrl+P` print, and `F7` caret
+  browsing; WebKitGTK has its own. Tycho consumes or neutralizes them so a
+  keypress never reloads or prints the application.
+
+This latitude covers shortcuts only. Stored settings, workspace data, and
+local approvals still migrate as their ADRs require.
+
+### Implementation Notes (November 26, 2026)
+
+Implemented the same day; Windows and Linux acceptance passed December 21, 2026. Choices
+made within the decision:
+
+- **Tables:** the owner was unavailable at the checkpoint and delegated the
+  choice. The proposed VS Code and Commander tables were adopted for review
+  before commit; they live as data in `utils/keybindings/presets.ts`.
+- **Decision 6:** the function-key bar has an **Auto** mode, the default. It
+  shows the bar with the Commander keymap and hides it with VS Code, so the
+  default keymap still has no bar.
+- **Contexts:** `inputFocus` (a text field or the Terminal) and
+  `controlFocus` (a focused button or crumb, which keeps Enter and Space)
+  join the listed context keys.
+- **Commander:** plain arrows move only the cursor; commands act on the
+  marks, or on the cursor item when nothing is marked.
 
 ---
 
@@ -190,7 +236,7 @@ cache; and list virtualization for very large folders.
 
 ## ADR-027: Application Toolbar Actions Use One Migrated Surface And Rust-Owned Process Execution
 
-**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026; Detached Launch Amendment October 15, 2026; Pane Action Bar Amendment November 5, 2026)
+**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026; Detached Launch Amendment October 15, 2026; Pane Action Bar Amendment November 5, 2026, implemented November 26, 2026)
 **Date:** 2026-09-10
 **Affected Components:** main toolbar, workspace profiles, template expansion,
 process execution, capability grants, imported configuration
@@ -328,6 +374,23 @@ Adopted with Alpha UX R22 ([Pane Action Bar](PLANS/PANE-ACTION-BAR.md)).
   two-pane context. The frontend reuses one toolbar editor for both
   surfaces. The Open in VS Code Detached Launch Amendment above becomes a
   special case of this rule.
+- **Implementation notes (November 26, 2026).**
+  - `toolbar_contracts.rs` adds `LaunchMode` (`contained` by default) and an
+    optional `SplitPaneContext`. A two-pane variable without that context is
+    a missing value, so the action does not run.
+  - `toolbar_execution.rs` adds `ToolbarSurface`. Approval records gain
+    `surface` and `launch` fields whose serde defaults (`mainToolbar`,
+    `contained`) migrate existing records as they load. Invocation enforces
+    each surface's item limit.
+  - `process_execution::spawn_detached` is the one detached runner: no
+    shell, null standard streams, a new process group
+    (`CREATE_NEW_PROCESS_GROUP` on Windows), no timeout, and a thread that
+    reaps only the launcher. Its outcome is `launched`. Open in VS Code now
+    calls it, with unchanged flags. Lua's process access maps `launched` to
+    a failure, and Lua callers cannot request it.
+  - `folder_compare.rs` adds the read-only `compare_directories`,
+    `cancel_directory_comparison`, and `compare_files` commands for the
+    bar's built-in Compare buttons. They run no external tools.
 
 ### Consequences
 
@@ -337,8 +400,9 @@ Adopted with Alpha UX R22 ([Pane Action Bar](PLANS/PANE-ACTION-BAR.md)).
 - Profile import/export carries action configuration but never local trust.
 - Existing command-registry enablement remains authoritative for migrated
   Tycho-command buttons.
-- (Detached Launch Amendment) `developer_tools.rs` owns detection and the
-  detached launch; `toolbar_execution.rs` exposes only an approval check.
+- (Detached Launch Amendment) `developer_tools.rs` owns detection and calls
+  the shared detached runner; `toolbar_execution.rs` exposes only an
+  approval check.
 
 ---
 

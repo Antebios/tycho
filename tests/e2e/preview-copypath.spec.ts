@@ -177,7 +177,7 @@ test("Edit menu Copy Path uses the current selection", async ({ page }) => {
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const menu = page.locator('.dropdown-menu[aria-label="Edit menu"]');
   await expect(menu).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Copy Path", exact: true }).click();
+  await menu.getByRole("menuitem", { name: /^Copy Path/ }).click();
 
   const copied = await page.evaluate(() => (window as any).__copiedText);
   expect(copied).toBe("/notes.txt");

@@ -244,8 +244,10 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 - Panel for enabling/disabling plugins
 - Per-plugin configuration (if plugin exposes settings)
 - Theme/appearance settings
-- Keyboard shortcuts customization: adopted early as Alpha UX R15
-  ([Keybinding Service](PLANS/KEYBINDING-SERVICE.md), ADR-030 proposed)
+- Keyboard shortcuts customization: delivered early as Alpha UX R15
+  ([Keybinding Service](PLANS/KEYBINDING-SERVICE.md); ADR-030), implemented
+  November 26, 2026 with the VS Code and Commander keymaps and per-profile
+  rebinding. Windows and Linux acceptance passed December 21, 2026.
 - Extensions as an Activity Bar module (Alpha UX R16, deferred here
   November 5, 2026)
 - Quick Look and a Git row-decoration slot (Alpha UX R18, deferred to the
@@ -439,7 +441,11 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 - History panel shows log with graph
 
 #### Folder Compare, Duplicate Finder, Checksums, and Flat View
-- Folder compare/synchronize between panes with per-difference sync actions
+- Folder compare/synchronize between panes with per-difference sync actions.
+  A one-level Compare Folders, Compare Files, and Copy newer arrived early
+  with the Alpha UX R22 [Pane Action Bar](PLANS/PANE-ACTION-BAR.md)
+  (November 26, 2026; accepted on Windows and Linux December 21). Recursion and Synchronize wait
+  for the File Operation Queue.
 - Content-hash-based duplicate file finder with bulk resolution actions
 - MD5/SHA checksum calculation and verification (single, batch, and sidecar-file compatible)
 - Flat/branch view: flatten a subtree into one sortable/filterable list, usable with Advanced Search results too

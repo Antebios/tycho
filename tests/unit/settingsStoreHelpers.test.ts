@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createDefaultPaneActionBarConfig } from "../../src/mainview/utils/mainToolbarConfigHelpers";
 import {
   clampThumbnailSize,
   createDefaultSettingsSnapshot,
@@ -33,6 +34,9 @@ describe("createDefaultSettingsSnapshot", () => {
       dockTabLabels: "auto",
       folderSizeMode: "manual",
       dateFormat: "locale",
+      keymap: "vscode",
+      keybindingOverrides: [],
+      functionKeyBar: "auto",
       mainToolbarPlacement: "separate",
       windowControlsMode: "auto",
       goToAnythingSources: {
@@ -149,6 +153,7 @@ describe("createDefaultSettingsSnapshot", () => {
           expect.objectContaining({ id: "command.view.swapPanes" }),
         ],
       },
+      paneActionBarConfig: createDefaultPaneActionBarConfig(),
       workspaceToolbarConfig: {
         enabled: false,
         hidden: [],
@@ -156,8 +161,11 @@ describe("createDefaultSettingsSnapshot", () => {
       statusBarSegments: {
         selection: false,
         sortView: false,
-        activity: true,
         profile: true,
+        operations: true,
+        keymap: true,
+        goTo: true,
+        activity: true,
         git: false,
       },
       fileListColumns: ["name", "type", "modified", "size"],
@@ -601,6 +609,9 @@ describe("normalizeSettingsSnapshot", () => {
       dockTabLabels: "auto",
       folderSizeMode: "manual",
       dateFormat: "locale",
+      keymap: "vscode",
+      keybindingOverrides: [],
+      functionKeyBar: "auto",
       mainToolbarPlacement: "separate",
       windowControlsMode: "auto",
       goToAnythingSources: {
@@ -669,12 +680,16 @@ describe("normalizeSettingsSnapshot", () => {
         icons: {},
       },
       mainToolbarConfig: createDefaultSettingsSnapshot().mainToolbarConfig,
+      paneActionBarConfig: createDefaultPaneActionBarConfig(),
       workspaceToolbarConfig: createDefaultSettingsSnapshot().workspaceToolbarConfig,
       statusBarSegments: {
         selection: false,
         sortView: false,
-        activity: true,
         profile: true,
+        operations: true,
+        keymap: true,
+        goTo: true,
+        activity: true,
         git: false,
       },
       fileListColumns: ["name", "type", "modified", "size"],
@@ -839,8 +854,11 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.statusBarSegments).toEqual({
       selection: false,
       sortView: false,
-      activity: true,
       profile: true,
+      operations: true,
+      keymap: true,
+      goTo: true,
+      activity: true,
       git: false,
     });
   });
@@ -852,8 +870,11 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result.statusBarSegments).toEqual({
       selection: true,
       sortView: false,
-      activity: true,
       profile: true,
+      operations: true,
+      keymap: true,
+      goTo: true,
+      activity: true,
       git: false,
     });
   });

@@ -10,6 +10,10 @@ import {
   removeMainToolbarItem,
   updateMainToolbarItem,
   validateMainToolbarConfig,
+  createDefaultPaneActionBarConfig,
+  normalizePaneActionBarConfig,
+  usesSplitVariables,
+  type MainToolbarAction,
 } from "../../src/mainview/utils/mainToolbarConfigHelpers";
 
 describe("mainToolbarConfigHelpers", () => {
@@ -365,6 +369,55 @@ describe("previewMainToolbarTemplate", () => {
     );
     expect(previewMainToolbarTemplate("$${activePath} ${unknown}", "linux")).toBe(
       "${activePath} ${unknown}",
+    );
+  });
+});
+
+describe("Pane Action Bar configuration (Alpha UX R22)", () => {
+  it("defaults to transfers, pane actions, and comparison, with the bar on", () => {
+    const config = createDefaultPaneActionBarConfig();
+    expect(config.enabled).toBe(true);
+    const commandIds = config.items.map((item) =>
+      item.kind === "button" && item.action.kind === "tychoCommand" ? item.action.commandId : item.kind,
+    );
+    expect(commandIds).toEqual([
+      "panes.copyForward", "panes.copyBack", "panes.moveForward", "panes.moveBack", "separator",
+      "view.swapPanes", "view.mirrorPane", "separator",
+      "panes.compareFolders", "panes.compareFiles", "panes.selectSameNames", "panes.synchronize",
+    ]);
+    expect(isValidMainToolbarConfig(config)).toBe(true);
+  });
+
+  it("falls back to the defaults beyond the 64-item limit", () => {
+    const tooMany = {
+      ...createDefaultPaneActionBarConfig(),
+      items: Array.from({ length: 65 }, (_, index) => ({ kind: "separator", id: `separator.${index}` })),
+    };
+    expect(normalizePaneActionBarConfig(tooMany)).toEqual(createDefaultPaneActionBarConfig());
+    const custom = { ...createDefaultPaneActionBarConfig(), enabled: false };
+    expect(normalizePaneActionBarConfig(custom).enabled).toBe(false);
+  });
+
+  it("keeps a detached launch mode and detects two-pane variables", () => {
+    const action: MainToolbarAction = {
+      kind: "executable",
+      executables: { linux: "/usr/bin/bcompare" },
+      arguments: ["${leftPath}", "${rightPath}"],
+      workingDirectory: null,
+      launch: "detached",
+    };
+    const config = normalizeMainToolbarConfig({
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconOnly",
+      items: [{ kind: "button", id: "bc", label: "Beyond Compare", icon: null, enabled: true, action }],
+    });
+    const item = config.items[0];
+    expect(item.kind === "button" && item.action).toEqual(action);
+    expect(usesSplitVariables(action)).toBe(true);
+    expect(usesSplitVariables({ ...action, arguments: ["${selectedPath}"] })).toBe(false);
+    expect(previewMainToolbarTemplate("${leftPath}|${rightPath}", "linux")).toBe(
+      "/home/user/workspace|/mnt/target",
     );
   });
 });

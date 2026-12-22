@@ -40,7 +40,7 @@ async function installMockTauri(page: Page, vscodePath: string | null) {
           })),
         };
       }
-      if (cmd === "detect_vscode") return detected;
+      if (cmd === "vscode_status") return { executablePath: detected, approved };
       if (cmd === "open_in_vscode") {
         return approved
           ? { outcome: "launched" }
@@ -91,7 +91,10 @@ test("Open in VS Code asks for approval once, then launches in the focused folde
   await installMockTauri(page, codePath);
   await page.goto("/");
   const button = page.locator('.main-toolbar-btn[aria-label="Open in VS Code"]');
+  const approvalDot = button.locator(".main-toolbar-btn-attention");
   await expect(button).toBeVisible();
+  await expect(approvalDot).toBeVisible();
+  await expect(button).toHaveAttribute("aria-description", /one-time approval/);
 
   await button.click();
   const dialog = page.getByRole("dialog", { name: "Allow Open in VS Code?" });
@@ -111,6 +114,8 @@ test("Open in VS Code asks for approval once, then launches in the focused folde
   });
   const launches = await calls(page, "open_in_vscode");
   expect(launches.at(-1).args).toMatchObject({ path: "/work/project" });
+  await expect(approvalDot).toHaveCount(0);
+  await expect(button).not.toHaveAttribute("aria-description", /.+/);
 
   await button.click();
   await expect(dialog).toBeHidden();

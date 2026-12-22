@@ -1,5 +1,133 @@
 # Tycho Status
 
+- Alpha UX acceptance (December 21, 2026; owner report): Windows and
+  Omarchy/Linux each passed all 32 top-level manual checks across Render
+  Parity, R15 and R22, including
+  [Ctrl+J with terminal focus](MANUAL-TESTING.md#alpha-ux-render-parity)
+  and [Exit comparison](MANUAL-TESTING.md#alpha-ux-r22-pane-action-bar).
+  Both follow-ups have browser regression coverage. Only R16 and R18
+  remain deferred in the [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md).
+
+- Alpha UX R22 Pane Action Bar implemented (November 26, 2026; Linux):
+  - **What changed.** A toolbar between split panes, under ADR-027's Pane
+    Action Bar amendment ([PANE-ACTION-BAR](PLANS/PANE-ACTION-BAR.md)):
+    - absolute-direction Copy and Move →/←, Swap, Mirror, Compare Folders,
+      Compare Files, Select Same Names, and Synchronize (greyed until MVP4);
+    - Compare Folders marks different, left-only, and right-only rows in
+      both panes. Its summary offers content comparison, Hide identical,
+      Copy newer, Select differences, and Cancel, and the status bar shows
+      the count;
+    - **Settings → Pane Action Bar**, with the Main Toolbar's editor, now
+      shared by both toolbars;
+    - executables gain **Launch: Open and keep running** (detached) and
+      six two-pane template variables. Approvals are per toolbar and launch
+      mode, and existing approvals migrate.
+  - **Status.** R22 is **In progress (acceptance)**. The owner passes the
+    [checks](MANUAL-TESTING.md#alpha-ux-r22-pane-action-bar) on Windows and
+    Linux, including a detached Beyond Compare or Meld launch.
+  - **Validation (Linux):**
+    - typecheck and the production build pass;
+    - Rust 292/292 and solid-tree 149/149, with clippy showing only the
+      known `needless_return` in `window_platform.rs`;
+    - Vitest 1016/1016 (only the known Lua store suites fail at import);
+    - Playwright on Chromium 332/336 (only the four Edge/win32 visual
+      baselines differ).
+
+- Alpha UX R15 keybinding service implemented (November 26, 2026; Linux):
+  - **What changed.** One service dispatches every shortcut by context
+    ([ADR-030](DECISIONS.md#adr-030-one-keybinding-service-dispatches-commands-by-context)):
+    - the VS Code keymap (default) and an optional Commander keymap, as
+      data, following the tables in
+      [KEYBINDING-SERVICE](PLANS/KEYBINDING-SERVICE.md);
+    - `Ctrl+B`, `Ctrl+J`, and `F5` work. Text fields and the Terminal keep
+      their own keys, AltGr characters no longer reach the Hotlist, and
+      webview reload, find, and Downloads keys are consumed;
+    - type-ahead follows keyboard focus as well as the pointer;
+    - Commander: amber marks, "N marked" footers, cursor-only arrows, the
+      F-key commands, and a function-key bar with a Shift layer;
+    - **Settings → Keyboard** and a Keyboard Shortcuts dialog that records,
+      removes, and resets shortcuts per profile, with conflicts and
+      platform warnings.
+  - **Owner checkpoint.** The owner was unavailable and delegated the keymap
+    tables; they were adopted for review before commit.
+  - **Status.** R15 is **In progress (acceptance)**. The owner passes the
+    [checks](MANUAL-TESTING.md#alpha-ux-r15-keybinding-service) on Linux and
+    Windows. R22 is next.
+  - **Validation (Linux):**
+    - typecheck passes;
+    - Vitest 1009/1009 (only the known Lua store suites fail at import);
+    - Playwright on Chromium 324/328 (only the four Edge/win32 visual
+      baselines differ).
+
+- Alpha UX render parity implemented (November 26, 2026; Linux):
+  - **What changed.** All ten
+    [Render Parity](PLANS/ALPHA-UX-REVIEW.md#render-parity) items:
+    - **G1:** a title-bar Command Center with the focused folder, its
+      parent (`~` for the home folder on Linux and macOS), and `Ctrl+P`;
+      the title bar is 30 px.
+    - **G2:** pressed dock toggles that run their commands; Layout last.
+    - **G3:** an amber approval dot on **Open in VS Code**. Rust's
+      `vscode_status` replaces `detect_vscode`.
+    - **G4:** leading breadcrumbs collapse into `…` with a **Parent
+      folders** menu.
+    - **G5:** a 33 px path row and a 24 px pane footer.
+    - **G6:** a global status bar: profile and file operations on the left,
+      **Go to…** and an Activity History bell on the right.
+    - **G7:** **Go → Focus Other Pane**.
+    - **G8:** a Copy To/Move To form with sources, total size, conflict
+      choice, Tab completion, and a disabled **Queue (MVP4)**.
+    - **R21a:** a needs-action dot on the Manage gear.
+    - **R21b:** **Themes ▸** pickers with live preview.
+  - **Status.** Every item is **In progress (acceptance)**. The owner
+    passes the [checklist](MANUAL-TESTING.md#alpha-ux-render-parity) on
+    Linux and Windows.
+  - **Windows follow-up.** G1 and G5 change the chrome heights, so refresh
+    the four Edge/win32 `lister-sections` visual baselines on Windows.
+  - **Validation (Linux):**
+    - typecheck and the production build pass;
+    - Vitest 892/892 (only the known Lua store suites fail at import);
+    - Playwright on Chromium 316/320 (only the four Edge/win32 visual
+      baselines differ);
+    - Rust `developer_tools` tests pass, and clippy reports only the existing
+      `needless_return` in `window_platform.rs`.
+
+- Alpha UX delivery tracking (November 26, 2026; Linux):
+  - **Status reconciliation.** Code at `28f88c7` matches the docs:
+    - R1–R14, R17, R19, R20, and the R21 Manage menu are **Done** (accepted
+      on Windows and Linux).
+    - R22 is **In progress**: its ADR-027 amendment is recorded.
+    - R15 is **To do**.
+    - R16 and R18 are **Deferred**.
+  - **Render parity.** Comparing the
+    [render series](renderings/12-Alpha-UX-Review/) with the shipped UI
+    found ten remaining items. The review's
+    [Render Parity](PLANS/ALPHA-UX-REVIEW.md#render-parity) section tracks
+    them:
+    - G1–G8: Command Center, pressed toggles, approval dot, breadcrumb
+      collapse, chrome heights, status bar, Go menu, and Copy dialog;
+    - the R21 gear dot and theme pickers.
+  - **Display-only shortcuts.** `Ctrl+B`, `Ctrl+J`, and `F5` appear in menus,
+    tooltips, and the User Manual, but no handler exists. R15 fixes them.
+  - **Owner decisions:**
+    - The [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) is the delivery
+      tracker. It stays open until everything is delivered, including R16
+      and R18.
+    - [ADR-030](DECISIONS.md#adr-030-one-keybinding-service-dispatches-commands-by-context)
+      is decided with an Unreleased Keymap Amendment: any shortcut may
+      change after the owner approves the proposed tables.
+    - The order is Render Parity, then R15, then R22.
+    - R22's three open questions are answered: the bar is on by default,
+      Copy To… and Move To… stay on the toolbar, and Compare Folders is one
+      level.
+    - The Pane Controller and Folder Sizes, Dates, and Activity Groups plans
+      are retired (see [HISTORY](HISTORY.md)).
+  - **Test tooling.** Vitest workers now run with `--no-webstorage` on Node
+    25 and later. Before this, Node 26's built-in Web Storage hid happy-dom's
+    `localStorage`, and a Go to Anything storage test failed.
+  - **Validation:**
+    - typecheck passes;
+    - Vitest 873/873 (only the known Lua store suites fail at import).
+
 - Windows manual acceptance (November 6, 2026; owner report):
   **Explorer Following**, **Saved Tab Groups**, and **Startup Splash Screen**
   initially passed. Explorer Following was subsequently reopened after the
@@ -24,15 +152,15 @@
   [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) item. R20, R17, R19, R15, and R22
   are adopted; R16 and R18 are deferred to MVP3/MVP4; new tabs keep
   **Sections**; no-admin distribution is decided at release time.
-  - **R20 [Pane Controller](PLANS/PANE-CONTROLLER.md) (implemented):** both
+  - **R20 Pane Controller (implemented; plan retired November 26):** both
     panes now share navigation, the path editor, Tree view keys, the key
     dispatcher, and the path-row component under `components/views/pane/`.
     Where the copies disagreed, one rule now applies: `Shift+Delete` opens
     **Delete Permanently** in both panes; `Ctrl+L` ignores Shift and Alt
     (so it no longer collides with a Hotlist `Ctrl+Alt+L`); and clicks on
     the nav buttons never start path edit.
-  - **R17 + R19 [Folder Sizes, Dates, and Activity
-    Groups](PLANS/FOLDER-SIZES-DATES-ACTIVITY-GROUPS.md) (implemented):**
+  - **R17 + R19 Folder Sizes, Dates, and Activity Groups (implemented;
+    plan retired November 26):**
     - **Calculate Folder Sizes** (View → File View, the palette, and the
       folder context menu) fills the Size column on demand.
     - **Settings → File Lister → Date format** offers Locale, ISO, and

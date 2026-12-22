@@ -1,12 +1,18 @@
 # Pane Action Bar
 
-> **Workstream status:** ADOPTED November 5, 2026 (Alpha UX P2). The
-> ADR-027 amendment is recorded in [DECISIONS](../DECISIONS.md). Implementation
-> starts at Work Order step 2, after R20, which is done.
+> **Workstream status:** ACCEPTED (Alpha UX R22). The owner reported passing
+> [checks](../MANUAL-TESTING.md#alpha-ux-r22-pane-action-bar) on Windows
+> and Linux on December 21, 2026. Step 1, the
+> ADR-027 amendment in [DECISIONS](../DECISIONS.md), was done November 5.
+> The open questions below were answered November 26, 2026. **Order (owner,
+> November 26):** built after R15 [Keybinding Service](KEYBINDING-SERVICE.md),
+> so the new pane commands get their shortcuts from the keybinding service
+> from the start. See [Implementation Notes](#implementation-notes) for the
+> choices made while building it.
 >
 > Drafted October 15, 2026 at the owner's request as
-> [R22](ALPHA-UX-REVIEW.md#recommendations). Needs the ADR-027 amendment
-> below before any code. Render:
+> [R22](ALPHA-UX-REVIEW.md#recommendations) and adopted November 5, 2026.
+> Render:
 > [06 Pane Action Bar](../renderings/12-Alpha-UX-Review/06-Pane-Action-Bar/).
 
 ## Problem
@@ -54,7 +60,10 @@ Command Palette, so R15's Commander keymap can bind F5/F6 to them.
 - Results decorate both panes: **different**, **left only**, **right only**,
   and **identical**, each with its own row color and legend. A summary
   popover offers **Hide identical**, **Select differences**, and **Copy newer →/←**.
-- Results clear when either pane navigates or refreshes.
+- **Exit comparison** in the summary or **Exit Folder Comparison** in the
+  Command Palette clears the marks and resets **Hide identical items**
+  without changing folders or selections. Closing just the summary keeps
+  the comparison active. Navigation and Refresh also clear the results.
 
 ### Compare Files
 
@@ -138,31 +147,94 @@ it once per profile.
 
 1. ~~Owner adopts R22 and the amendment text above; record it in
    [DECISIONS](../DECISIONS.md) under ADR-027.~~ Done November 5, 2026.
-2. Rust contracts: surface-keyed approvals with migration, `launch` mode,
-   two-pane context and variables, detached runner path; tests for each.
-3. Pane commands (`panes.copyForward` … `panes.selectSameNames`) over the
-   existing transfer pipeline; unit and E2E tests.
-4. `PaneActionBar` component replacing the splitter in both orientations,
-   with overflow, resize, keyboard navigation, and accessible names.
-5. Settings → Pane Action Bar: enable toggles and the shared toolbar editor
-   parameterized by surface; search index entries.
-6. Compare Folders: Rust `compare_directories`, pane decorations, popover,
-   and clearing rules. Compare Files: Rust `compare_files`.
-7. USER-MANUAL, ARCHITECTURE, STATUS; Windows manual pass, then Linux.
+2. ~~Rust contracts: surface-keyed approvals with migration, `launch` mode,
+   two-pane context and variables, detached runner path; tests for each.~~
+   Done November 26.
+3. ~~Pane commands (`panes.copyForward` … `panes.selectSameNames`) over the
+   existing transfer pipeline, registered with the R15 keybinding service and
+   its keymap data; unit and E2E tests.~~ Done November 26. The commands are
+   in the palette and Keyboard Shortcuts, with no default chords (see
+   [Implementation Notes](#implementation-notes)).
+4. ~~`PaneActionBar` component replacing the splitter in both orientations,
+   with overflow, resize, keyboard navigation, and accessible names.~~ Done
+   November 26.
+5. ~~Settings → Pane Action Bar: enable toggles and the shared toolbar editor
+   parameterized by surface; search index entries.~~ Done November 26.
+6. ~~Compare Folders: Rust `compare_directories`, pane decorations, popover,
+   and clearing rules. Compare Files: Rust `compare_files`.~~ Done
+   November 26.
+7. USER-MANUAL, ARCHITECTURE, STATUS, and MANUAL-TESTING are updated
+   (November 26). Windows and Linux passed including **Exit comparison**
+   ([checklist](../MANUAL-TESTING.md#alpha-ux-r22-pane-action-bar)).
 
 ## Acceptance
 
-- The bar appears only in split view, follows the orientation, and still
-  resizes the panes.
-- Arrow buttons move or copy in the arrow's direction whatever pane has
-  focus, with conflict handling and undo.
-- Compare Folders marks all four states in both panes and clears on
-  navigation; Select differences and Hide identical work.
-- Settings can hide the bar and add, reorder, disable, and remove buttons; a
-  Beyond Compare button with `${leftPath} ${rightPath}` and **Open and keep
-  running** asks for approval once and keeps Beyond Compare open past the
-  timeout.
-- Main-toolbar approvals keep working after the trust-store migration.
+Automated checks passed November 26 (Rust, Vitest, and Playwright on Linux).
+The owner confirmed the manual checks on both platforms December 21.
+
+- [x] The bar appears only in split view, follows the orientation, and still
+      resizes the panes. *(manual: resize by dragging a gap)*
+- [x] Arrow buttons move or copy in the arrow's direction whatever pane has
+      focus, with conflict handling and undo. *(manual: undo)*
+- [x] Compare Folders marks all four states in both panes and clears on
+      navigation; Select differences and Hide identical work.
+- [x] Settings can hide the bar and add, reorder, disable, and remove
+      buttons *(automated)*; a Beyond Compare button with
+      `${leftPath} ${rightPath}` and **Open and keep running** asks for
+      approval once and keeps Beyond Compare open past the timeout
+      *(manual)*.
+- [x] Main-toolbar approvals keep working after the trust-store migration.
+      *(Rust tests cover the migration; manual: an existing Open in VS Code
+      or custom executable approval still runs without asking again.)*
+
+## Implementation Notes
+
+Recorded November 26, 2026 for the owner's review before commit.
+
+- **Where it lives.** The bar is `PaneActionBar.tsx`, mounted by
+  `FileListView` in place of the splitter. Gaps between buttons resize the
+  panes. `CompareSummary.tsx` is the popover and
+  `state/folderComparisonStore.ts` holds the results. Settings uses
+  `PaneActionBarSettings.tsx` and the shared `ToolbarItemsEditor.tsx`, which
+  Main Toolbar Settings now uses too. In Rust, `folder_compare.rs` compares;
+  `toolbar_contracts.rs`, `toolbar_execution.rs`, and `process_execution.rs`
+  carry the surface, launch mode, two-pane context, and detached runner.
+- **No default shortcuts.** Neither keymap binds the pane commands. Their
+  arrows are absolute, while Commander's F5 and F6 copy or move from the
+  focused pane. Render 06's "F5" tooltip shows that focused-pane Copy. A
+  tooltip names a shortcut once the user binds one in Keyboard Shortcuts.
+- **Transfers** need a selection on the source side and go through
+  `transferIntoDirectory`: the conflict dialog, undo, and toasts.
+- **Compare Folders** compares one level, by name, size, and modified time.
+  - Names are case-insensitive on Windows and macOS.
+  - Times within 2 seconds count as equal, for FAT and network shares.
+  - A folder on both sides counts as identical until recursion arrives with
+    the MVP4 queue. A file and a folder with the same name differ.
+  - **Also compare content** compares the bytes of same-size files.
+  - Each side is capped at 50,000 entries. The popover opens at once with
+    **Comparing…** and **Cancel**; changing either folder also cancels.
+  - Results clear when either pane changes folder (including Swap and
+    Mirror) and on Refresh. When either folder reloads for another reason,
+    such as Copy newer, another file operation, or an external change, the
+    comparison re-runs quietly and the marks update.
+- **Copy newer →/←** copies files that are newer on the source side or
+  exist only there, through the same conflict dialog. The summary offers
+  both directions; render 06 shows only →.
+- **Compare Files** reports identical, or different by size or content, in
+  a toast. A configured executable such as Beyond Compare shows the diff.
+- **Approvals** are keyed by profile, surface, item, launch mode, and
+  executable. Older approvals migrate as main toolbar and contained, and
+  changing the launch mode asks again. Open in VS Code now uses the same
+  detached runner.
+- **Two-pane variables** expand only in split view. A main-toolbar button
+  that uses them is unavailable in one pane.
+- **Render differences, by design:**
+  - separate mark colors, as this plan specifies; the render used amber for
+    all;
+  - shipped product icons instead of the render's custom glyphs;
+  - Settings reuses the Main Toolbar editor ("reused, not copied") instead
+    of the render's list;
+  - the render's Beyond Compare buttons are examples and are not shipped.
 
 ## Platform Gates
 
@@ -172,8 +244,13 @@ it once per profile.
 
 ## Open Questions
 
-1. Should the bar be on by default for fresh profiles, or opt-in?
-2. With the bar present, should Copy To… and Move To… leave the default main
-   toolbar?
-3. Should Compare Folders recurse into subfolders in a first version, or stay
-   one level until the MVP4 queue?
+All three were answered by the owner on November 26, 2026.
+
+1. *Should the bar be on by default for fresh profiles, or opt-in?*
+   **Resolved:** on by default for fresh profiles; Settings can hide it.
+2. *With the bar present, should Copy To… and Move To… leave the default
+   main toolbar?* **Resolved:** no; they stay. The bar exists only in split
+   view, and the toolbar buttons are the single-pane route.
+3. *Should Compare Folders recurse into subfolders in a first version, or
+   stay one level until the MVP4 queue?* **Resolved:** one level in v1.
+   Recursion waits for the MVP4 File Operation Queue.

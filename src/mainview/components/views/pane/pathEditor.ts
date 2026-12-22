@@ -5,6 +5,7 @@ import { createPathCompletion } from "./pathCompletion";
 const PATH_ROW_INTERACTIVE_SELECTOR = [
   ".file-list-breadcrumb-segment",
   ".file-list-breadcrumb-chevron",
+  ".file-list-breadcrumb-ellipsis",
   ".breadcrumb-folder-menu",
   ".file-list-breadcrumb-copy",
   ".file-list-breadcrumb-input",

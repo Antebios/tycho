@@ -8,6 +8,7 @@ import { modulePanelId } from "../state/panelStoreHelpers";
 import { dragState } from "../state/dragState";
 import { settingsStore } from "../state/settingsStore";
 import { activityHistoryStore } from "../state/activityHistoryStore";
+import { manageAttention } from "../state/manageAttention";
 import { ManageMenu } from "./ManageMenu";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { ProductIcon } from "./ProductIcon";
@@ -28,6 +29,8 @@ export function ActivityBar(): JSX.Element {
     focusFirstItem: boolean;
   } | null>(null);
   let manageButtonRef: HTMLButtonElement | undefined;
+  // Needs-action reasons for the gear's dot; the Manage menu explains each one.
+  const attentionText = createMemo(() => Object.values(manageAttention()).join(" "));
 
   const visibleModules = createMemo(() =>
     visibleActivityBarModules(settingsStore.state.activityBarConfig),
@@ -129,8 +132,9 @@ export function ActivityBar(): JSX.Element {
         <button
           ref={manageButtonRef}
           class={`activity-btn${manageMenu() ? " is-active" : ""}`}
-          title="Manage"
+          title={attentionText() ? `Manage: ${attentionText()}` : "Manage"}
           aria-label="Manage"
+          aria-description={attentionText() || undefined}
           aria-haspopup="menu"
           aria-expanded={manageMenu() !== null}
           onClick={(event) =>
@@ -140,6 +144,9 @@ export function ActivityBar(): JSX.Element {
           }
         >
           <ProductIcon icon="settings-gear" />
+          <Show when={attentionText()}>
+            <span class="activity-btn-attention" aria-hidden="true" />
+          </Show>
         </button>
       </div>
 

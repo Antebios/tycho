@@ -70,6 +70,7 @@ export function resolvePaneKey(
   cursor: number | null,
   total: number,
   pageStep: number,
+  cursorModel: "select" | "mark" = "select",
 ): PaneKeyAction | null {
   const mod = event.ctrlKey || event.metaKey;
 
@@ -93,7 +94,8 @@ export function resolvePaneKey(
   if (MOVE_KEYS.has(event.key)) {
     const index = nextCursorIndex(cursor, total, event.key as CursorMoveKey, pageStep);
     if (index === null) return null;
-    const mode = event.shiftKey ? "extend" : mod ? "cursor" : "select";
+    // The Commander keymap moves only the cursor, so marks stay put.
+    const mode = event.shiftKey ? "extend" : mod || cursorModel === "mark" ? "cursor" : "select";
     return { kind: "move", index, mode };
   }
   return null;

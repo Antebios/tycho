@@ -27,6 +27,15 @@ bun run dev:web
 Web mode deliberately does not provide native filesystem, terminal, or
 platform-theme functionality.
 
+To try a release build on Linux from the desktop's app launcher (Omarchy:
+`Super + Space`), run:
+
+```bash
+bun run install:linux
+```
+
+Run it again after pulling changes. `bun run uninstall:linux` removes it.
+
 ## Validate A Change
 
 Run the narrowest relevant validation first. The common checks are:

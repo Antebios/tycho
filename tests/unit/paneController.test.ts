@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createPaneKeyHandler,
   type PaneKeyHandlerOptions,
+  type PaneTreeKeys,
 } from "../../src/mainview/components/views/pane/paneKeyHandler";
 import {
   createPaneNavigation,
@@ -23,12 +24,10 @@ const entry = (name: string, isDirectory = false): FileEntry =>
   ({ name, path: `/work/${name}`, isDirectory }) as FileEntry;
 
 function harness(overrides: Partial<PaneKeyHandlerOptions> = {}) {
-  const entries = [entry("a.txt"), entry("b.txt"), entry("c.txt")];
+  const entries = [entry("a.txt"), entry("b.txt"), entry("c.txt"), entry("docs", true)];
   const options: PaneKeyHandlerOptions = {
     isolateEvents: false,
-    focusOrEnterPathEdit: vi.fn(),
     openCurrentFolderList: vi.fn(),
-    treeKeys: [],
     entries: () => entries,
     selectedIndex: () => 0,
     selection: {
@@ -39,23 +38,14 @@ function harness(overrides: Partial<PaneKeyHandlerOptions> = {}) {
       selectAll: vi.fn(),
       clearSelection: vi.fn(),
     },
-    getSelectedEntries: () => [entries[0]],
-    copy: vi.fn(),
-    cut: vi.fn(),
-    currentPath: () => "/work",
-    canPaste: () => true,
-    paste: vi.fn(),
-    rename: vi.fn(() => true),
-    remove: vi.fn(() => true),
+    getSelectedEntries: () => [],
     openEntry: vi.fn(),
-    goUp: vi.fn(),
-    goBack: vi.fn(),
-    goForward: vi.fn(),
     pageStep: () => 10,
     scrollRowIntoView: vi.fn(),
     ...overrides,
   };
-  return { options, handle: createPaneKeyHandler(options) };
+  const { onKeyDown, actions } = createPaneKeyHandler(options);
+  return { options, handle: onKeyDown, actions, entries };
 }
 
 function press(key: string, init: KeyboardEventInit = {}, target?: HTMLElement) {
@@ -65,93 +55,129 @@ function press(key: string, init: KeyboardEventInit = {}, target?: HTMLElement) 
   return event;
 }
 
+function treeKeys(overrides: Partial<PaneTreeKeys> = {}): PaneTreeKeys {
+  return {
+    handleArrowKey: () => false,
+    openActive: () => false,
+    toggleActive: () => false,
+    moveCursorBy: () => false,
+    activeEntry: () => null,
+    ...overrides,
+  };
+}
+
 describe("createPaneKeyHandler", () => {
-  it("opens path edit on Ctrl+L but not with Shift or Alt", () => {
+  it("moves the selection, extends with Shift, and moves only the cursor with Ctrl", () => {
     const { options, handle } = harness();
-    handle(press("l", { ctrlKey: true }));
-    handle(press("L", { ctrlKey: true, shiftKey: true }));
-    handle(press("l", { ctrlKey: true, altKey: true }));
-    expect(options.focusOrEnterPathEdit).toHaveBeenCalledTimes(1);
+    handle(press("ArrowDown"));
+    handle(press("ArrowDown", { shiftKey: true }));
+    handle(press("End", { ctrlKey: true }));
+    expect(options.selection.selectEntry).toHaveBeenCalledWith(1);
+    expect(options.selection.selectRange).toHaveBeenCalledWith(1);
+    expect(options.selection.moveCursor).toHaveBeenCalledWith(3);
   });
 
-  it("handles Ctrl+L even while a modal is open, but nothing else", () => {
-    const { options, handle } = harness({ isModalOpen: () => true });
-    handle(press("l", { ctrlKey: true }));
-    handle(press("Delete"));
-    expect(options.focusOrEnterPathEdit).toHaveBeenCalledTimes(1);
-    expect(options.remove).not.toHaveBeenCalled();
+  it("moves only the cursor with plain arrows in the Commander keymap", () => {
+    const { options, handle } = harness({ cursorModel: () => "mark" });
+    handle(press("ArrowDown"));
+    expect(options.selection.moveCursor).toHaveBeenCalledWith(1);
+    expect(options.selection.selectEntry).not.toHaveBeenCalled();
   });
 
-  it("Shift+Delete deletes permanently; Delete moves to Trash", () => {
+  it("leaves shortcuts to the keybinding service", () => {
     const { options, handle } = harness();
-    handle(press("Delete"));
-    handle(press("Delete", { shiftKey: true }));
-    expect(options.remove).toHaveBeenNthCalledWith(1, false);
-    expect(options.remove).toHaveBeenNthCalledWith(2, true);
-  });
-
-  it("treats clipboard letters case-insensitively", () => {
-    const { options, handle } = harness();
-    handle(press("C", { ctrlKey: true }));
-    handle(press("x", { metaKey: true }));
-    handle(press("V", { ctrlKey: true }));
-    expect(options.copy).toHaveBeenCalledTimes(1);
-    expect(options.cut).toHaveBeenCalledTimes(1);
-    expect(options.paste).toHaveBeenCalledWith("/work");
+    for (const [key, init] of [
+      ["Enter", {}],
+      ["Delete", {}],
+      ["c", { ctrlKey: true }],
+      ["ArrowLeft", { altKey: true }],
+      ["Escape", {}],
+    ] as const) {
+      const event = press(key, init);
+      handle(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(options.openEntry).not.toHaveBeenCalled();
   });
 
   it("stops propagation only when isolating events", () => {
     const isolated = harness({ isolateEvents: true });
     const shared = harness();
-    const first = press("Escape");
-    const second = press("Escape");
+    const first = press("ArrowDown");
+    const second = press("ArrowDown");
     isolated.handle(first);
     shared.handle(second);
     expect(first.stopPropagation).toHaveBeenCalled();
     expect(second.stopPropagation).not.toHaveBeenCalled();
-    expect(shared.options.selection.clearSelection).toHaveBeenCalled();
   });
 
-  it("does not prevent F2 when rename does not start", () => {
-    const { handle } = harness({ rename: () => false });
-    const event = press("F2");
-    handle(event);
-    expect(event.defaultPrevented).toBe(false);
+  it("ignores keys typed into inputs and while a modal is open", () => {
+    const { options, handle } = harness();
+    handle(press("ArrowDown", {}, document.createElement("input")));
+    const modal = harness({ isModalOpen: () => true });
+    modal.handle(press("ArrowDown"));
+    expect(options.selection.selectEntry).not.toHaveBeenCalled();
+    expect(modal.options.selection.selectEntry).not.toHaveBeenCalled();
   });
 
   it("lets a consuming Tree view handler win before the cursor model", () => {
-    const tree = vi.fn(() => true);
-    const { options, handle } = harness({ treeKeys: [tree] });
+    const handleArrowKey = vi.fn(() => true);
+    const { options, handle } = harness({ tree: treeKeys({ handleArrowKey }) });
     handle(press("ArrowDown"));
-    expect(tree).toHaveBeenCalled();
+    expect(handleArrowKey).toHaveBeenCalled();
     expect(options.selection.selectEntry).not.toHaveBeenCalled();
   });
+});
 
-  it("dispatches cursor, history, and open actions", () => {
-    const { options, handle } = harness();
-    handle(press("ArrowDown"));
-    handle(press("ArrowLeft", { altKey: true }));
-    handle(press("ArrowUp", { altKey: true }));
-    handle(press("Enter"));
-    expect(options.selection.selectEntry).toHaveBeenCalledWith(1);
-    expect(options.goBack).toHaveBeenCalled();
-    expect(options.goUp).toHaveBeenCalled();
+describe("pane key actions", () => {
+  it("opens the cursor item, or the active Tree view row", () => {
+    const { options, actions } = harness();
+    actions.openCursor();
     expect(options.openEntry).toHaveBeenCalledWith(expect.objectContaining({ name: "a.txt" }));
+
+    const openActive = vi.fn(() => true);
+    const tree = harness({ tree: treeKeys({ openActive }) });
+    tree.actions.openCursor();
+    expect(openActive).toHaveBeenCalled();
+    expect(tree.options.openEntry).not.toHaveBeenCalled();
   });
 
-  it("ignores keys typed into inputs and Enter on buttons", () => {
-    const { options, handle } = harness();
-    handle(press("Delete", {}, document.createElement("input")));
-    const button = document.createElement("button");
-    handle(press("Enter", {}, button));
-    expect(options.remove).not.toHaveBeenCalled();
-    expect(options.openEntry).not.toHaveBeenCalled();
+  it("marks the cursor item and moves down", () => {
+    const { options, actions } = harness();
+    actions.markAndMoveDown();
+    expect(options.selection.toggleCursorSelection).toHaveBeenCalled();
+    expect(options.selection.moveCursor).toHaveBeenCalledWith(1);
+    expect(options.scrollRowIntoView).toHaveBeenCalledWith(1);
   });
 
-  it("opens the folder list on Alt+Down and focuses the pane first", () => {
+  it("clears the selection but keeps the cursor", () => {
+    const { options, actions } = harness({ selectedIndex: () => 2 });
+    actions.clearSelection();
+    expect(options.selection.clearSelection).toHaveBeenCalled();
+    expect(options.selection.moveCursor).toHaveBeenCalledWith(2);
+  });
+
+  it("falls back to the cursor item only in the Commander keymap", () => {
+    expect(harness().actions.selectedEntries()).toEqual([]);
+    const commander = harness({ cursorModel: () => "mark" });
+    expect(commander.actions.selectedEntries()).toEqual([commander.entries[0]]);
+    const marked = harness({
+      cursorModel: () => "mark",
+      getSelectedEntries: () => [entry("b.txt")],
+    });
+    expect(marked.actions.selectedEntries().map((item) => item.name)).toEqual(["b.txt"]);
+  });
+
+  it("edits files but not folders, and focuses the pane before the folder list", () => {
+    const folder = harness({ selectedIndex: () => 3 });
+    folder.actions.editCursor();
+    expect(folder.options.openEntry).not.toHaveBeenCalled();
+
     const focusPane = vi.fn();
-    const { options, handle } = harness({ focusPane });
-    handle(press("ArrowDown", { altKey: true }));
+    const { options, actions } = harness({ focusPane });
+    actions.editCursor();
+    actions.openFolderList();
+    expect(options.openEntry).toHaveBeenCalledWith(expect.objectContaining({ name: "a.txt" }));
     expect(focusPane).toHaveBeenCalled();
     expect(options.openCurrentFolderList).toHaveBeenCalled();
   });
@@ -261,6 +287,79 @@ describe("createPaneTreeKeyboard", () => {
       expect(highlighted()).toBe("/work/dir/nested.txt");
       expect(selection.clearSelection).toHaveBeenCalled();
       expect(tree.handleArrowKey(press("a"))).toBe(false);
+      dispose();
+    });
+  });
+
+  it("opens and toggles the active row and moves only the cursor when asked", () => {
+    createRoot((dispose) => {
+      const [highlighted, setHighlighted] = createSignal<string | null>("/work/dir/nested.txt");
+      const [cursor, setCursor] = createSignal<string | null>(null);
+      const openEntry = vi.fn();
+      const selection = {
+        selectEntry: vi.fn(),
+        clearSelection: vi.fn(),
+        moveCursor: vi.fn(),
+        toggleCursorSelection: vi.fn(),
+      };
+      const tree = createPaneTreeKeyboard({
+        viewMode: () => "tree",
+        rows: () => rows,
+        selectedIndex: () => null,
+        selection,
+        cursorPath: cursor,
+        setCursorPath: setCursor,
+        highlightedPath: highlighted,
+        setHighlightedPath: setHighlighted,
+        isExpanded: () => true,
+        toggleExpand: vi.fn(),
+        openEntry,
+        scrollRowIntoView: vi.fn(),
+        announce: vi.fn(),
+        isolateEvents: false,
+        cursorOnly: () => true,
+      });
+      expect(tree.activeEntry()?.name).toBe("dir/nested.txt");
+      expect(tree.openActive()).toBe(true);
+      expect(openEntry).toHaveBeenCalledWith(expect.objectContaining({ name: "dir/nested.txt" }));
+      expect(tree.toggleActive()).toBe(true);
+      expect(highlighted()).toBeNull();
+
+      setCursor("/work/dir");
+      expect(tree.handleArrowKey(press("ArrowDown"))).toBe(true);
+      expect(cursor()).toBe("/work/dir/nested.txt");
+      expect(selection.selectEntry).not.toHaveBeenCalled();
+      dispose();
+    });
+  });
+
+  it("does nothing outside Tree view", () => {
+    createRoot((dispose) => {
+      const tree = createPaneTreeKeyboard({
+        viewMode: () => "list",
+        rows: () => rows,
+        selectedIndex: () => 0,
+        selection: {
+          selectEntry: vi.fn(),
+          clearSelection: vi.fn(),
+          moveCursor: vi.fn(),
+          toggleCursorSelection: vi.fn(),
+        },
+        cursorPath: () => null,
+        setCursorPath: vi.fn(),
+        highlightedPath: () => null,
+        setHighlightedPath: vi.fn(),
+        isExpanded: () => true,
+        toggleExpand: vi.fn(),
+        openEntry: vi.fn(),
+        scrollRowIntoView: vi.fn(),
+        announce: vi.fn(),
+        isolateEvents: false,
+      });
+      expect(tree.openActive()).toBe(false);
+      expect(tree.toggleActive()).toBe(false);
+      expect(tree.moveCursorBy(1)).toBe(false);
+      expect(tree.activeEntry()).toBeNull();
       dispose();
     });
   });

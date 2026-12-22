@@ -1,8 +1,11 @@
 import { createSignal } from "solid-js";
+import type { TransferSource } from "../utils/transferDialogHelpers";
 
 export interface TransferDialogRequest {
   kind: "copy" | "cut";
   sourcePaths: string[];
+  /** Names, kinds, and known sizes, aligned with `sourcePaths`. */
+  sources?: TransferSource[];
   destination: string;
 }
 

@@ -74,6 +74,22 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
     await expect(page.locator(".grid-bottom")).toHaveClass(/is-closed/);
   });
 
+  test("Ctrl+J closes the panel from the focused terminal without sending a newline", async ({ page }) => {
+    await installTerminalMock(page);
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    await page.keyboard.press("Control+j");
+    await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+    await page.keyboard.press("Control+j");
+
+    await expect(page.locator(".grid-bottom")).toHaveClass(/is-closed/);
+    const writes = await page.evaluate(
+      () => (window as Window & { __terminalWrites?: string[] }).__terminalWrites ?? [],
+    );
+    expect(writes).toEqual([]);
+  });
+
   test("Ctrl+P opens Go to Anything instead of sending control-P to the terminal", async ({
     page,
   }) => {

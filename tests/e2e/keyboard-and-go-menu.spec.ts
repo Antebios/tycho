@@ -319,4 +319,219 @@ test.describe("menus", () => {
     await expect(currentFolder(page, "secondary")).toHaveText("work");
     await expect(currentFolder(page, "primary")).toHaveText("project");
   });
+
+  test("Go menu ends with Focus Other Pane, available only in a split", async ({ page }) => {
+    const openGo = async () => {
+      await page.getByRole("button", { name: "Go", exact: true }).click();
+      return page.locator('.dropdown-menu[aria-label="Go menu"]');
+    };
+
+    let menu = await openGo();
+    const last = menu.locator(":scope > .dropdown-menu-item").last();
+    await expect(last).toContainText("Focus Other Pane");
+    await expect(last).toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Escape");
+
+    await page.getByTitle("Split vertically").click();
+    await row(page, "primary", "a.txt").click();
+    menu = await openGo();
+    await menu.getByRole("menuitem", { name: /^Focus Other Pane/ }).click();
+    await expect(pane(page, "secondary")).toHaveAttribute("data-pane-active", "true");
+  });
+});
+
+test.describe("title bar", () => {
+  test("the Command Center shows the focused pane's folder and opens Go to Anything", async ({
+    page,
+  }) => {
+    const center = page.getByRole("button", { name: "Go to Anything" });
+    await expect(center.locator("strong")).toHaveText("project");
+    await expect(center).toContainText("/work");
+    await expect(center).toHaveAttribute("title", /\/work\/project/);
+
+    await page.getByTitle("Split vertically").click();
+    await row(page, "secondary", "src").click();
+    await page.keyboard.press("Enter");
+    await expect(currentFolder(page, "secondary")).toHaveText("src");
+    await expect(center.locator("strong")).toHaveText("src");
+
+    await row(page, "primary", "a.txt").click();
+    await expect(center.locator("strong")).toHaveText("project");
+
+    await center.click();
+    await expect(page.getByRole("combobox", { name: "Go to Anything" })).toBeFocused();
+  });
+});
+
+/** Counts `list_directory` calls, so a refresh is observable. */
+async function countListings(page: Page) {
+  await page.evaluate(() => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    const original = internals.invoke;
+    (window as any).__listings = 0;
+    internals.invoke = (cmd: string, args?: any) => {
+      if (cmd === "list_directory") (window as any).__listings += 1;
+      return original(cmd, args);
+    };
+  });
+  return () => page.evaluate(() => (window as any).__listings as number);
+}
+
+test.describe("keybinding service (R15)", () => {
+  test("Ctrl+B, Ctrl+J, and F5 do what the menus show", async ({ page }) => {
+    const primaryToggle = page.getByRole("button", { name: "Toggle Primary Side Bar" });
+    const panelToggle = page.getByRole("button", { name: "Toggle Panel" });
+    await expect(primaryToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(primaryToggle).toHaveAttribute("title", "Toggle Primary Side Bar (Ctrl+B)");
+
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+b");
+    await expect(primaryToggle).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Control+b");
+    await expect(primaryToggle).toHaveAttribute("aria-pressed", "true");
+
+    await page.keyboard.press("Control+j");
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "true");
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+j");
+    await expect(panelToggle).toHaveAttribute("aria-pressed", "false");
+
+    const listings = await countListings(page);
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("F5");
+    await expect.poll(listings).toBeGreaterThan(0);
+  });
+
+  test("text fields keep their own keys", async ({ page }) => {
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+l");
+    const field = pane(page, "primary").locator(".file-list-breadcrumb-input");
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Control+n");
+    await expect(page.locator(".file-list-operation-dialog")).toHaveCount(0);
+    await expect(field).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+n");
+    await expect(page.locator(".file-list-operation-dialog")).toBeVisible();
+  });
+
+  test("type-ahead follows keyboard focus without the pointer", async ({ page }) => {
+    await page.keyboard.press("Control+1");
+    await page.keyboard.type("c");
+    await expect(selectedRows(page, "primary")).toHaveCount(1);
+    await expect(selectedRows(page, "primary")).toContainText("c.txt");
+  });
+
+  test("F6 and Ctrl+2 reach the second pane", async ({ page }) => {
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+2");
+    await expect(pane(page, "secondary")).toHaveAttribute("data-pane-active", "true");
+    await page.keyboard.press("F6");
+    await expect(pane(page, "primary")).toHaveAttribute("data-pane-active", "true");
+  });
+});
+
+test.describe("Commander keymap (R15)", () => {
+  test.beforeEach(async ({ page }) => {
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+,");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Keyboard", exact: true }).click();
+    await settings.getByRole("radiogroup", { name: "Keymap" }).getByText("Commander").click();
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+  });
+
+  test("arrows move the cursor, Insert marks, and F-keys act on marks", async ({ page }) => {
+    await expect(page.getByRole("toolbar", { name: "Function keys" })).toBeVisible();
+    await expect(page.locator(".status-bar")).toContainText("Commander keymap");
+
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Escape");
+    await expect(selectedRows(page, "primary")).toHaveCount(0);
+
+    await page.keyboard.press("ArrowDown");
+    await expect(selectedRows(page, "primary")).toHaveCount(0);
+    await page.keyboard.press("Insert");
+    await page.keyboard.press("Insert");
+    await expect(selectedRows(page, "primary")).toHaveText([/b\.txt/, /c\.txt/]);
+    await expect(pane(page, "primary").locator(".file-list-footer")).toContainText("2 marked");
+
+    await page.keyboard.press("F5");
+    const dialog = page.getByRole("dialog", { name: "Copy To" });
+    await expect(dialog.getByRole("region", { name: "Copy 2 items" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("with nothing marked, commands use the cursor item", async ({ page }) => {
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("F5");
+    const sources = page
+      .getByRole("dialog", { name: "Copy To" })
+      .getByRole("region", { name: "Copy 1 item" });
+    await expect(sources).toContainText("c.txt");
+  });
+
+  test("Tab switches panes and the function-key bar runs commands", async ({ page }) => {
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+2");
+    await expect(pane(page, "secondary")).toHaveAttribute("data-pane-active", "true");
+    await page.keyboard.press("Tab");
+    await expect(pane(page, "primary")).toHaveAttribute("data-pane-active", "true");
+
+    await page.getByRole("button", { name: "F7: New Folder" }).click();
+    await expect(page.locator(".file-list-operation-dialog")).toBeVisible();
+  });
+});
+
+test.describe("Keyboard Shortcuts dialog (R15)", () => {
+  async function openShortcuts(page: Page) {
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+,");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Keyboard", exact: true }).click();
+    await settings.getByRole("button", { name: "Edit Keyboard Shortcuts…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  test("records, uses, and resets a shortcut", async ({ page }) => {
+    const dialog = await openShortcuts(page);
+    await dialog.getByRole("searchbox", { name: "Search keyboard shortcuts" }).fill("primary side");
+    const item = dialog.getByRole("listitem", { name: "Toggle Primary Side Bar" });
+    await item.getByRole("button", { name: "Change Ctrl+B for Toggle Primary Side Bar" }).click();
+    await expect(item.getByText("Press the new shortcut.")).toBeVisible();
+
+    await page.keyboard.press("F2");
+    await expect(item).toContainText("Also bound to Rename");
+    await item.getByRole("button", { name: "Record Again" }).click();
+    await page.keyboard.press("Control+Shift+E");
+    await item.getByRole("button", { name: "Save" }).click();
+    await expect(item.getByRole("button", { name: /^Change Ctrl\+Shift\+E/ })).toBeVisible();
+    await expect(item.getByRole("button", { name: /^Change Ctrl\+B/ })).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    const primaryToggle = page.getByRole("button", { name: "Toggle Primary Side Bar" });
+    await expect(primaryToggle).toHaveAttribute("title", "Toggle Primary Side Bar (Ctrl+Shift+E)");
+    await row(page, "primary", "a.txt").click();
+    await page.keyboard.press("Control+b");
+    await expect(primaryToggle).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Control+Shift+E");
+    await expect(primaryToggle).toHaveAttribute("aria-pressed", "false");
+
+    const again = await openShortcuts(page);
+    await again.getByRole("button", { name: "Reset Toggle Primary Side Bar" }).click();
+    await expect(
+      again.getByRole("button", { name: "Change Ctrl+B for Toggle Primary Side Bar" }),
+    ).toBeVisible();
+  });
 });

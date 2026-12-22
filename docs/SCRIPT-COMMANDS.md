@@ -114,6 +114,22 @@ bun run build:tauri
     FUSE mount, and the AppImage-only target avoids unrelated Debian/RPM
     packaging on Arch.
 
+- `install:linux`
+  - Command: `bash scripts/install-linux.sh`
+  - Purpose: Build the release app and install it for the current user, so
+    it appears in the desktop's app launcher (Omarchy: `Super + Space`). It
+    puts `tycho-tauri` and its `tycho-lua-host` helper in
+    `~/.local/lib/tycho`, a launcher entry in `~/.local/share/applications`,
+    and icons in the user's `hicolor` icon theme, as Omarchy's own app
+    installers do. No root access is needed. Add `--no-build` to install the
+    release already built. Run it again after pulling changes, then restart
+    Tycho.
+
+- `uninstall:linux`
+  - Command: `bash scripts/install-linux.sh --uninstall`
+  - Purpose: Remove what `install:linux` installed. Settings and profiles
+    stay.
+
 ### Preview / Serve
 
 - `serve`
@@ -184,11 +200,19 @@ bun run test
 bun run test:e2e:headed
 ```
 
-### 6. Symbol-preserving desktop build
+### 8. Symbol-preserving desktop build
 
 ```bash
 bun run tauri:arch
 ```
+
+### 9. Install a test build on Linux
+
+```bash
+bun run install:linux
+```
+
+Tycho then appears in the app launcher. `bun run uninstall:linux` removes it.
 
 ## Notes
 
@@ -201,4 +225,5 @@ bun run tauri:arch
 - `package.json`
 - `vite.config.ts`
 - `src-tauri/tauri.conf.json`
+- `scripts/install-linux.sh`
 - `docs/QUICK-START.md`

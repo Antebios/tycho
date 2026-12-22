@@ -1,5 +1,6 @@
 import { Show, type JSX } from "solid-js";
 import type { BreadcrumbSegment } from "../../../utils/fileListViewHelpers";
+import { keybindingService } from "../../../state/keybindingService";
 import { ProductIcon } from "../../ProductIcon";
 import { BreadcrumbTrail } from "../BreadcrumbTrail";
 import type { PathEditor } from "./pathEditor";
@@ -11,6 +12,12 @@ export interface PanePathRowNavigation {
   goBack: () => void;
   goForward: () => void;
   goUp: () => void;
+}
+
+/** "Back (Alt+Left)": a label plus the command's effective shortcut. */
+function withShortcut(label: string, commandId: string): string {
+  const shortcut = keybindingService.labelFor(commandId);
+  return shortcut ? `${label} (${shortcut})` : label;
 }
 
 /**
@@ -28,7 +35,7 @@ export function PanePathRow(props: {
 }): JSX.Element {
   const navButton = (
     label: string,
-    title: string,
+    commandId: string,
     icon: "arrow-left" | "arrow-right" | "arrow-up" | "refresh",
     onClick: () => void,
     enabled: () => boolean = () => true,
@@ -37,7 +44,7 @@ export function PanePathRow(props: {
       type="button"
       class="pane-nav-btn"
       disabled={!enabled()}
-      title={title}
+      title={withShortcut(label, commandId)}
       aria-label={label}
       onClick={() => onClick()}
     >
@@ -53,10 +60,10 @@ export function PanePathRow(props: {
         aria-label="Navigation history"
         onClick={(event) => event.stopPropagation()}
       >
-        {navButton("Back", "Back (Alt+Left)", "arrow-left", props.navigation.goBack, props.navigation.canGoBack)}
-        {navButton("Forward", "Forward (Alt+Right)", "arrow-right", props.navigation.goForward, props.navigation.canGoForward)}
-        {navButton("Up", "Up (Alt+Up)", "arrow-up", props.navigation.goUp, props.navigation.canGoUp)}
-        {navButton("Refresh", "Refresh (F5)", "refresh", props.onRefresh)}
+        {navButton("Back", "go.back", "arrow-left", props.navigation.goBack, props.navigation.canGoBack)}
+        {navButton("Forward", "go.forward", "arrow-right", props.navigation.goForward, props.navigation.canGoForward)}
+        {navButton("Up", "go.up", "arrow-up", props.navigation.goUp, props.navigation.canGoUp)}
+        {navButton("Refresh", "file.refresh", "refresh", props.onRefresh)}
       </div>
 
       <Show

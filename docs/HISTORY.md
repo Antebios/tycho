@@ -76,6 +76,27 @@ testing, intended to remain accurate as those surfaces evolve.
   findings, and harness notes moved to
   `scripts/linux-native-harness/README.md`.
 
+## Retired On November 26, 2026
+
+- The completed Pane Controller plan (Alpha UX R20). It was accepted on Linux
+  and Windows on November 6. The lasting contract is the pane module note in
+  `ARCHITECTURE.md` (`components/views/pane/`), plus `Shift+Delete` and the
+  keyboard reference in `USER-MANUAL.md`. Unit coverage is in
+  `tests/unit/paneController.test.ts`.
+- The completed Folder Sizes, Dates, and Activity Groups plan (Alpha UX R17 +
+  R19). It was accepted on Linux and Windows on November 6, including the
+  folder-size modes, Details/Preview following the focused pane, narrow
+  Search, dock tab labels, and the More dropdown. The lasting contracts are
+  the folder-size, date-display, and dock-tab notes in `ARCHITECTURE.md` and
+  the matching `USER-MANUAL.md` sections. Coverage is in
+  `tests/e2e/folder-sizes-and-date-format.spec.ts`,
+  `tests/e2e/activitybar-statusbar.spec.ts`, and the unit specs.
+- Both plans' acceptance results are in `STATUS.md`. Their reusable manual
+  checks stay in `MANUAL-TESTING.md`. The
+  [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) is not retired. It stays the
+  delivery tracker until every recommendation and render-parity item is
+  delivered (owner, November 26).
+
 To recover a retired document, inspect the relevant commit through the version
 control history. Do not restore it to the active docs tree unless it becomes a
 maintained source of truth again.

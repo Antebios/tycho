@@ -8,12 +8,15 @@ import { paneStore } from "../state/paneStore";
 import { toastStore } from "../state/toastStore";
 import { workspaceStore } from "../state/workspaceStore";
 import type {
+  SplitPaneContext,
   ToolbarActionContext,
   ToolbarExecutionResult,
+  ToolbarSurface,
 } from "../../types/tauri.types";
 import type {
   MainToolbarButtonItem,
   MainToolbarConfig,
+  MainToolbarLaunchMode,
   MainToolbarPlatformExecutables,
 } from "./mainToolbarConfigHelpers";
 import { isTauriRuntime } from "./tauri";
@@ -33,8 +36,8 @@ export function executableForCurrentPlatform(
   return executables[currentToolbarPlatform()];
 }
 
-function selectedPaths(): string[] {
-  if (paneStore.state.focusedPane === "secondary") {
+function paneSelectedPaths(pane: "primary" | "secondary"): string[] {
+  if (pane === "secondary") {
     const controller = paneStore.getSecondaryController();
     const entries = controller.filteredAndSortedEntries();
     return controller.state.selectedIndices
@@ -45,6 +48,23 @@ function selectedPaths(): string[] {
   return fileListStore.selectedIndices
     .map((index) => entries[index]?.path)
     .filter((path): path is string => Boolean(path));
+}
+
+function selectedPaths(): string[] {
+  return paneSelectedPaths(paneStore.state.focusedPane === "secondary" ? "secondary" : "primary");
+}
+
+/** Both panes by position: the primary pane is left (top). */
+function splitContext(primaryPath: string | null): SplitPaneContext | null {
+  const secondaryPath = paneStore.state.secondaryPath;
+  if (paneStore.state.orientation === "single" || !primaryPath || !secondaryPath) return null;
+  return {
+    leftPath: primaryPath,
+    rightPath: secondaryPath,
+    leftSelectedPaths: paneSelectedPaths("primary"),
+    rightSelectedPaths: paneSelectedPaths("secondary"),
+    focused: paneStore.state.focusedPane === "secondary" ? "right" : "left",
+  };
 }
 
 function activePrimaryPath(): string | null {
@@ -77,12 +97,15 @@ function actionContext(event?: MouseEvent): ToolbarActionContext | null {
     selectedPaths: selectedPaths(),
     workspaceName: workspaceStore.getActiveProfileName() ?? "Default",
     modifierKeys,
+    split: splitContext(primaryPath),
   };
 }
 
+/** Approvals are kept per toolbar and launch mode (ADR-027). */
 export async function approveToolbarExecutable(
   itemId: string,
   executablePath: string,
+  options: { surface?: ToolbarSurface; launch?: MainToolbarLaunchMode } = {},
 ): Promise<void> {
   if (!isTauriRuntime()) {
     throw new Error("Executable approval is available in the desktop app.");
@@ -92,6 +115,8 @@ export async function approveToolbarExecutable(
       profileName: workspaceStore.getActiveProfileName() ?? "Default",
       itemId,
       executablePath,
+      surface: options.surface ?? "mainToolbar",
+      launch: options.launch ?? "contained",
     },
   });
 }
@@ -107,6 +132,7 @@ export async function executeToolbarExecutable(
   item: MainToolbarButtonItem,
   configuration: MainToolbarConfig,
   event?: MouseEvent,
+  surface: ToolbarSurface = "mainToolbar",
 ): Promise<void> {
   const context = actionContext(event);
   if (!context) {
@@ -134,6 +160,7 @@ export async function executeToolbarExecutable(
         invocationId,
         profileName: workspaceStore.getActiveProfileName() ?? "Default",
         itemId: item.id,
+        surface,
         configuration,
         context,
         outputPolicy: "discard",
@@ -143,7 +170,7 @@ export async function executeToolbarExecutable(
     toastStore.dismiss(progressToastId);
     toastStore.show({
       message: result.message,
-      variant: result.outcome === "completed"
+      variant: result.outcome === "completed" || result.outcome === "launched"
         ? "success"
         : result.outcome === "cancelled" || result.outcome === "timedOut"
           ? "warning"

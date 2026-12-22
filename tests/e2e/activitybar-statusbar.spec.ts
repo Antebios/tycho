@@ -10,9 +10,10 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
 
     const statusBar = page.locator(".status-bar");
     await expect(statusBar).toBeVisible();
-    // Default: activity + profile; selection and sort/view moved to the pane
-    // footers (Alpha UX R9), and Git is off until the MVP3 Git plugin exists.
-    await expect(statusBar.locator(".status-item")).toHaveCount(2);
+    // Default: profile, file operations, Go to Anything, and notifications;
+    // selection and sort/view moved to the pane footers (Alpha UX R9), and Git
+    // is off until the MVP3 Git plugin exists.
+    await expect(statusBar.locator(".status-item")).toHaveCount(4);
     await expect(
       page.locator('.activity-btn[aria-label="Git"]'),
     ).toHaveCount(0);
@@ -274,11 +275,12 @@ test.describe("MVP2 Phase 5: customizable Activity Bar + Status Bar", () => {
     await dialog.getByText("Status Bar", { exact: true }).click();
 
     await dialog
-      .getByRole("checkbox", { name: "Background activity indicator" })
+      .getByRole("checkbox", { name: "Notifications (Activity History)" })
       .uncheck();
     await dialog.locator(".settings-dialog-close").click();
 
     const statusBar = page.locator(".status-bar");
-    await expect(statusBar.locator(".status-item")).toHaveCount(1);
+    await expect(statusBar.locator(".status-item")).toHaveCount(3);
+    await expect(statusBar.getByRole("button", { name: /^Activity History/ })).toHaveCount(0);
   });
 });

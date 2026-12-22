@@ -1,5 +1,8 @@
 import type { DockTabLabels, FolderSizeMode } from "../utils/settingsStoreHelpers";
 import type { DateFormat } from "../utils/dateFormat";
+import type { FunctionKeyBarMode } from "../utils/keybindings/keyboardSettings";
+import type { UserKeyBinding } from "../utils/keybindings/keymap";
+import type { KeymapPresetId } from "../utils/keybindings/presets";
 import { createStore, reconcile } from "solid-js/store";
 import {
   clampThumbnailSize,
@@ -56,9 +59,11 @@ import {
 import {
   addMainToolbarItem,
   createDefaultMainToolbarConfig,
+  createDefaultPaneActionBarConfig,
   duplicateMainToolbarItem,
   moveMainToolbarItem,
   normalizeMainToolbarConfig,
+  normalizePaneActionBarConfig,
   removeMainToolbarItem,
   updateMainToolbarItem,
   type MainToolbarConfig,
@@ -499,6 +504,21 @@ export const settingsStore = {
     persist();
   },
 
+  setKeymap(keymap: KeymapPresetId) {
+    setState({ keymap });
+    persist();
+  },
+
+  setKeybindingOverrides(keybindingOverrides: UserKeyBinding[]) {
+    setState("keybindingOverrides", reconcile(keybindingOverrides));
+    persist();
+  },
+
+  setFunctionKeyBar(functionKeyBar: FunctionKeyBarMode) {
+    setState({ functionKeyBar });
+    persist();
+  },
+
   setMainToolbarPlacement(placement: MainToolbarPlacement) {
     setState("mainToolbarPlacement", placement);
     persist();
@@ -581,6 +601,26 @@ export const settingsStore = {
 
   resetMainToolbarConfig() {
     setState({ mainToolbarConfig: createDefaultMainToolbarConfig() });
+    persist();
+  },
+
+  setPaneActionBarConfig(config: MainToolbarConfig) {
+    setState({ paneActionBarConfig: normalizePaneActionBarConfig(config) });
+    persist();
+  },
+
+  setPaneActionBarEnabled(enabled: boolean) {
+    setState("paneActionBarConfig", "enabled", enabled);
+    persist();
+  },
+
+  setPaneActionBarDisplayMode(displayMode: MainToolbarDisplayMode) {
+    setState("paneActionBarConfig", "displayMode", displayMode);
+    persist();
+  },
+
+  resetPaneActionBarConfig() {
+    setState({ paneActionBarConfig: createDefaultPaneActionBarConfig() });
     persist();
   },
 

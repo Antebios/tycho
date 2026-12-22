@@ -132,12 +132,31 @@ blocking worker. The frontend treats a failure as "no free-space figure".
 
 ### Suggested Developer Tools
 
-`detect_vscode` and `open_in_vscode` (in `src-tauri/src/developer_tools.rs`)
+`vscode_status` and `open_in_vscode` (in `src-tauri/src/developer_tools.rs`)
 back the default toolbar's **Open in VS Code** (Alpha UX R10). Rust detects
 the editor and checks the ADR-027 local approval store for the fixed item ID
-`suggested.openInVSCode`; the frontend only shows the approval prompt. The
-editor launches detached with the canonical focused folder as its only
-argument, under ADR-027's Detached Launch Amendment.
+`suggested.openInVSCode`; the frontend only shows the approval prompt.
+`vscode_status` is read-only. It reports detection and the active profile's
+approval, so the button shows a "needs approval" dot until the user approves
+it. The editor launches detached with the canonical focused folder as its
+only argument, under ADR-027's Detached Launch Amendment, through the shared
+`process_execution::spawn_detached` runner.
+
+### Folder Comparison
+
+`compare_directories`, `cancel_directory_comparison`, and `compare_files` (in
+`src-tauri/src/folder_compare.rs`) back the Pane Action Bar's Compare buttons
+(Alpha UX R22). They only read.
+- `compare_directories` validates both folders like other path commands and
+  runs on a blocking worker. It compares one level by name, size, and
+  modified time. Names are case-insensitive on Windows and macOS, and times
+  within 2 seconds are equal. The optional content mode compares the bytes
+  of same-size files.
+- Each side is capped at 50,000 entries, with a `truncated` flag. A
+  frontend-chosen comparison ID lets `cancel_directory_comparison` stop a
+  run.
+- `compare_files` reports whether two files are identical, and if not,
+  whether size or content differs.
 
 ### Local Diagnostics Boundary
 
@@ -262,7 +281,21 @@ executable-plus-argv launch. The native boundary canonicalizes context paths,
 requires a local profile/item/executable approval, applies bounded output and
 timeout policies, and contains cancellation with a Windows Job Object or Unix
 process group. Imported, duplicated, renamed, and deleted profiles do not carry
-that local trust. The Phase 0 process probe remains a standalone Rust test fixture outside
+that local trust.
+
+ADR-027's Pane Action Bar amendment adds a second surface (Alpha UX R22).
+- The **pane action bar** uses the same schema with its own 64-item limit and
+  per-profile storage.
+- Approvals are keyed by profile, surface, item, launch mode, and executable.
+  Older records load as main toolbar and contained.
+- An executable may set `launch: "detached"`, which runs through
+  `process_execution::spawn_detached` without a timeout.
+- The optional two-pane context adds `leftPath`, `rightPath`,
+  `otherSelectedPath`, and the selection lists. Rust checks each pane's
+  selection against its folder. An action that uses these variables is
+  unavailable in single-pane view.
+
+The Phase 0 process probe remains a standalone Rust test fixture outside
 the application targets. It verifies argument/cwd fidelity and direct-child
 kill/reap behavior without adding an IPC command, packaged binary, or runtime
 process capability.
@@ -320,7 +353,7 @@ App.tsx
 - Maps panel state to visual regions
 - Coordinates drag-to-resize and dock menus
 - Subscribes to panelStore for reactive layout updates
-- Manages focus and keyboard event routing
+- Manages focus and installs the keybinding service
 
 #### In-App Help
 - `docs/USER-MANUAL.md` is both the publishable manual and the raw Vite-bundled
@@ -492,17 +525,16 @@ App.tsx
   - `pathEditor.ts` and `pathCompletion.ts`: the editable path field and its
     `Tab` completion;
   - `paneTreeKeyboard.ts`: Tree view cursor, selection, and expansion keys;
-  - `paneKeyHandler.ts`: the keydown dispatcher;
+  - `paneKeyHandler.ts`: cursor movement and Tree view arrows, plus the
+    cursor-level actions (open, toggle, mark and move down, folder list,
+    selection) that each pane registers in `state/paneKeyActions.ts`;
   - `PanePathRow.tsx`: the nav buttons and breadcrumb or path field.
 
   The secondary pane sets `isolateEvents` because it is nested in the primary
   pane's DOM. The primary pane keeps its operation-dialog keyboard guard.
-  Inside `.file-list-container` each pane handles `Ctrl+L` itself. Outside
-  it, WorkspaceShell's capture-phase handler runs the `go.toPath` command for
-  the focused pane, unless focus is in a text field (which includes the
-  Terminal's input) or a dialog. New
-  pane keyboard or path-row behavior belongs in these modules, not in either
-  view.
+  Shortcuts are commands that the keybinding service dispatches (see below).
+  New pane keyboard or path-row behavior belongs in these modules, not in
+  either view.
 - When Trash is selected, renders its virtual item listing and limits the row
   context menu to Restore rather than filesystem mutations against synthetic paths.
 
@@ -510,6 +542,91 @@ App.tsx
 - Icon grid tied to available views
 - Clicking an icon toggles that view in the active panel region
 - Extensible: plugins register new icons and view references
+- The Manage gear's needs-action dot (Alpha UX R21) comes from
+  `state/manageAttention.ts`, which feeds Lua approval and theme-load state
+  through the pure `utils/manageAttentionHelpers.ts`. Informational events
+  never set it.
+
+#### Keybinding Service (ADR-030, Alpha UX R15)
+- `state/keybindingService.ts` owns one capture-phase `keydown` listener on
+  the document. Window-level menu, picker, and recorder handlers run first;
+  the service skips keys they already handled.
+- **Context keys:** each keydown is classified from the focused element:
+  `textInputFocus`, `terminalFocus`, `inputFocus`, `dialogOpen` (a visible
+  `aria-modal` element, or focus in a dialog, menu, or listbox), `listFocus`
+  (`.file-list-container`), `controlFocus`, `paneFocus`, `splitView`, and
+  `treeView`.
+- **Dispatch order:** the active preset plus the profile's overrides; then
+  the Directory Hotlist; then type-ahead for the focused or hovered pane;
+  then consumption of webview accelerators such as reload, print, and find.
+  A claimed key is prevented. It is also stopped in the Terminal, because
+  xterm ignores `preventDefault`.
+- **Pure modules** in `utils/keybindings/`:
+  - `chords.ts`: letters follow the layout; digits, punctuation, and the
+    keypad follow the physical key; AltGr characters and IME composition
+    are ignored;
+  - `whenExpression.ts`: the `when` parser and evaluator;
+  - `keymap.ts`: precedence (user over preset, later over earlier),
+    removals, display order, and conflicts;
+  - `presets.ts`: the VS Code and Commander keymaps as data;
+  - `keybindingEditing.ts`: the Keyboard Shortcuts dialog's rules;
+  - `keyboardSettings.ts`: the per-profile `keymap`,
+    `keybindingOverrides`, and `functionKeyBar` settings.
+- Each command's `keybinding` is the effective label the service supplies
+  to the command registry. Menus, Go to Anything, toolbars, title-bar
+  toggles, path-row tooltips, and the dialog all show the same chord.
+- With the Commander keymap, the panes move only the cursor on plain
+  arrows. `paneKeyActions.selectedEntries()` falls back to the cursor item
+  when nothing is marked, and FileListView's focused-pane selection reads it.
+- `FunctionKeyBar.tsx` resolves each key against the keymap as if a file
+  list had focus, so it always matches the keyboard.
+
+#### Shell Chrome (Alpha UX Render Parity)
+- **Title bar:** `CommandCenter.tsx` reads the focused pane's folder from
+  `paneCommandHandlers` and opens Go to Anything. Path shortening (`…` and
+  `~`) lives in `utils/commandCenterHelpers.ts`. The dock toggles run their
+  registered commands and take `aria-pressed` from panel state, so their
+  titles follow the command registry.
+- **Status bar:** the `operations` segment reads
+  `state/fileOperationActivity.ts`. `executeFileOperation` and
+  `executeArchiveOperation` register each running operation there. The
+  Activity History bell shows `activityHistoryStore`'s unread count.
+- **Quick pick:** `state/quickPickState.ts` and `QuickPick.tsx` provide a
+  single-choice picker. Its `onPreview` callback previews the highlighted
+  item, and `onCancel` restores the previous state.
+  `state/themePickers.ts` uses it for the color, file-icon, and
+  product-icon theme pickers.
+- **Breadcrumb collapse:** `BreadcrumbTrail.tsx` measures every crumb in an
+  off-screen Portal layer. `utils/breadcrumbOverflow.ts` picks how many
+  leading crumbs fold into the `…` **Parent folders** menu. The path editor
+  treats the `…` button as interactive, so clicking it does not start
+  editing.
+
+#### Pane Action Bar (Alpha UX R22)
+- **The bar:** `FileListView` mounts `PaneActionBar.tsx` in place of the
+  splitter while the view is split and the bar is enabled. It is 34 px wide
+  beside side-by-side panes and 32 px tall between stacked panes. Gaps
+  between buttons start a pane resize. The bar is an ARIA toolbar with a
+  roving tab stop that skips disabled buttons. Buttons that do not fit move
+  into **More**, which also offers **Customize…**.
+- **Commands:** `panes.copyForward`, `copyBack`, `moveForward`, `moveBack`,
+  `compareFolders`, `compareFiles`, `selectSameNames`, and `synchronize` are
+  in `registerDefaultCommands.ts`. Directions are absolute: forward is left
+  (top) to right (bottom). Transfers call `paneCommandHandlers`'
+  `transferBetweenPanes`, which uses the `transferIntoDirectory` pipeline.
+- **Comparison state:** `state/folderComparisonStore.ts` holds the result,
+  the summary's open state, and the content and hide-identical options.
+  - Rows read `statusFor(pane, folder, name)` into a `data-compare`
+    attribute.
+  - The split zone's `data-hide-identical` hides identical rows.
+  - `keepIfCurrent` clears the result when either pane's folder changes.
+    `listingsChanged` re-runs the comparison quietly, 250 ms after either
+    pane's listing reloads, keeping the old marks until the new ones arrive.
+  - `CompareSummary.tsx` is the popover.
+- **Settings:** `ToolbarItemsEditor.tsx` is the one toolbar editor. A
+  `ToolbarSurfaceBinding` gives it the surface's config, item limit,
+  commands, and approval surface. Main Toolbar Settings and
+  `PaneActionBarSettings.tsx` both use it.
 
 ### Design Patterns
 

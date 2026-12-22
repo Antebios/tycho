@@ -819,11 +819,12 @@
 }
 
 /* Breadcrumb */
+/* 33 px tall with 24 px controls (Alpha UX render 02 space budget). */
 .file-list-breadcrumb {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--outline);
   background: var(--dpu-panel-2);
 }
@@ -918,6 +919,67 @@
 
 .file-list-breadcrumb-chevron.is-open .tycho-icon {
   transform: rotate(90deg);
+}
+
+/* Leading crumbs collapsed into one button (Alpha UX render 02). */
+.file-list-breadcrumb-ellipsis {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 2px 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dpu-text-dim);
+  font-size: var(--dpu-font-body);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.file-list-breadcrumb-ellipsis .tycho-icon {
+  color: var(--dpu-text-faint);
+}
+
+.file-list-breadcrumb-ellipsis:hover,
+.file-list-breadcrumb-ellipsis[aria-expanded="true"] {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+/* Off-screen copy of every crumb, so collapsed ones can still be measured. */
+.file-list-breadcrumb-measure {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.file-list-breadcrumb-measure-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.breadcrumb-ancestor-menu {
+  overflow-y: auto;
+}
+
+.breadcrumb-ancestor-menu .breadcrumb-folder-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--dpu-font-body);
+  text-align: left;
+}
+
+.breadcrumb-ancestor-menu .breadcrumb-folder-menu-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .breadcrumb-folder-menu {
@@ -1615,6 +1677,8 @@
 }
 
 .lister-advanced-panel-trigger {
+  /* Top-aligned so the inline button adds no baseline gap to the path row. */
+  vertical-align: top;
   width: 24px;
   height: 24px;
   display: inline-flex;
@@ -2518,11 +2582,13 @@
 }
 
 /* Footer */
+/* 24 px at Compact density (Alpha UX render 02 space budget); grows with the type scale. */
 .file-list-footer {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 5px 10px;
+  min-height: 24px;
+  padding: 3px 10px;
   border-top: 1px solid var(--outline);
   background: var(--dpu-panel-2);
   font-size: var(--dpu-font-ui);
@@ -2683,4 +2749,255 @@
 .file-list-tab-add:hover {
   background: var(--dpu-row-hover);
   color: var(--on-surface);
+}
+
+/* Commander keymap (Alpha UX R15, render 04): marks are amber and stay put
+   while the cursor moves, so they must not look like the VS Code selection. */
+[data-keymap="commander"] .file-list-row.selected,
+[data-keymap="commander"] .file-list-row.selected:hover,
+[data-keymap="commander"] .icon-item.selected,
+[data-keymap="commander"] .grid-card.selected,
+[data-keymap="commander"] .thumbnail-card.selected {
+  background: color-mix(in srgb, var(--dpu-yellow) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--dpu-yellow);
+}
+
+[data-keymap="commander"] .file-list-row.selected .file-list-cell,
+[data-keymap="commander"] .file-list-row.selected .file-list-name {
+  color: var(--dpu-yellow);
+}
+
+/* Pane Action Bar (Alpha UX R22, render 06): replaces the splitter and stays
+   the resize handle, so its gaps keep the resize cursor. */
+.pane-action-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  overflow: hidden;
+  background: var(--dpu-panel-2);
+}
+
+.pane-action-bar.vertical {
+  flex-direction: column;
+  cursor: col-resize;
+  border-left: 1px solid var(--outline);
+  border-right: 1px solid var(--outline);
+}
+
+.pane-action-bar.horizontal {
+  flex-direction: row;
+  cursor: row-resize;
+  border-top: 1px solid var(--outline);
+  border-bottom: 1px solid var(--outline);
+}
+
+.pane-action-bar-btn {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--on-surface-variant);
+  cursor: pointer;
+}
+
+.pane-action-bar-btn:hover:not(:disabled) {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+.pane-action-bar-btn:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.pane-action-bar-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pane-action-bar-btn.is-active {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--on-surface);
+}
+
+.pane-action-bar-direction {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: inline-flex;
+  color: var(--primary);
+}
+
+.pane-action-bar-label {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pane-action-bar-separator {
+  flex: 0 0 auto;
+  background: var(--outline);
+}
+
+.pane-action-bar.vertical .pane-action-bar-separator {
+  width: 16px;
+  height: 1px;
+  margin: 4px 0;
+}
+
+.pane-action-bar.horizontal .pane-action-bar-separator {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+}
+
+.pane-action-bar-spacer {
+  flex: 1 1 auto;
+}
+
+/* Compare Folders marks (Alpha UX R22): different, left only, right only. */
+[data-compare="different"] {
+  --compare-mark: var(--dpu-yellow);
+}
+
+[data-compare="leftOnly"] {
+  --compare-mark: var(--dpu-accent);
+}
+
+[data-compare="rightOnly"] {
+  --compare-mark: var(--dpu-green);
+}
+
+.file-list-row[data-compare]:not([data-compare="identical"]),
+.icon-item[data-compare]:not([data-compare="identical"]),
+.grid-card[data-compare]:not([data-compare="identical"]),
+.thumbnail-card[data-compare]:not([data-compare="identical"]) {
+  background: color-mix(in srgb, var(--compare-mark) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--compare-mark);
+}
+
+.file-list-row[data-compare]:not([data-compare="identical"]) .file-list-name {
+  color: var(--compare-mark);
+}
+
+[data-hide-identical="true"] [data-compare="identical"] {
+  display: none;
+}
+
+/* Compare Folders summary (Alpha UX R22, render 06 `compare`). */
+.compare-summary {
+  position: fixed;
+  z-index: 70;
+  top: var(--compare-top, 30%);
+  max-height: calc(100vh - var(--compare-top, 30%) - 4px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  background: var(--surface-container-high);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  color: var(--on-surface);
+  font-size: 12px;
+}
+
+.compare-summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.compare-summary-close {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.compare-summary-close:hover {
+  background: var(--dpu-row-hover);
+}
+
+.compare-summary-counts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare-summary-count {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.compare-summary-count.is-muted {
+  color: var(--on-surface-variant);
+}
+
+.compare-summary-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.compare-summary-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-summary-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-summary-option.is-fixed {
+  color: var(--dpu-text-dim);
+}
+
+.compare-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--outline);
+}
+
+.compare-summary-note {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.compare-summary-running {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }

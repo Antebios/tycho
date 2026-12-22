@@ -1,5 +1,13 @@
 import { isDateFormat, type DateFormat } from "./dateFormat";
 import {
+  isFunctionKeyBarMode,
+  isKeymapPresetId,
+  normalizeKeybindingOverrides,
+  type FunctionKeyBarMode,
+} from "./keybindings/keyboardSettings";
+import type { UserKeyBinding } from "./keybindings/keymap";
+import type { KeymapPresetId } from "./keybindings/presets";
+import {
   isExplorerTreeFollowMode,
   type ExplorerTreeFollowMode,
 } from "./explorerNavigationHelpers";
@@ -32,7 +40,9 @@ import {
 } from "./fileListColumnsHelpers";
 import {
   createDefaultMainToolbarConfig,
+  createDefaultPaneActionBarConfig,
   normalizeMainToolbarConfig,
+  normalizePaneActionBarConfig,
   type MainToolbarConfig,
 } from "./mainToolbarConfigHelpers";
 import {
@@ -153,6 +163,12 @@ export interface SettingsSnapshot {
   folderSizeMode: FolderSizeMode;
   /** How file listings show Modified, Created, and Accessed dates. */
   dateFormat: DateFormat;
+  /** Keyboard shortcut preset (ADR-030). */
+  keymap: KeymapPresetId;
+  /** Shortcut overrides applied over the preset; exported with the profile. */
+  keybindingOverrides: UserKeyBinding[];
+  /** Function-key bar visibility; `auto` shows it with the Commander keymap. */
+  functionKeyBar: FunctionKeyBarMode;
   /** Where the profile's main toolbar is rendered. */
   mainToolbarPlacement: MainToolbarPlacement;
   /** Linux custom window-control visibility preference. */
@@ -249,6 +265,8 @@ export interface SettingsSnapshot {
   activityBarConfig: ActivityBarConfig;
   /** Profile-owned schema-v1 toolbar tree, actions, visibility, and display mode. */
   mainToolbarConfig: MainToolbarConfig;
+  /** Pane Action Bar (Alpha UX R22): the same schema, shown between split panes. */
+  paneActionBarConfig: MainToolbarConfig;
   /**
    * Shell-level workspace display toolbar above both File Listers: Control
    * Layout, Control Visibility, New-tab Organization, Density, and Split.
@@ -272,27 +290,38 @@ export interface SettingsSnapshot {
 export type StatusBarSegmentId =
   | "selection"
   | "sortView"
-  | "activity"
   | "profile"
+  | "operations"
+  | "keymap"
+  | "goTo"
+  | "activity"
   | "git";
 
 export type StatusBarSegmentVisibility = Record<StatusBarSegmentId, boolean>;
 
 export const STATUS_BAR_SEGMENT_IDS: StatusBarSegmentId[] = [
+  "profile",
+  "operations",
+  "keymap",
+  "goTo",
+  "activity",
   "selection",
   "sortView",
-  "activity",
-  "profile",
   "git",
 ];
 
 // Pane footers carry per-pane counts (Alpha UX R9), so the status bar is
-// global by default; stored choices still win.
+// global by default (render 02); stored choices still win, and segments added
+// later start with these defaults.
 export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   selection: false,
   sortView: false,
-  activity: true,
   profile: true,
+  operations: true,
+  // Shown only while a keymap other than the default is active (render 04).
+  keymap: true,
+  goTo: true,
+  activity: true,
   // Off until the MVP3 Git plugin provides real data.
   git: false,
 };
@@ -566,6 +595,9 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     dockTabLabels: "auto",
     folderSizeMode: "manual",
     dateFormat: "locale",
+    keymap: "vscode",
+    keybindingOverrides: [],
+    functionKeyBar: "auto",
     mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
     windowControlsMode: DEFAULT_WINDOW_CONTROLS_MODE,
     goToAnythingSources: { ...DEFAULT_GO_TO_ANYTHING_SOURCES },
@@ -605,6 +637,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     activityHistoryRetention: DEFAULT_ACTIVITY_HISTORY_RETENTION,
     activityBarConfig: createDefaultActivityBarConfig(),
     mainToolbarConfig: createDefaultMainToolbarConfig(),
+    paneActionBarConfig: createDefaultPaneActionBarConfig(),
     workspaceToolbarConfig: createDefaultWorkspaceToolbarConfig(),
     statusBarSegments: { ...DEFAULT_STATUS_BAR_SEGMENTS },
     fileListColumns: createDefaultFileListColumns(),
@@ -889,6 +922,11 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
       ? candidate.folderSizeMode
       : fallback.folderSizeMode,
     dateFormat: isDateFormat(candidate.dateFormat) ? candidate.dateFormat : fallback.dateFormat,
+    keymap: isKeymapPresetId(candidate.keymap) ? candidate.keymap : fallback.keymap,
+    keybindingOverrides: normalizeKeybindingOverrides(candidate.keybindingOverrides),
+    functionKeyBar: isFunctionKeyBarMode(candidate.functionKeyBar)
+      ? candidate.functionKeyBar
+      : fallback.functionKeyBar,
     mainToolbarPlacement:
       candidate.mainToolbarPlacement === "titlebar" ||
       candidate.mainToolbarPlacement === "separate"
@@ -935,6 +973,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     activityHistoryRetention,
     activityBarConfig: normalizeActivityBarConfig(candidate.activityBarConfig),
     mainToolbarConfig: normalizeMainToolbarConfig(candidate.mainToolbarConfig),
+    paneActionBarConfig: normalizePaneActionBarConfig(candidate.paneActionBarConfig),
     workspaceToolbarConfig: normalizeWorkspaceToolbarConfig(
       candidate.workspaceToolbarConfig,
     ),

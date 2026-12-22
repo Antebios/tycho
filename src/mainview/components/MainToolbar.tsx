@@ -12,9 +12,11 @@ import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
 import { settingsDialogState } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
-import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import { usesSplitVariables, type MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import { paneStore } from "../state/paneStore";
 import { executableForCurrentPlatform, executeToolbarExecutable } from "../utils/toolbarExecutableActions";
 import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
+import { vscodeNeedsApproval } from "../utils/developerTools";
 import { MainToolbarButtonDialog } from "./MainToolbarButtonDialog";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
@@ -51,13 +53,24 @@ function isCommandVisible(item: MainToolbarItem): boolean {
   return commandRegistry.get(item.action.commandId)?.visible?.() ?? true;
 }
 
+/** A pending one-time step the button should flag with a dot (Alpha UX render 02). */
+function attentionReason(item: MainToolbarItem): string | undefined {
+  if (item.kind !== "button" || item.action.kind !== "tychoCommand") return undefined;
+  return item.action.commandId === "developer.openInVSCode" && vscodeNeedsApproval()
+    ? "Needs one-time approval before it opens VS Code."
+    : undefined;
+}
+
 function buttonDisabledReason(
   item: Extract<MainToolbarItem, { kind: "button" }>,
 ): string | undefined {
   if (item.action.kind === "executable") {
-    return executableForCurrentPlatform(item.action.executables)
-      ? undefined
-      : "No executable is configured for this platform.";
+    if (!executableForCurrentPlatform(item.action.executables)) {
+      return "No executable is configured for this platform.";
+    }
+    return usesSplitVariables(item.action) && paneStore.state.orientation === "single"
+      ? "Uses two-pane variables; available in split view."
+      : undefined;
   }
   const command = commandRegistry.get(item.action.commandId);
   if (!command) {
@@ -249,16 +262,21 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     const isMenu = item.kind === "menu";
     const disabledReason = () =>
       item.kind === "button" ? buttonDisabledReason(item) : undefined;
+    const attention = () => (measuring ? undefined : attentionReason(item));
     const buttonClass = () => measuring
       ? `main-toolbar-measure-btn${showLabels() ? " main-toolbar-measure-btn-with-label" : ""}`
       : `main-toolbar-btn${isMenu ? " main-toolbar-menu-trigger" : ""}${showLabels() ? " main-toolbar-btn-with-label" : ""}`;
+    const title = () => {
+      if (disabledReason()) return `${item.label}: ${disabledReason()}`;
+      return attention() ? `${itemTitle(item)}: ${attention()}` : itemTitle(item);
+    };
     return (
       <button
         type="button"
         class={buttonClass()}
-        title={disabledReason() ? `${item.label}: ${disabledReason()}` : itemTitle(item)}
+        title={title()}
         aria-label={item.label}
-        aria-description={disabledReason()}
+        aria-description={disabledReason() ?? attention()}
         aria-haspopup={isMenu ? "menu" : undefined}
         aria-expanded={isMenu ? openMenuId() === item.id : undefined}
         disabled={Boolean(disabledReason()) && !customizing()}
@@ -306,6 +324,9 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
         </Show>
         <Show when={isMenu}>
           <ProductIcon icon="chevron-down" />
+        </Show>
+        <Show when={attention()}>
+          <span class="main-toolbar-btn-attention" aria-hidden="true" />
         </Show>
       </button>
     );

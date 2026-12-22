@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openSettings } from "./helpers/settings";
 
 /**
@@ -439,6 +439,19 @@ test.describe("Windows explorer sidebar", () => {
     "favorite-shortcut", "favorite-menu", "quick-open", "reopen",
   ] as const;
 
+  /** Clicks a crumb, or picks it from the `…` menu when a narrow pane has collapsed it. */
+  async function navigateByCrumb(page: Page, filePane: Locator, path: string) {
+    const crumb = filePane.getByRole("button", { name: `Navigate to ${path}`, exact: true });
+    const ellipsis = filePane.getByRole("button", { name: "Show parent folders" });
+    await expect(crumb.or(ellipsis).first()).toBeVisible();
+    if (await crumb.isVisible()) {
+      await crumb.click();
+      return;
+    }
+    await ellipsis.click();
+    await page.getByRole("menu", { name: "Parent folders" }).locator(`[title="${path.replace(/\\/g, "\\\\")}"]`).click();
+  }
+
   async function expectFollowing(page: Page, path: string, source = "places") {
     const suffix = path === downloadsPath && source === "places" ? "place:downloads" : path;
     await expect.poll(() =>
@@ -485,9 +498,9 @@ test.describe("Windows explorer sidebar", () => {
           await page.getByRole("button", { name: `New ${pane} tab`, exact: true }).click();
         } else {
           await row.click({ button: "middle" });
-          await filePane.getByRole("button", { name: `Navigate to ${documents}\\`, exact: true }).click();
+          await navigateByCrumb(page, filePane, `${documents}\\`);
         }
-        await filePane.getByRole("button", { name: "Navigate to C:\\Users\\", exact: true }).click();
+        await navigateByCrumb(page, filePane, "C:\\Users\\");
         await expect(filePane.locator(".file-list-breadcrumb-segment.is-current")).toHaveAttribute(
           "title", "C:\\Users\\",
         );
@@ -505,7 +518,7 @@ test.describe("Windows explorer sidebar", () => {
         if (pane === "primary") {
           await filePane.locator(".file-list-tab").last().click();
           await expectFollowing(page, documents, "this-pc");
-          await filePane.getByRole("button", { name: "Navigate to C:\\Users\\", exact: true }).click();
+          await navigateByCrumb(page, filePane, "C:\\Users\\");
           await page.reload();
           await expectFollowing(page, "C:\\Users", "this-pc");
         }

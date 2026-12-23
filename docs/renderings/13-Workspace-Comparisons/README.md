@@ -1,6 +1,10 @@
 # Tycho 13 · Which workspace earns its space?
 
-**Adopted design · December 22, 2026:** A **Folders first** is the default. B is the same workspace with the optional **Library panel** enabled. The [production implementation plan](../../PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md) covers this layout and all five selected workflows. Production implementation has not started.
+**Production amendment:** The study preserves the original narrow strip and
+overlays. Tycho now uses a [movable Library tab](../../USER-MANUAL.md#optional-library-panel)
+and [configurable sidebar fitting](../../USER-MANUAL.md#modules-and-docks) instead.
+
+**Adopted design · December 22, 2026:** A **Folders first** is the default. B is the same workspace with the optional **Library panel** enabled. See the [production implementation plan](../../PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md) for delivery status. The simulated linked terminal is not an available production shell integration.
 
 **[Open the interactive study](index.html)** directly in a desktop browser. The files next to it must stay together. No install, server, network, native application or real files are needed. This is a design study, **not a change to Tycho** or a new delivery tracker.
 

@@ -57,8 +57,10 @@ Provide native OS integration (file I/O, process spawning, window management, sy
 Tycho declares a compact static `splashscreen` webview and an initially hidden
 `main` window. The splash is an offline HTML/CSS/SVG surface so it can render
 without waiting for the Solid bundle, local fonts, theme packs, or extension
-assets. Once `WorkspaceShell` has committed its first frame, the renderer calls
-the guarded `finish_startup_splash` IPC command. Rust owns the transition: it
+assets. `WorkspaceShell` lets the queued icon themes settle and gives the
+shell a paint opportunity between two animation callbacks before calling
+`finish_startup_splash`. A 250 ms fallback still releases a hidden renderer
+that cannot paint or is waiting on icons. Rust owns the transition: it
 shows and focuses `main` and closes the splash when it still exists. The
 renderer treats unavailable native IPC as a no-op outside Tauri or in partial
 web-mode test doubles. This keeps startup window sequencing portable across
@@ -410,10 +412,17 @@ App.tsx
   are decided in Rust (ADR-016). A profile-owned presentation override may
   hide or reorder those live sections without modifying the catalog (ADR-024).
   Linux ships Places/Favorites/Devices/
-  Network/Recent/Trash; Windows ships Places/Quick Access/This PC/Network/
+  Network/Recent/Trash/Libraries; Windows ships Places/Quick Access/This PC/Network/
   Cloud Storage/Libraries/Linux/Recent/Recycle Bin. Sections marked
   `source: "workspace"` (Favorites, Recent, Trash) are filled from frontend
   state; the backend supplies only their identity and label.
+- Native Explorer waits for the platform catalog before revealing a restored
+  tab under Places. A fresh workspace starts at the reported Home, not a
+  placeholder `/`. An initial catalog error labels `/` as Root; a
+  failed refresh retains the last good locations. A stable row ID alone
+  does not identify a listing: cached children and pending reads must also
+  match the path, backing target and Library identity and membership.
+  Expanded rows reload when their listing changes.
 - On Linux, XDG user directories supply Places and GIO `GVolumeMonitor`
   supplies path-backed mounts. GIO and the XDG configuration monitor run on
   GTK's main loop and emit `sidebar-locations-changed`; filesystem reads still
@@ -435,7 +444,9 @@ App.tsx
   `libraries` both appends user-defined collections and overrides pre-defined
   ones the user has edited. The overlay runs before the `hideWhenEmpty` filter,
   so a machine with every default hidden but one custom library still shows the
-  section.
+  section. Linux and the generic fallback declare an empty platform Libraries
+  section; workspace members make it visible. Refreshing the catalog must
+  not evict a valid virtual Library from the active pane.
 - A library is a flat, explicit set of paths. Its tree node is an expandable
   branch addressed by the virtual path `tycho://library/<id>`; both the branch's
   children and the file list call `list_paths`, which stats each member and
@@ -456,22 +467,32 @@ App.tsx
 #### FileListView
 - Renders files and directories in tab-owned List, Tree, Icon, or Grid mode in
   both primary and secondary panes.
-- Uses one presentation selector for hidden visibility, filtering, sorting,
-  Directories/Files separation, counts, and source-index mapping; synthetic
-  section rows never become operation targets.
+- Each pane shares a reactive listing for hidden visibility, filtering,
+  sorting, Directories/Files separation, counts and source-index mapping.
+  List, Icon, Grid and Thumbnail rows use the section's starting index plus
+  the local index, not a new filter and sort per row. Collapsing a section
+  does not renumber entries; synthetic headers never become operation targets.
+- In List view each section over 128 entries mounts only the rows near
+  the viewport. Table spacers use the active density's row height and carry
+  the omitted index ranges for keyboard jumps and marquee selection.
+  Both panes retain the complete filtered listing for operations, counts
+  and Preview. This is a rendering optimization, not filesystem paging.
 - Profile settings select the Clean, Balanced, Section Focus, or Inspector
   chrome arrangement without rewriting a tab's presentation state.
 - The arrangements share `ListerChrome` and pane-local callbacks but preserve
   distinct spatial hierarchy: Clean capsules open the complete options dialog,
   Balanced prioritizes inline controls, Section Focus owns sort direction in
   its section headers, and Inspector is a pane-local sibling rail beside pane
-  content. Inspector Minimal is a slim tool rail with direct icon toggles for
+  content. Every Inspector visibility level keeps a 34 px rail with toggles for
   List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed, and Files First,
-  followed by Hidden and complete presentation options. Standard groups View,
-  Sort, and Organize; Expanded adds Filter and Columns in a scrollable section
-  body. Hidden-item state and complete presentation options remain pinned in
-  the Standard and Expanded rail footer, while narrow panes collapse those
-  modes to the same tool-width edge until reopened.
+  followed by Hidden and complete presentation options. The three groups
+  scroll independently of the list. Both lists use `columnLayoutController`
+  to derive displayed columns from measured space without changing the saved
+  order. Default fitted columns project Name, Size, Modified and Type; a
+  user-defined order and manual mode keep their own order. A weak map keyed
+  by live tabs retains manual widths for this session. `PanePathRow` binds
+  the funnel to each active tab's existing filter and restores advanced
+  access when space is limited.
 - Thumbnail view (`ThumbnailView.tsx`) requests previews through the Rust
   `get_thumbnail` command (`thumbnails.rs`). Rust canonicalizes the path,
   accepts only regular files, decodes raster images with the pure-Rust `image`
@@ -482,8 +503,13 @@ App.tsx
   lives in Tauri managed state. The frontend `thumbnailLoader` queue limits
   in-flight requests to four, loads only tiles near the viewport, and cancels
   queued work when tiles unmount. The asset-protocol scope is unchanged.
-- Workspace schema v8 restores stable tab records, per-tab Explorer source IDs,
-  an optional normalized split workspace, and profile-owned saved tab groups.
+- Workspace schema v9 restores stable tab records, per-tab Explorer source IDs,
+  an optional normalized split workspace, profile-owned saved tab groups and
+  `libraryPanel.selectedId`. The old `enabled` field can open Library once
+  if no Library dock assignment exists and Secondary is closed. It never
+  overrides an open tab. `libraryPanel.ts` resolves the ADR-014 overlay
+  against the shared platform catalog even if Explorer is not mounted;
+  Search and both panes add references by full path.
   A group stores paths, tab presentation, Explorer source, and active index but
   never runtime tab IDs or navigation history. Group restores allocate fresh
   IDs and atomically add or replace tabs through `paneStore`.
@@ -681,13 +707,43 @@ interface PanelStoreState {
 **Persistence:** panelStore serializes to `localStorage` on every change; restored on app boot with validation.
 
 **Defaults and fitting:** a fresh profile follows VS Code: Explorer and Search
-in the left Primary dock (260 px); Details, Preview, Help, and Git in the right
+in the left Primary dock (260 px); Details, Preview, Library, Help, and Git in the right
 Secondary dock, collapsed; Terminal and Activity History in the bottom dock,
 collapsed. Closed docks do not mount their views, so the Terminal starts its
-shell only when first shown. `WorkspaceShell` keeps the center at least
-420 px wide with `fitSideDockWidths`: it shrinks Secondary, then Primary,
-toward their minimum, and only then renders Secondary, then Primary, closed.
-Stored sizes and visibility are not changed by fitting.
+shell only when first shown. `fitWorkspaceDocks` targets a 420 px center
+for single/stacked layouts or 320 px for the smaller vertical pane after
+the divider. `panelStore` persists the last explicitly opened side, not
+transient fitted widths or tucked state. The default Explorer alone does
+not force a narrow split to shrink. Profile setting `panelVisibility`
+chooses last-opened, both, or folder priority, the tucked indicator,
+Collect and membership feedback. In folder priority an explicit reveal
+lasts until the next width, split or policy change. No outside-click handler
+owns dock visibility.
+
+#### Adaptive workspace operation boundaries (ADR-031)
+
+- Main-toolbar overflow reserves the measured right-hand action cluster and
+  the split summary when visible. Review and Compare reuse registered commands.
+  The Collect action and Library panel share the focused selection
+  and active Library. Member selection is local to the panel; scoped review
+  and copy don't replace pane selections or the Restore selection snapshot.
+  Image members use the same lazy thumbnail queue as Thumbnail view.
+- `prepareTransfers` inspects the actual target via `inspect_file_transfers`.
+  `TransferConflictDialog` collects choices before writes. Rust validates
+  the source, directory and reviewed replacement at execution. ZIP extraction
+  stages its own typed per-entry decisions and rechecks before publishing.
+  The process-local transfer lock is not a filesystem transaction.
+- `selectionReview` associates one pre-operation snapshot with a live source
+  tab. `selection_identities` verifies entries in bounded batches. A
+  successful change commits the snapshot, not a canceled or all-skipped
+  batch. Restore intersects verified identities with visible rows.
+  `BoundedPreview` uses independent, stale-read-safe `read_file_preview`
+  calls for the dock, temporary viewer and conflict comparison.
+- `terminalPairing` validates a session-bound terminal report, readiness,
+  revision and named tab before synchronizing. `terminalStore` supplies no
+  adapter for today's PTYs: the native snapshot reports unsupported rather
+  than inferring cwd or idle state from text. The guarded lifecycle is
+  exercised with a test adapter only. No link is persisted.
 
 #### workspaceStore
 Tracks active file system location, open tabs, selection, view modes, filters, and saved workspaces.

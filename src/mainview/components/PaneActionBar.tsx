@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { fileOperationActivity } from "../state/fileOperationActivity";
 import { commandRegistry } from "../state/commandRegistry";
 import { folderComparisonStore } from "../state/folderComparisonStore";
 import { paneKeyActions } from "../state/paneKeyActions";
@@ -57,6 +58,8 @@ export function PaneActionBar(props: {
   const [menu, setMenu] = createSignal<{ items: MainToolbarItem[]; anchor: HTMLElement; label: string } | null>(null);
   /** Roving tab stop: the last focused button, else the first enabled one. */
   const [tabStop, setTabStop] = createSignal<number | null>(null);
+  const [hovered, setHovered] = createSignal<MainToolbarButtonItem>();
+  const [focused, setFocused] = createSignal<MainToolbarButtonItem>();
 
   onMount(() => {
     if (!barRef || typeof ResizeObserver === "undefined") return;
@@ -140,6 +143,14 @@ export function PaneActionBar(props: {
     const reason = availability(item).reason;
     return reason ? `${item.label}: ${reason}` : `${item.label}${suffix}`;
   };
+
+  createEffect(() => {
+    const item = hovered() ?? focused();
+    const direction = item && DIRECTIONS[commandId(item) ?? ""];
+    const hint = item && direction && layout().shown.includes(item) ? tooltip(item) : "";
+    fileOperationActivity.setTransferHint(hint);
+  });
+  onCleanup(() => fileOperationActivity.setTransferHint(""));
 
   const run = (item: MainToolbarButtonItem, event: MouseEvent) => {
     if (item.action.kind === "executable") {
@@ -236,7 +247,13 @@ export function PaneActionBar(props: {
               title={tooltip(item)}
               aria-label={tooltip(item)}
               tabIndex={isTabStop(index()) ? 0 : -1}
-              onFocus={() => setTabStop(index())}
+              onMouseEnter={() => setHovered(item)}
+              onMouseLeave={() => setHovered(undefined)}
+              onFocus={() => {
+                setTabStop(index());
+                setFocused(item);
+              }}
+              onBlur={() => setFocused(undefined)}
               onClick={(event) => run(item, event)}
             >
               <ToolbarIcon icon={item.icon} />

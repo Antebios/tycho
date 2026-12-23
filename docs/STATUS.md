@@ -1,5 +1,84 @@
 # Tycho Status
 
+- **Large-folder startup (December 22, 2026; Omarchy):** The owner
+  confirmed fast, fully painted launches with the updated installation.
+  Two final launch scopes peaked at 334.4 and 289 MiB, down from 1.1–1.3 GiB
+  with the first sorting fix alone. No new renderer crashes were recorded.
+  The original hang restored `/lib` (6260 entries) and re-sorted the
+  directory per row. The fix shares the listing, windows large List sections
+  and gives the shell a paint opportunity before dismissing the splash.
+  The release frontend in headless Chromium rendered 46 initial rows in
+  the 6260-entry fixture and selected the last item with matching Preview.
+  Typecheck, 1062 unit tests, 380 Chromium tests and Tauri release build
+  passed. Vitest now resolves Solid's store and runtime together, so the
+  standard `bun run test:ts` passed without extra Node conditions. Both
+  installed binaries and the launcher were verified. Windows and macOS
+  native retests remain open.
+
+- **Explorer Home correction (December 22, 2026; Linux):** Native startup
+  waits for the actual Home path. Changed locations discard stale children
+  and superseded reads. Typecheck, 1059 Vitest tests, 378 headless Chromium
+  tests and the release build passed. Installed on Omarchy and verified both
+  binaries and the desktop launcher. [Native retest](MANUAL-TESTING.md#explorer-following)
+  remains open. A separate WebKit renderer watchdog abort in the previous
+  Tycho build at 18:37 CST is confirmed; its trigger and any relationship
+  to Explorer remain unknown. No native screenshot session was used.
+
+- **Library docking and panel visibility (December 22, 2026; Linux):**
+  Library is a regular movable module. Browsing images keeps Preview active.
+  [Panel visibility](USER-MANUAL.md#modules-and-docks) adds per-profile
+  sidebar fitting, tucked indicators, Collect and membership diamond choices.
+  This supersedes the temporary docks and Library strip below. Typecheck,
+  1058 Vitest tests with the Solid conditions below, 376 headless Chromium
+  tests and the Tauri release build passed. Verified both installed binaries
+  and the Omarchy desktop entry. No native screenshot session; the Windows
+  catalog test uses a fixture, not a real Windows environment.
+
+- **Series 13 render parity (December 22, 2026; Linux):** implemented the
+  [workspace comparison follow-up](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md#series-13-render-parity)
+  and updated the user-local Omarchy installation. Verified the executable
+  and Lua host against the final release and validated the desktop entry.
+  `bun run typecheck`, `bun run tauri build --no-bundle`, 307 Rust tests,
+  1056 Vitest tests with the Solid conditions below and 372 Chromium tests
+  passed. Four reviewed Linux file-list snapshots changed. An earlier
+  candidate was visually checked at 1536, 960 and 720 px. The final changes
+  to Explorer, empty Library creation and narrow history navigation were
+  covered by automated checks, not a second native visual acceptance pass.
+  Do not use a nested `dbus-run-session` for screenshot validation on the
+  live Hyprland desktop: test-session portal processes crashed on shutdown.
+  The regular desktop portal stayed active. Windows, macOS, real-desktop
+  and assistive-technology checks remain open.
+
+- **Adaptive dual-pane workspace (December 22, 2026; Linux):**
+  [ADR-031](DECISIONS.md#adr-031-adaptive-dual-pane-workspace-and-scoped-native-operations)
+  and the [implementation plan](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md).
+  A is the default fitting behavior. Both panes have reversible fitted
+  columns and the 34 px Inspector's 5/4/2 groups at every visibility level.
+  Retracted side docks open temporarily. Workspace v9 remembers the optional
+  Library panel and selected Library per profile. Both panes and Search can
+  gather references. Transfer cues, direct comparison exit, Settings jumps
+  and toolbar draft previews, staged file/ZIP decisions, source-tab selection
+  recall and temporary selection review are implemented.
+  - **Open:** T017 live terminal pairing. Capability checks and paired-tab
+    lifecycle are in place, but no built-in PTY has a verified two-way cwd
+    and idle-state adapter. Linking remains unavailable with an explanation.
+    No input injection or command-output parsing. [Manual acceptance](MANUAL-TESTING.md#adaptive-workspace-acceptance)
+    remains open, including Windows, real Omarchy and conventional Linux
+    desktops, macOS, and assistive technology.
+  - **Automated:** `bun run typecheck`, `bun run tauri build --no-bundle`,
+    Cargo 307 passed, and Chromium 364/364 using the existing `edge` project
+    with `PLAYWRIGHT_EXECUTABLE_PATH=/usr/bin/chromium`. Reviewed and refreshed
+    four Linux lister captures; no Windows snapshots changed. Vitest passed
+    1056/1056 with `NODE_OPTIONS='--conditions=browser --conditions=development' bun run test:ts`.
+    Without those conditions the two previously documented Lua store suites
+    still fail at Solid `registerGraph` import. Clippy reports only the existing
+    `window_platform.rs` needless return. Vite reports a large bundle warning.
+  - **Linux release smoke:** isolated Xvfb, WebKitGTK and Tauri with real
+    disposable files. Verified both Expanded Inspector rails, Library,
+    temporary text preview, cancel before writes, Skip/Keep Both copies,
+    verified source selection recall and mixed ZIP Replace/Skip. Checked
+    resulting file contents. This is not real compositor acceptance.
+
 - Alpha UX acceptance (December 21, 2026; owner report): Windows and
   Omarchy/Linux each passed all 32 top-level manual checks across Render
   Parity, R15 and R22, including

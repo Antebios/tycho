@@ -25,6 +25,7 @@ import {
 import {
   VIRTUAL_TRASH_PATH,
   isVirtualPath,
+  parseLibraryVirtualPath,
 } from "../../utils/virtualLocations";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { settingsStore } from "../../state/settingsStore";
@@ -49,6 +50,7 @@ import {
   needsLazyChildrenLoad,
   replaceNodeChildrenInTree,
   resolveExplorerRevealSource,
+  sameExplorerListing,
   TREE_FETCH_MAX_DEPTH,
   type DirTreeNodeDto,
   type ExplorerNodeData,
@@ -56,6 +58,7 @@ import {
 import { normalizeExplorerSourceId } from "../../utils/explorerNavigationHelpers";
 import { paneStore } from "../../state/paneStore";
 import {
+  findLibraryById,
   libraryMenuTargets,
   mergeLibrarySection,
   type LibraryMenuTarget,
@@ -69,8 +72,8 @@ import { trapModalFocus } from "../../utils/modalFocusHelpers";
 import { ContextualHelpButton } from "../ContextualHelpButton";
 
 /**
- * Catalog used outside Tauri (browser dev server, Playwright). Deliberately
- * minimal: the real section list is platform-owned and arrives from Rust.
+ * Web demo and catalog-error fallback. Never present the filesystem root
+ * as the user's Home when native discovery fails.
  */
 const fallbackSnapshot = (): SidebarLocationsSnapshot => ({
   platform: "web",
@@ -82,12 +85,11 @@ const fallbackSnapshot = (): SidebarLocationsSnapshot => ({
       hideWhenEmpty: false,
       items: [
         {
-          id: "place:home",
-          label: "Home",
+          ...(isTauriRuntime()
+            ? { id: "device:root", label: "Root", icon: "computer", kind: "device" }
+            : { id: "place:home", label: "Home", icon: "home", kind: "place" }),
           path: "/",
           uri: null,
-          icon: "home",
-          kind: "place",
           removable: false,
           readOnly: false,
           totalBytes: null,
@@ -129,8 +131,10 @@ const fallbackSnapshot = (): SidebarLocationsSnapshot => ({
 });
 
 export function FileTreeView(): JSX.Element {
-  const [snapshot, setSnapshot] =
-    createSignal<SidebarLocationsSnapshot>(fallbackSnapshot());
+  // Restored tabs can request a reveal before the native catalog arrives.
+  const [snapshot, setSnapshot] = createSignal<SidebarLocationsSnapshot>(
+    isTauriRuntime() ? { platform: "pending", sections: [], warning: null } : fallbackSnapshot(),
+  );
   const [rootNode, setRootNode] = createSignal<TreeNode<ExplorerNodeData>>(
     buildExplorerTree({
       snapshot: snapshot(),
@@ -142,8 +146,8 @@ export function FileTreeView(): JSX.Element {
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [pendingReveal, setPendingReveal] =
     createSignal<ReturnType<typeof fileListNavigation.pending>>(null);
-  const loadingNodeIds = new Set<string>();
   let locationsLoadVersion = 0;
+  let disposed = false;
   let removeLocationsListener: (() => void) | undefined;
   let synchronizingSelection = false;
 
@@ -196,39 +200,6 @@ export function FileTreeView(): JSX.Element {
     explorerStore.selectPath(path, { explorerSourceId });
   };
 
-  createEffect(() => {
-    setRootNode((previousRoot) =>
-      buildExplorerTree({
-        snapshot: snapshot(),
-        favorites: favoriteLocations(),
-        recent: recentLocations(),
-        libraries: workspaceStore.state.libraries,
-        hiddenLibraryIds: workspaceStore.state.hiddenLibraryIds,
-        explorerSectionConfig: settingsStore.state.explorerSectionConfig,
-        previousRoot,
-      }),
-    );
-  });
-
-  /**
-   * Library rows the platform published, forwarded to the shared store so the
-   * file list can offer them as "Add to Library" targets too.
-   */
-  createEffect(() => {
-    const items =
-      snapshot().sections.find((section) => section.id === "libraries")?.items ??
-      [];
-    explorerStore.setPlatformLibraries(
-      items.map((item) => ({
-        id: item.id,
-        label: item.label,
-        path: item.path,
-        icon: item.icon,
-        target: item.target,
-      })),
-    );
-  });
-
   /** Editable library rows currently rendered, in sidebar order. */
   const libraryTargets = (): LibraryMenuTarget[] =>
     libraryMenuTargets(
@@ -239,22 +210,8 @@ export function FileTreeView(): JSX.Element {
       ),
     );
 
-  /**
-   * Re-fetches the children of an already-expanded library whose membership
-   * changed, so a folder added from the context menu appears immediately
-   * instead of only after a collapse/expand round trip.
-   */
-  const refreshStaleLibraryNodes = () => {
-    const stale: TreeNode<ExplorerNodeData>[] = [];
-    const visit = (node: TreeNode<ExplorerNodeData>) => {
-      if (node.data.libraryMembersStale) stale.push(node);
-      node.children?.forEach(visit);
-    };
-    visit(rootNode());
-    for (const node of stale) void loadChildrenForNode(node);
-  };
-
   const refreshLocations = async () => {
+    if (disposed) return;
     const version = ++locationsLoadVersion;
     if (!isTauriRuntime()) {
       const fallback = fallbackSnapshot();
@@ -276,9 +233,16 @@ export function FileTreeView(): JSX.Element {
       // the user's home, so this stays the safe fallback target.
       const knownRoots = result.sections.flatMap((section) => section.items);
       const home = knownRoots[0];
+      if (!selectedPath && home) {
+        explorerStore.selectPath(home.path);
+        return;
+      }
+      // A workspace Library is not a filesystem child of any platform root.
+      const libraryId = parseLibraryVirtualPath(selectedPath ?? "");
       if (
         selectedPath &&
         selectedPath !== VIRTUAL_TRASH_PATH &&
+        !(libraryId && findLibraryById(workspaceStore.state.libraries, libraryId)) &&
         home &&
         !knownRoots.some((item) => isWithinSidebarRoot(item.path, selectedPath))
       ) {
@@ -292,94 +256,68 @@ export function FileTreeView(): JSX.Element {
       }
     } catch (error) {
       if (version !== locationsLoadVersion) return;
-      const fallback = fallbackSnapshot();
       setLoadError(String(error));
+      if (snapshot().sections.length) return;
+      const fallback = fallbackSnapshot();
       setSnapshot(fallback);
       explorerStore.setSections(fallback.sections);
+      const root = fallback.sections[0]?.items[0];
+      if (!explorerStore.state.selectedPath && root) explorerStore.selectPath(root.path);
     }
   };
 
-  const loadingNodePromises = new Map<string, Promise<boolean>>();
+  const loadingNodePromises = new Map<string, { data: ExplorerNodeData; load: Promise<boolean> }>();
 
   const loadChildrenForNode = (
     node: TreeNode<ExplorerNodeData>,
   ): Promise<boolean> => {
     const pending = loadingNodePromises.get(node.id);
-    if (pending) return pending;
+    if (pending && sameExplorerListing(pending.data, node.data)) return pending.load;
     if (node.data.disabled) return Promise.resolve(false);
 
+    const isCurrent = () => {
+      const current = tree.getNodeById(node.id);
+      return loadingNodePromises.get(node.id)?.data === node.data &&
+        !!current && sameExplorerListing(current.data, node.data);
+    };
     const load = (async () => {
-      // A library is an explicit list of paths rather than a directory, so its
-      // children come from `list_paths`. Only the folders among them are shown:
-      // the tree navigates directories, the file list shows the rest.
-      if (node.data.libraryId) {
-        loadingNodeIds.add(node.id);
-        try {
+      try {
+        let children: TreeNode<ExplorerNodeData>[];
+        const prefix = node.data.idPrefix ?? node.id;
+        if (node.data.libraryId) {
           const listing = await invoke<DirectoryListing>("list_paths", {
             paths: node.data.libraryMembers ?? [],
           });
-          setRootNode((root) =>
-            replaceNodeChildrenInTree(
-              root,
-              node.id,
-              mapLibraryMembersToTreeNodes(
-                listing.entries,
-                node.data.idPrefix ?? node.id,
-                node.data.sectionId,
-              ),
-            ),
-          );
-        } catch (error) {
-          setLoadError(String(error));
-          return false;
-        } finally {
-          loadingNodeIds.delete(node.id);
+          if (!isCurrent()) return false;
+          children = mapLibraryMembersToTreeNodes(listing.entries, prefix, node.data.sectionId);
+        } else {
+          if (!node.data.path || isVirtualPath(node.data.path)) return false;
+          const dto = await invoke<DirTreeNodeDto>("read_dir_tree", {
+            rootPath: node.data.path,
+            maxDepth: TREE_FETCH_MAX_DEPTH,
+          });
+          if (!isCurrent()) return false;
+          children = mapDirTreeDtoToTreeNode(
+            dto, 0, TREE_FETCH_MAX_DEPTH, prefix, node.data.sectionId,
+          ).children ?? [];
         }
-        return true;
-      }
-
-      if (!node.data.path || isVirtualPath(node.data.path)) return false;
-      loadingNodeIds.add(node.id);
-      try {
-        const dto = await invoke<DirTreeNodeDto>("read_dir_tree", {
-          rootPath: node.data.path,
-          maxDepth: TREE_FETCH_MAX_DEPTH,
-        });
-        const mapped = mapDirTreeDtoToTreeNode(
-          dto,
-          0,
-          TREE_FETCH_MAX_DEPTH,
-          node.data.idPrefix ?? node.id,
-          node.data.sectionId,
-        );
-        if (tree.getNodeById(node.id)?.data.path !== node.data.path) {
-          return false;
-        }
-        setRootNode((root) =>
-          replaceNodeChildrenInTree(root, node.id, mapped.children ?? []),
-        );
+        setRootNode((root) => replaceNodeChildrenInTree(root, node.id, children));
         setLoadError(null);
         return true;
       } catch (error) {
-        setLoadError(String(error));
+        if (isCurrent()) setLoadError(String(error));
         return false;
-      } finally {
-        loadingNodeIds.delete(node.id);
       }
     })();
 
-    loadingNodePromises.set(node.id, load);
+    loadingNodePromises.set(node.id, { data: node.data, load });
     void load.finally(() => {
-      if (loadingNodePromises.get(node.id) === load) {
+      if (loadingNodePromises.get(node.id)?.load === load) {
         loadingNodePromises.delete(node.id);
       }
     });
     return load;
   };
-
-  // Keeps expanded libraries in sync with their membership. Declared after the
-  // loader it calls so the effect never observes it in its temporal dead zone.
-  createEffect(refreshStaleLibraryNodes);
 
   // Seeded from the initial catalog only; the tree state keeps its own
   // expansion set afterwards, and section expand/collapse is persisted through
@@ -440,10 +378,30 @@ export function FileTreeView(): JSX.Element {
     },
   });
 
-  // Platform sections that only exist once the real catalog arrives (Windows
-  // "This PC", "Cloud Storage", …) are not in `defaultExpanded`, which was
-  // captured from the fallback catalog. Re-apply the persisted collapse state
-  // whenever the section list changes so nothing appears wrongly closed.
+  createEffect(() => {
+    const next = buildExplorerTree({
+      snapshot: snapshot(),
+      favorites: favoriteLocations(),
+      recent: recentLocations(),
+      libraries: workspaceStore.state.libraries,
+      hiddenLibraryIds: workspaceStore.state.hiddenLibraryIds,
+      explorerSectionConfig: settingsStore.state.explorerSectionConfig,
+      previousRoot: untrack(rootNode),
+    });
+    setRootNode(next);
+    // A replaced location keeps its expansion state, so onExpand won't fire again.
+    untrack(() => {
+      for (const section of next.children ?? []) {
+        for (const node of section.children ?? []) {
+          if (tree.isExpanded(node.id) && needsLazyChildrenLoad(node)) {
+            void loadChildrenForNode(node);
+          }
+        }
+      }
+    });
+  });
+
+  // Native sections arrive after defaultExpanded has been captured.
   createEffect(() => {
     const sections = snapshot().sections;
     untrack(() => {
@@ -491,7 +449,7 @@ export function FileTreeView(): JSX.Element {
     runId: number,
   ) => {
     const requestIsCurrent = () =>
-      runId === revealRunId && pendingReveal() === request;
+      !disposed && runId === revealRunId && pendingReveal() === request;
 
     while (requestIsCurrent()) {
       const root = rootNode();
@@ -823,7 +781,8 @@ export function FileTreeView(): JSX.Element {
           listen("sidebar-locations-changed", () => void refreshLocations()),
         )
         .then((unlisten) => {
-          removeLocationsListener = unlisten;
+          if (disposed) unlisten();
+          else removeLocationsListener = unlisten;
         })
         .catch(() => {
           // Web-mode Tauri mocks intentionally implement invoke only.
@@ -885,6 +844,9 @@ export function FileTreeView(): JSX.Element {
   });
 
   onCleanup(() => {
+    disposed = true;
+    locationsLoadVersion++;
+    loadingNodePromises.clear();
     removeLocationsListener?.();
     window.removeEventListener("click", dismissContextMenu);
     window.removeEventListener("contextmenu", dismissContextMenu, true);

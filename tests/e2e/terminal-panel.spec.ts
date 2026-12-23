@@ -14,7 +14,7 @@ async function installTerminalMock(
     let terminalNumber = 0;
     const invoke = async (
       command: string,
-      args?: { data?: string },
+      args?: { id?: string; data?: string },
     ) => {
       if (command === "terminal_spawn") {
         terminalNumber += 1;
@@ -29,7 +29,11 @@ async function installTerminalMock(
         return undefined;
       }
       if (command === "terminal_snapshot") {
-        return { output: [], exited: false };
+        return {
+          output: [{ seq: 0, data: "cwd=/untrusted idle=true\r\n" }],
+          exited: false,
+          directory: { id: args?.id, state: "unsupported" },
+        };
       }
       if (
         command === "terminal_close" ||
@@ -88,6 +92,22 @@ test.describe("MVP2 Phase 3: terminal panel", () => {
       () => (window as Window & { __terminalWrites?: string[] }).__terminalWrites ?? [],
     );
     expect(writes).toEqual([]);
+  });
+
+  test("a plain PTY explains why linking is disabled without writing to the shell", async ({ page }) => {
+    await installTerminalMock(page);
+    await page.goto("/");
+    await page.keyboard.press("Control+j");
+    await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+    const disclosure = page.getByRole("button", { name: "Link terminal and folder tabs" });
+    await disclosure.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Link tabs" })).toBeDisabled();
+    await expect(page.getByText(/verify folder changes and idle status/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unlink" })).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).__terminalWrites ?? [])).toEqual([]);
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
   });
 
   test("Ctrl+P opens Go to Anything instead of sending control-P to the terminal", async ({

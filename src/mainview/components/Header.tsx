@@ -24,12 +24,6 @@ function commandTitle(commandId: string, fallbackLabel: string): string {
   return command?.keybinding ? `${label} (${command.keybinding})` : label;
 }
 
-/** Stored dock state, so the toggle stays consistent when a narrow window squeezes a dock out. */
-function isDockOpen(panelId: PanelId): boolean {
-  const panel = panelStore.state.panels[panelId];
-  return panel.visible && !panel.collapsed;
-}
-
 export function Header(props: HeaderProps): JSX.Element {
   let layoutButtonRef: HTMLButtonElement | undefined;
   const [activeMenu, setActiveMenu] = createSignal<string | null>(null);
@@ -65,7 +59,7 @@ export function Header(props: HeaderProps): JSX.Element {
       type="button"
       class="header-action-btn"
       aria-label={label}
-      aria-pressed={isDockOpen(panelId)}
+      aria-pressed={panelStore.isDockOpen(panelId)}
       title={commandTitle(commandId, label)}
       onClick={() => commandRegistry.execute(commandId)}
     >

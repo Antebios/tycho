@@ -162,7 +162,16 @@ async function installMockTauri(page: Page) {
       });
     };
 
+    const identities = new WeakMap<FsEntry, string>();
     const invoke = async (cmd: string, args?: any) => {
+      if (cmd === "selection_identities") {
+        return args.paths.map((path: string) => {
+          const entry = findEntry(path);
+          if (!entry) return null;
+          if (!identities.has(entry)) identities.set(entry, crypto.randomUUID());
+          return identities.get(entry);
+        });
+      }
       if (cmd === "plugin:event|listen") {
         const id = eventId++;
         eventHandlers.set(args.event, { eventId: id, handlerId: args.handler });
@@ -182,9 +191,16 @@ async function installMockTauri(page: Page) {
       }
 
       if (cmd === "inspect_archive_conflicts") {
+        const names = args?.archivePath === "/collision.zip"
+          ? (window as any).__archiveConflicts ?? ["notes.txt"] : [];
         return {
-          conflictNames:
-            args?.archivePath === "/collision.zip" ? ["notes.txt"] : [],
+          inspectionId: "reviewed-zip",
+          conflictNames: names,
+          conflicts: names.map((relativePath: string) => ({
+            relativePath, sourcePath: `${args.archivePath}/${relativePath}`, targetPath: `/${relativePath}`,
+            sourceSize: 240, sourceModified: null, sourceIsDir: false,
+            targetSize: 120, targetModified: 2, targetIsDir: false, sameFile: false,
+          })),
         };
       }
 
@@ -232,7 +248,7 @@ async function installMockTauri(page: Page) {
         } else if (
           operation.kind === "extractHere" &&
           operation.archivePath === "/collision.zip" &&
-          operation.conflictPolicy === "keepBoth"
+          operation.decisions?.[0]?.policy === "keepBoth"
         ) {
           const entries = fs.get("/") ?? [];
           entries.push({
@@ -286,6 +302,21 @@ async function installMockTauri(page: Page) {
         return { path: dir, entries };
       }
 
+      if (cmd === "inspect_file_transfers") {
+        return args.sourcePaths.map((sourcePath: string) => {
+          const incoming = findEntry(sourcePath);
+          const targetPath = join(args.targetDirectory, getLeaf(sourcePath));
+          const existing = findEntry(targetPath);
+          return {
+            expected: { source: sourcePath, directory: args.targetDirectory, target: existing ? targetPath : null },
+            conflict: existing ? {
+              sourcePath, targetPath, sameFile: sourcePath === targetPath, overwriteBlocked: false,
+              sourceSize: incoming?.size, sourceModified: incoming?.modified, sourceIsDir: incoming?.isDirectory,
+              targetSize: existing.size, targetModified: existing.modified, targetIsDir: existing.isDirectory,
+            } : null,
+          };
+        });
+      }
       if (cmd === "execute_file_operation") {
         const operation = args?.operation;
         const kind = operation?.kind;
@@ -962,6 +993,29 @@ test("rename flow via context + keyboard", async ({ page }) => {
   await expect(getRowByName(page, "todo-2.txt")).toBeVisible();
 });
 
+test("Restore selection follows a verified rename but not a reopened tab", async ({ page }) => {
+  await getRowByName(page, "todo.txt").click();
+  await page.keyboard.press("Control+t");
+  await expect(page.locator(".file-list-tab")).toHaveCount(2);
+  await getRowByName(page, "todo.txt").click();
+  await page.keyboard.press("F2");
+  await page.locator(".file-list-operation-dialog-input").fill("done.txt");
+  await page.locator(".file-list-op-dialog-confirm").click();
+  const renamed = getRowByName(page, "done.txt");
+  await expect(renamed).toBeVisible();
+  await getRowByName(page, "notes.txt").click();
+  await page.keyboard.press("Control+Shift+p");
+  await page.locator(".command-palette-input").fill(">Restore selection");
+  await page.keyboard.press("Enter");
+  await expect(renamed).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Control+w");
+  await expect(page.locator(".file-list-tab")).toHaveCount(1);
+  await page.keyboard.press("Control+Shift+t");
+  await expect(page.locator(".file-list-tab")).toHaveCount(2);
+  await page.getByRole("button", { name: "Selection", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Restore selection" })).toHaveAttribute("aria-disabled", "true");
+});
+
 for (const mode of ["List", "Tree", "Icon", "Grid"]) {
   test(`rename preserves expanded tab presentation in ${mode} view`, async ({
     page,
@@ -1175,6 +1229,27 @@ test("Extract Here resolves collisions before writing archive output", async ({
   await expect(getRowByName(page, "notes (1).txt")).toBeVisible();
 });
 
+test("archive review cancels without extraction and sends only per-entry replacements", async ({ page }) => {
+  await seedArchiveEntries(page);
+  await page.evaluate(() => { (window as any).__archiveConflicts = ["notes.txt", "todo.txt"]; });
+  const dialog = page.getByRole("dialog", { name: "Resolve name conflicts" });
+  const begin = async () => {
+    await openRowContextMenu(getRowByName(page, "collision.zip"));
+    await visibleMenuItem(page, "Extract Here").click();
+    await dialog.getByRole("button", { name: "Replace" }).click();
+    await expect(dialog).toContainText("/collision.zip/todo.txt");
+  };
+  await begin();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await page.evaluate(() => (window as any).__archiveInvocations)).toEqual([]);
+  await begin();
+  await dialog.getByRole("button", { name: "Skip" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__archiveInvocations)).toMatchObject([{
+    conflictPolicy: "keepBoth", inspectionId: "reviewed-zip",
+    decisions: [{ relativePath: "notes.txt", policy: "replace" }, { relativePath: "todo.txt", policy: "skip" }],
+  }]);
+});
+
 test("copy/cut/paste conflict rename flow", async ({ page }) => {
   const notesRootRow = getRowByName(page, "notes.txt");
   await openRowContextMenu(notesRootRow);
@@ -1184,6 +1259,7 @@ test("copy/cut/paste conflict rename flow", async ({ page }) => {
   const docsRow = getRowByName(page, "docs");
   await openRowContextMenu(docsRow);
   await visibleMenuItem(page, "Paste Into Folder").click({ force: true });
+  await page.getByRole("dialog", { name: "Resolve name conflicts" }).getByRole("button", { name: "Keep Both" }).click();
 
   await docsRow.dblclick();
   await expect(getRowByName(page, "notes.txt")).toBeVisible();
@@ -1202,6 +1278,7 @@ test("copy/cut/paste conflict rename flow", async ({ page }) => {
   const docsAgainRow = getRowByName(page, "docs");
   await openRowContextMenu(docsAgainRow);
   await visibleMenuItem(page, "Paste Into Folder").click({ force: true });
+  await page.getByRole("dialog", { name: "Resolve name conflicts" }).getByRole("button", { name: "Keep Both" }).click();
 
   await docsAgainRow.dblclick();
   await expect(getRowByName(page, "notes (2).txt")).toBeVisible();
@@ -1481,6 +1558,8 @@ test("MVP2 Phase 4: conflict dialog offers Overwrite/Skip/Keep Both when pasting
   });
   await expect(conflictDialog).toBeVisible();
   await expect(conflictDialog).toContainText('"notes.txt" already exists');
+  await expect(conflictDialog).toContainText("Same file");
+  await expect(conflictDialog.getByRole("button", { name: "Overwrite" })).toBeDisabled();
 
   await conflictDialog.locator("button", { hasText: "Keep Both" }).click();
 

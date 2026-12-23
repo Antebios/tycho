@@ -130,7 +130,7 @@ fn validate_paths(paths: Vec<String>) -> Result<Vec<PathBuf>, String> {
 /// UNC paths need the longer `\\?\UNC\server\share` form folded back to
 /// `\\server\share`. On non-Windows targets canonicalization never introduces a
 /// prefix, so this is the identity function.
-fn strip_verbatim_prefix(path: &Path) -> PathBuf {
+pub(crate) fn strip_verbatim_prefix(path: &Path) -> PathBuf {
     #[cfg(windows)]
     {
         let text = path.to_string_lossy();

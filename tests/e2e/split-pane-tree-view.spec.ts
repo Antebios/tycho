@@ -81,6 +81,7 @@ async function revealPresentationControl(
 test("split-pane secondary view: Tree groups safely expand directories and show metadata columns", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
   await installMockTauri(page);
   await page.goto("/");
 

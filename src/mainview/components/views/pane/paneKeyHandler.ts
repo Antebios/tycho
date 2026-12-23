@@ -19,6 +19,7 @@ export interface PaneTreeKeys {
   moveCursorBy: (direction: 1 | -1) => boolean;
   /** The active Tree view row's entry, or `null` outside Tree view. */
   activeEntry: () => FileEntry | null;
+  restoreNestedSelection?: (paths: ReadonlySet<string>, cursor: string | null) => boolean;
 }
 
 export interface PaneKeyHandlerOptions {
@@ -56,6 +57,9 @@ export function createPaneKeyHandler(options: PaneKeyHandlerOptions) {
   };
 
   const actions: PaneKeyActions = {
+    cursorEntry,
+    restoreNestedSelection: (paths, cursor) =>
+      options.tree?.restoreNestedSelection?.(paths, cursor) ?? false,
     selectedEntries: () => {
       const selected = options.getSelectedEntries();
       if (selected.length > 0 || options.cursorModel?.() !== "mark") return selected;

@@ -13,6 +13,8 @@ export interface PaneKeyActions {
    * the cursor item.
    */
   selectedEntries: () => FileEntry[];
+  cursorEntry: () => FileEntry | undefined;
+  restoreNestedSelection: (paths: ReadonlySet<string>, cursor: string | null) => boolean;
   /** Enter: opens the cursor item; Tree view opens the active row. */
   openCursor: () => void;
   /** Ctrl+Space (Commander: Space): selects or unselects the cursor item. */

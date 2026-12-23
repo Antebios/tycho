@@ -25,6 +25,7 @@ import {
 import {
   COLUMN_LABELS,
   type ColumnKey,
+  type ColumnLayoutController,
 } from "../utils/columnLayoutController";
 import type { ProductIconId } from "../utils/productIconIds";
 import { ContextualHelpButton } from "./ContextualHelpButton";
@@ -113,6 +114,7 @@ type ListerChromeProps = ListerPresentationControlsProps & {
   showHidden: boolean;
   filterText: string;
   columns: ColumnKey[];
+  columnLayout: ColumnLayoutController;
   layout: ListerControlLayout;
   visibility: ListerControlVisibility;
   surface?: "header" | "rail";
@@ -127,12 +129,11 @@ type ListerChromeProps = ListerPresentationControlsProps & {
 export function ListerChrome(props: ListerChromeProps): JSX.Element {
   const [advancedPanelOpen, setAdvancedPanelOpen] = createSignal(false);
   const [compact, setCompact] = createSignal(false);
-  const [inspectorExpanded, setInspectorExpanded] = createSignal(true);
   const isClean = () => props.layout === "clean";
   const isSectionFocus = () => props.layout === "section-focus";
   const isInspector = () => props.layout === "inspector";
-  const showCommonControls = () => props.visibility !== "minimal";
-  const showExpandedControls = () => props.visibility === "expanded";
+  const showCommonControls = () => !isInspector() && props.visibility !== "minimal";
+  const showExpandedControls = () => !isInspector() && props.visibility === "expanded";
   const activeModeLabel = () =>
     VIEW_MODES.find((mode) => mode.value === props.activeMode)?.name ??
     VIEW_MODES.find((mode) => mode.value === props.activeMode)?.label ??
@@ -144,8 +145,37 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
   let advancedPanelRef: HTMLDivElement | undefined;
   let advancedDialogRef: HTMLDivElement | undefined;
   let advancedPanelOpenerRef: HTMLButtonElement | undefined;
-  let inspectorHandleRef: HTMLButtonElement | undefined;
   const inspectorControlsId = `lister-inspector-controls-${createUniqueId()}`;
+
+  // Fixed popups escape both the rail's scrollport and the pane's clipped edge.
+  const positionInspectorPopups = () => {
+    if (!isInspector() || !chromeRef) return;
+    const rail = chromeRef.getBoundingClientRect();
+    const position = (el: HTMLElement, button: HTMLElement, tooltip: boolean) => {
+      const anchor = button.getBoundingClientRect();
+      const left = rail.right + 4;
+      let top = tooltip
+        ? anchor.top + (anchor.height - el.offsetHeight) / 2
+        : anchor.bottom - el.offsetHeight;
+      // Select portals its listbox below the trigger (4px gap, 240px maximum).
+      const sort = !tooltip && el.querySelector(".lister-sort-select");
+      if (sort) {
+        const sortBottom = sort.getBoundingClientRect().bottom - el.getBoundingClientRect().top;
+        top = Math.min(top, window.innerHeight - sortBottom - 248);
+      }
+      el.style.left = `${left + el.offsetWidth <= window.innerWidth - 4
+        ? left
+        : rail.left - el.offsetWidth - 4}px`;
+      el.style.top = `${Math.max(4, Math.min(top, window.innerHeight - el.offsetHeight - 4))}px`;
+    };
+    if (advancedPanelOpen() && advancedDialogRef && advancedPanelOpenerRef) {
+      position(advancedDialogRef, advancedPanelOpenerRef, false);
+    }
+    for (const button of chromeRef.querySelectorAll<HTMLButtonElement>("button:hover, button:focus-visible")) {
+      const tooltip = button.querySelector<HTMLElement>(".lister-minimal-tooltip");
+      if (tooltip) position(tooltip, button, true);
+    }
+  };
 
   const closeAdvancedPanel = (restoreFocus = false) => {
     setAdvancedPanelOpen(false);
@@ -156,8 +186,9 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
     advancedPanelOpenerRef = opener;
     setAdvancedPanelOpen(true);
     queueMicrotask(() => {
+      positionInspectorPopups();
       advancedDialogRef
-        ?.querySelector<HTMLButtonElement>(".viewmode-btn")
+        ?.querySelector<HTMLButtonElement>(isInspector() ? ".lister-sort-select" : ".viewmode-btn")
         ?.focus({ preventScroll: true });
     });
   };
@@ -165,11 +196,8 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
   const updateCompactState = () => {
     const paneWidth = chromeRef?.parentElement?.clientWidth ?? 0;
     const nextCompact = paneWidth > 0 && paneWidth < 520;
-    const compactChanged = nextCompact !== compact();
     setCompact(nextCompact);
-    if (isInspector() && compactChanged) {
-      setInspectorExpanded(!nextCompact);
-    }
+    positionInspectorPopups();
   };
 
   const handleOrganizationChange = (value: string, closePanel = false) => {
@@ -194,6 +222,8 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
       if (
         advancedPanelOpen() &&
         advancedPanelRef &&
+        !(event.target instanceof Element && event.target.closest(".app-select-listbox")) &&
+        !userManualDialogState.isOpen() &&
         !advancedPanelRef.contains(event.target as Node)
       ) {
         closeAdvancedPanel();
@@ -202,25 +232,31 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
     const handleWindowKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (userManualDialogState.isOpen()) return;
+      if (advancedDialogRef?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) return;
       if (advancedPanelOpen()) {
         event.preventDefault();
         event.stopPropagation();
         closeAdvancedPanel(true);
-      } else if (isInspector() && inspectorExpanded()) {
-        event.preventDefault();
-        event.stopPropagation();
-        setInspectorExpanded(false);
-        inspectorHandleRef?.focus({ preventScroll: true });
       }
     };
     const resizeObserver = new ResizeObserver(updateCompactState);
     if (chromeRef?.parentElement) resizeObserver.observe(chromeRef.parentElement);
+    if (chromeRef && isInspector()) {
+      chromeRef.addEventListener("scroll", positionInspectorPopups);
+      window.addEventListener("resize", positionInspectorPopups);
+      onCleanup(() => {
+        chromeRef?.removeEventListener("scroll", positionInspectorPopups);
+        window.removeEventListener("resize", positionInspectorPopups);
+      });
+    }
     updateCompactState();
-    window.addEventListener("click", handleWindowClick);
+    // Rail buttons stop bubbling to the pane; still dismiss another rail's popup.
+    const capture = isInspector();
+    window.addEventListener("click", handleWindowClick, capture);
     window.addEventListener("keydown", handleWindowKeyDown, true);
     onCleanup(() => {
       resizeObserver.disconnect();
-      window.removeEventListener("click", handleWindowClick);
+      window.removeEventListener("click", handleWindowClick, capture);
       window.removeEventListener("keydown", handleWindowKeyDown, true);
     });
   });
@@ -240,30 +276,33 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
         "lister-chrome-inspector": isInspector(),
         "lister-chrome-rail": props.surface === "rail",
         "is-compact": compact(),
-        "is-expanded": inspectorExpanded(),
       }}
       role="toolbar"
+      aria-orientation={isInspector() ? "vertical" : undefined}
       aria-label={`${props.ariaLabel} controls`}
       data-lister-layout={props.layout}
       data-lister-control-visibility={props.visibility}
       onClick={(event) => event.stopPropagation()}
+      onMouseOver={positionInspectorPopups}
+      onFocusIn={() => {
+        if (isInspector()) props.onActivate();
+        positionInspectorPopups();
+      }}
+      onKeyDown={(event) => {
+        if (!isInspector()) return;
+        event.stopPropagation();
+        if (advancedPanelOpen() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+        const buttons = Array.from(chromeRef!.querySelectorAll<HTMLButtonElement>("button"));
+        const index = buttons.indexOf(event.target as HTMLButtonElement);
+        if (index < 0) return;
+        if (event.key === "ArrowDown") buttons[index + 1]?.focus();
+        else if (event.key === "ArrowUp") buttons[index - 1]?.focus();
+        else if (event.key === "Home") buttons[0].focus();
+        else if (event.key === "End") buttons[buttons.length - 1].focus();
+        else return;
+        event.preventDefault();
+      }}
     >
-      <Show when={isInspector() && props.visibility !== "minimal"}>
-        <button
-          type="button"
-          ref={inspectorHandleRef}
-          class="lister-inspector-handle"
-          aria-expanded={inspectorExpanded()}
-          aria-controls={inspectorControlsId}
-          onClick={() => {
-            props.onActivate();
-            setInspectorExpanded((expanded) => !expanded);
-          }}
-        >
-          <span>View controls</span>
-          <ProductIcon icon="chevron-left" />
-        </button>
-      </Show>
       <div
         id={isInspector() ? inspectorControlsId : undefined}
         class="lister-chrome-controls"
@@ -335,7 +374,6 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
         )}
         {!isClean() && showCommonControls() && (
           <>
-            {isInspector() && <span class="lister-inspector-label">View</span>}
             <ListerPresentationControls
               activeMode={props.activeMode}
               ariaLabel={props.ariaLabel}
@@ -343,9 +381,6 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
               onModeChange={(mode) => handleModeChange(mode)}
             />
             <Show when={!isSectionFocus()}>
-              {isInspector() && (
-                <span class="lister-inspector-label">Sort</span>
-              )}
               <div
                 class="lister-sort-controls"
                 onClick={(event) => event.stopPropagation()}
@@ -380,12 +415,8 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
             </Show>
           </>
         )}
-        {isInspector() && showCommonControls() && (
-          <span class="lister-inspector-label">Organize</span>
-        )}
-        {props.layout !== "clean" &&
-          !isSectionFocus() &&
-          (showExpandedControls() || (isInspector() && showCommonControls())) && (
+        {!isClean() && !isSectionFocus() && showExpandedControls() && (
+          <>
             <Select
               class="lister-organization-select"
               ariaLabel="Organize file list"
@@ -393,91 +424,36 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
               options={ORGANIZATION_OPTIONS}
               onChange={(value) => handleOrganizationChange(value)}
             />
-          )}
-        {!isClean() && !isSectionFocus() && showExpandedControls() && (
-          <>
-            {isInspector() && (
-              <label
-                class="lister-inspector-label"
-                for={`${inspectorControlsId}-inline-filter`}
-              >
-                Filter
-              </label>
-            )}
-            <input
-              id={
-                isInspector()
-                  ? `${inspectorControlsId}-inline-filter`
-                  : undefined
-              }
-              type="search"
-              class="lister-filter-input"
-              aria-label="Filter file list"
-              value={props.filterText}
-              placeholder={isInspector() ? "Filter current tab" : "Filter"}
-              onInput={(event) => {
-                props.onActivate();
-                props.onFilterChange(event.currentTarget.value);
-              }}
-            />
+            <details class="lister-columns-control">
+              <summary>Columns</summary>
+              <div class="lister-columns-panel">
+                <For each={ALL_COLUMN_KEYS}>
+                  {(column) => (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={props.columns.includes(column)}
+                        onChange={() => {
+                          props.onActivate();
+                          props.onColumnsChange(
+                            toggleFileListColumn(props.columns, column),
+                          );
+                        }}
+                      />
+                      {COLUMN_LABELS[column]}
+                    </label>
+                  )}
+                </For>
+              </div>
+            </details>
           </>
-        )}
-        {!isClean() && !isSectionFocus() && showExpandedControls() && (
-          <Show
-            when={isInspector()}
-            fallback={
-              <details class="lister-columns-control">
-                <summary>Columns</summary>
-                <div class="lister-columns-panel">
-                  <For each={ALL_COLUMN_KEYS}>
-                    {(column) => (
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={props.columns.includes(column)}
-                          onChange={() => {
-                            props.onActivate();
-                            props.onColumnsChange(
-                              toggleFileListColumn(props.columns, column),
-                            );
-                          }}
-                        />
-                        {COLUMN_LABELS[column]}
-                      </label>
-                    )}
-                  </For>
-                </div>
-              </details>
-            }
-          >
-            <span class="lister-inspector-label">Columns</span>
-            <div class="lister-inspector-columns">
-              <For each={ALL_COLUMN_KEYS}>
-                {(column) => (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={props.columns.includes(column)}
-                      onChange={() => {
-                        props.onActivate();
-                        props.onColumnsChange(
-                          toggleFileListColumn(props.columns, column),
-                        );
-                      }}
-                    />
-                    {COLUMN_LABELS[column]}
-                  </label>
-                )}
-              </For>
-            </div>
-          </Show>
         )}
         </div>
         <div
           class="lister-chrome-actions"
           classList={{ "lister-inspector-footer": isInspector() }}
         >
-          <Show when={isInspector() && props.visibility === "minimal"}>
+          <Show when={isInspector()}>
             <div
               class="lister-minimal-toggle-group"
               role="group"
@@ -539,7 +515,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
               }
               aria-pressed={props.showHidden}
               title={
-                isInspector() && props.visibility === "minimal"
+                isInspector()
                   ? undefined
                   : props.showHidden
                     ? "Hide hidden items"
@@ -551,20 +527,9 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
               }}
             >
               <ProductIcon icon={props.showHidden ? "eye" : "eye-closed"} />
-              <Show when={isInspector() && props.visibility === "minimal"}>
+              <Show when={isInspector()}>
                 <span class="lister-minimal-tooltip" role="tooltip">
                   {props.showHidden ? "Hide hidden items" : "Show hidden items"}
-                </span>
-              </Show>
-              <Show
-                when={
-                  isInspector() &&
-                  props.visibility !== "minimal" &&
-                  inspectorExpanded()
-                }
-              >
-                <span>
-                  {props.showHidden ? "Hidden items shown" : "Hidden items hidden"}
                 </span>
               </Show>
             </button>
@@ -576,7 +541,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                 aria-haspopup="dialog"
                 aria-expanded={advancedPanelOpen()}
                 title={
-                  isInspector() && props.visibility === "minimal"
+                  isInspector()
                     ? undefined
                     : "More presentation options"
                 }
@@ -591,7 +556,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                 }}
               >
                 <ProductIcon icon="ellipsis" />
-                <Show when={isInspector() && props.visibility === "minimal"}>
+                <Show when={isInspector()}>
                   <span class="lister-minimal-tooltip" role="tooltip">
                     More presentation options
                   </span>
@@ -612,6 +577,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   label="Open Presentation Options help"
                 />
               </div>
+              <Show when={!isInspector()}>
               <div class="lister-advanced-panel-group">
                 <span class="lister-advanced-panel-label">View</span>
                 <ListerPresentationControls
@@ -621,6 +587,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   onModeChange={(mode) => handleModeChange(mode, true)}
                 />
               </div>
+              </Show>
               <div class="lister-advanced-panel-group">
                 <span class="lister-advanced-panel-label">Sort</span>
                 <div class="lister-sort-controls">
@@ -653,6 +620,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   </button>
                 </div>
               </div>
+              <Show when={!isInspector()}>
               <div class="lister-advanced-panel-group">
                 <span class="lister-advanced-panel-label">Organize</span>
                 <Select
@@ -680,6 +648,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                     : "Hidden items hidden"}
                 </button>
               </div>
+              </Show>
               <div class="lister-advanced-panel-group">
                 <label
                   class="lister-advanced-panel-label"
@@ -690,6 +659,7 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                 <input
                   id={`${inspectorControlsId}-filter`}
                   type="search"
+                  aria-label="Filter file list"
                   class="lister-filter-input"
                   value={props.filterText}
                   placeholder="Filter current tab"
@@ -721,6 +691,19 @@ export function ListerChrome(props: ListerChromeProps): JSX.Element {
                   </For>
                 </div>
               </div>
+              <Show when={props.activeMode === "list" || props.activeMode === "tree"}>
+                <label class="lister-manual-widths">
+                  <input
+                    type="checkbox"
+                    checked={props.columnLayout.manualWidths()}
+                    onChange={(event) => {
+                      props.onActivate();
+                      props.columnLayout.setManualWidths(event.currentTarget.checked);
+                    }}
+                  />
+                  Use manual widths and scroll
+                </label>
+              </Show>
               </div>
             )}
           </div>

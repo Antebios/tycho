@@ -15,6 +15,8 @@ interface SelectProps {
   options: readonly SelectOption[];
   onChange: (value: string) => void;
   ariaLabel?: string;
+  /** Optional status between the selected label and the disclosure arrow. */
+  suffix?: JSX.Element;
   /** Extra class applied to the trigger button, e.g. for width/layout. */
   class?: string;
   disabled?: boolean;
@@ -197,6 +199,7 @@ export function Select(props: SelectProps): JSX.Element {
         onKeyDown={handleTriggerKeyDown}
       >
         <span class="app-select-trigger-label">{selectedLabel()}</span>
+        {props.suffix}
         <ProductIcon icon="chevron-down" class="app-select-trigger-chevron" />
       </button>
       {open() && (

@@ -12,6 +12,7 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
@@ -32,6 +33,7 @@ struct TerminalSession {
     closed: Arc<AtomicBool>,
     exited: Arc<AtomicBool>,
     backlog: Arc<Mutex<TerminalBacklog>>,
+    directory: Option<DirectoryReport>,
 }
 
 #[derive(Default)]
@@ -70,6 +72,86 @@ struct TerminalBacklog {
 pub struct TerminalSnapshot {
     output: Vec<TerminalOutputChunk>,
     exited: bool,
+    directory: TerminalDirectoryStatus,
+}
+
+/// Only an authenticated, out-of-band shell integration can supply this.
+/// Revisions cover both readiness and cwd. A change must atomically check
+/// the expected revision and idle state; its report echoes that revision.
+#[derive(Clone)]
+struct DirectoryReport {
+    cwd: PathBuf,
+    revision: u32,
+    idle: bool,
+    reply_to: Option<u32>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(tag = "state", rename_all = "camelCase")]
+enum TerminalDirectoryStatus {
+    Unsupported {
+        id: String,
+    },
+    Exited {
+        id: String,
+    },
+    Denied {
+        id: String,
+    },
+    Verified {
+        id: String,
+        cwd: String,
+        revision: u32,
+        idle: bool,
+        #[serde(rename = "replyTo")]
+        reply_to: Option<u32>,
+    },
+}
+
+fn local_directory(path: &Path) -> Option<String> {
+    fn local_absolute(path: &Path) -> bool {
+        let Some(name) = path.to_str() else {
+            return false;
+        };
+        path.is_absolute()
+            && if cfg!(windows) {
+                name.as_bytes().get(1) == Some(&b':')
+            } else {
+                !name.starts_with("//")
+            }
+    }
+    if !local_absolute(path) {
+        return None;
+    }
+    let canonical = crate::process_execution::canonical_directory(path).ok()?;
+    if !local_absolute(&canonical) {
+        return None;
+    }
+    std::fs::read_dir(&canonical).ok()?;
+    canonical.into_os_string().into_string().ok()
+}
+
+fn directory_status(
+    id: String,
+    exited: bool,
+    report: Option<DirectoryReport>,
+) -> TerminalDirectoryStatus {
+    if exited {
+        return TerminalDirectoryStatus::Exited { id };
+    }
+    let Some(report) = report else {
+        return TerminalDirectoryStatus::Unsupported { id };
+    };
+    let Some(cwd) = local_directory(&report.cwd) else {
+        return TerminalDirectoryStatus::Denied { id };
+    };
+    TerminalDirectoryStatus::Verified {
+        id,
+        cwd,
+        revision: report.revision,
+        idle: report.idle,
+        reply_to: report.reply_to,
+    }
 }
 
 fn append_backlog(
@@ -160,6 +242,8 @@ fn terminal_spawn_impl(
                 closed: closed.clone(),
                 exited: exited.clone(),
                 backlog: backlog.clone(),
+                // portable-pty provides no verified directory/readiness channel.
+                directory: None,
             },
         );
     }
@@ -270,9 +354,13 @@ fn terminal_snapshot_impl(state: &TerminalState, id: &str) -> Result<TerminalSna
         .map_err(|_| "terminal backlog poisoned".to_string())?
         .chunks
         .clone();
+    let report = session.directory.clone();
+    let exited = session.exited.load(Ordering::SeqCst);
+    drop(sessions);
     Ok(TerminalSnapshot {
         output,
-        exited: session.exited.load(Ordering::SeqCst),
+        exited,
+        directory: directory_status(id.to_owned(), exited, report),
     })
 }
 
@@ -338,6 +426,55 @@ mod tests {
         } else {
             "/bin/sh".to_string()
         }
+    }
+
+    #[test]
+    fn a_plain_pty_has_no_directory_authority() {
+        assert!(matches!(
+            directory_status("pty".into(), false, None),
+            TerminalDirectoryStatus::Unsupported { .. }
+        ));
+        assert!(matches!(
+            directory_status("pty".into(), true, None),
+            TerminalDirectoryStatus::Exited { .. }
+        ));
+    }
+
+    #[test]
+    fn directory_reports_require_a_readable_local_folder_and_preserve_busy_state() {
+        let report = |cwd| {
+            Some(DirectoryReport {
+                cwd,
+                revision: 5,
+                idle: false,
+                reply_to: Some(4),
+            })
+        };
+        let here = std::env::current_dir().unwrap();
+        for path in [
+            PathBuf::from("tycho://trash"),
+            PathBuf::from("relative"),
+            PathBuf::from("//host/share"),
+            here.join("Cargo.toml"),
+        ] {
+            assert!(matches!(
+                directory_status("pty".into(), false, report(path)),
+                TerminalDirectoryStatus::Denied { .. }
+            ));
+        }
+        let status = directory_status("pty".into(), false, report(here.clone()));
+        assert_eq!(
+            serde_json::to_value(status).unwrap(),
+            serde_json::json!({
+                "id": "pty", "state": "verified", "revision": 5, "idle": false,
+                "cwd": crate::process_execution::canonical_directory(&here).unwrap(),
+                "replyTo": 4
+            })
+        );
+        assert!(matches!(
+            directory_status("pty".into(), true, report(here)),
+            TerminalDirectoryStatus::Exited { .. }
+        ));
     }
 
     #[test]

@@ -27,7 +27,7 @@ import {
   executableForCurrentPlatform,
 } from "../utils/toolbarExecutableActions";
 import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
-import { ProductIcon } from "./ProductIcon";
+import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 import { ProductIconPicker } from "./ProductIconPicker";
 
 /** One toolbar surface for the shared editor (ADR-027: main toolbar and Pane Action Bar). */
@@ -272,6 +272,21 @@ export function ToolbarItemsEditor(props: { binding: ToolbarSurfaceBinding }): J
 
   return (
     <>
+      <div class="settings-toolbar-preview" role="group" aria-label={`${binding.title} draft preview`}>
+        <span>{binding.title} · Preview</span>
+        <For each={draftConfig().items}>
+          {(item) => item.kind === "separator" ? <span class="toolbar-preview-divider" /> : (
+            <span title={item.label} classList={{ "is-disabled": !item.enabled }}>
+              <ToolbarIcon icon={item.icon} />
+              <Show when={draftConfig().displayMode === "iconAndLabel"}>{item.label}</Show>
+              <Show when={item.kind === "menu"}><ProductIcon icon="chevron-down" /></Show>
+            </span>
+          )}
+        </For>
+        <Show when={draftItem()} keyed>
+          {(item) => <strong>{item.kind === "separator" ? "Divider" : item.label}</strong>}
+        </Show>
+      </div>
       <div class="settings-toolbar-layout">
         <div>
           <div class="settings-toolbar-actions" role="toolbar" aria-label="Add toolbar item">

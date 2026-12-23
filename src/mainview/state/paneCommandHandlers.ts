@@ -3,6 +3,7 @@ import type { ViewMode } from "./settingsStore";
 import type { SortBy } from "./fileListStore";
 import type { ListerItemSeparation } from "../utils/listerPresentationHelpers";
 import type { TransferConflictChoice } from "../utils/transferDialogHelpers";
+import type { SelectionCapture } from "./selectionReview";
 
 /**
  * File-operation and selection actions the currently-registered file list
@@ -34,6 +35,8 @@ export interface PaneFileCommands {
   refresh: () => void;
   selectAll: () => void;
   clearSelection: () => void;
+  /** Apply verified source paths in the current listing without navigating. */
+  restoreSelection: (paths: ReadonlySet<string>, cursor: string | null) => number;
   hasEntries: () => boolean;
   invertSelection: () => void;
   selectSameExtension: () => void;
@@ -58,6 +61,8 @@ export interface PaneFileCommands {
     sourcePaths: string[],
     destination: string,
     conflictChoice?: TransferConflictChoice,
+    selection?: SelectionCapture | null,
+    source?: "library",
   ) => Promise<void>;
   swapPanes: () => void;
   mirrorToOtherPane: () => void;

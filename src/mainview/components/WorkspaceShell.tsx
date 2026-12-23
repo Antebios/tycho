@@ -3,6 +3,7 @@ import {
   JSX,
   Show,
   createEffect,
+  createMemo,
   createSignal,
   on,
   onMount,
@@ -23,6 +24,7 @@ import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
+import { SelectionReviewDialog } from "./SelectionReviewDialog";
 import { TransferToDialog } from "./TransferToDialog";
 import { ExecutableApprovalDialog } from "./ExecutableApprovalDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
@@ -30,6 +32,7 @@ import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
 import { DockTabStrip } from "./DockTabStrip";
 import { panelStore } from "../state/panelStore";
+import { paneStore } from "../state/paneStore";
 import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
@@ -49,7 +52,7 @@ import { consumeReservedHotkeyMigrationWarning } from "../utils/explorerFavorite
 import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
 import { isTauriRuntime } from "../utils/tauri";
 import { detectDeveloperTools } from "../utils/developerTools";
-import { fitSideDockWidths } from "../state/panelStoreHelpers";
+import { fitWorkspaceDocks } from "../state/panelStoreHelpers";
 import type {
   ModuleDock,
   ModuleId,
@@ -69,6 +72,7 @@ const moduleTitles: Record<ModuleId, string> = {
   tasks: "Terminal",
   history: "Activity History",
   help: "Help",
+  library: "Library",
 };
 
 function renderView(viewId: ViewId): JSX.Element {
@@ -85,6 +89,7 @@ function renderEmptyDock(message: string): JSX.Element {
 }
 
 export function WorkspaceShell(): JSX.Element {
+  panelStore.restoreLegacyLibrary(workspaceStore.state.libraryPanel.enabled);
   const [contextMenu, setContextMenu] = createSignal<{
     moduleId: ModuleId;
     x: number;
@@ -196,7 +201,7 @@ export function WorkspaceShell(): JSX.Element {
   });
 
   onMount(() => {
-    onCleanup(scheduleStartupSplashCompletion());
+    onCleanup(scheduleStartupSplashCompletion(iconThemeStore.whenReady()));
   });
 
   // -------------------------------------------------------------------------
@@ -235,7 +240,7 @@ export function WorkspaceShell(): JSX.Element {
   };
 
   const activeModuleForDock = (dock: ModuleDock): ModuleId | undefined => {
-    const active = panelStore.state.activeByDock[dock];
+    const active = panelStore.activeModule(dock);
     if (active && panelStore.state.moduleDock[active] === dock) {
       return active;
     }
@@ -337,9 +342,9 @@ export function WorkspaceShell(): JSX.Element {
 
   const dockTabLabels = () => settingsStore.state.dockTabLabels;
 
-  const activeLeft = () => activeModuleForDock("left");
-  const activeRight = () => activeModuleForDock("right");
-  const activeBottom = () => activeModuleForDock("bottom");
+  const activeLeft = createMemo(() => activeModuleForDock("left"));
+  const activeRight = createMemo(() => activeModuleForDock("right"));
+  const activeBottom = createMemo(() => activeModuleForDock("bottom"));
 
   // A dock region is "closed" (zero-width) when hidden or collapsed. While a
   // module drag is in progress we reveal a slim drop target for closed
@@ -355,15 +360,36 @@ export function WorkspaceShell(): JSX.Element {
     window.addEventListener("resize", handleResize);
     onCleanup(() => window.removeEventListener("resize", handleResize));
   });
-  const fittedSideDocks = () =>
-    fitSideDockWidths(
+  const sidebarFit = () => settingsStore.state.panelVisibility.sidebarFit;
+  createEffect(on(
+    [viewportWidth, sidebarFit, () => paneStore.state.orientation, () => paneStore.state.splitRatio],
+    panelStore.clearReveal,
+    { defer: true },
+  ));
+  const fittedSideDocks = createMemo(() => {
+    // Folder priority can tuck both sides. An explicit request wins until the next layout change.
+    const revealed = panelStore.revealedSide();
+    const showRequested = revealed === "left" ? !leftDockClosed() : revealed === "right" && !rightDockClosed();
+    return fitWorkspaceDocks(
       viewportWidth() - ACTIVITY_BAR_WIDTH,
       leftDockClosed() ? 0 : left().size,
       rightDockClosed() ? 0 : right().size,
+      {
+        ratio: paneStore.state.orientation === "vertical" ? paneStore.state.splitRatio : null,
+        divider: settingsStore.state.paneActionBarConfig.enabled ? 34 : 6,
+        preferred: panelStore.state.preferredSide,
+        mode: sidebarFit() === "folders" && showRequested ? "last" : sidebarFit(),
+      },
     );
-  // A dock squeezed out by a narrow window renders closed; its stored state is unchanged.
-  const leftClosed = () => leftDockClosed() || fittedSideDocks().left === 0;
-  const rightClosed = () => rightDockClosed() || fittedSideDocks().right === 0;
+  });
+  const leftClosed = () => !fittedSideDocks().left;
+  const rightClosed = () => !fittedSideDocks().right;
+  createEffect(() => {
+    panelStore.setTucked({
+      left: !leftDockClosed() && leftClosed(),
+      right: !rightDockClosed() && rightClosed(),
+    });
+  });
 
   const closedDockSize = (isClosed: boolean, openSize: number) =>
     isClosed ? (dragState.isActive() ? 10 : 0) : openSize;
@@ -423,7 +449,7 @@ export function WorkspaceShell(): JSX.Element {
             }
             onHeaderDragStart={handlePanelHeaderDragStart}
             onHeaderDragEnd={handlePanelHeaderDragEnd}
-            onToggleCollapse={() => panelStore.toggleCollapse("left-sidebar")}
+            onToggleCollapse={() => panelStore.collapseSide("left")}
             onDockChange={(dockSide) => moveActiveModule("left", dockSide)}
           >
             {activeLeft()
@@ -483,7 +509,7 @@ export function WorkspaceShell(): JSX.Element {
             }
             onHeaderDragStart={handlePanelHeaderDragStart}
             onHeaderDragEnd={handlePanelHeaderDragEnd}
-            onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
+            onToggleCollapse={() => panelStore.collapseSide("right")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
             headerContent={
               <DockTabStrip
@@ -629,6 +655,7 @@ export function WorkspaceShell(): JSX.Element {
       <TabActionsMenu />
       <TabGroupDialog />
       <SelectByPatternDialog />
+      <SelectionReviewDialog />
       <TransferToDialog />
       <ExecutableApprovalDialog />
       <ManageProfilesView />

@@ -1,4 +1,4 @@
-import { Show, For, createEffect, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import { Show, For, createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { paneStore } from "../../state/paneStore";
@@ -20,6 +20,7 @@ import { folderComparisonStore } from "../../state/folderComparisonStore";
 import { panelStore } from "../../state/panelStore";
 import { explorerStore } from "../../state/explorerStore";
 import { workspaceStore } from "../../state/workspaceStore";
+import { libraryPanel } from "../../state/libraryPanel";
 import {
   formatSize,
   formatModified,
@@ -61,6 +62,8 @@ import {
 } from "./ThumbnailView";
 import { ProductIcon } from "../ProductIcon";
 import { ActionMenu } from "../ActionMenu";
+import { AddToLibraryMenu } from "./LibraryActions";
+import { PaneEntryName } from "./pane/PaneEntryName";
 import { ListerChrome } from "../ListerChrome";
 import { createPathEditor } from "./pane/pathEditor";
 import { createPaneTreeKeyboard, type PaneTreeRow } from "./pane/paneTreeKeyboard";
@@ -69,6 +72,7 @@ import { PanePathRow } from "./pane/PanePathRow";
 import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
+import { ListSectionRows, listRowIndex, scrollPaneRowIntoView } from "./pane/ListSectionRows";
 import {
   buildCopyPathText,
   trimTrailingSeparator,
@@ -163,6 +167,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       ?.label ?? "Favorites";
 
   const columnLayout = createColumnLayoutController({
+    activeTab: () => tabs.state.tabs.find((tab) => tab.id === tabs.state.activeTabId),
     // Slightly narrower defaults than the primary pane, since a split pane
     // typically has less horizontal room to work with.
     defaultWidths: {
@@ -240,11 +245,6 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       <span class="file-list-sort-arrow">{controller.activePresentation().sortAsc ? "↑" : "↓"}</span>
     ) : null;
 
-  const sectionRowIndex = (sectionIndex: number, entryIndex: number) =>
-    presentedEntries()
-      .sections.slice(0, sectionIndex)
-      .reduce((total, section) => total + section.entries.length, 0) + entryIndex;
-
   const isSectionCollapsed = (kind: "directories" | "files" | "items") =>
     kind !== "items" &&
     controller.activePresentation().itemSeparation === "sections" &&
@@ -261,15 +261,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       case "name":
         return (
           <td class="file-list-cell file-list-cell-name">
-            <span class="file-list-drag-handle" data-file-drag-handle>
-              <FileIcon
-                name={entry.name}
-                isDirectory={entry.isDirectory}
-                size={14}
-                class="file-list-icon"
-              />
-              <span class="file-list-name">{entry.name}</span>
-            </span>
+            <PaneEntryName entry={entry} />
           </td>
         );
       case "type":
@@ -394,7 +386,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     if (mode === "foreground") {
       actions.setLoading(true);
     }
-    invoke<DirectoryListing>("list_directory", { path })
+    libraryPanel.listDirectory(path)
       .then((result) => {
         if (
           isCurrentDirectoryLoad(actions, generation) &&
@@ -454,8 +446,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     }
   };
 
-  const isRowSelected = (index: number) =>
-    state.selectedIndices.includes(index);
+  const selectedRows = createMemo(() => new Set(state.selectedIndices));
+  const isRowSelected = (index: number) => selectedRows().has(index);
   const cursorAttr = (index: number) =>
     state.selectedIndex === index ? "true" : undefined;
 
@@ -463,7 +455,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     const target = event.target as Element;
     if (
       event.button !== 0 ||
-      target.closest("button, input") ||
+      target.closest("button, input, .file-list-resize-handle") ||
       isFileDragStart(target, settingsStore.state.fileDragFromWholeRow)
     ) {
       return;
@@ -498,7 +490,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     if (!isFileDragStart(event.target, settingsStore.state.fileDragFromWholeRow)) {
       return;
     }
-    const selected = state.selectedIndices.includes(index)
+    const selected = isRowSelected(index)
       ? state.selectedIndices
           .map((selectedIndex) => filteredAndSortedEntries()[selectedIndex])
           .filter((item): item is FileEntry => Boolean(item))
@@ -568,7 +560,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     const index = filteredAndSortedEntries().findIndex(
       (candidate) => candidate.path === entry.path,
     );
-    if (index >= 0 && !state.selectedIndices.includes(index)) {
+    if (index >= 0 && !isRowSelected(index)) {
       actions.selectEntry(index);
     }
     const modifiers = {
@@ -1191,15 +1183,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             {isLoading() ? "…" : isExpanded() ? "▾" : "▸"}
           </button>
         </Show>
-        <span class="file-list-drag-handle" data-file-drag-handle>
-          <FileIcon
-            name={row.entry.name}
-            isDirectory={row.entry.isDirectory}
-            size={14}
-            class="file-list-icon"
-          />
-          <span class="file-list-name">{row.entry.name}</span>
-        </span>
+        <PaneEntryName entry={row.entry} />
       </td>
     );
   };
@@ -1313,12 +1297,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   let tbodyRef!: HTMLTableSectionElement;
   let containerRef!: HTMLElement;
 
-  const scrollRowIntoView = (index: number) => {
-    const row = containerRef?.querySelector<HTMLElement>(
-      `[data-row-index="${index}"]`,
-    );
-    row?.scrollIntoView({ block: "nearest" });
-  };
+  const scrollRowIntoView = (index: number) => scrollPaneRowIntoView(containerRef, index);
 
   /** Scrolls a tree row into view by entry path (works for nested rows too,
    * unlike `scrollRowIntoView`, which keys off `data-row-index` — a value
@@ -1705,6 +1684,13 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             setTabContextMenu(null);
           }}
         >
+          <Show when={!tabContextMenu()!.entry.isTrashed}>
+            <AddToLibraryMenu
+              path={tabContextMenu()!.entry.path}
+              selectedPaths={tabContextMenu()!.selectedPaths}
+              onDismiss={() => setTabContextMenu(null)}
+            />
+          </Show>
           <li
             role="menuitem"
             class="tree-context-menu-item"
@@ -1784,6 +1770,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       <Show when={settingsStore.state.listerControlLayout === "inspector"}>
         <ListerChrome
           surface="rail"
+          columnLayout={columnLayout}
           activeMode={activeViewMode()}
           activeSort={controller.activePresentation().sortBy}
           sortAscending={controller.activePresentation().sortAsc}
@@ -1929,6 +1916,12 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         >
           <PanePathRow
             navigation={navigation}
+            tabId={tabs.state.activeTabId}
+            filterText={controller.activePresentation().filterText}
+            onFilterChange={actions.setFilterText}
+            onActivate={() => paneStore.setFocusedPane("secondary")}
+            expandedFilter={settingsStore.state.listerControlLayout === "balanced" &&
+              settingsStore.state.listerControlVisibility === "expanded"}
             onRefresh={reload}
             pathEditor={pathEditor}
             segments={breadcrumbSegments()}
@@ -1941,6 +1934,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
           <Show when={settingsStore.state.listerControlLayout !== "inspector"}>
             <ListerChrome
+              columnLayout={columnLayout}
               activeMode={activeViewMode()}
               activeSort={controller.activePresentation().sortBy}
               sortAscending={controller.activePresentation().sortAsc}
@@ -2051,7 +2045,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         <Show when={activeViewMode() === "icon"}>
           <div class="icon-canvas-wrap" onPointerDown={handleMarqueePointerDown}>
             <For each={presentedEntries().sections}>
-              {(section, sectionIndex) => (
+              {(section) => (
                 <section class="lister-section-content">
                   <Show
                     when={
@@ -2069,8 +2063,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     <div class="icon-canvas">
                       <For each={section.entries}>
                         {({ entry }, entryIndex) => {
-                          const index = () =>
-                            sectionRowIndex(sectionIndex(), entryIndex());
+                          const index = () => section.startIndex + entryIndex();
                           return (
                             <div
                               data-cursor={cursorAttr(index())}
@@ -2110,7 +2103,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                                 />
                               </div>
                               <div class="item-name" title={entry.name}>
-                                {entry.name}
+                                <PaneEntryName entry={entry} tile />
                               </div>
                               <div class="item-meta">
                                 {entry.isDirectory
@@ -2132,7 +2125,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         <Show when={activeViewMode() === "grid"}>
           <div class="grid-canvas-wrap" onPointerDown={handleMarqueePointerDown}>
             <For each={presentedEntries().sections}>
-              {(section, sectionIndex) => (
+              {(section) => (
                 <section class="lister-section-content">
                   <Show
                     when={
@@ -2150,8 +2143,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     <div class="grid-canvas">
                       <For each={section.entries}>
                         {({ entry }, entryIndex) => {
-                          const index = () =>
-                            sectionRowIndex(sectionIndex(), entryIndex());
+                          const index = () => section.startIndex + entryIndex();
                           return (
                             <div
                               data-cursor={cursorAttr(index())}
@@ -2192,7 +2184,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                                 />
                               </div>
                               <div class="card-title" title={entry.name}>
-                                {entry.name}
+                                <PaneEntryName entry={entry} tile />
                               </div>
                               <div class="card-meta">
                                 {entry.isDirectory
@@ -2220,7 +2212,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             onPointerDown={handleMarqueePointerDown}
           >
             <For each={presentedEntries().sections}>
-              {(section, sectionIndex) => (
+              {(section) => (
                 <section class="lister-section-content">
                   <Show
                     when={
@@ -2238,8 +2230,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     <div class="thumbnail-canvas">
                       <For each={section.entries}>
                         {({ entry }, entryIndex) => {
-                          const index = () =>
-                            sectionRowIndex(sectionIndex(), entryIndex());
+                          const index = () => section.startIndex + entryIndex();
                           return (
                             <div
                               data-cursor={cursorAttr(index())}
@@ -2274,7 +2265,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                                 class="thumbnail-card-title"
                                 title={entry.name}
                               >
-                                {entry.name}
+                                <PaneEntryName entry={entry} tile />
                               </div>
                             </div>
                           );
@@ -2291,9 +2282,12 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         <Show when={activeViewMode() === "tree"}>
           <div
             class="file-list-table-wrap content-tree-wrap"
+            ref={columnLayout.observeViewport}
+            tabIndex={columnLayout.overflows() ? 0 : undefined}
+            onKeyDown={columnLayout.scrollColumns}
             onPointerDown={handleMarqueePointerDown}
           >
-            <table class="file-list-table" aria-label="File tree">
+            <table class="file-list-table" aria-label="File tree" style={{ width: columnLayout.tableWidth() }}>
               <colgroup>
                 <For each={columnOrder()}>
                   {(column) => (
@@ -2408,8 +2402,15 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         </Show>
 
         <Show when={activeViewMode() === "list"}>
-          <div class="file-list-table-wrap" onPointerDown={handleMarqueePointerDown}>
-            <table class="file-list-table">
+          <div
+            class="file-list-table-wrap"
+            ref={columnLayout.observeViewport}
+            tabIndex={columnLayout.overflows() ? 0 : undefined}
+            onKeyDown={columnLayout.scrollColumns}
+            onPointerDown={handleMarqueePointerDown}
+          >
+            <table class="file-list-table" style={{ width: columnLayout.tableWidth() }}
+              aria-rowcount={filteredAndSortedEntries().length + (controller.activePresentation().itemSeparation === "sections" ? 3 : 1)}>
               <colgroup>
                 <For each={columnOrder()}>
                   {(column) => (
@@ -2460,7 +2461,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
               </thead>
               <tbody ref={tbodyRef}>
                 <For each={presentedEntries().sections}>
-                  {(section, sectionIndex) => (
+                  {(section) => (
                     <>
                       <Show
                         when={
@@ -2489,12 +2490,12 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>
-                        <For each={section.entries}>
-                          {({ entry }, entryIndex) => {
-                            const index = () =>
-                              sectionRowIndex(sectionIndex(), entryIndex());
+                        <ListSectionRows section={section} columnCount={columnOrder().length}>
+                          {({ entry }, index) => {
                             return (
                               <tr
+                                aria-rowindex={listRowIndex(section, index())}
+                                aria-selected={isRowSelected(index())}
                                 data-cursor={cursorAttr(index())}
                                 class={`file-list-row${
                                   isRowSelected(index()) ? " selected" : ""
@@ -2527,7 +2528,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                               </tr>
                             );
                           }}
-                        </For>
+                        </ListSectionRows>
                       </Show>
                     </>
                   )}
@@ -2551,6 +2552,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         </Show>
 
         <PaneFooter
+          columns={activeViewMode() === "list" || activeViewMode() === "tree" ? columnLayout : undefined}
           entries={
             activeViewMode() === "tree" ? controller.treeEntries() : filteredAndSortedEntries()
           }

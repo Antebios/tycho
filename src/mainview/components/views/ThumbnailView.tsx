@@ -23,7 +23,7 @@ export function thumbnailCanvasStyle(): JSX.CSSProperties {
   return { "--thumb-size": `${settingsStore.state.thumbnailSize}px` };
 }
 
-export function ThumbnailPreview(props: { entry: FileEntry }): JSX.Element {
+export function ThumbnailPreview(props: { entry: FileEntry; iconSize?: number }): JSX.Element {
   let ref: HTMLDivElement | undefined;
   const [visible, setVisible] = createSignal(false);
   const [dataUrl, setDataUrl] = createSignal<string | null>(null);
@@ -82,7 +82,7 @@ export function ThumbnailPreview(props: { entry: FileEntry }): JSX.Element {
           <FileIcon
             name={props.entry.name}
             isDirectory={props.entry.isDirectory}
-            size={Math.round(settingsStore.state.thumbnailSize / 2)}
+            size={props.iconSize ?? Math.round(settingsStore.state.thumbnailSize / 2)}
             class="thumbnail-preview-glyph"
           />
         }
@@ -94,6 +94,7 @@ export function ThumbnailPreview(props: { entry: FileEntry }): JSX.Element {
             alt=""
             draggable={false}
             decoding="async"
+            onError={() => setDataUrl(null)}
           />
         )}
       </Show>

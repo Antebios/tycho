@@ -70,6 +70,19 @@ export interface WorkspaceProfilesState {
   activeProfileName: string | null;
 }
 
+/** Persist Library edits without implicitly saving the profile's live tabs. */
+export function withWorkspaceLibraries(
+  profile: WorkspaceProfile,
+  { libraries, hiddenLibraryIds, libraryPanel }: WorkspaceSnapshot,
+  updatedAt: string,
+): WorkspaceProfile {
+  return {
+    ...profile,
+    updatedAt,
+    snapshot: { ...profile.snapshot, libraries, hiddenLibraryIds, libraryPanel },
+  };
+}
+
 function normalizeWorkspaceForSettings(
   value: unknown,
   settings: SettingsSnapshot,

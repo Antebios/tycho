@@ -10,6 +10,14 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator(".settings-dialog")).toBeVisible();
 });
 
+test("shows profile scope and jumps between sections of the selected category", async ({ page }) => {
+  const dialog = page.locator(".settings-dialog");
+  await expect(dialog.locator(".settings-profile")).toContainText("Default");
+  await dialog.getByRole("button", { name: "Jump to section" }).click();
+  await page.getByRole("option", { name: "Pane feedback" }).click();
+  await expect(dialog.getByRole("heading", { name: "Pane feedback" })).toBeInViewport();
+});
+
 test("finds a setting by keyword and reveals it in its category", async ({ page }) => {
   const dialog = page.locator(".settings-dialog");
   const search = dialog.getByRole("combobox", { name: "Search settings" });

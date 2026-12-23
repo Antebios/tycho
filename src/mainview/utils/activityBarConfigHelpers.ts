@@ -20,6 +20,7 @@ export const ACTIVITY_BAR_MODULE_META: Record<ModuleId, ActivityBarModuleMeta> =
   git: { id: "git", label: "Git", defaultIcon: "source-control" },
   details: { id: "details", label: "Details", defaultIcon: "info" },
   preview: { id: "preview", label: "Preview", defaultIcon: "eye" },
+  library: { id: "library", label: "Library", defaultIcon: "library" },
   tasks: { id: "tasks", label: "Terminal", defaultIcon: "terminal" },
   history: { id: "history", label: "Activity History", defaultIcon: "history" },
   help: { id: "help", label: "Help", defaultIcon: "question" },
@@ -35,6 +36,7 @@ export const ACTIVITY_BAR_ICON_CHOICES: ProductIconId[] = [
   "source-control",
   "info",
   "eye",
+  "library",
   "terminal",
   "history",
   "question",
@@ -127,7 +129,7 @@ export function normalizeActivityBarConfig(value: unknown): ActivityBarConfig {
     ? candidate.hidden.filter(isModuleId)
     : defaults.hidden;
 
-  const icons: Partial<Record<ModuleId, ProductIconId>> = {};
+  const icons: ActivityBarConfig["icons"] = {};
   if (candidate.icons && typeof candidate.icons === "object") {
     for (const [key, iconValue] of Object.entries(candidate.icons)) {
       if (!isModuleId(key) || typeof iconValue !== "string") {

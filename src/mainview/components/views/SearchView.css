@@ -268,6 +268,29 @@
   font-style: italic;
 }
 
+.search-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.search-library-actions .app-select {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.search-library-actions button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.search-selectable-result {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .search-result-list {
   list-style: none;
   margin: 0;

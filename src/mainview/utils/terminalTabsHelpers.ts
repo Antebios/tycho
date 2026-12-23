@@ -1,3 +1,5 @@
+import type { TerminalDirectoryStatus } from "../../types/tauri.types";
+
 /**
  * Pure tab-array logic for the terminal panel (MVP2 Phase 3, §2) —
  * extracted so it's unit-testable without a live Solid store, following
@@ -7,6 +9,7 @@ export interface TerminalTab {
   /** The backend PTY session id (see `src-tauri/src/terminal.rs`). */
   id: string;
   title: string;
+  directory?: TerminalDirectoryStatus;
 }
 
 export function addTerminalTab(

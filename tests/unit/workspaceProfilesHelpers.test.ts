@@ -252,11 +252,27 @@ const SNAPSHOT = {
   recentLocations: [],
   libraries: [],
   hiddenLibraryIds: [],
+  libraryPanel: { enabled: false, selectedId: null },
   split: null,
   tabGroups: [],
 };
 
 describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, export/import", () => {
+  it("round trips the panel choice with its profile, independent of other profiles", () => {
+    const snapshot = {
+      ...SNAPSHOT,
+      libraries: [{ id: "docs", label: "Docs", members: ["/a/file.txt"] }],
+      libraryPanel: { enabled: true, selectedId: "docs" },
+    };
+    const state = normalizeWorkspaceProfilesState({
+      profiles: { Work: { snapshot }, Other: { snapshot: { version: 8 } } },
+    });
+    expect(state.profiles.Other.snapshot.libraryPanel.enabled).toBe(false);
+    const imported = parseImportedProfile(serializeProfileForExport(state.profiles.Work));
+    expect(imported?.snapshot.libraryPanel).toEqual(snapshot.libraryPanel);
+    expect(imported?.snapshot.libraries).toEqual(snapshot.libraries);
+  });
+
   it("setActiveProfileName only accepts an existing profile name or null", () => {
     const withProfile = upsertWorkspaceProfile(
       createDefaultWorkspaceProfilesState(),

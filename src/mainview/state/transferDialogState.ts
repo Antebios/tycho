@@ -6,6 +6,8 @@ export interface TransferDialogRequest {
   sourcePaths: string[];
   /** Names, kinds, and known sizes, aligned with `sourcePaths`. */
   sources?: TransferSource[];
+  /** Library references aren't a pane selection and may span multiple folders. */
+  libraryName?: string;
   destination: string;
 }
 

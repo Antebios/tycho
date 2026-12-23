@@ -186,6 +186,19 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
   };
 
   return {
+    restoreNestedSelection(paths: ReadonlySet<string>, cursor: string | null) {
+      if (options.viewMode() !== "tree") return false;
+      const rows = options.rows();
+      const nested = rows.find((row) =>
+        row.type === "entry" && row.topLevelIndex < 0 && paths.has(row.entry.path),
+      );
+      const highlighted = nested?.type === "entry" ? nested.entry.path : null;
+      options.setHighlightedPath(highlighted);
+      options.setCursorPath(rows.some((row) =>
+        row.type === "entry" && row.topLevelIndex < 0 && row.entry.path === cursor,
+      ) ? cursor : null);
+      return highlighted !== null;
+    },
     activeRowIndex,
     selectRowAt,
     moveCursorTo,

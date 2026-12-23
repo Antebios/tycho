@@ -3,6 +3,7 @@ import { normalizeExplorerCollapseState } from "../utils/explorerNavigationHelpe
 import { createSignal } from "solid-js";
 import type { WorkspaceSnapshot } from "../utils/workspaceStoreHelpers";
 import type { PlatformLibraryItem } from "../utils/explorerLibrariesHelpers";
+import type { SidebarSection } from "../../types/tauri.types";
 import { directoryTabsStore } from "./directoryTabsStore";
 import { workspaceStore } from "./workspaceStore";
 import { panelStore } from "./panelStore";
@@ -52,11 +53,7 @@ const DEFAULT_COLLAPSED_SECTION_IDS = [
 
 type ExplorerState = {
   sections: ExplorerSection[];
-  /**
-   * Library rows the platform discovered, published by the explorer tree once
-   * the catalog arrives. The file list reads them so its "Add to Library" menu
-   * can offer platform libraries alongside user-created ones.
-   */
+  /** The platform catalog is shared by Explorer, Library and Add to Library. */
   platformLibraries: PlatformLibraryItem[];
   selectedPath: string | null;
   collapsedSections: Record<ExplorerSectionId, boolean>;
@@ -127,11 +124,9 @@ const [state, setState] = createStore<ExplorerState>({
 
 export const explorerStore = {
   state,
-  setSections(sections: ExplorerSection[]) {
-    setState("sections", sections);
-  },
-  setPlatformLibraries(items: PlatformLibraryItem[]) {
-    setState("platformLibraries", items);
+  setSections(sections: SidebarSection[]) {
+    const platformLibraries = sections.find((section) => section.id === "libraries")?.items ?? [];
+    setState({ sections, platformLibraries });
   },
   restoreFromWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
     setState("selectedPath", snapshot.selectedPath);

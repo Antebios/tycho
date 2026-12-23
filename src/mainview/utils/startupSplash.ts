@@ -16,19 +16,29 @@ export async function finishStartupSplash(): Promise<void> {
 }
 
 /**
- * Prefers the next rendered frame, with a short fallback for platforms that
- * suspend animation frames while the main native window is still hidden.
+ * The first animation callback runs before paint. Allow a frame with the
+ * shell icons before revealing main, but never block on a hidden renderer.
  */
-export function scheduleStartupSplashCompletion(): () => void {
+export function scheduleStartupSplashCompletion(iconsReady?: Promise<void>): () => void {
+  if (!isTauriRuntime()) return () => {};
   let completed = false;
+  let frameId = 0;
   const complete = () => {
     if (completed) return;
     completed = true;
+    window.cancelAnimationFrame(frameId);
     window.clearTimeout(fallbackId);
     void finishStartupSplash();
   };
-  const frameId = window.requestAnimationFrame(complete);
   const fallbackId = window.setTimeout(complete, HIDDEN_RENDERER_FALLBACK_MS);
+  const start = () => {
+    if (completed) return;
+    frameId = window.requestAnimationFrame(() => {
+      if (!completed) frameId = window.requestAnimationFrame(complete);
+    });
+  };
+  if (iconsReady) void iconsReady.then(start);
+  else start();
 
   return () => {
     completed = true;

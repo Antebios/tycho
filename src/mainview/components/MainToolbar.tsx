@@ -10,10 +10,17 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
+import { focusedSelectedEntries } from "../state/focusedPaneSelection";
+import { folderComparisonStore } from "../state/folderComparisonStore";
+import { keybindingService } from "../state/keybindingService";
+import { libraryPanel } from "../state/libraryPanel";
+import { paneCommandHandlers } from "../state/paneCommandHandlers";
 import { settingsDialogState } from "../state/settingsDialogState";
 import { settingsStore } from "../state/settingsStore";
 import { usesSplitVariables, type MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { paneStore } from "../state/paneStore";
+import { commandCenterLabel } from "../utils/commandCenterHelpers";
+import { parseLibraryVirtualPath, VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
 import { executableForCurrentPlatform, executeToolbarExecutable } from "../utils/toolbarExecutableActions";
 import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
 import { vscodeNeedsApproval } from "../utils/developerTools";
@@ -21,14 +28,53 @@ import { MainToolbarButtonDialog } from "./MainToolbarButtonDialog";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 import { SplitViewControl } from "./SplitViewControl";
+import { NewLibraryDialog } from "./views/LibraryActions";
 
 const TOOLBAR_GAP = 4;
 const TOOLBAR_HORIZONTAL_PADDING = 16;
 const OVERFLOW_BUTTON_WIDTH = 26;
-const SPLIT_CONTROL_WIDTH = 82;
+const ROUTE_MIN_WIDTH = 200;
 
 interface MainToolbarProps {
   compact?: boolean;
+}
+
+function folderLabel(path: string) {
+  if (path === VIRTUAL_TRASH_PATH) return "Trash";
+  const id = parseLibraryVirtualPath(path);
+  if (id) return libraryPanel.targets().find((library) => library.id === id)?.label ?? "Library";
+  return commandCenterLabel(path).name;
+}
+
+function TransferDirection(): JSX.Element {
+  const source = () => paneCommandHandlers.handlers()?.focusedDirectory() ?? "";
+  const destination = () => paneCommandHandlers.handlers()?.transferDestination() ?? "";
+  const reverse = () => paneStore.state.focusedPane === "secondary";
+  const direction = () => paneStore.state.orientation === "horizontal"
+    ? reverse() ? "up" : "down"
+    : reverse() ? "left" : "right";
+  const count = createMemo(() => {
+    // Commander commands may act on the cursor even when nothing is marked.
+    if (keybindingService.preset().cursorModel === "mark") {
+      return `${focusedSelectedEntries().length} marked`;
+    }
+    return `${paneCommandHandlers.handlers()?.selectedPaths().length ?? 0} selected`;
+  });
+  return (
+    <div
+      role="group"
+      aria-label="Transfer direction"
+      aria-description={`From ${source()} to ${destination()}`}
+      class="main-toolbar-route"
+      data-direction={direction()}
+      style={{ "min-width": `${ROUTE_MIN_WIDTH}px` }}
+    >
+      <strong title={source()}>{folderLabel(source())}</strong>
+      <span class="main-toolbar-count">{count()}</span>
+      <ProductIcon icon={`arrow-${direction()}`} size={14} />
+      <span class="main-toolbar-target" title={destination()}>{folderLabel(destination())}</span>
+    </div>
+  );
 }
 
 function itemTitle(item: MainToolbarItem): string {
@@ -88,14 +134,17 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
   const [customizing, setCustomizing] = createSignal(false);
   const [editingButton, setEditingButton] = createSignal<Extract<MainToolbarItem, { kind: "button" }> | null>(null);
   const [newButtonId, setNewButtonId] = createSignal<string | null>(null);
+  const [newLibraryPaths, setNewLibraryPaths] = createSignal<string[]>();
   const [contextMenuPosition, setContextMenuPosition] = createSignal<{
     x: number;
     y: number;
   } | null>(null);
   const [openMenuId, setOpenMenuId] = createSignal<string | null>(null);
   const [inlineCount, setInlineCount] = createSignal(Number.POSITIVE_INFINITY);
+  const [width, setWidth] = createSignal(0);
   let toolbarRef: HTMLDivElement | undefined;
   let measureRef: HTMLDivElement | undefined;
+  let actionsRef: HTMLDivElement | undefined;
   const triggerRefs = new Map<string, HTMLButtonElement>();
 
   const configuredItems = createMemo(() =>
@@ -130,6 +179,17 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
   };
   const displayMode = () =>
     settingsStore.state.mainToolbarConfig.displayMode;
+  const canReview = () => commandRegistry.get("file.reviewSelection")?.when?.() ?? false;
+  const collect = () => {
+    const paths = libraryPanel.selectionPaths();
+    const target = libraryPanel.target();
+    if (target) libraryPanel.add(target, paths);
+    else setNewLibraryPaths(paths);
+  };
+  const showRoute = () => !props.compact && width() >= 1100 && paneStore.state.orientation !== "single";
+  const comparing = () => folderComparisonStore.result() !== null;
+  const canCompare = () => !folderComparisonStore.running() &&
+    (commandRegistry.get("panes.compareFolders")?.when?.() ?? false);
   const showLabels = () =>
     !props.compact && displayMode() === "iconAndLabel";
 
@@ -156,9 +216,12 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
 
   const updateOverflow = () => {
     const availableWidth = toolbarRef?.clientWidth ?? 0;
-    const itemWidthBudget = Math.max(0, availableWidth - SPLIT_CONTROL_WIDTH - TOOLBAR_GAP);
+    setWidth(availableWidth);
+    const reserved = (actionsRef?.offsetWidth ?? 0) + TOOLBAR_GAP +
+      (showRoute() ? ROUTE_MIN_WIDTH + TOOLBAR_GAP : 0);
+    const itemWidthBudget = Math.max(0, availableWidth - reserved);
     const widths = Array.from(measureRef?.children ?? []).map(
-      (element) => (element as HTMLElement).offsetWidth,
+      (element) => (element as HTMLElement).offsetWidth + (element.classList.contains("main-toolbar-separator") ? 6 : 0),
     );
     if (availableWidth <= 0 || widths.length === 0) return;
 
@@ -200,6 +263,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     configuredItems();
     displayMode();
     props.compact;
+    showRoute();
     requestAnimationFrame(updateOverflow);
   });
 
@@ -207,6 +271,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     const resizeObserver = new ResizeObserver(updateOverflow);
     if (toolbarRef) resizeObserver.observe(toolbarRef);
     if (measureRef) resizeObserver.observe(measureRef);
+    if (actionsRef) resizeObserver.observe(actionsRef);
     updateOverflow();
     onCleanup(() => resizeObserver.disconnect());
   });
@@ -400,18 +465,64 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
             <ProductIcon icon="ellipsis" />
           </button>
         </Show>
-        <SplitViewControl />
-        <Show when={customizing()}>
+        <Show when={showRoute()}><TransferDirection /></Show>
+        <div ref={actionsRef} class="main-toolbar-actions">
           <button
             type="button"
-            class="main-toolbar-customize-done"
-            onClick={() => setCustomizing(false)}
+            class="main-toolbar-btn main-toolbar-action"
+            aria-label="Review selection"
+            title={canReview() ? "Review selection" : "Review selection: Select an item first."}
+            disabled={!canReview() || customizing()}
+            onClick={() => commandRegistry.execute("file.reviewSelection")}
           >
-            <ProductIcon icon="check" />
-            Done
+            <ProductIcon icon="eye" />
+            <Show when={!props.compact && width() >= 1000}>Review</Show>
           </button>
-        </Show>
+          <Show when={libraryPanel.showCollect()}>
+            <button
+              type="button"
+              class="main-toolbar-btn main-toolbar-action"
+              aria-label="Collect"
+              title={libraryPanel.target() ? `Add selection to ${libraryPanel.name()}` : "Create a Library from selection"}
+              disabled={customizing() || libraryPanel.selectionPaths().length === 0}
+              onClick={collect}
+            >
+              <ProductIcon icon="add" />
+              <Show when={!props.compact}>Collect</Show>
+            </button>
+          </Show>
+          <Show when={!props.compact && (width() >= 900 || comparing())}>
+            <button
+              type="button"
+              class="main-toolbar-btn main-toolbar-action"
+              classList={{ "is-comparing": comparing() }}
+              aria-label={comparing() ? "Exit comparison" : "Compare Folders"}
+              title={comparing() ? "Exit comparison" : "Compare Folders"}
+              disabled={customizing() || (!comparing() && !canCompare())}
+              onClick={() => commandRegistry.execute(comparing() ? "panes.exitComparison" : "panes.compareFolders")}
+            >
+              <Show when={!comparing()} fallback="Exit comparison">
+                <ProductIcon icon="tycho.dual-pane" />
+                Compare
+              </Show>
+            </button>
+          </Show>
+          <Show when={customizing()}>
+            <button
+              type="button"
+              class="main-toolbar-customize-done"
+              onClick={() => setCustomizing(false)}
+            >
+              <ProductIcon icon="check" />
+              Done
+            </button>
+          </Show>
+          <SplitViewControl />
+        </div>
       </div>
+      <Show when={newLibraryPaths()}>
+        {(paths) => <NewLibraryDialog paths={paths()} onDismiss={() => setNewLibraryPaths(undefined)} />}
+      </Show>
       <Portal>
         <div ref={measureRef} class="main-toolbar-measure" aria-hidden="true">
           <For each={configuredItems()}>{(item) => renderItem(item, true)}</For>

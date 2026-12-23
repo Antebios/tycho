@@ -1,5 +1,5 @@
 import { createStore } from "solid-js/store";
-import { createEffect } from "solid-js";
+import { createEffect, createMemo, createRoot } from "solid-js";
 import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
 import { directoryTabsStore } from "./directoryTabsStore";
@@ -59,6 +59,12 @@ export interface FileListController {
     toggleCursorSelection: () => void;
     selectRange: (toIndex: number) => void;
     selectEntries: (indices: number[]) => void;
+    restoreSelection: (
+      entries: readonly FileEntry[],
+      paths: ReadonlySet<string>,
+      cursor: string | null,
+      isVisible: (entry: FileEntry) => boolean,
+    ) => number;
     selectAll: (count: number) => void;
     clearSelection: () => void;
     setLoading: (isLoading: boolean) => void;
@@ -99,13 +105,19 @@ export function createFileListController(
     return presentation.getActivePresentation() ?? createDefaultListerPresentationState();
   }
 
-  function presentedEntries(): PresentedListerEntries {
-    return selectPresentedListerEntries(
+  // Both pane controllers outlive their views. Share a single projection with
+  // the footer, selection commands and side panels, even after a pane remount.
+  const { presentedEntries, filteredAndSortedEntries } = createRoot(() => {
+    const presentedEntries = createMemo(() => selectPresentedListerEntries(
       state.entries,
       activePresentation(),
       { filterOptions: filterOptionsStore.state },
+    ));
+    const filteredAndSortedEntries = createMemo(() =>
+      presentedEntries().flatEntries.map((item) => item.entry),
     );
-  }
+    return { presentedEntries, filteredAndSortedEntries };
+  });
 
   const actions: FileListController["actions"] = {
     setEntries: (entries) => {
@@ -120,9 +132,7 @@ export function createFileListController(
     },
 
     reconcileEntries: (entries) => {
-      const previousVisibleEntries = presentedEntries().flatEntries.map(
-        (item) => item.entry,
-      );
+      const previousVisibleEntries = filteredAndSortedEntries();
       const focusedPath =
         state.selectedIndex === null
           ? null
@@ -143,9 +153,7 @@ export function createFileListController(
         loadError: null,
       });
 
-      const nextVisibleEntries = presentedEntries().flatEntries.map(
-        (item) => item.entry,
-      );
+      const nextVisibleEntries = filteredAndSortedEntries();
       const indexByPath = new Map(
         nextVisibleEntries.map((entry, index) => [entry.path, index]),
       );
@@ -238,6 +246,21 @@ export function createFileListController(
         selectedIndex,
         selectionAnchor: selectedIndex,
       });
+    },
+
+    restoreSelection(entries, paths, cursor, isVisible) {
+      const selectedIndices: number[] = [];
+      let selectedIndex: number | null = null;
+      entries.forEach((entry, index) => {
+        if (!paths.has(entry.path) && cursor !== entry.path) return;
+        if (!isVisible(entry)) return;
+        if (paths.has(entry.path)) selectedIndices.push(index);
+        if (cursor === entry.path) selectedIndex = index;
+      });
+      // The Commander cursor can be outside the marks.
+      const anchor = selectedIndices[selectedIndices.length - 1] ?? null;
+      setState({ selectedIndices, selectedIndex: selectedIndex ?? anchor, selectionAnchor: anchor });
+      return selectedIndices.length;
     },
 
     selectAll: (count) => {
@@ -345,8 +368,7 @@ export function createFileListController(
         activePresentation().sortBy,
         activePresentation().sortAsc,
       ),
-    filteredAndSortedEntries: () =>
-      presentedEntries().flatEntries.map((item) => item.entry),
+    filteredAndSortedEntries,
     treeEntries: () =>
       selectPresentedListerEntries(
         state.entries,

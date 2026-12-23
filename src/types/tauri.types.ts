@@ -15,6 +15,25 @@ export interface WindowPlatformInfo {
   tiledCompositor: boolean;
 }
 
+/** Only native, session-bound reports can describe cwd and readiness. */
+export type TerminalDirectoryStatus =
+  | { id: string; state: "unsupported" | "exited" | "denied" }
+  | {
+      id: string;
+      state: "verified";
+      cwd: string;
+      idle: boolean;
+      revision: number;
+      /** Expected revision of the originating request; null for shell changes. */
+      replyTo: number | null;
+    };
+
+export interface TerminalSnapshot {
+  output: Array<{ seq: number; data: string }>;
+  exited: boolean;
+  directory: TerminalDirectoryStatus;
+}
+
 export interface PlatformThemeSummary {
   source: PlatformThemeSource;
   available: boolean;
@@ -434,6 +453,31 @@ export interface DirTreeNode {
 
 export type ConflictPolicy = "autoRename" | "overwrite" | "skip";
 
+/** Opaque native versions. A missing target never authorizes replacement. */
+export interface ExpectedTransfer {
+  source: string;
+  directory: string;
+  target: string | null;
+}
+
+export interface FileTransferConflict {
+  sourcePath: string;
+  targetPath: string;
+  sourceSize: number | null;
+  targetSize: number | null;
+  sourceModified: number | null;
+  targetModified: number | null;
+  sourceIsDir: boolean;
+  targetIsDir: boolean;
+  sameFile: boolean;
+  overwriteBlocked: boolean;
+  otherSourcePath: string | null;
+}
+
+export type FileTransferInspection =
+  | { expected: ExpectedTransfer; conflict: FileTransferConflict | null }
+  | { error: string };
+
 export type FileOperationRequest =
   | {
       kind: "rename";
@@ -463,12 +507,14 @@ export type FileOperationRequest =
       sourcePath: string;
       targetDirectory: string;
       conflictPolicy?: ConflictPolicy;
+      expected?: ExpectedTransfer;
     }
   | {
       kind: "cut";
       sourcePath: string;
       targetDirectory: string;
       conflictPolicy?: ConflictPolicy;
+      expected?: ExpectedTransfer;
     };
 
 export interface FileOperationResponse {
@@ -484,19 +530,31 @@ export interface FileOperationResponse {
 /** Archive commands are intentionally separate from undo-aware file operations. */
 export type ArchiveConflictPolicy = "keepBoth" | "replace" | "skip";
 
+export interface ArchiveConflict extends Omit<FileTransferConflict, "overwriteBlocked"> {
+  /** ZIP-relative, always slash-separated. A folder precedes its descendants. */
+  relativePath: string;
+}
+
+export interface ArchiveConflictDecision {
+  relativePath: string;
+  /** For two directories, replace means merge, never replace all descendants. */
+  policy: ArchiveConflictPolicy;
+}
+
+interface ArchiveExtractionOptions {
+  archivePath: string;
+  conflictPolicy: "keepBoth";
+  inspectionId: string;
+  decisions: ArchiveConflictDecision[];
+}
+
 export type ArchiveOperationRequest =
-  | {
-      kind: "extractHere";
-      archivePath: string;
-      conflictPolicy: ArchiveConflictPolicy;
-    }
+  | ({ kind: "extractHere" } & ArchiveExtractionOptions)
   | { kind: "extractToFolder"; archivePath: string }
-  | {
+  | ({
       kind: "extractToDirectory";
-      archivePath: string;
       destinationDirectory: string;
-      conflictPolicy: ArchiveConflictPolicy;
-    }
+    } & ArchiveExtractionOptions)
   | {
       kind: "compressToZip";
       sourcePaths: string[];
@@ -511,6 +569,8 @@ export interface ArchiveOperationResponse {
     | "compressToZip";
   targetPath: string;
   entryCount: number;
+  /** Includes empty directory creation; false when every item was skipped. */
+  changed: boolean;
   cancelled: boolean;
 }
 
@@ -524,6 +584,8 @@ export interface ArchiveOperationProgress {
 
 export interface ArchiveConflictInspection {
   conflictNames: string[];
+  inspectionId: string;
+  conflicts: ArchiveConflict[];
 }
 
 /**

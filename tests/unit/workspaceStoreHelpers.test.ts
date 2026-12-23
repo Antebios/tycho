@@ -17,6 +17,7 @@ describe("createDefaultWorkspaceSnapshot", () => {
       recentLocations: [],
       libraries: [],
       hiddenLibraryIds: [],
+      libraryPanel: { enabled: false, selectedId: null },
       split: null,
       tabGroups: [],
     });
@@ -24,6 +25,25 @@ describe("createDefaultWorkspaceSnapshot", () => {
 });
 
 describe("normalizeWorkspaceSnapshot", () => {
+  it("migrates pre-panel workspaces without touching their collections", () => {
+    const libraries = [{ id: "my", label: "My", members: ["/a/report", "/b/report"] }];
+    const migrated = normalizeWorkspaceSnapshot({ version: 8, libraries });
+    expect(migrated.libraries).toEqual(libraries);
+    expect(migrated.libraryPanel).toEqual({ enabled: false, selectedId: null });
+  });
+
+  it("rejects malformed and hidden choices but retains a platform ID pending discovery", () => {
+    const panel = (enabled: unknown, selectedId: unknown) =>
+      normalizeWorkspaceSnapshot({
+        version: WORKSPACE_STATE_VERSION,
+        hiddenLibraryIds: ["library:Hidden"],
+        libraryPanel: { enabled, selectedId, members: ["/never"] },
+      }).libraryPanel;
+    expect(panel("true", 123)).toEqual({ enabled: false, selectedId: null });
+    expect(panel(true, "library:Hidden")).toEqual({ enabled: true, selectedId: null });
+    expect(panel(true, " library:Photos ")).toEqual({ enabled: true, selectedId: "library:Photos" });
+  });
+
   it("falls back to defaults for invalid and future input", () => {
     expect(normalizeWorkspaceSnapshot(null)).toEqual(
       createDefaultWorkspaceSnapshot(),

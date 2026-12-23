@@ -7,6 +7,7 @@ import {
   computeToggleModule,
   createDefaultPanelState,
   fitSideDockWidths,
+  fitWorkspaceDocks,
   isModuleDock,
   mergeStoredPanelState,
   modulePanelId,
@@ -68,6 +69,7 @@ describe("createDefaultPanelState", () => {
       tasks: "bottom",
       history: "bottom",
       help: "right",
+      library: "right",
     });
     expect(state.activeByDock).toEqual({
       left: "file-tree",
@@ -111,7 +113,46 @@ describe("fitSideDockWidths", () => {
   });
 });
 
+describe("adaptive workspace", () => {
+  const split = { ratio: 0.5, divider: 34, mode: "last", preferred: "left" } as const;
+
+  it("fits both sides when possible, then keeps the most recently opened one", () => {
+    expect(fitWorkspaceDocks(1488, 260, 320, split)).toEqual({ left: 260, right: 320 });
+    expect(fitWorkspaceDocks(1100, 260, 320, split)).toEqual({ left: 246, right: 180 });
+    expect(fitWorkspaceDocks(912, 260, 320, split)).toEqual({ left: 238, right: 0 });
+    expect(fitWorkspaceDocks(912, 260, 320, { ...split, preferred: "right" })).toEqual({ left: 0, right: 238 });
+    expect(fitWorkspaceDocks(912, 260, 0, { ...split, divider: 6 }).left).toBe(260);
+  });
+
+  it("budgets the smaller pane and restores the stored widths on widening", () => {
+    expect(fitWorkspaceDocks(1488, 260, 320, { ...split, ratio: 0.25 }).left).toBe(180);
+    expect(fitWorkspaceDocks(1488, 260, 320, split).right).toBe(320);
+  });
+
+  it("honors the selected narrow-window policy without reopening closed docks", () => {
+    expect(fitWorkspaceDocks(672, 260, 0, { ...split, preferred: null })).toEqual({ left: 0, right: 0 });
+    expect(fitWorkspaceDocks(672, 260, 320, split)).toEqual({ left: 180, right: 0 });
+    expect(fitWorkspaceDocks(672, 0, 320, split)).toEqual({ left: 0, right: 180 });
+    expect(fitWorkspaceDocks(672, 260, 320, { ...split, mode: "both" })).toEqual({ left: 180, right: 180 });
+    expect(fitWorkspaceDocks(672, 0, 320, { ...split, mode: "both" })).toEqual({ left: 0, right: 180 });
+    expect(fitWorkspaceDocks(672, 260, 320, { ...split, mode: "folders" })).toEqual({ left: 0, right: 0 });
+  });
+
+  it("keeps the existing single/stacked fitting rule", () => {
+    expect(fitWorkspaceDocks(900, 260, 320, { ...split, ratio: null })).toEqual({
+      left: 260, right: 220,
+    });
+  });
+});
+
 describe("computeMoveModule", () => {
+  it("keeps an active Preview when moving an inactive Library out of Secondary", () => {
+    const state = computeOpenModule(createDefaultPanelState(), "preview");
+    const next = computeMoveModule(state, "library", "bottom");
+    expect(next.activeByDock.right).toBe("preview");
+    expect(mergeStoredPanelState(next).activeByDock.bottom).toBe("library");
+  });
+
   it("returns the same state instance for a same-dock move (no-op)", () => {
     const state = createDefaultPanelState();
     const next = computeMoveModule(state, "file-tree", "left");

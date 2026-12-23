@@ -51,10 +51,13 @@ export function describeFileOperations(running: readonly FileOperationActivityKi
 }
 
 const [running, setRunning] = createSignal<readonly FileOperationActivityKind[]>([]);
+const [transferHint, setTransferHint] = createSignal("");
 
 /** File operations in flight, shown in the status bar. */
 export const fileOperationActivity = {
   running,
+  transferHint,
+  setTransferHint,
 
   async track<T>(kind: FileOperationActivityKind, work: () => Promise<T>): Promise<T> {
     setRunning((list) => [...list, kind]);

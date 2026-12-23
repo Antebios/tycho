@@ -21,6 +21,7 @@ const DEFAULT_ORDER = [
   "tasks",
   "history",
   "help",
+  "library",
 ];
 
 describe("createDefaultActivityBarConfig", () => {
@@ -33,6 +34,16 @@ describe("createDefaultActivityBarConfig", () => {
 });
 
 describe("normalizeActivityBarConfig", () => {
+  it("appends Library to a legacy order without losing visibility or icon choices", () => {
+    const config = toggleActivityBarModuleHidden(createDefaultActivityBarConfig(), "library");
+    config.order = config.order.filter((id) => id !== "library");
+    const restored = normalizeActivityBarConfig(setActivityBarIcon(config, "library", "bookmark"));
+    expect(restored.order).toEqual(DEFAULT_ORDER);
+    expect(restored.hidden).toContain("library");
+    expect(resolveActivityBarIcon(restored, "library")).toBe("bookmark");
+    expect(resolveActivityBarIcon(createDefaultActivityBarConfig(), "library")).toBe("library");
+  });
+
   it("falls back to defaults for non-object input", () => {
     expect(normalizeActivityBarConfig(null)).toEqual(
       createDefaultActivityBarConfig(),
@@ -58,6 +69,7 @@ describe("normalizeActivityBarConfig", () => {
       "tasks",
       "history",
       "help",
+      "library",
     ]);
   });
 
@@ -74,6 +86,7 @@ describe("normalizeActivityBarConfig", () => {
       "tasks",
       "history",
       "help",
+      "library",
     ]);
   });
 
@@ -162,6 +175,7 @@ describe("visibleActivityBarModules", () => {
       "tasks",
       "history",
       "help",
+      "library",
     ]);
   });
 });
@@ -211,6 +225,7 @@ describe("moveActivityBarModule", () => {
       "tasks",
       "history",
       "help",
+      "library",
     ]);
   });
 
@@ -229,6 +244,7 @@ describe("moveActivityBarModule", () => {
       "tasks",
       "history",
       "help",
+      "library",
     ]);
   });
 
@@ -244,7 +260,7 @@ describe("moveActivityBarModule", () => {
   it("is a no-op moving the last module down", () => {
     const config = moveActivityBarModule(
       createDefaultActivityBarConfig(),
-      "help",
+      "library",
       "down",
     );
     expect(config.order).toEqual(DEFAULT_ORDER);
@@ -269,6 +285,7 @@ describe("groupActivityBarModules (Alpha UX R19)", () => {
     details: "right",
     preview: "right",
     help: "right",
+    library: "right",
     tasks: "bottom",
     history: "bottom",
   } as const;

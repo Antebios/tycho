@@ -160,6 +160,41 @@ test("quick filter lives in the Search side panel and filters the active file li
   await expect(page.locator(".file-list-row", { hasText: "Banana.txt" })).toHaveCount(0);
 });
 
+test("gathers checked or all distinct Search results into new and existing Libraries", async ({ page }) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await page.locator('[title="Search"]').click();
+  await page.getByRole("button", { name: "Advanced Search" }).click();
+  await page.getByLabel("Filenames to include").fill(".txt");
+  await page.keyboard.press("Enter");
+  const checked = page.getByLabel("Select result: /apple.txt");
+  await checked.check();
+  await page.getByLabel("View results as tree").check();
+  await expect(checked).toBeChecked();
+  await page.getByRole("button", { name: "Add selected (1)" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Library" });
+  await dialog.getByLabel("Library name").fill("Gathered");
+  await page.keyboard.press("Escape");
+  const libraries = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("tycho:workspace-state")!).libraries ?? [],
+  );
+  expect(await libraries()).toEqual([]);
+  await page.getByRole("button", { name: "Add selected (1)" }).click();
+  await dialog.getByLabel("Library name").fill("Gathered");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  expect((await libraries())[0].members).toEqual(["/apple.txt"]);
+  await page.getByRole("button", { name: "Add all results (5)" }).click();
+  expect((await libraries())[0].members).toEqual([
+    "/apple.txt", "/Banana.txt", "/zebra.txt", "/avocado.txt", "/cherry/inside.txt",
+  ]);
+  await page.getByLabel("Filenames to include").fill("*.rs");
+  await page.getByLabel("Search file contents").fill("TODO");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Select result: /script.rs").check();
+  await page.getByRole("button", { name: "Add selected (1)" }).click();
+  expect((await libraries())[0].members).toContain("/script.rs");
+});
+
 test("advanced filename search returns results and navigates to the match on click", async ({
   page,
 }) => {

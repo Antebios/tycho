@@ -129,7 +129,10 @@ export function StatusBar(): JSX.Element {
         </div>
       </Show>
 
-      <Show when={segments().operations}>
+      <Show when={!operationsRunning() && fileOperationActivity.transferHint()}>
+        {(hint) => <span role="status" class="status-item status-transfer-hint" title={hint()}>{hint()}</span>}
+      </Show>
+      <Show when={segments().operations && (operationsRunning() || !fileOperationActivity.transferHint())}>
         <div
           class="status-item status-item-operations"
           classList={{ "is-running": operationsRunning() }}
@@ -165,6 +168,16 @@ export function StatusBar(): JSX.Element {
             </button>
           );
         }}
+      </Show>
+
+      <Show when={folderComparisonStore.result() && !folderComparisonStore.summaryOpen()}>
+        <button
+          type="button"
+          class="status-item status-item-button"
+          onClick={() => commandRegistry.execute("panes.exitComparison")}
+        >
+          Exit comparison
+        </button>
       </Show>
 
       <Show when={segments().keymap && settingsStore.state.keymap !== "vscode"}>

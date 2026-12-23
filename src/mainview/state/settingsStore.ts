@@ -489,6 +489,11 @@ export const settingsStore = {
     persist();
   },
 
+  setPanelVisibility(changes: Partial<SettingsSnapshot["panelVisibility"]>) {
+    setState("panelVisibility", changes);
+    persist();
+  },
+
   setDockTabLabels(dockTabLabels: DockTabLabels) {
     setState({ dockTabLabels });
     persist();

@@ -198,7 +198,7 @@ export function DropdownMenu(props: DropdownMenuProps): JSX.Element {
   const entries = createMemo((): MenuEntry[] => {
     if (props.category === "View") {
       const commandsById = new Map(commands().map((command) => [command.id, command]));
-      return VIEW_MENU_GROUPS.map((group): MenuSubmenu => ({
+      const groups = VIEW_MENU_GROUPS.map((group): MenuSubmenu => ({
         kind: "submenu",
         id: group.id,
         label: group.label,
@@ -213,6 +213,8 @@ export function DropdownMenu(props: DropdownMenuProps): JSX.Element {
               command.id === "view.fileLister.toggleHiddenItems",
           })),
       })).filter((group) => group.items.length > 0);
+      const library = commandsById.get("view.toggleLibraryPanel");
+      return library ? [...groups, commandLeaf(library)] : groups;
     }
 
     const leaves: MenuEntry[] = commands().map((command) => commandLeaf(command));

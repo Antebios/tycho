@@ -34,6 +34,11 @@ export function executeArchiveOperation(
   operation: ArchiveOperationRequest,
   requestId: string,
 ): Promise<ArchiveOperationResponse> {
+  if (operation.kind === "extractHere" || operation.kind === "extractToDirectory") {
+    if (!operation.inspectionId || !Array.isArray(operation.decisions)) {
+      return Promise.reject(new Error("Incomplete archive conflict decisions."));
+    }
+  }
   return fileOperationActivity.track(fileOperationActivityKind(operation), () =>
     invoke<ArchiveOperationResponse>("execute_archive_operation", {
       operation,

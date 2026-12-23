@@ -29,12 +29,14 @@ pub mod personal_lua;
 mod platform_theme;
 pub mod plugin_contracts;
 mod process_execution;
+mod selection;
 mod shell_host;
 mod sidebar_locations;
 mod terminal;
 mod thumbnails;
 pub mod toolbar_contracts;
 mod toolbar_execution;
+mod transfer;
 mod vsix;
 mod volume_space;
 mod window_geometry;
@@ -225,11 +227,42 @@ fn display_attributes(metadata: &fs::Metadata) -> String {
     }
 }
 
-/// How to resolve a copy/cut target that already exists. Defaults to
-/// `AutoRename` (the original, silent "Keep Both" behavior) when omitted, so
-/// existing callers are unaffected. `Overwrite`/`Skip` back the MVP2 §3
-/// conflict-resolution dialog (frontend decides per-batch, this just
-/// executes the chosen policy for a single item).
+/// Stable across renames and aliases. Keep file numbers out of JS numbers,
+/// and include birth time where available to distinguish recycled IDs.
+pub(crate) fn file_identity(path: &Path) -> Result<String, String> {
+    let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    let id = {
+        use std::os::unix::fs::MetadataExt;
+        format!("{}:{}", metadata.dev(), metadata.ino())
+    };
+    #[cfg(windows)]
+    let id = {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows::Win32::{
+            Foundation::HANDLE,
+            Storage::FileSystem::{
+                GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+            },
+        };
+        let file = fs::File::options()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: `file` owns this live handle and `info` is writable.
+        unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
+            .map_err(|e| e.to_string())?;
+        format!(
+            "{}:{}:{}",
+            info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
+        )
+    };
+    Ok(format!("{id}:{:?}", metadata.created().ok()))
+}
+
+/// The default remains Keep Both. Overwrite requires the inspected pair.
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 enum ConflictPolicy {
@@ -273,6 +306,7 @@ enum FileOperationRequest {
         target_directory: String,
         #[serde(rename = "conflictPolicy", default)]
         conflict_policy: ConflictPolicy,
+        expected: Option<transfer::ExpectedTransfer>,
     },
     Cut {
         #[serde(rename = "sourcePath")]
@@ -281,6 +315,7 @@ enum FileOperationRequest {
         target_directory: String,
         #[serde(rename = "conflictPolicy", default)]
         conflict_policy: ConflictPolicy,
+        expected: Option<transfer::ExpectedTransfer>,
     },
 }
 
@@ -316,11 +351,17 @@ fn validate_leaf_name(name: &str) -> Result<String, String> {
 
 fn copy_path_recursive(source: &Path, target: &Path) -> Result<(), String> {
     if source.is_file() {
-        fs::copy(source, target)
-            .map(|_| ())
+        // Do not truncate a file created between name allocation and open.
+        let copy = || -> std::io::Result<()> {
+            let mut input = fs::File::open(source)?;
+            let mut output = fs::File::create_new(target)?;
+            std::io::copy(&mut input, &mut output)?;
+            output.set_permissions(input.metadata()?.permissions())
+        };
+        copy()
             .map_err(|e| format!("Failed to copy file {}: {e}", source.display()))
     } else if source.is_dir() {
-        fs::create_dir_all(target)
+        fs::create_dir(target)
             .map_err(|e| format!("Failed to create directory {}: {e}", target.display()))?;
 
         for entry in fs::read_dir(source)
@@ -414,55 +455,30 @@ fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBu
     let (base_name, mut counter) = split_conflict_counter(&numbered_base_name);
 
     let mut candidate = target_dir.join(&original_name);
-    if !candidate.exists() {
+    if !transfer::occupied(&candidate)? {
         return Ok(candidate);
     }
 
     loop {
         let candidate_name = format!("{base_name} ({counter}){extension}");
         candidate = target_dir.join(candidate_name);
-        if !candidate.exists() {
+        if !transfer::occupied(&candidate)? {
             return Ok(candidate);
         }
-        counter += 1;
+        counter = counter.checked_add(1).ok_or("No unique name available")?;
     }
 }
 
-/// Resolves the copy/cut target path for a given conflict policy.
-/// Returns `(target_path, skipped)` — `skipped` is `true` only for
-/// `ConflictPolicy::Skip` when the exact-name target already exists (the
-/// caller should then treat the operation as a deliberate no-op, not an
-/// error). For `Overwrite`, the existing target (if any) is removed first
-/// so the copy/move lands at the exact requested name.
-fn resolve_conflict_target(
-    target_dir: &Path,
-    source: &Path,
-    policy: ConflictPolicy,
-) -> Result<(PathBuf, bool), String> {
-    let file_name = source
-        .file_name()
-        .ok_or_else(|| "Unable to determine source file name".to_string())?;
-    let exact_target = target_dir.join(file_name);
-
-    match policy {
-        ConflictPolicy::AutoRename => Ok((resolve_unique_target_path(target_dir, source)?, false)),
-        ConflictPolicy::Skip => {
-            if exact_target.exists() {
-                Ok((exact_target, true))
-            } else {
-                Ok((exact_target, false))
-            }
-        }
-        ConflictPolicy::Overwrite => {
-            if exact_target == source {
-                return Err("Cannot overwrite an item with itself".to_string());
-            }
-            if exact_target.exists() {
-                remove_path(&exact_target)?;
-            }
-            Ok((exact_target, false))
-        }
-    }
+#[tauri::command]
+async fn inspect_file_transfers(
+    source_paths: Vec<String>,
+    target_directory: String,
+) -> Result<Vec<transfer::Inspection>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        transfer::inspect(&source_paths, &target_directory)
+    })
+    .await
+    .map_err(|e| format!("Transfer inspection failed: {e}"))
 }
 
 fn validate_transfer_paths(
@@ -620,122 +636,29 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
             source_path,
             target_directory,
             conflict_policy,
+            expected,
         } => {
-            // Target-name discovery and filesystem mutation must be one
-            // process-local critical section. Otherwise simultaneous IPC
-            // requests can both observe `name (1)` as available.
-            let _transfer_guard = file_transfer_lock()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let (source, target_dir) =
-                match validate_transfer_paths(&source_path, &target_directory) {
-                    Ok(paths) => paths,
-                    Err(err) => {
-                        return FileOperationResponse {
-                            success: false,
-                            skipped: false,
-                            operation: "copy".to_string(),
-                            source_path: Some(source_path),
-                            target_path: Some(target_directory),
-                            error: Some(err),
-                        }
-                    }
-                };
-            let (target, was_skipped) =
-                match resolve_conflict_target(&target_dir, &source, conflict_policy) {
-                    Ok(resolved) => resolved,
-                    Err(err) => {
-                        return FileOperationResponse {
-                            success: false,
-                            skipped: false,
-                            operation: "copy".to_string(),
-                            source_path: Some(source_path),
-                            target_path: Some(target_directory),
-                            error: Some(err),
-                        }
-                    }
-                };
-            if was_skipped {
-                (
-                    Ok(()),
-                    "copy".to_string(),
-                    Some(source.display().to_string()),
-                    None,
-                    true,
-                )
-            } else {
-                (
-                    copy_path_recursive(&source, &target),
-                    "copy".to_string(),
-                    Some(source.display().to_string()),
-                    Some(target.display().to_string()),
-                    false,
-                )
-            }
+            return transfer::execute(
+                false,
+                source_path,
+                target_directory,
+                conflict_policy,
+                expected,
+            )
         }
         FileOperationRequest::Cut {
             source_path,
             target_directory,
             conflict_policy,
+            expected,
         } => {
-            let _transfer_guard = file_transfer_lock()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let (source, target_dir) =
-                match validate_transfer_paths(&source_path, &target_directory) {
-                    Ok(paths) => paths,
-                    Err(err) => {
-                        return FileOperationResponse {
-                            success: false,
-                            skipped: false,
-                            operation: "cut".to_string(),
-                            source_path: Some(source_path),
-                            target_path: Some(target_directory),
-                            error: Some(err),
-                        }
-                    }
-                };
-            if source.parent() == Some(target_dir.as_path()) {
-                return FileOperationResponse {
-                    success: true,
-                    skipped: true,
-                    operation: "cut".to_string(),
-                    source_path: Some(source.display().to_string()),
-                    target_path: None,
-                    error: None,
-                };
-            }
-            let (target, was_skipped) =
-                match resolve_conflict_target(&target_dir, &source, conflict_policy) {
-                    Ok(resolved) => resolved,
-                    Err(err) => {
-                        return FileOperationResponse {
-                            success: false,
-                            skipped: false,
-                            operation: "cut".to_string(),
-                            source_path: Some(source_path),
-                            target_path: Some(target_directory),
-                            error: Some(err),
-                        }
-                    }
-                };
-            if was_skipped {
-                (
-                    Ok(()),
-                    "cut".to_string(),
-                    Some(source.display().to_string()),
-                    None,
-                    true,
-                )
-            } else {
-                (
-                    move_path(&source, &target),
-                    "cut".to_string(),
-                    Some(source.display().to_string()),
-                    Some(target.display().to_string()),
-                    false,
-                )
-            }
+            return transfer::execute(
+                true,
+                source_path,
+                target_directory,
+                conflict_policy,
+                expected,
+            )
         }
     };
 
@@ -1465,11 +1388,25 @@ fn looks_like_text(bytes: &[u8]) -> bool {
 
 fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
     let file_path = Path::new(&path);
-    let metadata = fs::metadata(file_path).map_err(|e| e.to_string())?;
+    if !file_path.is_absolute() || path.contains('\0') {
+        return Err("Preview requires an absolute file path.".into());
+    }
+    let metadata = fs::metadata(file_path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "File is missing.".to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
 
     if metadata.is_dir() {
         return Ok(FilePreview::Unsupported {
             reason: "Directories don't have a preview.".to_string(),
+        });
+    }
+    if !metadata.is_file() {
+        return Ok(FilePreview::Unsupported {
+            reason: "Only regular files can be previewed.".to_string(),
         });
     }
 
@@ -1479,13 +1416,23 @@ fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
         .unwrap_or("")
         .to_string();
 
+    // Also bound the actual read in case the file grows after metadata().
+    let read_bounded = |limit: u64| -> Result<Option<Vec<u8>>, String> {
+        if metadata.len() > limit {
+            return Ok(None);
+        }
+        let mut bytes = Vec::with_capacity(metadata.len() as usize);
+        fs::File::open(file_path)
+            .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
+            .map_err(|e| e.to_string())?;
+        Ok((bytes.len() as u64 <= limit).then_some(bytes))
+    };
     if let Some(mime) = guess_image_mime(&ext) {
-        if metadata.len() > PREVIEW_IMAGE_MAX_BYTES {
+        let Some(bytes) = read_bounded(PREVIEW_IMAGE_MAX_BYTES)? else {
             return Ok(FilePreview::Unsupported {
                 reason: "Image is too large to preview.".to_string(),
             });
-        }
-        let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+        };
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(FilePreview::Image {
             data_url: format!("data:{};base64,{}", mime, encoded),
@@ -1493,12 +1440,11 @@ fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
     }
 
     if let Some((mime, media_kind)) = guess_media_mime(&ext) {
-        if metadata.len() > PREVIEW_MEDIA_MAX_BYTES {
+        let Some(bytes) = read_bounded(PREVIEW_MEDIA_MAX_BYTES)? else {
             return Ok(FilePreview::Unsupported {
                 reason: "Media file is too large to preview.".to_string(),
             });
-        }
-        let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+        };
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(FilePreview::Media {
             data_url: format!("data:{};base64,{}", mime, encoded),
@@ -3016,11 +2962,13 @@ pub fn run() {
             read_dir_tree,
             list_directory,
             list_paths,
+            selection::selection_identities,
             list_trash,
             get_home_directory,
             get_window_platform_info,
             volume_space::get_volume_space,
             execute_file_operation,
+            inspect_file_transfers,
             execute_archive_operation,
             inspect_archive_conflicts,
             cancel_archive_operation,
@@ -3294,6 +3242,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(
@@ -3326,6 +3275,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(response.success, "cut should succeed: {:?}", response.error);
@@ -3349,6 +3299,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: temp.path().display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(response.success);
@@ -3367,6 +3318,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: temp.path().display().to_string(),
             conflict_policy: ConflictPolicy::Overwrite,
+            expected: None,
         });
 
         assert!(!response.success);
@@ -3385,6 +3337,7 @@ mod tests {
             source_path: source_dir.display().to_string(),
             target_directory: child_dir.display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(!response.success);
@@ -3578,6 +3531,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::Overwrite,
+            expected: Some(review_transfer(&source_file, &target_dir)),
         });
 
         assert!(
@@ -3592,6 +3546,108 @@ mod tests {
             fs::read_to_string(PathBuf::from(target_path)).unwrap(),
             "fresh"
         );
+    }
+
+    fn review_transfer(source: &Path, directory: &Path) -> transfer::ExpectedTransfer {
+        let mut items = transfer::inspect(&[source.display().to_string()], &directory.to_string_lossy());
+        match items.remove(0) {
+            transfer::Inspection::Ready { expected, .. } => expected,
+            transfer::Inspection::Failed { error } => panic!("Inspection failed: {error}"),
+        }
+    }
+
+    #[test]
+    fn transfer_reviews_two_incoming_items_with_the_same_name_before_writing() {
+        let temp = TempDirGuard::new("transfer-equal-leaves");
+        let directory = temp.path().join("target");
+        fs::create_dir(&directory).unwrap();
+        let sources = ["one", "two"].map(|name| {
+            let folder = temp.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            let source = folder.join("notes.txt");
+            fs::write(&source, name).unwrap();
+            source.display().to_string()
+        });
+        let items = transfer::inspect(&sources, &directory.to_string_lossy());
+        let json = serde_json::to_value(items).unwrap();
+        assert!(json[0]["conflict"].is_null());
+        assert_eq!(json[1]["conflict"]["overwriteBlocked"], true);
+        assert!(json[1]["conflict"]["otherSourcePath"].is_string());
+        assert!(!directory.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn transfer_overwrite_rejects_missing_review_and_changed_or_new_targets() {
+        let temp = TempDirGuard::new("transfer-changed");
+        let directory = temp.path().join("target");
+        let source = temp.path().join("item");
+        let target = directory.join("item");
+        fs::create_dir(&directory).unwrap();
+        fs::write(&source, "new").unwrap();
+        let overwrite = |expected| {
+            execute_file_operation_impl(FileOperationRequest::Cut {
+                source_path: source.display().to_string(),
+                target_directory: directory.display().to_string(),
+                conflict_policy: ConflictPolicy::Overwrite,
+                expected,
+            })
+        };
+        let initially_free = review_transfer(&source, &directory);
+        fs::write(&target, "original").unwrap();
+        assert!(!overwrite(None).success);
+        assert!(!overwrite(Some(initially_free)).success);
+        let reviewed = review_transfer(&source, &directory);
+        fs::write(&target, "revised").unwrap();
+        assert!(!overwrite(Some(reviewed)).success);
+        let reviewed = review_transfer(&source, &directory);
+        fs::rename(&target, directory.join("old")).unwrap();
+        fs::write(&target, "another").unwrap();
+        assert!(!overwrite(Some(reviewed)).success);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "another");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "new");
+    }
+
+    #[test]
+    fn transfer_identifies_hard_links_and_rejects_same_file_overwrite() {
+        let temp = TempDirGuard::new("transfer-link");
+        let directory = temp.path().join("target");
+        let source = temp.path().join("item");
+        let target = directory.join("item");
+        fs::create_dir(&directory).unwrap();
+        fs::write(&source, "keep").unwrap();
+        fs::hard_link(&source, &target).unwrap();
+        let inspection = transfer::inspect(&[source.display().to_string()], &directory.to_string_lossy())
+            .remove(0);
+        let json = serde_json::to_value(inspection).unwrap();
+        assert_eq!(json["conflict"]["sameFile"], true);
+        let request = serde_json::from_value(serde_json::json!({
+            "kind": "copy", "sourcePath": source, "targetDirectory": directory,
+            "conflictPolicy": "overwrite", "expected": json["expected"]
+        })).unwrap();
+        assert!(!execute_file_operation_impl(request).success);
+        assert_eq!(file_identity(&source).unwrap(), file_identity(&target).unwrap());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep");
+    }
+
+    #[test]
+    fn transfer_folder_review_detects_edits_inside_destination() {
+        let temp = TempDirGuard::new("transfer-nested");
+        let directory = temp.path().join("target");
+        let source = temp.path().join("folder");
+        let existing = directory.join("folder").join("child");
+        fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        fs::create_dir(&source).unwrap();
+        fs::write(&existing, "before").unwrap();
+        let reviewed = review_transfer(&source, &directory);
+        fs::write(&existing, "after").unwrap();
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
+            source_path: source.display().to_string(),
+            target_directory: directory.display().to_string(),
+            conflict_policy: ConflictPolicy::Overwrite,
+            expected: Some(reviewed),
+        });
+        assert!(!response.success);
+        assert_eq!(fs::read_to_string(existing).unwrap(), "after");
     }
 
     // MVP2 Phase 4: conflict resolution — skip policy.
@@ -3611,6 +3667,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::Skip,
+            expected: None,
         });
 
         assert!(

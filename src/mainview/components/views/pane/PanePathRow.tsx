@@ -1,4 +1,4 @@
-import { Show, type JSX } from "solid-js";
+import { createEffect, createSignal, createUniqueId, on, Show, type JSX } from "solid-js";
 import type { BreadcrumbSegment } from "../../../utils/fileListViewHelpers";
 import { keybindingService } from "../../../state/keybindingService";
 import { ProductIcon } from "../../ProductIcon";
@@ -32,7 +32,31 @@ export function PanePathRow(props: {
   onNavigate: (path: string) => void;
   onCopy: () => void;
   onReady: (api: { openCurrentFolderList: () => void }) => void;
+  tabId: string | null;
+  filterText: string;
+  onFilterChange: (value: string) => void;
+  onActivate: () => void;
+  expandedFilter: boolean;
 }): JSX.Element {
+  const filterId = `pane-filter-${createUniqueId()}`;
+  const [filterOpen, setFilterOpen] = createSignal<boolean>();
+  const showFilter = () => filterOpen() ?? (props.expandedFilter || !!props.filterText);
+  createEffect(on(() => props.tabId, () => setFilterOpen(undefined)));
+  // A newly applied filter from More must remain discoverable after it closes.
+  createEffect(on(() => props.filterText, (text) => {
+    if (text && filterOpen() === false) setFilterOpen(undefined);
+  }));
+  let filterButton!: HTMLButtonElement;
+  let filterInput: HTMLInputElement | undefined;
+
+  const closeFilter = () => {
+    setFilterOpen(false);
+    const pane = filterButton.closest(".pane");
+    const opener = filterButton.offsetWidth ? filterButton :
+      pane?.querySelector<HTMLButtonElement>(".lister-advanced-panel-trigger");
+    opener?.focus({ preventScroll: true });
+  };
+
   const navButton = (
     label: string,
     commandId: string,
@@ -43,6 +67,10 @@ export function PanePathRow(props: {
     <button
       type="button"
       class="pane-nav-btn"
+      classList={{
+        "pane-nav-up": icon === "arrow-up",
+        "pane-nav-refresh": icon === "refresh",
+      }}
       disabled={!enabled()}
       title={withShortcut(label, commandId)}
       aria-label={label}
@@ -88,6 +116,69 @@ export function PanePathRow(props: {
           onCopy={props.onCopy}
           onReady={props.onReady}
         />
+      </Show>
+      <button
+        ref={filterButton}
+        type="button"
+        class="pane-nav-btn pane-filter-toggle"
+        aria-label="Filter"
+        title={props.filterText ? `Filter: ${props.filterText}` : "Filter"}
+        aria-expanded={showFilter()}
+        aria-controls={showFilter() ? filterId : undefined}
+        classList={{ "is-filtered": !!props.filterText }}
+        onFocus={props.onActivate}
+        onClick={() => {
+          if (showFilter()) closeFilter();
+          else {
+            setFilterOpen(true);
+            queueMicrotask(() => {
+              filterInput?.focus();
+              filterInput?.select();
+            });
+          }
+        }}
+      >
+        <ProductIcon icon="filter" />
+      </button>
+      <Show when={showFilter()}>
+        <div
+          class="pane-filter"
+          onClick={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.stopPropagation()}
+          onFocusIn={props.onActivate}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeFilter();
+          }}
+        >
+          <input
+            ref={filterInput}
+            id={filterId}
+            type="search"
+            class="lister-filter-input"
+            aria-label="Filter file list"
+            value={props.filterText}
+            placeholder="Filter current tab"
+            onInput={(event) => {
+              setFilterOpen(true);
+              props.onFilterChange(event.currentTarget.value);
+            }}
+          />
+          <button
+            type="button"
+            class="pane-nav-btn"
+            aria-label="Clear filter"
+            title="Clear filter"
+            onClick={() => {
+              props.onFilterChange("");
+              closeFilter();
+            }}
+          >
+            <ProductIcon icon="close" />
+          </button>
+        </div>
       </Show>
     </>
   );

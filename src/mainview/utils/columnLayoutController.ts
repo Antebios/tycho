@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createMemo, createSignal, onCleanup } from "solid-js";
 import type { SortBy } from "../state/fileListStore";
 
 /**
@@ -58,6 +58,59 @@ export const DEFAULT_COLUMN_WIDTHS: Record<ColumnKey, number> = {
   attributes: 110,
 };
 
+const FIT_ORDER: ColumnKey[] = ["name", "size", "modified", "type"];
+const FIT_WIDTHS = {
+  name: 140, size: 80, modified: 148, type: 76,
+  created: 148, accessed: 148, attributes: 148,
+};
+
+// The stored baseline remains the manual order. Only project it in fitted mode.
+function fittedOrder(order: ColumnKey[]) {
+  return order.length === DEFAULT_COLUMN_ORDER.length &&
+    order.every((key, index) => key === DEFAULT_COLUMN_ORDER[index])
+    ? FIT_ORDER
+    : order;
+}
+
+/** Series 13 reserves space for readable names before adding metadata.
+ * Keep opted-in fields ahead of secondary defaults in custom layouts. */
+export function fitListColumns(
+  order: ColumnKey[],
+  available: number,
+  gutter = 12,
+) {
+  const display = fittedOrder(order);
+  const keep = new Set<ColumnKey>(order.filter((key) => key === "name" || key === "size"));
+  if (!keep.size && order.length) keep.add(order[0]);
+  const limit = Math.max(2, 1 + Math.floor((available - 122) / 148));
+  let remaining = Math.floor(available) - gutter;
+  for (const key of keep) remaining -= FIT_WIDTHS[key];
+  const priority: ColumnKey[] = [
+    ...order.filter((key) => OPTIONAL_COLUMNS.includes(key)),
+    "modified",
+    "type",
+  ];
+  for (const key of priority) {
+    if (!order.includes(key) || keep.has(key)) continue;
+    if (keep.size >= limit && !OPTIONAL_COLUMNS.includes(key)) break;
+    if (remaining < FIT_WIDTHS[key]) break;
+    keep.add(key);
+    remaining -= FIT_WIDTHS[key];
+  }
+  const visible = display.filter((key) => keep.has(key));
+  const widths = { ...FIT_WIDTHS };
+  const flexible = keep.has("name") ? "name" : visible[0];
+  if (flexible) widths[flexible] += Math.max(0, remaining);
+  return { order: visible, widths };
+}
+
+function createWidthState() {
+  return createSignal({ manual: false, overrides: {} as Partial<Record<ColumnKey, number>> });
+}
+
+// Session-only, keyed by tab identity so restored profiles do not inherit widths.
+const tabWidths = new WeakMap<object, ReturnType<typeof createWidthState>>();
+
 export type ColumnDropPreview = {
   target: ColumnKey;
   position: "before" | "after";
@@ -71,6 +124,7 @@ export type ColumnDragGhost = {
 };
 
 export function createColumnLayoutController(options?: {
+  activeTab?: () => object | undefined;
   /** Narrower default widths, e.g. for the secondary split pane. */
   defaultWidths?: Record<ColumnKey, number>;
   /** Initial visible columns + order, e.g. from settingsStore.state.fileListColumns. */
@@ -80,12 +134,53 @@ export function createColumnLayoutController(options?: {
 }) {
   const defaultWidths = options?.defaultWidths ?? DEFAULT_COLUMN_WIDTHS;
 
-  const [columnWidths, setColumnWidths] = createSignal<
-    Record<ColumnKey, number>
-  >({ ...defaultWidths });
-  const [columnOrder, setColumnOrder] = createSignal<ColumnKey[]>(
+  const fallback = createWidthState();
+  const widthState = createMemo(() => {
+    const tab = options?.activeTab?.();
+    if (!tab) return fallback;
+    let state = tabWidths.get(tab);
+    if (!state) {
+      state = createWidthState();
+      tabWidths.set(tab, state);
+    }
+    return state;
+  });
+  const manualWidths = () => widthState()[0]().manual;
+  const setManualWidths = (manual: boolean) => {
+    widthState()[1]((prev) => ({ ...prev, manual }));
+  };
+  const [configuredOrder, setColumnOrder] = createSignal<ColumnKey[]>(
     options?.initialOrder ?? DEFAULT_COLUMN_ORDER,
   );
+  const [viewport, setViewport] = createSignal({ width: 0, content: 0 });
+  const observeViewport = (el: HTMLDivElement) => {
+    const observer = new ResizeObserver(([entry]) => {
+      setViewport({ width: el.offsetWidth, content: Math.floor(entry.contentRect.width) });
+    });
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  };
+  const layout = createMemo(() =>
+    manualWidths()
+      ? { order: configuredOrder(), widths: { ...defaultWidths, ...widthState()[0]().overrides } }
+      : fitListColumns(configuredOrder(), viewport().width, Math.max(12, viewport().width - viewport().content)),
+  );
+  const columnOrder = createMemo(() => layout().order, [] as ColumnKey[], {
+    equals: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]),
+  });
+  const columnWidths = () => layout().widths;
+  const tucked = createMemo(() => configuredOrder().filter((key) => !columnOrder().includes(key)));
+  const totalWidth = () => columnOrder().reduce((sum, key) => sum + columnWidths()[key], 0);
+  const tableWidth = () => `${totalWidth()}px`;
+  const overflows = () => totalWidth() > viewport().content;
+  const scrollColumns = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target !== event.currentTarget || !overflows()) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.currentTarget.scrollLeft += event.key === "ArrowLeft" ? -80 : 80;
+  };
   const [draggingColumn, setDraggingColumn] = createSignal<ColumnKey | null>(
     null,
   );
@@ -110,7 +205,8 @@ export function createColumnLayoutController(options?: {
     event.stopPropagation();
 
     const startX = event.clientX;
-    const startWidth = columnWidths()[column];
+    const startWidth = columnHeaderRefs[column]?.getBoundingClientRect().width ?? columnWidths()[column];
+    const [, update] = widthState();
 
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
@@ -118,7 +214,10 @@ export function createColumnLayoutController(options?: {
     const handlePointerMove = (moveEvent: MouseEvent) => {
       const delta = moveEvent.clientX - startX;
       const nextWidth = Math.max(MIN_COLUMN_WIDTH[column], startWidth + delta);
-      setColumnWidths((prev) => ({ ...prev, [column]: nextWidth }));
+      update((prev) => ({
+        manual: true,
+        overrides: { ...prev.overrides, [column]: nextWidth },
+      }));
     };
 
     const handlePointerUp = () => {
@@ -185,13 +284,13 @@ export function createColumnLayoutController(options?: {
     preview: ColumnDropPreview,
   ) => {
     setColumnOrder((prev) => {
-      const sourceIndex = prev.indexOf(sourceColumn);
-      const targetIndex = prev.indexOf(preview.target);
+      const next = [...(manualWidths() ? prev : fittedOrder(prev))];
+      const sourceIndex = next.indexOf(sourceColumn);
+      const targetIndex = next.indexOf(preview.target);
       if (sourceIndex === -1 || targetIndex === -1) {
         return prev;
       }
 
-      const next = [...prev];
       next.splice(sourceIndex, 1);
       const insertionBase = next.indexOf(preview.target);
       const insertionIndex =
@@ -271,6 +370,13 @@ export function createColumnLayoutController(options?: {
   };
 
   return {
+    observeViewport,
+    tableWidth,
+    manualWidths,
+    setManualWidths,
+    tucked,
+    overflows,
+    scrollColumns,
     columnOrder,
     setColumnOrder,
     columnWidths,

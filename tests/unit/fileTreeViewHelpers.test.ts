@@ -503,6 +503,31 @@ describe("fileTreeViewHelpers", () => {
       ).toBe("favorites");
     });
 
+    it("discards root children when the same Home ID resolves to a different directory", () => {
+      const initial = buildExplorerTree({
+        snapshot: {
+          ...linuxSnapshot,
+          sections: [platformSection("places", "Places", [{ ...home, path: "/" }])],
+        },
+        favorites: [],
+        recent: [],
+      });
+      const homeId = initial.children![0].children![0].id;
+      const loaded = replaceNodeChildrenInTree(initial, homeId, [
+        mapDirTreeDtoToTreeNode(dto("/boot", true), 1, 1, homeId),
+      ]);
+      const rebuilt = buildExplorerTree({
+        snapshot: linuxSnapshot,
+        favorites: [],
+        recent: [],
+        previousRoot: loaded,
+      });
+      const actualHome = rebuilt.children![0].children![0];
+      expect(actualHome.data.path).toBe(home.path);
+      expect(actualHome.children).toEqual([]);
+      expect(needsLazyChildrenLoad(actualHome)).toBe(true);
+    });
+
     it("preserves loaded location descendants across live section rebuilds", () => {
       const initial = buildExplorerTree({
         snapshot: linuxSnapshot,
@@ -595,10 +620,10 @@ describe("fileTreeViewHelpers", () => {
       const rebuiltNode = rebuilt.children?.[0].children?.[1];
       expect(rebuiltNode?.childrenLoaded).toBe(true);
       expect(rebuiltNode?.children?.[0].data.path).toBe("C:/work");
-      expect(rebuiltNode?.data.libraryMembersStale).toBeUndefined();
+      expect(needsLazyChildrenLoad(rebuiltNode!)).toBe(false);
     });
 
-    it("flags an expanded library as stale when a member is added", () => {
+    it("requires a new listing when a member is added to an expanded library", () => {
       const initial = buildWithLibraries([
         { id: "test123", label: "test123", members: ["C:/work"] },
       ]);
@@ -610,7 +635,7 @@ describe("fileTreeViewHelpers", () => {
       );
       const rebuiltNode = rebuilt.children?.[0].children?.[1];
       expect(rebuiltNode?.childrenLoaded).toBe(false);
-      expect(rebuiltNode?.data.libraryMembersStale).toBe(true);
+      expect(needsLazyChildrenLoad(rebuiltNode!)).toBe(true);
       expect(rebuiltNode?.data.libraryMembers).toEqual(["C:/work", "C:/notes"]);
     });
 

@@ -265,7 +265,11 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
   test("main toolbar renders with default buttons", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".main-toolbar")).toBeVisible();
-    await expect(page.locator(".main-toolbar-btn")).toHaveCount(8);
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await expect(toolbar.locator(".main-toolbar-btn[data-toolbar-item-id]")).toHaveCount(8);
+    await expect(toolbar.getByRole("button", { name: "Review selection" })).toBeDisabled();
+    await expect(toolbar.getByRole("button", { name: "Compare Folders" })).toBeDisabled();
+    await expect(toolbar.getByRole("group", { name: "Transfer direction" })).toHaveCount(0);
   });
 
   test("main toolbar context menu hides the toolbar", async ({ page }) => {
@@ -665,6 +669,9 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(settings.getByRole("treeitem", { name: /New action/ })).toBeVisible();
     await expect(settings.getByText("Item ID", { exact: true })).toHaveCount(0);
     await settings.getByLabel("Label").fill("Open active path");
+    const preview = settings.getByRole("group", { name: "Main Toolbar draft preview" });
+    await expect(preview).toContainText("Open active path");
+    await expect(preview.getByRole("button")).toHaveCount(0);
     const iconTrigger = settings.getByRole("button", {
       name: "Choose product icon",
     });

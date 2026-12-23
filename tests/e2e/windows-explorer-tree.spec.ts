@@ -857,6 +857,21 @@ test.describe("editable Libraries", () => {
     await expect(dialog).toHaveCount(0);
   }
 
+  test("restores a platform Library in Primary even when Explorer never mounts", async ({ page }) => {
+    await installWindowsMockTauri(page, { libraries: PLATFORM_LIBRARIES });
+    await page.goto("/");
+    await expandSection(page, "libraries");
+    await page.locator('.activity-btn[aria-label="Library"]').click({ button: "right" });
+    await page.getByRole("button", { name: "Move to Primary (Left)" }).click();
+    const picker = page.locator(".grid-left").getByLabel("Active Library");
+    await picker.click();
+    await page.getByRole("option", { name: "Pictures", exact: true }).click();
+    await page.reload();
+    await expect(page.locator('[data-tree-id="section:libraries"]')).toHaveCount(0);
+    await expect(picker).toContainText("Pictures");
+    await expect(page.getByRole("button", { name: "Collect", exact: true })).toHaveAttribute("title", /Pictures/);
+  });
+
   test("creates a custom library from the section header and browses it", async ({
     page,
   }) => {
@@ -877,6 +892,13 @@ test.describe("editable Libraries", () => {
     await expect(page.locator(".file-list-empty-title")).toContainText(
       "This library is empty",
     );
+
+    // A retracted Explorer is mounted again with a fresh platform catalog.
+    await page.keyboard.press("Control+b");
+    await expect(library).toHaveCount(0);
+    await page.keyboard.press("Control+b");
+    await expect(page.locator('[data-tree-id="section:this-pc"]')).toBeVisible();
+    await expect(page.locator(".file-list-empty-title")).toContainText("This library is empty");
   });
 
   test("adds a folder to a library from the tree context menu", async ({

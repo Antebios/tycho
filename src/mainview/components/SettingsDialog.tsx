@@ -15,6 +15,7 @@ import {
 } from "../state/settingsDialogState";
 import { DATE_FORMATS } from "../utils/dateFormat";
 import { settingsStore } from "../state/settingsStore";
+import { workspaceStore } from "../state/workspaceStore";
 import { explorerStore } from "../state/explorerStore";
 import { paneStore } from "../state/paneStore";
 import { appearanceStore } from "../state/appearanceStore";
@@ -322,7 +323,7 @@ const LISTER_LAYOUT_OPTIONS: ReadonlyArray<{
   {
     value: "inspector",
     label: "Inspector",
-    description: "Labelled controls live in a collapsible side rail.",
+    description: "A slim side rail groups View, Organize and Utility buttons in every visibility mode.",
   },
 ];
 
@@ -434,6 +435,18 @@ export function SettingsDialog(): JSX.Element | null {
     );
   });
   let settingsContentRef: HTMLDivElement | undefined;
+  const [sectionHeadings, setSectionHeadings] = createSignal<HTMLElement[]>([]);
+  createEffect(() => {
+    if (!settingsDialogState.isOpen()) {
+      setSectionHeadings([]);
+      return;
+    }
+    const category = activeCategory();
+    queueMicrotask(() => {
+      if (category !== activeCategory() || !settingsContentRef?.isConnected) return;
+      setSectionHeadings(Array.from(settingsContentRef.querySelectorAll<HTMLElement>("h3.settings-dialog-section-title")));
+    });
+  });
   let highlightTimer: number | undefined;
 
   const revealSetting = (entry: SettingsSearchEntry) => {
@@ -927,7 +940,7 @@ export function SettingsDialog(): JSX.Element | null {
           aria-label="Settings"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
+            if (event.key === "Escape" && !event.defaultPrevented) {
               event.preventDefault();
               settingsDialogState.close();
               return;
@@ -942,6 +955,7 @@ export function SettingsDialog(): JSX.Element | null {
                 return;
               }
               if (
+                !event.currentTarget.contains(event.target as Node) ||
                 (event.target as HTMLElement).closest("button") ||
                 !dialogRef
               ) {
@@ -974,6 +988,29 @@ export function SettingsDialog(): JSX.Element | null {
             }}
           >
             <h2 class="settings-dialog-title">Settings</h2>
+            <span class="settings-profile">Profile: {workspaceStore.getActiveProfileName() ?? "Default"}</span>
+            <Show when={sectionHeadings().length > 1}>
+              <div class="settings-section-jump">
+                <Select
+                  ariaLabel="Jump to section"
+                  value=""
+                  options={[
+                    { value: "", label: "Jump to section", disabled: true },
+                    ...sectionHeadings().map((heading, index) => ({
+                      label: heading.textContent?.trim() ?? "",
+                      value: String(index),
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    const heading = sectionHeadings()[Number(value)];
+                    if (!heading) return;
+                    heading.tabIndex = -1;
+                    heading.scrollIntoView({ block: "start" });
+                    queueMicrotask(() => heading.focus({ preventScroll: true }));
+                  }}
+                />
+              </div>
+            </Show>
             <div class="settings-dialog-header-actions">
               <ContextualHelpButton
                 topicId={SETTINGS_HELP_TOPICS[activeCategory()]}
@@ -2351,8 +2388,7 @@ export function SettingsDialog(): JSX.Element | null {
                   </h3>
                   <p class="settings-dialog-hint">
                     Show/hide, reorder, and change the icon for each left-gutter
-                    module. "Home" is always shown first and is not
-                    customizable.
+                    module. Icons are grouped by their current dock.
                   </p>
                   <div class="settings-dialog-activitybar-list">
                     <For each={settingsStore.state.activityBarConfig.order}>
@@ -2399,31 +2435,16 @@ export function SettingsDialog(): JSX.Element | null {
                               class="settings-dialog-icon-btn"
                               disabled={index() === 0}
                               aria-label={`Move ${meta.label} up`}
-                              onClick={() =>
-                                settingsStore.moveActivityBarModule(
-                                  moduleId,
-                                  "up",
-                                )
-                              }
+                              onClick={() => settingsStore.moveActivityBarModule(moduleId, "up")}
                             >
                               <ProductIcon icon="arrow-up" />
                             </button>
                             <button
                               type="button"
                               class="settings-dialog-icon-btn"
-                              disabled={
-                                index() ===
-                                settingsStore.state.activityBarConfig.order
-                                  .length -
-                                  1
-                              }
+                              disabled={index() === settingsStore.state.activityBarConfig.order.length - 1}
                               aria-label={`Move ${meta.label} down`}
-                              onClick={() =>
-                                settingsStore.moveActivityBarModule(
-                                  moduleId,
-                                  "down",
-                                )
-                              }
+                              onClick={() => settingsStore.moveActivityBarModule(moduleId, "down")}
                             >
                               <ProductIcon icon="arrow-down" />
                             </button>
@@ -2439,6 +2460,67 @@ export function SettingsDialog(): JSX.Element | null {
                   >
                     Reset to Defaults
                   </button>
+                </section>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Panel visibility</h3>
+                  <p class="settings-dialog-hint">
+                    Tucked sidebars return when space allows. Click a tucked icon to show it without closing the other sidebar.
+                  </p>
+                  <div class="grid gap-3">
+                    <label class="settings-dialog-field">
+                      <span>Narrow windows</span>
+                      <Select
+                        ariaLabel="Narrow windows"
+                        value={settingsStore.state.panelVisibility.sidebarFit}
+                        options={[
+                          { value: "last", label: "Keep the last-opened sidebar" },
+                          { value: "both", label: "Keep both sidebars open" },
+                          { value: "folders", label: "Prioritize folder space" },
+                        ]}
+                        onChange={(sidebarFit) => {
+                          if (sidebarFit === "last" || sidebarFit === "both" || sidebarFit === "folders") {
+                            settingsStore.setPanelVisibility({ sidebarFit });
+                          }
+                        }}
+                      />
+                    </label>
+                    <label class="settings-dialog-checkbox">
+                      <input type="checkbox" checked={settingsStore.state.panelVisibility.tuckedIndicator}
+                        onChange={(event) => settingsStore.setPanelVisibility({ tuckedIndicator: event.currentTarget.checked })} />
+                      Mark tucked sidebars with a hollow dot in addition to the tooltip
+                    </label>
+                    <label class="settings-dialog-field">
+                      <span>Collect button</span>
+                      <Select
+                        ariaLabel="Collect button"
+                        value={settingsStore.state.panelVisibility.collect}
+                        options={[
+                          { value: "active", label: "For the active Library" },
+                          { value: "visible", label: "Only when Library is visible" },
+                        ]}
+                        onChange={(collect) => {
+                          if (collect === "active" || collect === "visible") settingsStore.setPanelVisibility({ collect });
+                        }}
+                      />
+                    </label>
+                    <label class="settings-dialog-field">
+                      <span>Library membership diamonds</span>
+                      <Select
+                        ariaLabel="Library membership diamonds"
+                        value={settingsStore.state.panelVisibility.diamonds}
+                        options={[
+                          { value: "active", label: "For the active Library" },
+                          { value: "visible", label: "Only when Library is visible" },
+                          { value: "never", label: "Never" },
+                        ]}
+                        onChange={(diamonds) => {
+                          if (diamonds === "active" || diamonds === "visible" || diamonds === "never") {
+                            settingsStore.setPanelVisibility({ diamonds });
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </section>
                 <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">

@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js";
 import type { JSX } from "solid-js";
 import { filterOptionsStore } from "../../state/filterOptionsStore";
 import {
@@ -6,6 +6,9 @@ import {
   setActiveFilterText,
 } from "../../state/activePaneFilter";
 import { searchStore } from "../../state/searchStore";
+import { libraryPanel } from "../../state/libraryPanel";
+import { libraryPathKey, normalizeMembers } from "../../utils/explorerLibrariesHelpers";
+import { NewLibraryDialog } from "./LibraryActions";
 import { SearchResultTreeView } from "./SearchResultTreeView";
 import { buildSearchResultTree } from "../../utils/searchResultTree";
 import type {
@@ -82,6 +85,43 @@ export function SearchView(): JSX.Element {
   const results = () => searchStore.state.results;
   const contentGroups = createMemo(() =>
     results() ? groupContentMatchesByFile(results()!.contentMatches) : [],
+  );
+  const paths = createMemo(() => {
+    const response = results();
+    if (!response) return [];
+    return normalizeMembers([...response.nameMatches, ...response.contentMatches].map((item) => item.path));
+  });
+  const [checked, setChecked] = createSignal(new Set<string>());
+  const [creating, setCreating] = createSignal<string[]>();
+  const [targetId, setTargetId] = createSignal<string>();
+  createEffect(on(results, () => {
+    setChecked(new Set<string>());
+    setCreating(undefined);
+    setTargetId(undefined);
+  }));
+  const selected = createMemo(() => paths().filter((path) => checked().has(libraryPathKey(path))));
+  const destination = () => libraryPanel.targets().find((item) =>
+    item.id === (targetId() ?? libraryPanel.active()?.id),
+  );
+  const addResults = (items: string[]) => {
+    const target = destination();
+    if (target) libraryPanel.add(target, items);
+    else setCreating(items);
+  };
+  const checkbox = (path: string) => (
+    <input
+      type="checkbox"
+      title={path}
+      aria-label={`Select result: ${path}`}
+      checked={checked().has(libraryPathKey(path))}
+      onChange={(event) => {
+        const next = new Set(checked());
+        const key = libraryPathKey(path);
+        if (event.currentTarget.checked) next.add(key);
+        else next.delete(key);
+        setChecked(next);
+      }}
+    />
   );
   const hasAnyMatches = () =>
     (results()?.nameMatches.length ?? 0) > 0 ||
@@ -479,6 +519,25 @@ export function SearchView(): JSX.Element {
                     <div class="search-status-text">No matches found.</div>
                   }
                 >
+                <div class="search-library-actions" role="group" aria-label="Add search results to Library">
+                  <Select
+                    ariaLabel="Destination Library"
+                    value={destination()?.id ?? ""}
+                    options={[
+                      { value: "", label: "New Library…" },
+                      ...libraryPanel.targets().map((item) => ({ value: item.id, label: item.label })),
+                    ]}
+                    onChange={setTargetId}
+                  />
+                  <button type="button" class="search-toggle-btn" disabled={!selected().length}
+                    onClick={() => addResults(selected())}>Add selected ({selected().length})</button>
+                  <button type="button" class="search-toggle-btn" onClick={() => addResults(paths())}>
+                    Add all results ({paths().length})
+                  </button>
+                </div>
+                <Show when={creating()}>
+                  {(items) => <NewLibraryDialog paths={items()} onDismiss={() => setCreating(undefined)} />}
+                </Show>
                 <Show when={searchStore.state.mode === "name"}>
                   <Show
                     when={!searchStore.state.viewAsTree}
@@ -486,6 +545,7 @@ export function SearchView(): JSX.Element {
                       <SearchResultTreeView
                         nodes={treeNodes()}
                         mode="name"
+                        checkbox={checkbox}
                         onOpenResult={searchStore.openResult}
                       />
                     }
@@ -493,7 +553,8 @@ export function SearchView(): JSX.Element {
                     <ul class="search-result-list">
                       <For each={results()?.nameMatches ?? []}>
                         {(match: SearchNameMatch) => (
-                          <li>
+                          <li class="search-selectable-result">
+                            {checkbox(match.path)}
                             <button
                               type="button"
                               class="search-result-item"
@@ -544,6 +605,7 @@ export function SearchView(): JSX.Element {
                       <SearchResultTreeView
                         nodes={treeNodes()}
                         mode={searchStore.state.mode}
+                        checkbox={checkbox}
                         onOpenResult={searchStore.openResult}
                       />
                     }
@@ -556,6 +618,7 @@ export function SearchView(): JSX.Element {
                               class="search-result-group-header"
                               title={group.path}
                             >
+                              {checkbox(group.path)}
                               <FileIcon
                                 name={group.name}
                                 class="search-result-icon"
@@ -563,6 +626,7 @@ export function SearchView(): JSX.Element {
                               <span class="search-result-name">
                                 {group.name}
                               </span>
+                              <span class="search-result-path">{group.path}</span>
                             </div>
                             <ul class="search-result-snippets">
                               <For each={group.matches}>

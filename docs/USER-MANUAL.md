@@ -99,8 +99,8 @@ popup or clearing work in progress.
 
 A *module* is a self-contained view — Explorer, Search, Terminal, Metadata, and
 so on. Modules are not permanently bound to a location. You can move a module
-between the left, right, and bottom docks, and Tycho remembers the arrangement
-per profile. Modules docked at the bottom appear as bottom tabs.
+between the left, right, and bottom docks. Tycho remembers the arrangement
+across restarts. Modules docked at the bottom appear as bottom tabs.
 
 The Activity bar groups its icons by dock, separated by thin dividers: the
 Primary side bar first, then the Secondary side bar, then the bottom Panel. An
@@ -119,6 +119,20 @@ labels** chooses how those tabs look:
 Tabs that still do not fit move to a **More** (`…`) dropdown at the end of
 the tab row, as in VS Code. Choose a module there to open it; its tab then
 takes the last visible place. The active tab always stays visible.
+
+**Settings → Activity Bar → Panel visibility** controls how each profile
+handles narrow windows:
+
+- **Keep the last-opened sidebar** (default) keeps the sidebar you opened
+  most recently and temporarily tucks the other one when both won't fit.
+- **Keep both sidebars open** keeps all requested sidebars visible. Narrow
+  file lists may need horizontal scrolling.
+- **Prioritize folder space** can tuck both sidebars. Click a tucked icon
+  to show that sidebar until the next change in window width or split layout.
+
+Tucked sidebars return when there's room. A hollow dot and tooltip identify
+the tucked module in the Activity Bar. Uncheck **Mark tucked sidebars** for
+just the tooltip. A sidebar you close yourself stays closed.
 
 Select **Help** in the Activity bar to browse and search this manual without
 leaving the workspace. Help starts in the Secondary side bar and can be moved
@@ -304,6 +318,33 @@ visible to File Explorer or other applications.
 Libraries are saved with your workspace profile, so each profile can have its
 own set.
 
+#### Optional Library panel
+
+Choose **View → Toggle Library Panel** or the **Library** icon in the Activity
+Bar. Library starts in Secondary, alongside Preview. Select **Preview** and
+click through images: Preview stays selected and follows the focused file.
+To see both at once, right-click the Library icon and choose **Move to
+Bottom** or **Move to Primary (Left)**. Click the active icon to close the
+panel. Each profile remembers its own selected collection.
+
+Pick a Library or create one with **+**. Select files in either pane, then
+choose **Add selection**. If no Library is selected, **Create Library with
+selection** starts a named collection. **Collect** on the main toolbar adds
+the focused selection without switching panels. A diamond after a filename
+marks membership in the active Library. Both remain available by default
+even with Library closed. In **Settings → Activity Bar → Panel visibility**
+you can limit either to when Library is visible, or turn diamonds off entirely.
+
+Each reference shows its origin and a thumbnail or file icon. Hover for the
+full path. Click a reference to select it; Ctrl/Cmd-click or Ctrl/Cmd+Space
+toggles additional references. **Locate**, **Copy to…** and the eye in the
+panel act on that selection, not the file panes. **Locate** uses the first
+selected member. **Open Library in pane** opens the whole collection in the
+focused pane. The footer totals known sizes only. Removing a reference
+never deletes the original. Use **Library actions → Refresh Library** to
+check missing originals. On Linux and macOS, Explorer shows Libraries once
+the profile has a collection.
+
 ---
 
 ## Tabs and Split Panes
@@ -428,6 +469,9 @@ Choose **Exit comparison** in the summary or **Exit Folder Comparison** in
 the Command Palette to clear both panes' marks, show hidden identical items
 again, and remove the status count. Your folders and selections stay put.
 This does not undo file operations.
+When the summary is closed, **Exit comparison** is also on the status bar.
+Hover or focus a directional transfer button to see the count, destination
+and direction there. A running operation takes precedence.
 
 When files change in either folder, for example after **Copy
 newer**, the comparison runs again and the marks update. Results clear when
@@ -483,6 +527,13 @@ keyboard focus, the cursor item in the focused pane has an outline, separate
 from the selection highlight. Both panes support the full set. Each pane's
 footer shows its item count, the selection count and total size of selected
 files, and the free space on that folder's drive.
+
+**Selection → Restore selection** recalls the last operation's selection
+in its source tab and folder. It is not Undo: it never moves files or
+navigates. Only matching, still-visible originals or verified rename targets
+are reselected. The result reports missing, replaced and filtered items.
+Canceling before any change leaves the prior snapshot alone. Closing the
+source tab or switching profiles discards this session-only information.
 
 ---
 
@@ -561,15 +612,21 @@ active workspace profile:
   space permits.
 - **Section Focus** emphasizes the Directories and Files sections while keeping
   presentation actions available through overflow in narrow panes.
-- **Inspector** uses a pane-local side rail. Minimal is a slim icon strip with
+- **Inspector** uses a 34 px rail beside each pane's tabs and file rows.
+  Minimal, Standard and Expanded all show the same three groups:
   List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed, Files First, Hidden,
   and **More presentation options** in that order. Colored side rules separate
   View, Organize, and utility actions, and hovering or focusing an icon reveals
-  its label. Standard keeps View, Sort, and Organize directly visible;
-  Expanded adds Filter and Columns in a scrollable section body. Hidden-item
-  state and **More presentation options** remain available at the bottom.
-  Standard and Expanded collapse to a narrow **View controls** edge when the
-  pane is narrow.
+  its label. Use **More presentation options** for sorting, filters and
+  columns. A short rail scrolls independently of the files.
+
+List and Tree fit columns to the available width. The default fitted order
+is **Name → Size → Modified → Type**. Modified and Type are tucked away as
+panes narrow. Your custom order and manual widths are preserved. A **+N cols** footer
+button reveals temporarily tucked columns at manual widths. Drag a column
+edge to resize it. Choose **Fit** to resume fitting, or use **Use manual
+widths and scroll** in presentation options. Manual widths belong to the
+live tab; resizing the window doesn't change its configured columns.
 
 Control visibility (**Minimal**, **Standard**, or **Expanded**) and density are
 independent profile settings. Layout changes affect the chrome only. Each tab
@@ -580,6 +637,11 @@ Use the view, sort, organization, filter, and column controls in the active
 pane, or open the Command Palette for the equivalent presentation commands. In
 split view, local controls act on their own pane and palette commands follow the
 focused pane.
+
+Click the **Filter** funnel beside the path to filter the current tab.
+`Escape` closes the field without clearing the filter. **Clear filter**
+removes it. When the pane is too narrow for the funnel, use **More
+presentation options → Filter**.
 
 Hidden entries are off in every new tab. Press `Ctrl+H` (or `Cmd+H` where that
 shortcut is available) or select the eye control to toggle them for the active
@@ -705,8 +767,21 @@ copy shows a notification confirming what was copied, or that it failed.
 
 ### When names collide
 
-If a transfer would overwrite something, Tycho shows a conflict dialog instead of
-silently clobbering. Choosing **Keep Both** appends a counter — `name (1)`,
+With **Ask each time**, compare each incoming item with the existing one
+before any files are transferred. Check the paths, sizes, dates and previews
+where available. ZIP entries show metadata rather than an unpacked preview.
+Choose **Skip**, **Keep Both**, or **Overwrite** (**Replace** for extraction).
+For matching ZIP folders, **Merge** reviews the conflicts inside. Overwriting
+a regular destination folder replaces the whole folder; Undo does not recover
+the previous contents. Same-file and unsafe replacements are disabled.
+
+**Apply to remaining conflicts** is off by default and lasts only for that
+batch. The final decision starts the transfer. Before then, **Cancel** or
+`Escape` discards all decisions. If a destination changes after review,
+Tycho can refuse the replacement. Check the result before retrying: some
+items in a running batch may already have succeeded.
+
+Choosing **Keep Both** appends a counter — `name (1)`,
 `name (2)`, `name (3)`. An existing `name (1)` continues that counter rather than
 becoming `name (1) (1)`, and batch transfers run in sequence so two files can
 never claim the same suffix.
@@ -817,6 +892,10 @@ the whole gesture — though any folders you sprang open stay open.
 Tycho has a Search module for content and name search across a directory,
 including filters such as modified-date range.
 
+To collect results without moving files, check results in the list or tree,
+choose a **Destination Library** (or **New Library…**) and use **Add selected**
+or **Add all results**. Repeated hits for the same path add one reference.
+
 ---
 
 ## Preview and Metadata
@@ -827,6 +906,11 @@ including filters such as modified-date range.
 Both panels follow the selection in the pane that has focus. In dual-pane
 mode, click or move in the secondary pane, and Details and Preview show that
 pane's selection.
+
+Choose **File → Review selection** or the main toolbar's eye button for a
+temporary viewer. Use Left/Right to step through the selection and `Escape`
+to return. The pane's cursor, selection and pinned Preview don't follow
+these steps. This does not reassign Space or Commander F3.
 
 ---
 
@@ -856,6 +940,11 @@ lister, that visible lister updates automatically after a short debounce. The
 terminal does not have to be in the same panel or parse the command: Tycho
 observes the displayed directory itself. Changing directory with `cd` does not
 navigate or retarget a file lister.
+
+**Link terminal and folder tabs** is off by default. The built-in terminal
+sessions currently don't provide a verified two-way directory and readiness
+channel, so pairing is unavailable. Tycho explains this in the terminal and
+does not type commands into your shell.
 
 ---
 
@@ -944,6 +1033,15 @@ Code** | **Rename**, **Delete**, and **Swap Panes**. A Single / Vertical /
 Horizontal split control is appended at the end. Profiles that already
 customized their toolbar keep it; **Reset** in Main Toolbar Settings applies
 this set.
+
+In a wide split, the middle of the toolbar shows the source folder, the
+selection or mark count, and the destination. The direction follows pane
+focus. The arrows between panes still have fixed directions. On the right,
+**Review** opens a temporary viewer and **Compare** compares both folders.
+**Exit comparison** clears the comparison. The split controls stay at the
+right edge. When space is tight, the summary disappears, Review becomes an
+eye icon, and comparison remains available from the Pane Action Bar or
+Command Palette. These controls are separate from your configured buttons.
 
 ### Layout popover
 
@@ -1114,14 +1212,19 @@ integrations and approve only code you trust.
   Activity History entries you haven't seen; click it to open Activity
   History. The focused pane's selection summary and sort/view indicators can
   be turned back on here.
-- **Module docking** — move any module between the left, right, and bottom docks.
-  In a narrow window, Tycho narrows the side bars, and then hides them, so the
-  file lister keeps at least 420 px; widen the window to get them back.
+- **Panel visibility** under **Activity Bar** — choose how sidebars fit,
+  mark tucked panels, and control Collect and Library membership diamonds.
+  See [Modules and docks](#modules-and-docks). Browsing files does not
+  dismiss panels or switch tabs. Fitting never changes your split direction
+  or saved divider position.
 - **Density** — Compact, Comfortable, or Spacious.
 - **File Operations** — activity-history retention and remembered Open With
   choices for the active profile.
 
 Settings open with `Ctrl+,`. Everything here is stored per profile.
+Check the profile name in the header. **Jump to section** navigates within
+long categories. Main Toolbar and Pane Action Bar show separate draft
+previews. The previews neither run commands nor grant executable approval.
 
 To find a setting, type in **Search settings** at the top of the category
 list. The list keeps the categories whose name or settings match, and a

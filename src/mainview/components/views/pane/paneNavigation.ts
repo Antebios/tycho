@@ -1,6 +1,34 @@
 import { createEffect } from "solid-js";
+import type { DirectoryTabsController } from "../../../state/directoryTabsStore";
+import type { FileListState } from "../../../state/fileListStore";
+import type { PaneId } from "../../../state/tabDragState";
+import type { DirectoryEndpoint } from "../../../state/terminalPairing";
 import { trimTrailingSeparator } from "../../../utils/copyPathHelpers";
 import { parentDirectory } from "../../../utils/paneKeyboard";
+import { isVirtualPath } from "../../../utils/virtualLocations";
+
+/** Resolve by tab identity even if the user has switched focus. Only the
+ * active tab owns the pane's current listing (including virtual Trash). */
+export function terminalDirectoryEndpoint(
+  pane: PaneId,
+  tabs: DirectoryTabsController,
+  listing: FileListState,
+  currentPath: string | null,
+  id = tabs.state.activeTabId,
+): DirectoryEndpoint | undefined {
+  const tab = tabs.state.tabs.find((candidate) => candidate.id === id);
+  if (!tab) return;
+  const active = tab.id === tabs.state.activeTabId;
+  return {
+    pane,
+    id: tab.id,
+    label: tab.label,
+    path: tab.path,
+    active,
+    loading: active && (listing.isLoading || currentPath !== tab.path),
+    denied: active && (listing.loadError !== null || !currentPath || isVirtualPath(currentPath)),
+  };
+}
 
 export interface PaneHistory {
   canGoBack: () => boolean;

@@ -471,13 +471,8 @@ export function createDirectoryTabsController(
       );
       if (!hasChanges) return;
 
-      setState(
-        "tabs",
-        state.tabs.map((tab) => ({
-          ...tab,
-          presentation: { ...tab.presentation, columns: [...nextColumns] },
-        })),
-      );
+      // Keep each live tab object (and its session-only selection) intact.
+      setState("tabs", {}, "presentation", "columns", () => [...nextColumns]);
       notify();
     },
 

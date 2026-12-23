@@ -31,6 +31,7 @@ import { getPathLeaf } from "../utils/fileListViewHelpers";
 import { openColorThemePicker, openIconThemePicker } from "./themePickers";
 import { paneKeyActions } from "./paneKeyActions";
 import { folderComparisonStore } from "./folderComparisonStore";
+import { selectionReview } from "./selectionReview";
 import type { FileComparison } from "../../types/tauri.types";
 import {
   activateFocusedTab,
@@ -185,11 +186,18 @@ export function registerDefaultCommands(): void {
       handler: () => paneKeyActions.focused()?.openCursor(),
     },
     {
-      // Commander F3. Quick Look (R18) will replace the Preview module here.
+      // Commander F3 keeps its docked Preview binding.
       id: "file.view",
       label: "View",
       category: "File",
       handler: () => panelStore.openModule("preview"),
+    },
+    {
+      id: "file.reviewSelection",
+      label: "Review selection",
+      category: "File",
+      when: selectionReview.canOpen,
+      handler: () => selectionReview.open(),
     },
     {
       id: "file.openWith",
@@ -365,6 +373,13 @@ export function registerDefaultCommands(): void {
       category: "Selection",
       when: () => pane()?.hasSelection() ?? false,
       handler: () => pane()?.selectSameExtension(),
+    },
+    {
+      id: "selection.restore",
+      label: "Restore selection",
+      category: "Selection",
+      when: selectionReview.canRestore,
+      handler: () => void selectionReview.restore(),
     },
     {
       id: "selection.byPattern",
@@ -596,6 +611,12 @@ export function registerDefaultCommands(): void {
     })),
 
     // ---- View ----
+    {
+      id: "view.toggleLibraryPanel",
+      label: "Toggle Library Panel",
+      category: "View",
+      handler: () => panelStore.toggleModule("library"),
+    },
     {
       id: "view.toggleLeftPanel",
       label: "Toggle Primary Side Bar",

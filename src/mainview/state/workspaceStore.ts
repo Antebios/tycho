@@ -21,6 +21,7 @@ import {
   setProfileAppearance,
   setProfileSettings,
   upsertWorkspaceProfile,
+  withWorkspaceLibraries,
   type WorkspaceProfile,
   type WorkspaceProfilesState,
 } from "../utils/workspaceProfilesHelpers";
@@ -154,6 +155,16 @@ function persistProfiles() {
   }
 
   localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profilesState));
+}
+
+function persistLibraries() {
+  persist();
+  const name = profilesState.activeProfileName;
+  if (!name) return;
+  const profile = profilesState.profiles[name];
+  if (!profile) return;
+  setProfilesState("profiles", name, withWorkspaceLibraries(profile, state, currentTimestamp()));
+  persistProfiles();
 }
 
 function currentTimestamp(): string {
@@ -339,6 +350,11 @@ export const workspaceStore = {
     );
   },
 
+  selectLibrary(selectedId: string) {
+    setState("libraryPanel", "selectedId", selectedId);
+    persistLibraries();
+  },
+
   /**
    * Creates a library. Returns the new entry, or `null` when the label was
    * blank or already taken (the caller surfaces the conflict).
@@ -347,7 +363,7 @@ export const workspaceStore = {
     const result = createLibrary(state.libraries, label, members);
     if (!result.entry) return null;
     setState("libraries", result.libraries);
-    persist();
+    persistLibraries();
     return result.entry;
   },
 
@@ -356,13 +372,14 @@ export const workspaceStore = {
     const result = renameLibrary(state.libraries, id, label);
     if (result.conflict) return false;
     setState("libraries", result.libraries);
-    persist();
+    persistLibraries();
     return true;
   },
 
   removeLibrary(id: string) {
     setState("libraries", removeLibrary(state.libraries, id));
-    persist();
+    if (state.libraryPanel.selectedId === id) setState("libraryPanel", "selectedId", null);
+    persistLibraries();
   },
 
   /**
@@ -376,13 +393,16 @@ export const workspaceStore = {
     const result = addLibraryMembers(state.libraries, id, paths, seed);
     if (result.added === 0) return 0;
     setState("libraries", result.libraries);
-    persist();
+    persistLibraries();
     return result.added;
   },
 
-  removeFromLibrary(id: string, path: string) {
-    setState("libraries", removeLibraryMember(state.libraries, id, path));
-    persist();
+  removeFromLibrary(id: string, path: string, seed?: LibrarySeed) {
+    const libraries = seed && !state.libraries.some((item) => item.id === id)
+      ? [...state.libraries, { id, ...seed }]
+      : state.libraries;
+    setState("libraries", removeLibraryMember(libraries, id, path));
+    persistLibraries();
   },
 
   /** Hides or restores a platform-discovered library row. */
@@ -391,12 +411,13 @@ export const workspaceStore = {
       "hiddenLibraryIds",
       toggleHiddenLibrary(state.hiddenLibraryIds, id),
     );
-    persist();
+    if (state.libraryPanel.selectedId === id) setState("libraryPanel", "selectedId", null);
+    persistLibraries();
   },
 
   restoreHiddenLibraries() {
     setState("hiddenLibraryIds", []);
-    persist();
+    persistLibraries();
   },
 
   listProfiles() {

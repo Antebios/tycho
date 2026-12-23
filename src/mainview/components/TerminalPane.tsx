@@ -1,10 +1,12 @@
-import { onMount, onCleanup, createEffect } from "solid-js";
+import { onMount, onCleanup, createEffect, createRoot } from "solid-js";
 import type { JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import type { TerminalSnapshot } from "../../types/tauri.types";
 import { appearanceStore } from "../state/appearanceStore";
 import { settingsStore } from "../state/settingsStore";
+import { terminalStore } from "../state/terminalStore";
 import { TERMINAL_DEFAULT_FONT_STACK } from "../utils/settingsStoreHelpers";
+import { isTauriRuntime } from "../utils/tauri";
 
 interface TerminalPaneProps {
   sessionId: string;
@@ -14,14 +16,6 @@ interface TerminalEventPayload {
   id: string;
   seq?: number;
   data?: string;
-}
-
-interface TerminalSnapshot {
-  output: Array<{
-    seq: number;
-    data: string;
-  }>;
-  exited: boolean;
 }
 
 /**
@@ -38,14 +32,16 @@ export function TerminalPane(props: TerminalPaneProps): JSX.Element {
   let containerRef: HTMLDivElement | undefined;
 
   onMount(() => {
+    if (!isTauriRuntime()) return;
+    const id = props.sessionId;
     let disposed = false;
-    let cleanupFns: Array<() => void> = [];
+    const cleanupFns: Array<() => void> = [];
 
     void Promise.all([
       import("@xterm/xterm"),
       import("@xterm/addon-fit"),
       import("@xterm/xterm/css/xterm.css"),
-    ]).then(([{ Terminal }, { FitAddon }]) => {
+    ]).then(async ([{ Terminal }, { FitAddon }]) => {
       if (disposed || !containerRef) return;
       let lastSeq = -1;
       const terminalTheme = () => {
@@ -91,72 +87,83 @@ export function TerminalPane(props: TerminalPaneProps): JSX.Element {
       fitAddon.fit();
 
       const dataDisposable = term.onData((data) => {
-        void invoke("terminal_write", { id: props.sessionId, data });
-      });
-
-      void listen<TerminalEventPayload>("terminal-output", (event) => {
-        if (
-          event.payload.id === props.sessionId &&
-          typeof event.payload.seq === "number" &&
-          event.payload.seq > lastSeq &&
-          event.payload.data
-        ) {
-          lastSeq = event.payload.seq;
-          term.write(event.payload.data);
-        }
-      }).then((unlisten) => cleanupFns.push(unlisten));
-
-      void listen<TerminalEventPayload>("terminal-exit", (event) => {
-        if (event.payload.id === props.sessionId) {
-          term.write("\r\n\x1b[2m[process exited]\x1b[0m\r\n");
-        }
-      }).then((unlisten) => cleanupFns.push(unlisten));
-
-      void invoke<TerminalSnapshot>("terminal_snapshot", {
-        id: props.sessionId,
-      }).then((snapshot) => {
-        if (disposed) return;
-        for (const chunk of snapshot.output) {
-          if (chunk.seq > lastSeq) {
-            lastSeq = chunk.seq;
-            term.write(chunk.data);
-          }
-        }
-        if (snapshot.exited) {
-          term.write("\r\n\x1b[2m[process exited]\x1b[0m\r\n");
-        } else {
-          term.focus();
-        }
+        void invoke("terminal_write", { id, data });
       });
 
       const resizeObserver = new ResizeObserver(() => {
         fitAddon.fit();
         void invoke("terminal_resize", {
-          id: props.sessionId,
+          id,
           cols: term.cols,
           rows: term.rows,
         });
       });
       resizeObserver.observe(containerRef);
 
-      createEffect(() => {
-        term.options.fontSize = settingsStore.state.terminalFontSize;
-        term.options.fontFamily =
-          settingsStore.state.terminalFontFamily ?? TERMINAL_DEFAULT_FONT_STACK;
-        term.options.lineHeight = settingsStore.state.terminalLineHeight;
-        // Appearance changes update CSS variables at the root; tracking the
-        // persisted fields here refreshes xterm's canvas-rendered palette.
-        void settingsStore.state.appearance.source;
-        void settingsStore.state.appearance.themeId;
-        void appearanceStore.state.resolvedThemeId;
-        void appearanceStore.state.externalTheme;
-        term.options.theme = terminalTheme();
-        fitAddon.fit();
+      createRoot((dispose) => {
+        cleanupFns.push(dispose);
+        createEffect(() => {
+          term.options.fontSize = settingsStore.state.terminalFontSize;
+          term.options.fontFamily =
+            settingsStore.state.terminalFontFamily ?? TERMINAL_DEFAULT_FONT_STACK;
+          term.options.lineHeight = settingsStore.state.terminalLineHeight;
+          // Track CSS palette changes for xterm's canvas.
+          void settingsStore.state.appearance.source;
+          void settingsStore.state.appearance.themeId;
+          void appearanceStore.state.resolvedThemeId;
+          void appearanceStore.state.externalTheme;
+          term.options.theme = terminalTheme();
+          fitAddon.fit();
+        });
       });
 
       cleanupFns.push(() => dataDisposable.dispose());
       cleanupFns.push(() => resizeObserver.disconnect());
       cleanupFns.push(() => term.dispose());
+
+      let exited = false;
+      const markExited = () => {
+        if (disposed || exited) return;
+        exited = true;
+        terminalStore.recordDirectoryStatus(id, { id, state: "exited" });
+        term.write("\r\n\x1b[2m[process exited]\x1b[0m\r\n");
+      };
+      const register = (stop: () => void) => {
+        if (disposed) stop();
+        else cleanupFns.push(stop);
+      };
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        if (disposed) return;
+        await Promise.all([
+          listen<TerminalEventPayload>("terminal-output", ({ payload }) => {
+            if (!disposed && payload.id === id && typeof payload.seq === "number" &&
+                payload.seq > lastSeq && payload.data) {
+              lastSeq = payload.seq;
+              term.write(payload.data);
+            }
+          }).then(register),
+          listen<TerminalEventPayload>("terminal-exit", ({ payload }) => {
+            if (payload.id === id) markExited();
+          }).then(register),
+        ]);
+      } catch {
+        // Invoke-only web fixtures have no native event channel.
+      }
+      if (disposed) return;
+      const snapshot = await invoke<TerminalSnapshot>("terminal_snapshot", { id }).catch(() => null);
+      if (disposed) return;
+      for (const chunk of snapshot?.output ?? []) {
+        if (chunk.seq > lastSeq) {
+          lastSeq = chunk.seq;
+          term.write(chunk.data);
+        }
+      }
+      if (snapshot?.exited) markExited();
+      if (!exited) {
+        terminalStore.recordDirectoryStatus(id, snapshot?.directory);
+        term.focus();
+      }
     });
 
     onCleanup(() => {

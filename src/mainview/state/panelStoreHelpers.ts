@@ -7,6 +7,8 @@
 
 export type DockSide = "left" | "center" | "right" | "bottom";
 export type ModuleDock = Exclude<DockSide, "center">;
+export type Sidebar = "left" | "right";
+export type SidebarFit = "last" | "both" | "folders";
 
 export type PanelId = "left-sidebar" | "center" | "right-sidebar" | "bottom";
 
@@ -19,6 +21,7 @@ export type ViewId =
   | "tasks"
   | "history"
   | "help"
+  | "library"
   | "file-list";
 export type ModuleId = Exclude<ViewId, "file-list">;
 
@@ -37,6 +40,7 @@ export interface PanelState {
   moduleDock: Record<ModuleId, ModuleDock>;
   activeByDock: Record<ModuleDock, ModuleId | null>;
   bottomTabOrder: ModuleId[];
+  preferredSide: Sidebar | null;
 }
 
 export const MIN_PANEL_SIZE = 180;
@@ -51,6 +55,7 @@ export const MODULE_IDS: ModuleId[] = [
   "tasks",
   "history",
   "help",
+  "library",
 ];
 
 export function isModuleDock(value: unknown): value is ModuleDock {
@@ -69,8 +74,33 @@ export function clampPanelSize(size: number): number {
 
 export const MIN_CENTER_WIDTH = 420;
 
+/** A null ratio means that the two lists don't share the horizontal budget. */
+export function fitWorkspaceDocks(
+  availableWidth: number,
+  left: number,
+  right: number,
+  options: { ratio: number | null; divider: number; mode: SidebarFit; preferred: Sidebar | null },
+): { left: number; right: number } {
+  const { ratio, divider, mode, preferred } = options;
+  const center = ratio === null
+    ? MIN_CENTER_WIDTH
+    : Math.ceil(320 / Math.min(ratio, 1 - ratio)) + divider;
+  const budget = availableWidth - center;
+  if (mode === "both") {
+    const minimum = (Number(left > 0) + Number(right > 0)) * MIN_PANEL_SIZE;
+    return fitSideDockWidths(availableWidth, left, right, Math.min(center, availableWidth - minimum));
+  }
+  if (budget >= 2 * MIN_PANEL_SIZE) return fitSideDockWidths(availableWidth, left, right, center);
+  // The default Explorer is not a user request to squeeze a newly split workspace.
+  const keepOne = mode === "last" && preferred !== null;
+  const limit = !keepOne && budget < MIN_PANEL_SIZE ? 0 : Math.max(budget, MIN_PANEL_SIZE);
+  return right && (!left || preferred === "right")
+    ? { left: 0, right: Math.min(right, limit) }
+    : { left: Math.min(left, limit), right: 0 };
+}
+
 /**
- * Rendered side-dock widths that keep the center at least `MIN_CENTER_WIDTH`
+ * Rendered side-dock widths that keep the center at least `center`
  * wide. Shrinks Secondary, then Primary, toward `MIN_PANEL_SIZE`; only when
  * both minimums still do not fit does it hide Secondary, then Primary. A
  * closed dock is passed as 0. Stored sizes are never changed.
@@ -79,8 +109,9 @@ export function fitSideDockWidths(
   availableWidth: number,
   left: number,
   right: number,
+  center = MIN_CENTER_WIDTH,
 ): { left: number; right: number } {
-  const budget = Math.max(0, availableWidth - MIN_CENTER_WIDTH);
+  const budget = Math.max(0, availableWidth - center);
   let fittedLeft = left;
   let fittedRight = right;
   let overflow = fittedLeft + fittedRight - budget;
@@ -163,6 +194,7 @@ export function createDefaultPanelState(): PanelState {
       tasks: "bottom",
       history: "bottom",
       help: "right",
+      library: "right",
     },
     activeByDock: {
       left: "file-tree",
@@ -170,6 +202,7 @@ export function createDefaultPanelState(): PanelState {
       bottom: "tasks",
     },
     bottomTabOrder: ["tasks", "history"],
+    preferredSide: null,
   };
 }
 
@@ -236,6 +269,8 @@ export function mergeStoredPanelState(parsed: unknown): PanelState {
     moduleDock: mergedModuleDock,
     activeByDock: mergedActiveByDock,
     bottomTabOrder: orderedBottomTabs,
+    preferredSide: candidate.preferredSide === "right" || candidate.preferredSide === "left"
+      ? candidate.preferredSide : null,
   };
 }
 
@@ -274,7 +309,9 @@ export function computeMoveModule(
 
   const activeByDock: Record<ModuleDock, ModuleId | null> = {
     ...state.activeByDock,
-    [fromDock]: fromModules[0] ?? null,
+    [fromDock]: state.activeByDock[fromDock] === moduleId
+      ? fromModules[0] ?? null
+      : state.activeByDock[fromDock],
     [dock]: moduleId,
   };
 
@@ -299,6 +336,7 @@ export function computeMoveModule(
     moduleDock,
     activeByDock,
     bottomTabOrder,
+    preferredSide: dock === "bottom" ? state.preferredSide : dock,
     panels: {
       ...state.panels,
       [panelId]: {
@@ -331,14 +369,7 @@ export function computeToggleModule(
     };
   }
 
-  return {
-    ...state,
-    activeByDock: { ...state.activeByDock, [dock]: moduleId },
-    panels: {
-      ...state.panels,
-      [panelId]: { ...panel, visible: true, collapsed: false },
-    },
-  };
+  return computeOpenModule(state, moduleId);
 }
 
 // Pure reducer for openModule: always ensures the module is active and its
@@ -351,6 +382,7 @@ export function computeOpenModule(
   const panelId = modulePanelId(dock);
   return {
     ...state,
+    preferredSide: dock === "bottom" ? state.preferredSide : dock,
     activeByDock: { ...state.activeByDock, [dock]: moduleId },
     panels: {
       ...state.panels,
@@ -370,13 +402,5 @@ export function computeSetActiveDockModule(
     return state;
   }
 
-  const panelId = modulePanelId(dock);
-  return {
-    ...state,
-    activeByDock: { ...state.activeByDock, [dock]: moduleId },
-    panels: {
-      ...state.panels,
-      [panelId]: { ...state.panels[panelId], visible: true, collapsed: false },
-    },
-  };
+  return computeOpenModule(state, moduleId);
 }

@@ -37,6 +37,22 @@ async function installMockTauri(
       { name: "beta.txt", path: "/beta.txt", isDirectory: false, hidden: false, size: 20, modified: 4 },
       { name: ".secret", path: "/.secret", isDirectory: false, hidden: true, size: 5, modified: 5 },
     ];
+    if (path === "/long-list") {
+      const name = `${"North Coast ".repeat(10)}proof.jpeg`;
+      entries.push({ name, path: `/${name}`, isDirectory: false, hidden: false, size: 5464321, modified: 1797601980 });
+    }
+    if (path === "/large-list") {
+      // Count passes over one entry, not elapsed time. Per-row re-sorting can exhaust a renderer.
+      let reads = 0;
+      entries.push(...Array.from({ length: 6256 }, (_, i) => ({
+        name: `lib-${String(i).padStart(4, "0")}.so`, path: `/large-list/lib-${i}.so`, isDirectory: i < 233,
+        get hidden() {
+          if (i === 0) document.documentElement.dataset.visibilityReads = String(++reads);
+          return false;
+        },
+        size: 10, modified: 1,
+      })));
+    }
     const archiveEntries = [
       { name: "notes", path: "/archive/notes", isDirectory: true, hidden: false, size: 0, modified: 5 },
       { name: "log.txt", path: "/archive/log.txt", isDirectory: false, hidden: false, size: 30, modified: 6 },
@@ -187,6 +203,72 @@ async function revealPresentationControl(pane: Locator, name: string) {
   await expect(control).toBeVisible();
   return control;
 }
+
+test("large List panes render a bounded window and retain global row indices across sections", async ({ page }) => {
+  await page.setViewportSize({ width: 1588, height: 962 });
+  await installMockTauri(page, "/large-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    const rows = pane.locator("tbody [data-file-entry]");
+    const viewport = pane.locator(".file-list-table-wrap");
+    await expect(pane.locator(".file-list-table")).toHaveAttribute("aria-rowcount", "6263");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeLessThan(120);
+    await rows.first().click();
+    await page.keyboard.press("End");
+    const last = pane.locator('[data-row-index="6259"]');
+    await expect(last).toBeInViewport();
+    await expect(last).toContainText("lib-6255.so");
+    await expect(last).toHaveClass(/selected/);
+    await expect(last).toHaveAttribute("aria-rowindex", "6263");
+    await page.keyboard.press("Home");
+    await expect(pane.locator('[data-row-index="0"]')).toBeInViewport();
+    await viewport.evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
+    await expect(pane.locator('[data-row-index="3130"]')).toBeInViewport();
+    expect(await rows.count()).toBeLessThan(120);
+    await pane.getByRole("button", { name: "Filter", exact: true }).click();
+    await pane.getByRole("searchbox", { name: "Filter file list" }).fill("lib-6255");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("data-row-index", "0");
+    await page.keyboard.press("Escape");
+  }
+  const reads = Number(await page.locator("html").getAttribute("data-visibility-reads"));
+  expect(reads).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(400);
+});
+
+test("large List marquee and range selection include rows scrolled out of the DOM", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await installMockTauri(page, "/large-list");
+  await installListerSettings(page, { density: "spacious" });
+  await page.goto("/");
+  const pane = page.locator('[data-pane="primary"]');
+  const row = (index: number) => pane.locator(`[data-row-index="${index}"]`);
+  const start = await row(1).locator(".file-list-cell-size").boundingBox();
+  if (!start) throw new Error("The first section must be visible");
+  await page.mouse.move(start.x + 6, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 6, start.y + start.height * 2);
+  await pane.locator(".file-list-table-wrap").evaluate(el => { el.scrollTop = 38 * 300; });
+  await expect(row(1)).toHaveCount(0);
+  await expect(row(306)).toBeInViewport();
+  const end = await row(306).boundingBox();
+  if (!end) throw new Error("The second section must be visible");
+  await page.mouse.move(start.x + 6, end.y + end.height / 2);
+  await page.mouse.up();
+  await expect(pane.locator(".file-list-footer")).toContainText("306 selected");
+  await row(306).click();
+  await page.keyboard.press("Shift+End");
+  await expect(row(6259)).toBeInViewport();
+  await expect(pane.locator(".file-list-footer")).toContainText("5954 selected");
+  await page.keyboard.press("Home");
+  await pane.getByRole("button", { name: /Directories/ }).click();
+  await expect(row(235)).toBeInViewport();
+  await expect(row(235)).toContainText("alpha.txt");
+});
 
 test("section headers collapse groups without changing file operation indices", async ({
   page,
@@ -561,12 +643,14 @@ test("File Lister profiles restore chrome and tab presentation through export/im
   await expect(page.locator(".lister-chrome-inspector")).toBeVisible();
   await expect(page.locator(".lister-section-header-row")).toHaveCount(2);
 
+  await page.getByRole("button", { name: "More presentation options" }).click();
   const filter = page.getByRole("searchbox", { name: "Filter file list" });
   await filter.fill("alpha");
   await page
-    .locator(".lister-inspector-columns")
+    .locator(".lister-advanced-columns")
     .getByRole("checkbox", { name: "Created" })
     .check();
+  await page.keyboard.press("Escape");
   await expect(page.locator('[data-file-path="/beta.txt"]')).toHaveCount(0);
   await expect(
     page.locator(".file-list-table thead").getByText("Created", {
@@ -627,8 +711,10 @@ test("File Lister profiles restore chrome and tab presentation through export/im
     .locator('.manage-profiles-row[data-profile-name="Inspector (2)"]')
     .getByRole("button", { name: "Switch", exact: true })
     .click();
+  await profilesDialog.locator(".settings-dialog-close").click();
   await expect(page.locator(".lister-chrome-inspector")).toBeVisible();
   await expect(page.locator(".lister-section-header-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "More presentation options" }).click();
   await expect(page.getByRole("searchbox", { name: "Filter file list" })).toHaveValue(
     "alpha",
   );
@@ -687,6 +773,13 @@ test("clicking the expanded filter keeps focus in the filter input", async ({
   await expect(
     page.getByRole("textbox", { name: "Edit current path" }),
   ).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: "Filter", exact: true });
+  await toggle.click();
+  await expect(filter).toHaveCount(0);
+  await toggle.click();
+  await expect(filter).toHaveCount(1);
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue("alpha");
 });
 
 test("same-path tabs keep independent expanded filters and columns", async ({
@@ -1409,28 +1502,202 @@ test("Inspector Minimal uses a slim rail with complete options reachable", async
   await expect(panel).toBeHidden();
 });
 
-test("Inspector Standard keeps View, Sort, and Organize directly visible", async ({
-  page,
-}) => {
+for (const [visibility, density] of [
+  ["minimal", "compact"],
+  ["standard", "comfortable"],
+  ["expanded", "spacious"],
+]) {
+  for (const [orientation, keymap] of [
+    ["vertically", "vscode"],
+    ["horizontally", "commander"],
+  ]) {
+    test(`Inspector ${visibility} / ${density}: split ${orientation} with ${keymap}`, async ({ page }) => {
+      await page.setViewportSize({ width: 720, height: 480 });
+      await installMockTauri(page, "/workspace");
+      await installListerSettings(page, {
+        listerControlLayout: "inspector",
+        listerControlVisibility: visibility,
+        density,
+        keymap,
+      });
+      await page.goto("/");
+      await page.getByTitle(`Split ${orientation}`).click();
+      await expect(page.locator("html")).toHaveAttribute("data-density", density);
+      for (const side of ["primary", "secondary"]) {
+        const pane = page.locator(`[data-pane="${side}"]`);
+        const rail = pane.locator(".lister-chrome-rail");
+        await expect(rail).toHaveCSS("width", "34px");
+        for (const [name, count] of [["View", 5], ["Organize", 4], ["Utility", 2]] as const) {
+          const group = rail.getByRole("group", { name });
+          await expect(group.getByRole("button")).toHaveCount(count);
+          await expect(group).toHaveCSS("gap", "3px");
+          await expect(group).toHaveCSS("border-inline-start-width", "2px");
+        }
+        const first = rail.getByRole("button", { name: "List view" });
+        await expect(first).toHaveCSS("height", "26px");
+        await expect(first).toHaveCSS("width", "26px");
+        const table = pane.locator(".file-list-table-wrap");
+        await expect(table.locator(".file-list-column-name")).toBeVisible();
+        await expect(table.locator(".file-list-column-size")).toBeVisible();
+        await expect(table.locator(".file-list-cell-size").first()).toHaveCSS("text-align", "right");
+        await expect.poll(() => table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        await expect(table.locator(".file-list-row")).toHaveCount(4);
+
+        await first.focus();
+        await page.keyboard.press("End");
+        const more = rail.getByRole("button", { name: "More presentation options" });
+        await expect(more).toBeFocused();
+        await expect(more).toBeInViewport({ ratio: 1 });
+        await expect(rail.getByRole("tooltip", { name: "More presentation options" })).toBeInViewport();
+        if (orientation === "horizontally") {
+          expect(await rail.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+          expect(await table.evaluate((el) => el.scrollTop)).toBe(0);
+        }
+        await page.keyboard.press("Enter");
+        const dialog = rail.getByRole("dialog", { name: "Presentation options" });
+        await expect(dialog).toBeInViewport({ ratio: 1 });
+        await expect(dialog.locator(".viewmode-selector")).toHaveCount(0);
+        await expect(dialog.getByRole("button", { name: "Sort file list by" })).toBeFocused();
+        await expect(pane).toHaveAttribute("data-pane-active", "true");
+        const triggerBox = (await more.boundingBox())!;
+        const dialogBox = (await dialog.boundingBox())!;
+        expect(dialogBox.x >= triggerBox.x + triggerBox.width || dialogBox.x + dialogBox.width <= triggerBox.x).toBe(true);
+        await page.keyboard.press("ArrowDown");
+        await expect(page.getByRole("option", { name: "Attributes" })).toBeInViewport({ ratio: 1 });
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(more).toBeFocused();
+      }
+    });
+  }
+}
+
+test("path filters remain keyboard accessible, pane-local and tab-local", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
   await installMockTauri(page, "/workspace");
   await installInspectorListerSettings(page, "standard");
   await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  const toggle = (pane: Locator) => pane.getByRole("button", { name: "Filter", exact: true });
+  const filter = (pane: Locator) => pane.getByRole("searchbox", { name: "Filter file list" });
+  await toggle(primary).click();
+  await expect(filter(primary)).toBeFocused();
+  await filter(primary).fill("alpha");
+  await expect(primary.locator(".file-list-row")).toHaveCount(1);
+  await expect(secondary.locator(".file-list-row")).toHaveCount(4);
+  await primary.getByRole("button", { name: "New primary tab" }).click();
+  await expect(filter(primary)).toHaveCount(0);
+  await expect(primary.locator(".file-list-row")).toHaveCount(4);
+  await primary.getByRole("tab").first().click();
+  await expect(filter(primary)).toHaveValue("alpha");
+  await toggle(secondary).focus();
+  await page.keyboard.press("Enter");
+  await expect(secondary).toHaveAttribute("data-pane-active", "true");
+  await expect(filter(secondary)).toBeFocused();
+  await filter(secondary).fill("beta");
+  await expect(secondary.locator(".file-list-row")).toHaveText([/beta\.txt/]);
+  await page.keyboard.press("Escape");
+  await expect(toggle(secondary)).toBeFocused();
+  await expect(filter(secondary)).toHaveCount(0);
+  await toggle(secondary).click();
+  await expect(filter(secondary)).toHaveValue("beta");
+  await secondary.getByRole("button", { name: "Clear filter" }).click();
+  await expect(toggle(secondary)).toBeFocused();
+  await expect(secondary.locator(".file-list-row")).toHaveCount(4);
+  await expect(filter(primary)).toHaveValue("alpha");
+  await expect(page.getByLabel("Edit current path")).toHaveCount(0);
+  await page.keyboard.press("Control+L");
+  await expect(secondary.getByLabel("Edit current path")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(toggle(secondary)).toBeHidden();
+  await secondary.getByRole("button", { name: "More presentation options" }).click();
+  await filter(secondary).fill("archive");
+  await page.keyboard.press("Escape");
+  await expect(secondary.locator(".file-list-row")).toHaveText([/archive/]);
+  await secondary.getByRole("button", { name: "Clear filter" }).click();
+  await expect(secondary.locator(".file-list-row")).toHaveCount(4);
+});
 
-  const inspector = page.locator(".lister-chrome-inspector");
-  await expect(inspector.locator(".lister-inspector-label")).toHaveText([
-    "View",
-    "Sort",
-    "Organize",
-  ]);
-  await expect(inspector.getByRole("button", { name: "Organize file list" })).toBeVisible();
-  await expect(inspector.locator(".lister-filter-input")).toHaveCount(0);
-  await expect(inspector.locator(".lister-inspector-columns")).toHaveCount(0);
-  await expect(
-    inspector.getByRole("button", { name: "Show hidden items" }),
-  ).toBeVisible();
-  await expect(
-    inspector.getByRole("button", { name: "More presentation options" }),
-  ).toBeVisible();
+test("Inspector and Library leave space for suffixes and full metadata in both panes", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await installMockTauri(page, "/long-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  await page.locator('.activity-bar [aria-label="Library"]').click();
+  await expect(page.locator(".grid-right .library-view")).toBeVisible();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    if (side === "secondary") await pane.getByRole("button", { name: "Tree view" }).click();
+    await expect(pane.locator(".file-list-column-label")).toHaveText(["Name", "Size"]);
+    await expect(pane.getByRole("button", { name: "Filter", exact: true })).toBeVisible();
+    expect(await pane.locator(".file-list-breadcrumb").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const row = pane.locator(".file-list-row", { hasText: "proof.jpeg" });
+    await expect(row.locator(".file-list-extension")).toHaveText(".jpeg");
+    expect(await row.locator(".file-list-stem").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await row.locator(".file-list-extension").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect((await row.locator(".file-list-cell-size").boundingBox())!.width).toBeCloseTo(80, 0);
+  }
+  await page.locator('.activity-bar [aria-label="Library"]').click();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    await expect(pane.locator(".file-list-column-label")).toHaveText(["Name", "Size", "Modified"]);
+    const modified = pane.locator(".file-list-row", { hasText: "proof.jpeg" }).locator(".file-list-cell-modified");
+    expect((await modified.boundingBox())!.width).toBeCloseTo(148, 0);
+    expect(await modified.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await pane.locator(".file-list-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+});
+
+test("fitted List and Tree columns recover manual widths independently", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page);
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  await secondary.getByRole("button", { name: "Tree view" }).click();
+  const headers = (pane: Locator) => pane.locator(".file-list-column-label");
+  for (const pane of [primary, secondary]) {
+    await expect(headers(pane)).toHaveText(["Name", "Size"]);
+    await expect(pane.getByRole("button", { name: /2 tucked columns/ })).toBeVisible();
+  }
+  const name = secondary.locator(".file-list-column-name");
+  const viewport = secondary.locator(".file-list-table-wrap");
+  await expect.poll(() => viewport.evaluate((el) => Math.abs(
+    el.getBoundingClientRect().width - 12 - el.querySelector(".file-list-table")!.getBoundingClientRect().width,
+  ))).toBeLessThan(1);
+  const resize = (await name.locator(".file-list-resize-handle").boundingBox())!;
+  const width = (await name.boundingBox())!.width;
+  await page.mouse.move(resize.x + 3, resize.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(resize.x + 43, resize.y + 8);
+  await page.mouse.up();
+  await expect(headers(secondary)).toHaveText(["Name", "Type", "Modified", "Size"]);
+  await expect(headers(primary)).toHaveText(["Name", "Size"]);
+  expect((await name.boundingBox())!.width).toBeCloseTo(width + 40, 0);
+  await viewport.focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await viewport.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await secondary.getByRole("button", { name: "Fit columns to this pane" }).click();
+  await expect(headers(secondary)).toHaveText(["Name", "Size"]);
+  await expect.poll(() => viewport.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 2200, height: 800 });
+  await expect(headers(secondary)).toHaveText(["Name", "Size", "Modified", "Type"]);
+  await expect(headers(primary)).toHaveText(["Name", "Size", "Modified", "Type"]);
+  await page.setViewportSize({ width: 720, height: 600 });
+  await secondary.getByRole("button", { name: /2 tucked columns/ }).click();
+  expect((await name.boundingBox())!.width).toBeCloseTo(width + 40, 0);
+  await secondary.getByRole("button", { name: "More presentation options" }).click();
+  const manual = secondary.getByRole("checkbox", { name: "Use manual widths and scroll" });
+  await expect(manual).toBeChecked();
+  await manual.uncheck();
+  await expect(headers(secondary)).toHaveText(["Name", "Size"]);
 });
 
 test("Inspector Minimal icon rails stay pane-local", async ({ page }) => {
@@ -1471,7 +1738,7 @@ test("Inspector Minimal icon rails stay pane-local", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("Inspector Expanded labels all controls without leaking panes", async ({
+test("Inspector Expanded keeps advanced controls pane-local", async ({
   page,
 }) => {
   await installMockTauri(page, "/workspace");
@@ -1484,43 +1751,28 @@ test("Inspector Expanded labels all controls without leaking panes", async ({
   const secondary = page.locator('[data-pane="secondary"]');
   await expect(primary.locator(".lister-chrome-inspector")).toBeVisible();
   await expect(secondary.locator(".lister-chrome-inspector")).toBeVisible();
-  await expect(primary.locator(".lister-inspector-label")).toHaveText([
-    "View",
-    "Sort",
-    "Organize",
-    "Filter",
-    "Columns",
-  ]);
   await expect(
     primary.getByRole("button", { name: "Show hidden items" }),
   ).toBeVisible();
 
-  const secondaryHandle = secondary.getByRole("button", {
-    name: "View controls",
-  });
-  if ((await secondaryHandle.getAttribute("aria-expanded")) === "false") {
-    await secondaryHandle.click();
-  }
-  await expect(secondaryHandle).toHaveAttribute("aria-expanded", "true");
+  const secondaryHandle = secondary.getByRole("button", { name: "More presentation options" });
+  await secondaryHandle.click();
   const secondarySort = secondary.getByRole("button", {
     name: "Sort ascending; activate to sort descending",
   });
   await secondarySort.click();
-
+  await secondaryHandle.click();
   await expect(
     secondary.getByRole("button", {
       name: "Sort descending; activate to sort ascending",
     }),
   ).toBeVisible();
-  const primaryHandle = primary.getByRole("button", {
-    name: "View controls",
-  });
-  if ((await primaryHandle.getAttribute("aria-expanded")) === "false") {
-    await primaryHandle.click();
-  }
+  await page.keyboard.press("Escape");
+  const primaryHandle = primary.getByRole("button", { name: "More presentation options" });
+  await primaryHandle.click();
   await expect(primaryHandle).toHaveAttribute("aria-expanded", "true");
   await expect(primary.locator(".lister-filter-input")).toBeVisible();
-  await expect(primary.locator(".lister-inspector-columns")).toBeVisible();
+  await expect(primary.locator(".lister-advanced-columns")).toBeVisible();
   await expect(
     primary.getByRole("button", {
       name: "Sort ascending; activate to sort descending",
@@ -1561,7 +1813,7 @@ test("Inspector compact rail keeps presentation controls reachable", async ({
 
   const inspector = page.locator(".lister-chrome-inspector");
   const handle = inspector.getByRole("button", {
-    name: "View controls",
+    name: "More presentation options",
   });
 
   await expect(handle).toBeVisible();
@@ -1576,7 +1828,7 @@ test("Inspector compact rail keeps presentation controls reachable", async ({
   await expect(
     inspector.getByRole("button", { name: "Sort file list by" }),
   ).toBeVisible();
-  await expect(inspector.getByText("Organize", { exact: true })).toBeVisible();
+  await expect(inspector.getByRole("group", { name: "Organize" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(handle).toHaveAttribute("aria-expanded", "false");
@@ -1593,10 +1845,10 @@ test("narrow split Inspector rails stay pane-local", async ({ page }) => {
   const primary = page.locator('[data-pane="primary"]');
   const secondary = page.locator('[data-pane="secondary"]');
   const primaryHandle = primary.getByRole("button", {
-    name: "View controls",
+    name: "More presentation options",
   });
   const secondaryHandle = secondary.getByRole("button", {
-    name: "View controls",
+    name: "More presentation options",
   });
 
   await expect(primaryHandle).toHaveAttribute("aria-expanded", "false");

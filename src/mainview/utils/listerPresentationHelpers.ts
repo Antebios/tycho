@@ -47,6 +47,8 @@ export interface ListerEntryCounts {
 export interface PresentedListerSection {
   kind: ListerSectionKind;
   label: string;
+  /** Offset in flatEntries. Collapsing a section does not renumber operation targets. */
+  startIndex: number;
   entries: PresentedListerEntry[];
   visibleCount: number;
   totalCount: number;
@@ -308,9 +310,11 @@ function makeSection(
   kind: ListerSectionKind,
   entries: PresentedListerEntry[],
   totalCount: number,
+  startIndex = 0,
 ): PresentedListerSection {
   return {
     kind,
+    startIndex,
     label:
       kind === "directories"
         ? "Directories"
@@ -378,7 +382,7 @@ export function selectPresentedListerEntries(
   if (presentation.itemSeparation === "sections") {
     const sections = [
       makeSection("directories", sortedDirectories, totalDirectories),
-      makeSection("files", sortedFiles, totalFiles),
+      makeSection("files", sortedFiles, totalFiles, sortedDirectories.length),
     ];
     return { sections, flatEntries: [...sortedDirectories, ...sortedFiles], counts };
   }

@@ -2,6 +2,40 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-031: Adaptive dual-pane workspace and scoped native operations
+
+**Status:** DECIDED (December 22, 2026; [implementation plan](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md))
+
+**Docking amendment (owner, December 22).** Library is a normal movable
+module, initially in Secondary. It uses ADR-014 references, not a second
+catalog. This supersedes the Series 13 strip and dismissible overlays:
+browsing files never dismisses a dock or changes the selected module.
+The active collection and panel feedback preferences belong to the profile;
+dock placement and activation use the normal shared panel state.
+
+Budget 320 CSS px per vertical pane including Inspector, plus the divider.
+By default keep the last explicitly opened sidebar when both cannot fit.
+Profiles can prefer both requested sidebars or folder space instead. Tucking
+never changes saved widths, orientation, ratio or visibility. Restore tucked
+panels on widening. Default to a hollow dot and tooltip (tooltip alone is
+optional), Collect and membership diamonds for the active collection.
+Either Library cue can require a visible Library; diamonds can also be disabled.
+Fit default columns by priority (Name, Size, Modified, Type) without writing
+responsive choices back to the tab; manual widths and scrolling remain available.
+
+Native boundary approved by the owner: Rust validates paths, item identity
+and expected destinations for conflict inspection and destructive writes,
+including typed per-entry archive decisions. A choice for one item never
+becomes a batch overwrite implicitly. Keep previews bounded. The temporary
+selection viewer covers the inspection use case of R18 without adopting its
+shortcut changes, Git decorations or nesting. Preserve Space and F3.
+
+**Terminal capability gate.** A terminal's initial cwd is not a subscription.
+Pairing requires a verified, local, bidirectional shell integration reporting
+readiness and confirmed cwd changes for a specific live session. No PTY text
+inference, input injection or interruption of foreground jobs. Unsupported
+shells must explain why pairing is unavailable. Links are opt-in and ephemeral.
+
 ## ADR-030: One Keybinding Service Dispatches Commands By Context
 
 **Status:** DECIDED (November 26, 2026), with the Unreleased Keymap Amendment
@@ -864,6 +898,14 @@ The phased implementation and acceptance gates are maintained in
 **Affected Components:** file-list tabs and presentation state, primary and
 split listers, Settings, workspace/profile persistence
 
+### Adaptive workspace amendment (December 22, 2026)
+
+ADR-031 supersedes the variable-width Inspector presentation below. All
+three visibility levels retain Minimal's full-height 34 px View, Organize
+and Utility groups (5/4/2 buttons), with independent scrolling on short
+panes. Keep advanced controls available and pane-local. This does not
+change Clean as the default or migrate existing layout preferences.
+
 ### Lister Context
 
 The file-lister UX exploration produced four useful but different control
@@ -1024,9 +1066,14 @@ Each platform declares its own catalog:
 
 | Platform | Sections |
 | --- | --- |
-| Linux | Places · Favorites · Devices · Network · Recent · Trash |
+| Linux | Places · Favorites · Devices · Network · Recent · Trash · Libraries |
 | Windows | Places · Quick Access · This PC · Network · Cloud Storage · Libraries · Linux · Recent · Recycle Bin |
-| Other (fallback) | Places · Favorites · Recent · Trash |
+| Other (fallback) | Places · Favorites · Recent · Trash · Libraries |
+
+Series 13 amendment: Linux and the generic fallback provide the same
+`hideWhenEmpty` Libraries slot as Windows, without OS-discovered items.
+This lets the existing ADR-014 overlay expose collections created in the
+new panel. No native Library files are written.
 
 `source: "workspace"` marks the sections whose contents come from Tycho state
 rather than the OS (Favorites/Quick Access, Recent, Trash/Recycle Bin); the

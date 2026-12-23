@@ -2,6 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMou
 import type { JSX } from "solid-js";
 import { paneCommandHandlers } from "../state/paneCommandHandlers";
 import { transferDialogState } from "../state/transferDialogState";
+import { selectionReview, type SelectionCapture } from "../state/selectionReview";
 import { getParentPath } from "../utils/fileListViewHelpers";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
 import {
@@ -21,6 +22,8 @@ import { ProductIcon } from "./ProductIcon";
 export function TransferToDialog(): JSX.Element {
   let dialogRef: HTMLDivElement | undefined;
   let destinationInput: HTMLInputElement | undefined;
+  let selection: SelectionCapture | null = null;
+  let libraryOpener: HTMLElement | null = null;
   const [destination, setDestination] = createSignal("");
   const [message, setMessage] = createSignal("");
   const [conflictChoice, setConflictChoice] = createSignal<TransferConflictChoice>("ask");
@@ -42,6 +45,8 @@ export function TransferToDialog(): JSX.Element {
     return summarizeTransferSources(sources);
   });
   const sourceFolder = () => {
+    const library = request()?.libraryName;
+    if (library) return `Library: ${library}`;
     const first = request()?.sourcePaths[0];
     return first ? getParentPath(first) : "";
   };
@@ -51,6 +56,9 @@ export function TransferToDialog(): JSX.Element {
   createEffect(
     on(request, (current) => {
       if (!current) return;
+      libraryOpener = current.libraryName && document.activeElement instanceof HTMLElement
+        ? document.activeElement : null;
+      selection = current.libraryName ? null : selectionReview.capture(undefined, current.sourcePaths);
       setDestination(current.destination);
       setMessage("");
       setConflictChoice("ask");
@@ -62,7 +70,11 @@ export function TransferToDialog(): JSX.Element {
     }),
   );
 
-  const close = () => transferDialogState.close();
+  const close = () => {
+    transferDialogState.close();
+    if (libraryOpener?.isConnected) libraryOpener.focus({ preventScroll: true });
+    libraryOpener = null;
+  };
 
   const apply = () => {
     const current = request();
@@ -73,9 +85,10 @@ export function TransferToDialog(): JSX.Element {
       return;
     }
     close();
-    void paneCommandHandlers
-      .handlers()
-      ?.transferTo(current.kind, current.sourcePaths, target, conflictChoice());
+    void paneCommandHandlers.handlers()?.transferTo(
+      current.kind, current.sourcePaths, target, conflictChoice(), selection,
+      current.libraryName ? "library" : undefined,
+    );
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -131,7 +144,7 @@ export function TransferToDialog(): JSX.Element {
               </p>
               <div class="transfer-dialog-chips">
                 <For each={summary()?.shownNames ?? []}>
-                  {(name) => <span class="transfer-dialog-chip">{name}</span>}
+                  {(name, index) => <span class="transfer-dialog-chip" title={request()?.sourcePaths[index()]}>{name}</span>}
                 </For>
                 <Show when={(summary()?.hiddenCount ?? 0) > 0}>
                   <span class="transfer-dialog-chip is-more">+{summary()?.hiddenCount} more</span>
@@ -187,8 +200,9 @@ export function TransferToDialog(): JSX.Element {
               </p>
             </Show>
             <p class="transfer-dialog-hint">
-              Uses the existing transfer, conflict, and undo handling. Background queueing arrives
-              with the MVP4 File Operation Queue.
+              {conflictChoice() === "ask"
+                ? "Review each conflict before any files are written."
+                : "This choice applies only to this transfer."}
             </p>
             <div class="tab-group-dialog-actions transfer-dialog-actions">
               <button

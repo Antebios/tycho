@@ -5,6 +5,94 @@ presentation layouts and the Settings dialog. It is intentionally independent
 of the retired ADR-018 implementation plan: use it after UI changes, before a
 release, or a section at a time when convenient.
 
+## Adaptive workspace acceptance
+
+These checks are new; earlier Alpha results are not acceptance of
+[ADR-031](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md). Use disposable files and
+separate profiles. Record OS, scale, theme, keymap and result per platform.
+Exercise keyboard and pointer input, dark/light and the owner's theme.
+Check focus and announcements with assistive technology separately.
+
+### Series 13 render parity
+
+Compare with the [Inspector reference](renderings/13-Workspace-Comparisons/inspector.png)
+and [Library reference](renderings/13-Workspace-Comparisons/folders-b.png).
+Use the separate toolbar, compact density and equal vertical panes. The
+reference's example files and review strip are not part of the app.
+
+- [ ] At 1536 × 864 select three files. Verify a centered source, count and
+      destination with a direction arrow. Change focus, then stack the panes:
+      the names, count and direction follow focus. Check Commander marks too.
+      Review, Compare/Exit comparison and the right-aligned split controls
+      remain usable alongside a customized toolbar with overflow.
+- [ ] In each pane, click the funnel by the path, type a filter, switch
+      tabs, then return. Check Escape and Clear filter. At the smallest
+      widths use More presentation options. Default fitted order is Name,
+      Size, Modified, Type. Check custom order and manual resizing separately.
+- [ ] With Inspector and Library open, check both 34 px gutters, Name and
+      Size only at 403 px of list space, readable long filename extensions,
+      and trailing membership diamonds. Check a fresh Library with no items
+      and one with two images, a document and a missing path. Verify the
+      header, picker, count, thumbnails, origins, size total and actions.
+- [ ] Select Library members independently. Verify Locate, Copy to, Review
+      and return focus; open the collection in a pane and toggle Explorer
+      off and on. Resize to 960 and 720 px. Verify Collect from both panes,
+      membership diamonds, persistent Preview and accessible split controls.
+
+### Workspace and workflow checks
+
+- **Omarchy startup (owner, December 22, 2026):** Passed, fast and fully
+  painted after the large-list fix. The broader interaction checks follow.
+- [ ] **Large-folder interactions:** With Inspector and Preview open, restore
+      a vertical split with a folder containing several thousand entries
+      (such as `/usr/lib` on Linux) in the focused pane. Verify the window
+      paints without a prolonged blank or partial workspace and memory
+      settles. Test scrolling to the middle, Home/End, Shift+End, marquee
+      across a section boundary, filtering, Preview and switching tabs in
+      both panes. Restart with the other pane focused.
+- [ ] Windows scaling, Omarchy tiling and a conventional Linux desktop:
+      start with both side docks requested and equal vertical panes. At
+      1536, 960, 768 and 720 CSS px compare against the plan's table.
+      Verify horizontal scrolling when open panels leave too little space.
+      Check the 720 × 480 minimum with the optional Library and Inspector.
+      Change the divider ratio and orientation; confirm neither resets.
+- [ ] Open each tucked dock via its Activity Bar icon and shortcut.
+      Test all three narrow-window choices in Activity Bar → Panel visibility,
+      including the hollow dot and tooltip-only option. Escape closes a popup
+      but not a dock. Widening restores requested docks;
+      explicitly collapsed panels stay closed. Verify drag targets, manual
+      column resizing, tucked columns, Fit and the Inspector checks below.
+- [ ] Hover and focus both transfer directions with opposite pane focus.
+      Check count, destination and arrow, then close the comparison summary
+      and exit via the status bar. Jump to a Settings section; edit each
+      toolbar and confirm previewing a draft never launches or approves it.
+- [ ] Enable Library in one profile. Collect equal filenames from different
+      folders via both panes, checked Search hits, all results and tree
+      results. Re-add, cancel creation, locate a member, remove a reference
+      and check a missing original. Choose Preview, click images in both panes
+      and use arrows; verify Preview stays selected and follows the file.
+      Move Library to Primary and Bottom, restart and check the collection,
+      active tabs and icon groups. Verify Collect and diamonds independently
+      with Library visible, inactive, tucked and closed. Switch profiles to
+      confirm visibility preferences and collection selection are independent.
+- [ ] Use two existing destination names and a third non-conflicting item.
+      Stage one replacement then cancel; no changes. Repeat with mixed Skip
+      and Keep Both, then explicit Apply to remaining. Change a destination
+      during review and verify no unintended overwrite. Repeat with nested
+      ZIP entries, a folder merge and incompatible file/folder types.
+- [ ] Restore the source selection after copy, partial move and rename.
+      Re-sort, filter and substitute an unrelated same-name file first.
+      Check counts, Commander marks, no navigation, no Undo, and no recall
+      in a reopened tab or another profile.
+- [ ] Step through temporary previews, including unavailable files. Confirm
+      cursor, scroll, opener, pinned Preview and Space/F3 behavior afterward.
+- [ ] In each real terminal confirm linking is disabled with an explanation
+      and no keystrokes are sent. Only when a verified adapter exists, test
+      both directions, foreground jobs, inactive tabs, invalid paths, unlink,
+      shell exit and profile switching before enabling it.
+- [ ] Run the same checks on a real Mac. Do not substitute Linux WebKitGTK
+      or Chromium for macOS acceptance.
+
 Automated tests cover the underlying state and command contracts. Manual
 testing should concentrate on visual hierarchy, responsive transitions,
 desktop interaction, keyboard usability, and platform rendering.
@@ -436,6 +524,13 @@ count as equal.
 
 ## Explorer Following
 
+- [ ] **Home restoration (Linux):** Open a folder under Places → Home,
+      quit and reopen Tycho, then close and reopen Explorer. Compare Home's
+      children with the actual home folder. Verify selecting a child opens
+      the matching path. Browse `/` separately and confirm its system
+      directories do not appear under Home. Repeat after moving Explorer
+      to another dock.
+
 **Windows: passed and closed (owner report, November 8, 2026).** The owner
 confirmed the Libraries breadcrumb fix works, completing the remaining
 desktop check after the November 7 route-matrix passes. Navigation outside
@@ -646,8 +741,8 @@ tab's presentation state.
 
 - [ ] Select **Inspector** and confirm a vertical rail appears beside the file
       list rather than above it.
-- [ ] Select **Minimal** visibility and confirm Inspector becomes a slim tool
-      rail containing List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed,
+- [ ] For **Minimal**, **Standard** and **Expanded**, confirm the 34 px tool
+      rail contains List, Tree, Icon, Grid, Thumbnail, Sections, Folders First, Mixed,
       Files First, hidden-item, and **More presentation options** icons in that
       order.
 - [ ] Confirm distinct side rules separate the View, Organize, and utility
@@ -655,22 +750,13 @@ tab's presentation state.
       focus.
 - [ ] Activate each View and Organize icon and confirm its pressed state and
       the owning pane's content update without changing the other pane.
-- [ ] Open **More presentation options** from Minimal and confirm View, Sort,
+- [ ] Open **More presentation options** in each mode and confirm View, Sort,
       Organize, hidden items, Filter, and Columns remain reachable without the
       panel being clipped by the gutter.
-- [ ] Select **Standard** and confirm View, Sort, and Organize are grouped and
-      directly visible while Filter and Columns remain in More options.
-- [ ] Select **Expanded** and confirm View, Sort, Organize, Filter, and Columns
-      are directly visible in distinct sections.
-- [ ] Reduce the window height and confirm the section body scrolls while the
-      hidden-item state and More options footer remain visible.
-- [ ] Collapse and reopen the rail without shifting or covering file content.
-- [ ] Narrow the window and confirm the compact rail handle remains visible and
-      usable.
-- [ ] Press Escape while the compact rail is expanded and confirm it closes and
-      returns focus to its handle.
-- [ ] In split view, expand the secondary rail and confirm the primary rail
-      remains unchanged.
+- [ ] At each density, reduce the window height and reach Utility by scrolling
+      or tabbing through the rail. The list must not scroll with it.
+- [ ] In stacked and side-by-side splits, open options on the secondary
+      rail. Escape returns focus to its trigger. The primary tab is unchanged.
 
 ## 2. Shared File Lister Contract
 

@@ -1,4 +1,5 @@
 import { isDateFormat, type DateFormat } from "./dateFormat";
+import type { SidebarFit } from "../state/panelStoreHelpers";
 import {
   isFunctionKeyBarMode,
   isKeymapPresetId,
@@ -138,6 +139,13 @@ export function isFolderSizeMode(value: unknown): value is FolderSizeMode {
   return value === "manual" || value === "selection" || value === "hover";
 }
 
+export interface PanelVisibility {
+  sidebarFit: SidebarFit;
+  collect: "active" | "visible";
+  diamonds: "active" | "visible" | "never";
+  tuckedIndicator: boolean;
+}
+
 export type DockTabLabels = "auto" | "icons" | "text" | "both";
 
 export const DOCK_TAB_LABEL_OPTIONS: readonly {
@@ -159,6 +167,7 @@ export interface SettingsSnapshot {
   version: number;
   /** How Secondary and Panel dock tabs show each module. */
   dockTabLabels: DockTabLabels;
+  panelVisibility: PanelVisibility;
   /** Folder sizes: only on request, or also when a folder is selected or hovered. */
   folderSizeMode: FolderSizeMode;
   /** How file listings show Modified, Created, and Accessed dates. */
@@ -593,6 +602,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   return {
     version: SETTINGS_STATE_VERSION,
     dockTabLabels: "auto",
+    panelVisibility: { sidebarFit: "last", collect: "active", diamonds: "active", tuckedIndicator: true },
     folderSizeMode: "manual",
     dateFormat: "locale",
     keymap: "vscode",
@@ -772,6 +782,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   }
 
   const candidate = value as Partial<SettingsSnapshot>;
+  const visibility = candidate.panelVisibility;
   if (
     typeof candidate.version === "number" &&
     Number.isFinite(candidate.version) &&
@@ -918,6 +929,15 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     dockTabLabels: isDockTabLabels(candidate.dockTabLabels)
       ? candidate.dockTabLabels
       : fallback.dockTabLabels,
+    panelVisibility: {
+      sidebarFit: visibility?.sidebarFit === "both" || visibility?.sidebarFit === "folders"
+        ? visibility.sidebarFit : fallback.panelVisibility.sidebarFit,
+      collect: visibility?.collect === "visible" ? "visible" : fallback.panelVisibility.collect,
+      diamonds: visibility?.diamonds === "visible" || visibility?.diamonds === "never"
+        ? visibility.diamonds : fallback.panelVisibility.diamonds,
+      tuckedIndicator: typeof visibility?.tuckedIndicator === "boolean"
+        ? visibility.tuckedIndicator : fallback.panelVisibility.tuckedIndicator,
+    },
     folderSizeMode: isFolderSizeMode(candidate.folderSizeMode)
       ? candidate.folderSizeMode
       : fallback.folderSizeMode,

@@ -507,8 +507,62 @@ html[data-density="spacious"] {
   background: var(--outline);
 }
 
-.main-toolbar-overflow-btn {
-  margin-left: auto;
+.main-toolbar-actions,
+.main-toolbar-route {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.main-toolbar-actions {
+  margin-inline-start: auto;
+  gap: 4px;
+  flex: none;
+}
+
+.main-toolbar:not(.is-compact) .main-toolbar-action {
+  width: auto;
+  padding: 0 7px;
+  gap: 6px;
+  background: var(--dpu-panel-2);
+  border: 1px solid var(--outline);
+}
+
+.main-toolbar:not(.is-compact) .main-toolbar-action:hover:enabled {
+  background: var(--surface-container-highest);
+  border-color: var(--primary);
+}
+
+.main-toolbar-route {
+  flex: 1;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 12px;
+  color: var(--dpu-text-dim);
+}
+
+.main-toolbar-route[data-direction="left"] {
+  flex-direction: row-reverse;
+}
+
+.main-toolbar-route strong,
+.main-toolbar-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.main-toolbar-route strong,
+.main-toolbar-action.is-comparing {
+  color: var(--primary);
+}
+
+.main-toolbar-count {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--dpu-panel-2);
+  font-size: 11px;
+  flex-shrink: 0;
 }
 
 .main-toolbar-measure {
@@ -1639,6 +1693,17 @@ html[data-density="spacious"] {
   gap: 0;
 }
 
+.activity-bar-section {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.activity-bar-group,
+.activity-bottom {
+  flex-shrink: 0;
+}
+
 .activity-bar-group {
   display: flex;
   flex-direction: column;
@@ -1691,6 +1756,18 @@ html[data-density="spacious"] {
   bottom: 7px;
   width: 2px;
   background: var(--primary);
+}
+
+.activity-btn.is-tucked::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--on-surface);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 .activity-btn .tycho-icon {
@@ -1770,6 +1847,14 @@ html[data-density="spacious"] {
   overflow: hidden;
   border-left: 1px solid var(--outline);
   background: var(--dpu-panel);
+}
+
+.grid-center > .panel > .panel-body {
+  padding: 0;
+}
+
+.grid-right.is-closed {
+  border-left: 0;
 }
 
 .grid-bottom {
@@ -2601,6 +2686,17 @@ html[data-density="spacious"] {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--dpu-status-text);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.status-transfer-hint {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 100px;
 }
 
 .status-item {
@@ -3212,23 +3308,6 @@ html[data-density="spacious"] {
 }
 
 @media (max-width: 900px) {
-  .workspace-shell {
-    grid-template-areas:
-      "header header"
-      "toolbar toolbar"
-      "activity center"
-      "activity bottom"
-      "fkeys fkeys"
-      "status status";
-    grid-template-columns: 48px 1fr;
-    grid-template-rows: var(--dpu-menu-height) var(--main-toolbar-height) 1fr var(--bottom-height) var(--fkey-bar-height, 0px) 22px;
-  }
-
-  .grid-left,
-  .grid-right {
-    display: none;
-  }
-
   .header-menu {
     display: none;
   }
@@ -3369,6 +3448,44 @@ html[data-density="spacious"] {
   font-weight: 600;
   margin: 0;
 }
+
+.settings-profile {
+  margin-inline: 12px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--dpu-font-ui);
+  color: var(--on-surface-variant);
+}
+
+.settings-section-jump {
+  width: min(160px, 30%);
+}
+
+.settings-toolbar-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  margin-block: 8px;
+  background: var(--dpu-panel);
+  border: 1px solid var(--outline);
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: var(--dpu-font-ui);
+}
+
+.settings-toolbar-preview > span {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-toolbar-preview .is-disabled { opacity: 0.55; }
+.toolbar-preview-divider { height: 16px; border-left: 1px solid var(--outline); }
 
 .settings-dialog-close,
 .settings-dialog-reset-size {

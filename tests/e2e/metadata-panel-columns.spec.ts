@@ -183,6 +183,9 @@ test("Settings > File List Columns toggles a column on/off", async ({
   ).toBeVisible();
 
   await dialog.getByRole("button", { name: "Move Created up" }).click();
+  // Widen after the reorder: both tables should recover the full configured
+  // sequence, including fields that were tucked at the original split width.
+  await page.setViewportSize({ width: 2100, height: 900 });
   await expect(
     primary.locator(".file-list-table:visible thead th"),
   ).toHaveText([/^Name/, "Type", "Modified", "Created", "Size"]);

@@ -1,17 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-
-vi.mock("solid-js/store", () => ({
-  createStore: <T extends object>(initial: T) => {
-    const state = { ...initial };
-    const setState = (update: T | ((current: T) => Partial<T>)) => {
-      Object.assign(
-        state,
-        typeof update === "function" ? update(state) : update,
-      );
-    };
-    return [state, setState];
-  },
-}));
+import { createStore } from "solid-js/store";
 
 vi.mock("../../src/mainview/state/explorerStore", () => ({
   explorerStore: { state: { selectedPath: null } },
@@ -45,6 +33,26 @@ import {
 } from "../../src/mainview/utils/listerPresentationHelpers";
 
 describe("file-list controller presentation callbacks", () => {
+  it("shares a listing across selection reads and refreshes it on filter changes", () => {
+    const [presentation, update] = createStore(createDefaultListerPresentationState());
+    const controller = createFileListController({
+      getActivePresentation: () => presentation,
+      updateActivePresentation: update,
+    });
+    const readHidden = vi.fn(() => false);
+    controller.actions.setEntries([{
+      name: "lib.so", path: "/lib/lib.so", isDirectory: false, size: 1, modified: 1,
+      created: 0, accessed: 0, readonly: false, get hidden() { return readHidden(); },
+    }]);
+    expect(controller.presentedEntries().flatEntries).toHaveLength(1);
+    readHidden.mockClear();
+    controller.actions.selectEntry(0);
+    expect(controller.filteredAndSortedEntries()[0].name).toBe("lib.so");
+    expect(readHidden).not.toHaveBeenCalled();
+    controller.actions.setFilterText("unmatched");
+    expect(controller.filteredAndSortedEntries()).toHaveLength(0);
+  });
+
   it("keeps sort and filter state isolated for same-path active tabs", () => {
     const presentations = new Map<string, ListerPresentationState>([
       ["left", createDefaultListerPresentationState()],
@@ -89,11 +97,12 @@ describe("file-list controller presentation callbacks", () => {
   });
 
   it("uses the active presentation selector and clears selection on reordering", () => {
-    const presentation = createDefaultListerPresentationState();
-    presentation.filterText = "txt";
+    const [presentation, setPresentation] = createStore({
+      ...createDefaultListerPresentationState(), filterText: "txt",
+    });
     const controller = createFileListController({
       getActivePresentation: () => presentation,
-      updateActivePresentation: (update) => Object.assign(presentation, update),
+      updateActivePresentation: setPresentation,
     });
 
     controller.actions.restoreTabViewState();
@@ -152,6 +161,7 @@ describe("file-list controller presentation callbacks", () => {
     const gamma = { name: "gamma.txt", path: "/gamma.txt", isDirectory: false, hidden: false, size: 1, modified: 1, created: 0, accessed: 0, readonly: false };
 
     controller.actions.setEntries([alpha, beta, gamma]);
+    const [originalAlpha, , originalGamma] = controller.state.entries;
     controller.actions.selectEntries([0, 2]);
     expect(controller.state.selectedIndices).toEqual([0, 2]);
     controller.actions.reconcileEntries([
@@ -159,8 +169,8 @@ describe("file-list controller presentation callbacks", () => {
       { ...alpha },
     ]);
 
-    expect(controller.state.entries[0]).toBe(gamma);
-    expect(controller.state.entries[1]).toBe(alpha);
+    expect(controller.state.entries[0]).toBe(originalGamma);
+    expect(controller.state.entries[1]).toBe(originalAlpha);
     expect(controller.state.selectedIndices).toEqual([0, 1]);
     expect(controller.state.selectedIndex).toBe(1);
     expect(controller.state.selectionAnchor).toBe(1);

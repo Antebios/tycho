@@ -1,0 +1,30 @@
+.selection-review-content {
+  min-height: 0;
+  flex: 1;
+  padding: 12px;
+}
+
+.selection-review .preview-header {
+  flex-shrink: 0;
+}
+
+.selection-review-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px;
+  border-top: 1px solid var(--outline-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-review-navigation button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.selection-review-navigation button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}

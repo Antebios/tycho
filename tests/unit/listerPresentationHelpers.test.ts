@@ -201,6 +201,11 @@ describe("selectPresentedListerEntries", () => {
     );
 
     expect(result.flatEntries.map(({ entry }) => entry.name)).toEqual(names);
+    for (const section of result.sections) {
+      section.entries.forEach((item, index) => {
+        expect(result.flatEntries[section.startIndex + index]).toBe(item);
+      });
+    }
     expect(result.sections.map((section) => section.kind)).toEqual(
       itemSeparation === "sections" ? ["directories", "files"] : ["items"],
     );

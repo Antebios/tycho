@@ -13,6 +13,8 @@ export default defineConfig({
     environment: "happy-dom",
     globals: true,
     execArgv: workerExecArgv,
+    // Resolve the store's own Solid import with the same reactive build as the controller.
+    server: { deps: { inline: ["solid-js"] } },
   },
   resolve: {
     // Use the browser/reactive build of solid-js so createStore works correctly.

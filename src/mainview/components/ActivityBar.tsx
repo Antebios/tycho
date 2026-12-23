@@ -4,7 +4,6 @@ import {
   type ModuleId,
   type ModuleDock,
 } from "../state/panelStore";
-import { modulePanelId } from "../state/panelStoreHelpers";
 import { dragState } from "../state/dragState";
 import { settingsStore } from "../state/settingsStore";
 import { activityHistoryStore } from "../state/activityHistoryStore";
@@ -75,20 +74,16 @@ export function ActivityBar(): JSX.Element {
     const icon = () =>
       resolveActivityBarIcon(settingsStore.state.activityBarConfig, moduleId);
 
-    const isActive = () => {
-      const dock = panelStore.state.moduleDock[moduleId];
-      const panel = panelStore.state.panels[modulePanelId(dock)];
-      return (
-        panelStore.state.activeByDock[dock] === moduleId &&
-        panel.visible &&
-        !panel.collapsed
-      );
-    };
+    const isActive = () => panelStore.isModuleOpen(moduleId);
+    const tucked = () => panelStore.isTucked(moduleId);
+    const hint = "Temporarily tucked. Click to show.";
 
     return (
       <button
-        class={`activity-btn ${isActive() ? "is-active" : ""}`}
+        class="activity-btn"
         classList={{
+          "is-active": isActive(),
+          "is-tucked": tucked() && settingsStore.state.panelVisibility.tuckedIndicator,
           "is-dragged": dragState.current() === moduleId,
         }}
         onClick={() => panelStore.toggleModule(moduleId)}
@@ -96,7 +91,9 @@ export function ActivityBar(): JSX.Element {
         onDragStart={(e: DragEvent) => handleDragStart(moduleId, e)}
         onDragEnd={handleDragEnd}
         draggable
-        title={meta.label}
+        title={tucked() ? `${meta.label}: ${hint}` : meta.label}
+        aria-description={tucked() ? hint : undefined}
+        aria-pressed={isActive()}
         aria-label={meta.label}
       >
         <ProductIcon icon={icon()} />

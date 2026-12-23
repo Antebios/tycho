@@ -32,6 +32,7 @@ describe("createDefaultSettingsSnapshot", () => {
     expect(createDefaultSettingsSnapshot()).toEqual({
       version: SETTINGS_STATE_VERSION,
       dockTabLabels: "auto",
+      panelVisibility: { sidebarFit: "last", collect: "active", diamonds: "active", tuckedIndicator: true },
       folderSizeMode: "manual",
       dateFormat: "locale",
       keymap: "vscode",
@@ -129,6 +130,7 @@ describe("createDefaultSettingsSnapshot", () => {
           "tasks",
           "history",
           "help",
+          "library",
         ],
         hidden: ["git"],
         icons: {},
@@ -607,6 +609,7 @@ describe("normalizeSettingsSnapshot", () => {
     expect(result).toEqual({
       version: SETTINGS_STATE_VERSION,
       dockTabLabels: "auto",
+      panelVisibility: { sidebarFit: "last", collect: "active", diamonds: "active", tuckedIndicator: true },
       folderSizeMode: "manual",
       dateFormat: "locale",
       keymap: "vscode",
@@ -675,6 +678,7 @@ describe("normalizeSettingsSnapshot", () => {
           "tasks",
           "history",
           "help",
+          "library",
         ],
         hidden: ["git"],
         icons: {},
@@ -798,6 +802,14 @@ describe("normalizeSettingsSnapshot", () => {
     expect(normalizeSettingsSnapshot({ terminalLineHeight: "tall" }).terminalLineHeight).toBe(1.0);
   });
 
+  it("normalizes panel preferences independently and preserves valid profile choices", () => {
+    const panelVisibility = { sidebarFit: "folders", collect: "visible", diamonds: "never", tuckedIndicator: false };
+    expect(normalizeSettingsSnapshot({ panelVisibility }).panelVisibility).toEqual(panelVisibility);
+    expect(normalizeSettingsSnapshot({
+      panelVisibility: { ...panelVisibility, sidebarFit: "bad", diamonds: null, tuckedIndicator: "false" },
+    }).panelVisibility).toEqual({ sidebarFit: "last", collect: "visible", diamonds: "active", tuckedIndicator: true });
+  });
+
   it("accepts a valid activityHistoryRetention", () => {
     const result = normalizeSettingsSnapshot({ activityHistoryRetention: 100 });
     expect(result.activityHistoryRetention).toBe(100);
@@ -821,6 +833,7 @@ describe("normalizeSettingsSnapshot", () => {
         "tasks",
         "history",
         "help",
+        "library",
       ],
       hidden: ["git"],
       icons: {},
@@ -844,6 +857,7 @@ describe("normalizeSettingsSnapshot", () => {
       "tasks",
       "history",
       "help",
+      "library",
     ]);
     expect(result.activityBarConfig.hidden).toEqual(["search"]);
     expect(result.activityBarConfig.icons).toEqual({ search: "star-full" });

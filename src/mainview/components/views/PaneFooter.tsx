@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { FileEntry } from "../../../types/tauri.types";
 import { computeSelectionSummary, formatStatusBarSize } from "../../utils/statusBarHelpers";
 import { keybindingService } from "../../state/keybindingService";
+import { COLUMN_LABELS, type ColumnLayoutController } from "../../utils/columnLayoutController";
 
 interface VolumeSpace {
   totalBytes: number;
@@ -15,6 +16,7 @@ interface PaneFooterProps {
   entries: FileEntry[];
   selectedIndices: number[];
   path: string;
+  columns?: ColumnLayoutController;
   children?: JSX.Element;
 }
 
@@ -64,6 +66,29 @@ export function PaneFooter(props: PaneFooterProps): JSX.Element {
         </Show>
       </span>
       {props.children}
+      <Show when={props.columns}>
+        {(columns) => (
+          <Show when={columns().manualWidths() || columns().tucked().length}>
+            <button
+              type="button"
+              class="file-list-fit-columns"
+              title={
+                columns().manualWidths()
+                  ? "Fit columns to this pane"
+                  : `Tucked: ${columns().tucked().map((key) => COLUMN_LABELS[key]).join(", ")}. Use manual widths and scroll`
+              }
+              aria-label={
+                columns().manualWidths()
+                  ? "Fit columns to this pane"
+                  : `${columns().tucked().length} tucked columns. Use manual widths and scroll`
+              }
+              onClick={() => columns().setManualWidths(!columns().manualWidths())}
+            >
+              {columns().manualWidths() ? "Fit" : `+${columns().tucked().length} cols`}
+            </button>
+          </Show>
+        )}
+      </Show>
       <Show when={space()}>
         {(volume) => (
           <span

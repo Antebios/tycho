@@ -128,6 +128,17 @@ export function startMarqueeSelection(options: MarqueeGestureOptions): void {
       .filter((element) => boundsIntersect(element.getBoundingClientRect(), area))
       .map((element) => Number(element.dataset.rowIndex))
       .filter((index) => Number.isInteger(index) && index >= 0);
+    // Autoscroll may have unmounted rows between the anchor and the pointer.
+    for (const gap of container.querySelectorAll<HTMLElement>("[data-list-gap]")) {
+      const count = Number(gap.dataset.gapCount);
+      const bounds = gap.getBoundingClientRect();
+      if (!count || !bounds.height || !boundsIntersect(bounds, area)) continue;
+      const height = bounds.height / count;
+      const start = Number(gap.dataset.listGap);
+      const first = Math.max(0, Math.ceil((area.top - bounds.top) / height) - 1);
+      const last = Math.min(count - 1, Math.floor((area.bottom - bounds.top) / height));
+      for (let i = first; i <= last; i++) hits.push(start + i);
+    }
     onSelect(combineMarqueeSelection(baseline, hits, mode));
   };
 

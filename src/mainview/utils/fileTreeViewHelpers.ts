@@ -40,13 +40,6 @@ export type ExplorerNodeData = {
   libraryId?: string;
   /** Member paths of an editable library row, used to fetch its children. */
   libraryMembers?: string[];
-  /**
-   * True when a rebuild dropped the row's cached children because its library
-   * membership changed, so they must be re-fetched even though the node is
-   * already expanded. Also set when a pre-defined library is adopted or reset,
-   * because its children switch between a folder listing and a member listing.
-   */
-  libraryMembersStale?: boolean;
   /** True for a platform-discovered library row, which the user can hide. */
   platformLibrary?: boolean;
 };
@@ -132,6 +125,16 @@ export type ExplorerItem = ExplorerLocation &
 /** Location kinds a user can pin into Favorites / Quick Access. */
 const PINNABLE_KINDS = new Set(["place", "cloud", "library"]);
 
+type ListingSource = Pick<ExplorerNodeData, "path" | "target" | "libraryId" | "libraryMembers">;
+
+/** A stable row ID does not guarantee the same folder, mount or Library. */
+export function sameExplorerListing(a: ListingSource, b: ListingSource): boolean {
+  return a.path === b.path &&
+    a.target === b.target &&
+    a.libraryId === b.libraryId &&
+    membersKey(a.libraryMembers) === membersKey(b.libraryMembers);
+}
+
 function locationNode(
   sectionId: ExplorerSectionId,
   item: ExplorerItem,
@@ -145,15 +148,12 @@ function locationNode(
   const isLibrary = item.libraryId !== undefined;
   const isLeaf = isTrash;
   const members = item.members ?? [];
-  // Cached children only stay valid while the membership is unchanged; a newly
-  // added folder has to show up without the user collapsing the row first.
-  const membersUnchanged =
-    membersKey(previous?.data.libraryMembers) === membersKey(members);
-  // Cached children survive a rebuild only while they still describe the same
-  // thing. Membership edits — including adopting or resetting a pre-defined
-  // library, which swaps a folder listing for a member listing — invalidate
-  // them.
-  const reusePrevious = previous?.childrenLoaded === true && membersUnchanged;
+  const reusePrevious = previous?.childrenLoaded === true && sameExplorerListing(previous.data, {
+    path: item.path,
+    target: item.target ?? undefined,
+    libraryId: item.libraryId,
+    libraryMembers: members,
+  });
   return {
     id,
     data: {
@@ -170,9 +170,6 @@ function locationNode(
       ...(item.kind && PINNABLE_KINDS.has(item.kind) ? { pinnable: true } : {}),
       ...(item.libraryId ? { libraryId: item.libraryId } : {}),
       ...(isLibrary ? { libraryMembers: members } : {}),
-      ...(previous?.childrenLoaded === true && !membersUnchanged
-        ? { libraryMembersStale: true }
-        : {}),
       ...(sectionId === "libraries" && (!isLibrary || item.adopted)
         ? { platformLibrary: true }
         : {}),

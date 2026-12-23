@@ -10,6 +10,7 @@ const PATH_ROW_INTERACTIVE_SELECTOR = [
   ".file-list-breadcrumb-copy",
   ".file-list-breadcrumb-input",
   ".pane-nav-buttons",
+  ".pane-filter-toggle",
   ".viewmode-selector",
 ].join(", ");
 

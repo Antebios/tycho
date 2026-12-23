@@ -10,6 +10,9 @@
 >   items. The owner confirmed the [final manual checks](../MANUAL-TESTING.md#alpha-ux-november-26-pass)
 >   on Windows and Linux December 21. R14 is also accepted on macOS.
 > - **Deferred:** R16 and R18, to their MVP3/MVP4 slots.
+>   The [adaptive workspace](ADAPTIVE-DUAL-PANE-WORKSPACE.md) adds an
+>   independent command/button for temporary selection review. It does not
+>   change Space or F3 or deliver R18's Git and nesting work.
 >
 > **Order (owner, November 26):** Render Parity, then R15, then R22.
 >

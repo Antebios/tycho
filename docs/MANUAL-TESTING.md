@@ -41,7 +41,9 @@ reference's example files and review strip are not part of the app.
 
 ### Workspace and workflow checks
 
-- [ ] **Performance hardening:** Repeat in both panes on Windows, Omarchy,
+- **Performance hardening (Omarchy, December 22, 2026):** The owner
+  accepted the installed release and [closed the workstream](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md).
+- [ ] **Performance regression:** Repeat in both panes on Windows, Omarchy,
       another Linux desktop and macOS. Open a 10,000+ entry folder in each
       view. Check deep scrolling, resize, Home/End, type-ahead, nested Tree
       expansion, range selection and marquee across offscreen rows. Change

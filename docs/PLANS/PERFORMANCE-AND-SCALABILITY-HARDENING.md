@@ -1,6 +1,6 @@
 # Tycho performance and scalability hardening
 
-**Owner scope:** December 22, 2026 · baseline `a20bb89` · **Implemented and installed on Omarchy; native acceptance open**
+**Status: COMPLETE** · Owner accepted the installed Omarchy release on December 22, 2026 · baseline `a20bb89`
 
 ## Objective and baseline
 
@@ -106,10 +106,13 @@ not a native latency guarantee.
   Desktop entry validated, Folio unchanged. Vite's existing chunk warning
   and unrelated Rust formatting differences remain.
 
-### Remaining manual acceptance
+### Owner acceptance · December 22, 2026
 
-Use the [workspace checks](../MANUAL-TESTING.md#workspace-and-workflow-checks)
-on Omarchy, another Linux desktop, Windows and macOS. Record each separately.
+The owner reported that Tycho was behaving well on Omarchy and closed this
+workstream. All nine improvements and the release gate are complete.
+The [workspace checks](../MANUAL-TESTING.md#workspace-and-workflow-checks)
+remain available for regression testing. Windows, other Linux desktops
+and macOS were not separately verified in this pass.
 Synthetic results do not establish native frame rate, real thumbnail decode
 cost, network-drive throughput or assistive technology behavior. Search
 cancellation is cooperative, not an interrupt for a blocked filesystem call.

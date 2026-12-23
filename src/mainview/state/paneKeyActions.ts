@@ -13,6 +13,8 @@ export interface PaneKeyActions {
    * the cursor item.
    */
   selectedEntries: () => FileEntry[];
+  /** Does not promote the Commander cursor to a selection. */
+  explicitSelection: () => FileEntry[];
   cursorEntry: () => FileEntry | undefined;
   restoreNestedSelection: (paths: ReadonlySet<string>, cursor: string | null) => boolean;
   /** Enter: opens the cursor item; Tree view opens the active row. */

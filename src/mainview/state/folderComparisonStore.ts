@@ -80,7 +80,7 @@ function cancelActive(): void {
  * Runs one comparison. A quiet run refreshes results already on screen: the
  * old marks stay until the new ones arrive, and the summary is left as it is.
  */
-async function run(leftPath: string, rightPath: string, content: boolean, quiet: boolean): Promise<void> {
+async function run(leftPath: string, rightPath: string, content: boolean, quiet: boolean, current?: () => boolean) {
   cancelRefresh();
   cancelActive();
   const comparisonId = crypto.randomUUID();
@@ -96,6 +96,10 @@ async function run(leftPath: string, rightPath: string, content: boolean, quiet:
       request: { comparisonId, leftPath, rightPath, content },
     });
     if (activeComparison !== comparisonId) return;
+    if (current && !current()) {
+      setSummaryOpen(false);
+      return;
+    }
     setResult(comparison);
     if (quiet) return;
     setSummaryOpen(true);
@@ -105,6 +109,7 @@ async function run(leftPath: string, rightPath: string, content: boolean, quiet:
         variant: "warning",
       });
     }
+    return comparison;
   } catch (error) {
     if (activeComparison !== comparisonId) return;
     toastStore.show({ message: error instanceof Error ? error.message : String(error), variant: "error" });
@@ -153,12 +158,12 @@ export const folderComparisonStore = {
     return entry.status;
   },
 
-  async compare(leftPath: string, rightPath: string, content = contentCompare()): Promise<void> {
+  async compare(leftPath: string, rightPath: string, content = contentCompare(), current?: () => boolean) {
     if (!isTauriRuntime()) {
       toastStore.show({ message: "Compare Folders is available in the desktop app.", variant: "warning" });
       return;
     }
-    await run(leftPath, rightPath, content, false);
+    return run(leftPath, rightPath, content, false, current);
   },
 
   /**

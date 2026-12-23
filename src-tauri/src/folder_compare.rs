@@ -4,7 +4,7 @@
 //! time, optionally confirming equal-size files by streaming their bytes.
 //! Comparisons are bounded, cancellable, and read-only.
 
-use crate::process_execution::{canonical_directory, canonical_existing_path};
+use crate::process_execution::{canonical_directory, canonical_existing_path, local_absolute};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -327,7 +327,86 @@ fn name_key(name: &str) -> String {
     }
 }
 
-fn canonical_file(path: &str) -> Result<PathBuf, String> {
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Counterpart {
+    Match { path: String },
+    Missing,
+    Ambiguous,
+}
+
+fn counterpart(source: &str, directory: &str) -> Result<Counterpart, String> {
+    for path in [Path::new(source), Path::new(directory)] {
+        if !local_absolute(path) || path.components().any(|part| part == std::path::Component::ParentDir) {
+            return Err("Choose a local file and folder.".into());
+        }
+    }
+    let name = Path::new(source).file_name().and_then(|s| s.to_str())
+        .ok_or("The selected file has no name.")?;
+    let root = canonical_directory(Path::new(directory))?;
+    if !local_absolute(&root) || !local_absolute(&canonical_file(source)?) {
+        return Err("Choose a local file and folder.".into());
+    }
+    let unavailable = "The opposite folder could not be read.";
+    let entries = fs::read_dir(&root).map_err(|_| unavailable)?;
+    let key = name_key(name);
+    let mut result = Counterpart::Missing;
+    for (index, entry) in entries.enumerate() {
+        if index >= MAX_COMPARED_ENTRIES {
+            return Err("Too many items to identify a unique match. Choose the other file.".into());
+        }
+        let entry = entry.map_err(|_| unavailable)?;
+        let filename = entry.file_name();
+        let Some(candidate) = filename.to_str() else { continue };
+        if name_key(candidate) != key {
+            continue;
+        }
+        let path = entry.path();
+        if !fs::metadata(&path).map_err(|_| unavailable)?.is_file() {
+            continue;
+        }
+        if result != Counterpart::Missing {
+            return Ok(Counterpart::Ambiguous);
+        }
+        if !local_absolute(&canonical_existing_path(&path)?) {
+            return Err("The matching file is not local.".into());
+        }
+        result = Counterpart::Match {
+            path: path.into_os_string().into_string().map_err(|_| unavailable)?,
+        };
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn prepare_comparison_folders(left_path: String, right_path: String) -> Result<[String; 2], String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let prepare = |input: &str| -> Result<String, String> {
+            let path = Path::new(input);
+            if !local_absolute(path) || path.components().any(|part| part == std::path::Component::ParentDir) {
+                return Err("Choose two local folders.".into());
+            }
+            let folder = canonical_directory(path)?;
+            if !local_absolute(&folder) {
+                return Err("Choose two local folders.".into());
+            }
+            fs::read_dir(&folder).map_err(|_| "A comparison folder cannot be read.")?;
+            folder.into_os_string().into_string().map_err(|_| "Unsupported folder name.".into())
+        };
+        Ok([prepare(&left_path)?, prepare(&right_path)?])
+    })
+    .await
+    .map_err(|_| "Folder validation stopped unexpectedly.".to_string())?
+}
+
+#[tauri::command]
+pub async fn find_comparison_counterpart(source: String, directory: String) -> Result<Counterpart, String> {
+    tauri::async_runtime::spawn_blocking(move || counterpart(&source, &directory))
+        .await
+        .map_err(|_| "The file lookup stopped unexpectedly.".to_string())?
+}
+
+pub(crate) fn canonical_file(path: &str) -> Result<PathBuf, String> {
     let canonical = canonical_existing_path(Path::new(path))?;
     if !canonical.is_file() {
         return Err("Compare Files needs a file in each pane.".to_string());
@@ -335,7 +414,7 @@ fn canonical_file(path: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
-fn validate_comparison_id(value: &str) -> Result<(), String> {
+pub(crate) fn validate_comparison_id(value: &str) -> Result<(), String> {
     if value.is_empty()
         || value.len() > 128
         || !value
@@ -374,6 +453,24 @@ mod tests {
     fn status_of(comparison: &DirectoryComparison, name: &str) -> (EntryComparison, Option<NewerSide>) {
         let entry = comparison.entries.iter().find(|entry| entry.name == name).unwrap();
         (entry.status, entry.newer)
+    }
+
+    #[test]
+    fn matches_only_regular_files_directly_in_the_opposite_folder() {
+        let root = temp_root("counterpart");
+        let source = write(root.join("left/example.txt"), b"first");
+        let right = root.join("right");
+        let lookup = || counterpart(source.to_str().unwrap(), right.to_str().unwrap()).unwrap();
+        fs::create_dir(right.join("example.txt")).unwrap();
+        write(right.join("example.txt/example.txt"), b"nested");
+        assert_eq!(lookup(), Counterpart::Missing);
+        fs::rename(right.join("example.txt"), right.join("nested")).unwrap();
+        let target = write(right.join("example.txt"), b"second");
+        assert_eq!(lookup(), Counterpart::Match {
+            path: canonical_existing_path(&target).unwrap().to_str().unwrap().into(),
+        });
+        assert!(counterpart("example.txt", right.to_str().unwrap()).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

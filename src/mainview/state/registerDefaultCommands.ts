@@ -32,7 +32,7 @@ import { openColorThemePicker, openIconThemePicker } from "./themePickers";
 import { paneKeyActions } from "./paneKeyActions";
 import { folderComparisonStore } from "./folderComparisonStore";
 import { selectionReview } from "./selectionReview";
-import type { FileComparison } from "../../types/tauri.types";
+import { comparisonCommands } from "./comparisonCommands";
 import {
   activateFocusedTab,
   closeFocusedTab,
@@ -119,38 +119,6 @@ export function registerDefaultCommands(): void {
       : "primary" as const;
   const sideSelection = (side: "primary" | "secondary") =>
     paneKeyActions.forPane(side)?.selectedEntries() ?? [];
-  /** Compare Files needs exactly one selected file in each pane. */
-  const singleFilePair = (): [string, string] | null => {
-    if (!pane()?.isSplit()) return null;
-    const [left, ...restLeft] = sideSelection("primary");
-    const [right, ...restRight] = sideSelection("secondary");
-    if (!left || !right || restLeft.length > 0 || restRight.length > 0) return null;
-    return left.isDirectory || right.isDirectory ? null : [left.path, right.path];
-  };
-  const compareSelectedFiles = async () => {
-    const pair = singleFilePair();
-    if (!pair) return;
-    if (!isTauriRuntime()) {
-      toastStore.show({ message: "Compare Files is available in the desktop app.", variant: "warning" });
-      return;
-    }
-    try {
-      const result = await invoke<FileComparison>("compare_files", {
-        leftPath: pair[0],
-        rightPath: pair[1],
-      });
-      toastStore.show({
-        message: result.identical
-          ? "The files are identical."
-          : result.difference === "size"
-            ? "The files differ in size."
-            : "The files have the same size but different content.",
-        variant: result.identical ? "success" : "info",
-      });
-    } catch (error) {
-      toastStore.show({ message: error instanceof Error ? error.message : String(error), variant: "error" });
-    }
-  };
 
   commandRegistry.registerAll([
     // ---- File ----
@@ -468,30 +436,13 @@ export function registerDefaultCommands(): void {
       when: () => (pane()?.isSplit() ?? false) && sideSelection(direction === "forward" ? "primary" : "secondary").length > 0,
       handler: () => pane()?.transferBetweenPanes(kind, direction),
     })),
-    {
-      id: "panes.compareFolders",
-      label: "Compare Folders",
-      category: "Panes",
-      when: () => Boolean(pane()?.paneDirectory("primary") && pane()?.paneDirectory("secondary")),
-      handler: () => {
-        const left = pane()?.paneDirectory("primary");
-        const right = pane()?.paneDirectory("secondary");
-        if (left && right) void folderComparisonStore.compare(left, right);
-      },
-    },
+    ...comparisonCommands(),
     {
       id: "panes.exitComparison",
       label: "Exit Folder Comparison",
       category: "Panes",
       when: () => folderComparisonStore.result() !== null,
       handler: () => folderComparisonStore.clear(),
-    },
-    {
-      id: "panes.compareFiles",
-      label: "Compare Files",
-      category: "Panes",
-      when: () => singleFilePair() !== null,
-      handler: () => void compareSelectedFiles(),
     },
     {
       id: "panes.selectSameNames",

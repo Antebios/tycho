@@ -120,6 +120,122 @@ export interface FileComparison {
   difference: "size" | "content" | null;
 }
 
+export type ComparisonCounterpart = { kind: "match"; path: string } | { kind: "missing" | "ambiguous" };
+
+export type ComparisonMode = "auto" | "text" | "hex" | "table" | "picture";
+export type HexAlign = "complete" | "fast" | "none";
+
+export interface TableSettings {
+  delimiter: "auto" | "comma" | "tab" | "semicolon" | "pipe";
+  header: boolean;
+  /** Zero-based column indices. An empty list aligns by row content. */
+  keys: number[];
+}
+
+export interface VisualComparisonRequest {
+  comparisonId: string;
+  leftPath: string;
+  rightPath: string;
+  rules: "standard" | "strict";
+  mode: ComparisonMode;
+  align: HexAlign;
+  table: TableSettings;
+}
+
+export type VisualComparisonError =
+  | "invalidRequest" | "invalidKeys" | "invalidPatch" | "unsupportedPicture" | "unavailable" | "unsupported" | "changed"
+  | "tooLarge" | "busy" | "cancelled" | "engine";
+
+export interface HexComparison {
+  leftBase64: string;
+  rightBase64: string;
+  byteIdentical: boolean;
+  alignment: {
+    leftSize: number;
+    rightSize: number;
+    align: HexAlign;
+    /** [kind, length] runs: 0 same, 1 left only, 2 right only, 3 changed. */
+    map: [number, number][];
+    counts: [number, number, number, number];
+  };
+}
+
+export interface TableComparison {
+  byteIdentical: boolean;
+  lossy: boolean;
+  rightHeader: string[];
+  rightDelimiter: string;
+  data: {
+    header: string[];
+    delimiter: string;
+    columns: number;
+    left: string[][];
+    right: string[][];
+    rows: Array<{
+      l?: number;
+      r?: number;
+      k: "same" | "changed" | "unimportant" | "left" | "right";
+      cells?: number[];
+      minor?: number[];
+    }>;
+  };
+}
+
+interface PictureInfo {
+  width: number;
+  height: number;
+  format: string;
+  hasAlpha: boolean;
+}
+
+export interface PictureComparison {
+  byteIdentical: boolean;
+  left: PictureInfo;
+  right: PictureInfo;
+  counts: { same: number; important: number; unimportant: number; leftOrphan: number; rightOrphan: number };
+  scaled: boolean;
+  previews: [string, string, string];
+}
+
+export type VisualComparison =
+  | { kind: "text"; result: TextComparison }
+  | { kind: "picture"; result: PictureComparison }
+  | { kind: "patch"; result: ComparedTextSide }
+  | { kind: "table"; result: TableComparison }
+  | { kind: "hex"; result: HexComparison };
+
+export interface ComparedTextSide {
+  lines: string[];
+  encoding: string;
+  bom: boolean;
+  eol: string;
+  finalNewline: boolean;
+  lossy: boolean;
+}
+
+export interface TextComparison {
+  left: ComparedTextSide;
+  right: ComparedTextSide;
+  byteIdentical: boolean;
+  diff: {
+    rows: Array<{
+      l?: number;
+      r?: number;
+      k: "same" | "unimportant" | "changed" | "left" | "right";
+      h?: number;
+      /** Half-open UTF-16 ranges in the original lines. */
+      ls?: [number, number][];
+      rs?: [number, number][];
+    }>;
+    hunks: Array<{ start: number; end: number; important: boolean }>;
+    important: number;
+    unimportant: number;
+    sameLines: number;
+    /** Line equality only; encoding and line endings may still differ. */
+    identical: boolean;
+  };
+}
+
 export interface PersonalLuaStatus {
   enabled: boolean;
   loaded: boolean;

@@ -109,17 +109,7 @@ enum TerminalDirectoryStatus {
 }
 
 fn local_directory(path: &Path) -> Option<String> {
-    fn local_absolute(path: &Path) -> bool {
-        let Some(name) = path.to_str() else {
-            return false;
-        };
-        path.is_absolute()
-            && if cfg!(windows) {
-                name.as_bytes().get(1) == Some(&b':')
-            } else {
-                !name.starts_with("//")
-            }
-    }
+    use crate::process_execution::local_absolute;
     if !local_absolute(path) {
         return None;
     }

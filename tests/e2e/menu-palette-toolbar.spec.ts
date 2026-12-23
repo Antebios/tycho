@@ -632,6 +632,10 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(
       dialog.getByText("GPL-3.0-only", { exact: true }),
     ).toBeVisible();
+    const notice = dialog.getByText("CompareCraft — MIT License", { exact: true });
+    await notice.click();
+    await expect(dialog.getByText(/Copyright \(c\) 2026 CompareCraft contributors/)).toBeVisible();
+    await notice.click();
 
     const helpButton = dialog.getByRole("button", {
       name: "Open About Tycho help",

@@ -35,6 +35,20 @@ describe("normalizeProfileName", () => {
 });
 
 describe("normalizeWorkspaceProfilesState", () => {
+  it("keeps named comparison inputs local to the original profile through rename and save", () => {
+    const recipe = { paths: ["/private/a", "/private/b"], mode: "text", align: "complete",
+      rules: "strict", table: { delimiter: "auto", header: false, keys: [0] } };
+    const comparisonLibrary = [{ kind: "session", name: "Audit", locked: true, tabs: [recipe] }];
+    const start = normalizeWorkspaceProfilesState({ profiles: { Work: { comparisonLibrary } }, activeProfileName: "Work" });
+    const renamed = renameWorkspaceProfile(start, "Work", "Archive");
+    const saved = upsertWorkspaceProfile(renamed, "Archive", renamed.profiles.Archive.snapshot, "2026-12-23");
+    expect(saved.profiles.Archive.comparisonLibrary).toEqual(comparisonLibrary);
+    expect(serializeProfileForExport(saved.profiles.Archive)).not.toContain("/private/");
+    const copy = duplicateWorkspaceProfile(saved, "Archive", "Copy", "2026-12-23");
+    expect(copy.profiles.Copy.comparisonLibrary ?? []).toEqual([]);
+    expect(JSON.stringify(removeWorkspaceProfile(copy, "Archive"))).not.toContain("/private/");
+  });
+
   it("falls back to an empty profile collection for invalid input", () => {
     expect(normalizeWorkspaceProfilesState(null)).toEqual(
       createDefaultWorkspaceProfilesState(),

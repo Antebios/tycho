@@ -462,6 +462,88 @@ gate.
       warns that it would replace type-ahead. **Reset All** restores the
       keymap's shortcuts.
 
+## CompareCraft and comparison controls
+
+Record the owner result in the [delivery checklist](PLANS/COMPARECRAFT-INTEGRATION.md#manual-acceptance).
+Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine).
+
+- [ ] Search Settings for CompareCraft. Change the level, layout, pin order
+      and labels. Cancel, then Apply. Switch profiles, restart and verify
+      each profile's choices. Light checks bytes; Standard opens the viewer.
+- [ ] Try Smart with a pair across panes, two selections in one pane, one
+      same-name match, a missing match and no files selected. Verify both
+      keymaps and top/bottom ordering. Test Mark, Compare With and Swap Sides.
+- [ ] Try fixed defaults and both memory scopes. Cancel a picker and check
+      the remembered mode did not change. Verify keyboard navigation and
+      Exit in both layouts at wide and narrow window sizes.
+- [ ] Select one subfolder in each pane or choose folders with the pickers.
+      Verify new tabs, one-level marks, original tabs and direct Exit. Cancel
+      the second picker and verify neither pane navigates.
+- [ ] In [CompareCraft](USER-MANUAL.md#comparecraft) Standard, open a long
+      pair and enable Strict. Move to a later difference, scroll, then
+      **Pop Out**. Check the sides, rule, difference and scroll position.
+      The new window must not contain another file manager. Browse in Tycho
+      without retargeting the result. Confirm **Show Workbench** raises it.
+- [ ] Test **Dock Back** from each window, detached Escape and native
+      title-bar ×. Each returns the comparison, not a new read. Check that
+      **Close comparison** ends the session and main Quit closes both windows.
+      Repeat with system controls and keyboard on each supported platform.
+- [ ] Check Inside Tycho, Separate window and Remember last location across
+      restart and profile switch. Change to Light while detached. Verify
+      no old results reappear. Test two monitors, mixed scaling and monitor
+      removal. On tiling desktops verify reachability rather than exact position.
+- [ ] Search **Help → User Manual** for CompareCraft. Verify viewer Help
+      opens that topic, including **Pop Out and Dock Back**.
+- [ ] In Standard compare `41 00 42 43` with `41 FF 00 42 43` (actual hex
+      bytes). Auto should show one right-only byte (`FF`), a gap on the left
+      and independently advancing offsets. Swap sides and check the counts
+      reverse. Compare by position with None, then restore Complete.
+- [ ] Use **Compare as Hex** on two text files, switch back to Text, and
+      verify the next pair opens in Auto. Check multi-block navigation and
+      Pop Out / Dock Back with a long binary pair. Verify the visual limit
+      offers Quick Compare, and Light never offers a visual override.
+- [ ] Compare a CSV and TSV export with a header, reordered IDs, a renamed
+      column, a changed cell and records unique to each side. Check automatic
+      delimiters, **Header row**, original row numbers, differences and gaps.
+      Include doubled quotes, a quoted comma and a multiline value.
+- [ ] Toggle two key headings, then Match by content. Try an explicit
+      separator and **Compare as Table** on text files. Check Reload, Swap,
+      Pop Out, Dock Back and reset on the next pair. Check the visual limits
+      offer Quick Compare without displaying a partial result.
+- [ ] In Standard compare two pictures with one changed pixel and another
+      pair of different sizes. Verify dimensions, changed and one-sided
+      pixel counts, difference colors, Swap, Reload and window handoff.
+      Try a transparency-only change, animated GIFs with matching first
+      frames, scaled previews and an unsupported or oversized pair.
+- [ ] Select one `.patch` or `.diff` and choose **View Patch**. Check file
+      counts, added/removed lines, Previous/Next file, Pop Out and Dock Back.
+      Reload and close. Verify the patch, referenced paths and original
+      selection stayed untouched. Confirm Light hides both new actions.
+- [ ] In the test build verify recommended is still Standard, then choose
+      **Full**. Compare a long pair, change Strict and navigate to a later
+      difference. **Return to Files**, open another pair, inspect it as
+      Hex in a child tab, then close the child. Check the original tab's
+      position and options. Repeat with Pop Out, adding a pair from Tycho,
+      closing a single detached tab and docking the rest.
+- [ ] In **Home**, save and lock a session, save a workspace and apply a
+      preset to a different pair. Verify protected replace/delete, Cancel,
+      recently closed, and additive restore with and without room for all
+      tabs. Restart with one input missing: nothing opens automatically,
+      the saved group still opens and only the affected tab reports an error.
+- [ ] Switch profiles and levels with parked and detached tabs. Verify
+      no old results or recent items remain, the named library is available
+      only in its original profile, and exports contain no comparison library.
+- [ ] In docked Full try **Report** on text, table, hex, picture and patch
+      results. Modify an input externally and check that reports still match
+      the displayed result until Reload. Check **Summary**, **Details**,
+      HTML containing literal markup, plain text, oversized details and
+      **Print…** to PDF. Only the report should print, not Tycho's panes.
+- [ ] In **Home → Inspect Snapshot…** open a v1 `.ccsnap`. Save a copy,
+      reopen it and compare names, counts, sizes, timestamps and optional
+      CRCs. Check wrong version, oversized input and invalid relative paths.
+      Cancel at both save steps and try an existing output name. No source
+      or existing destination should change.
+
 ## Alpha UX R22: Pane Action Bar
 
 These checks cover the [Pane Action Bar](PLANS/PANE-ACTION-BAR.md),

@@ -98,6 +98,7 @@ import {
 import { TabGroupsSettings } from "./TabGroupsSettings";
 import { MainToolbarSettings } from "./MainToolbarSettings";
 import { PaneActionBarSettings } from "./PaneActionBarSettings";
+import { ComparisonSettings } from "./ComparisonSettings";
 import { ContextualHelpButton } from "./ContextualHelpButton";
 
 /**
@@ -126,6 +127,7 @@ const categories: ReadonlyArray<{
 }> = [
   { id: "general", label: "General", group: "Workspace", icon: "gear" },
   { id: "keyboard", label: "Keyboard", group: "Workspace", icon: "key" },
+  { id: "comparison", label: "Comparison", group: "Workspace", icon: "layout" },
   {
     id: "appearance",
     label: "Appearance",
@@ -210,6 +212,7 @@ const SETTINGS_HELP_TOPICS: Record<SettingsCategory, string> = {
   explorer: "customizing-the-layout",
   mainToolbar: "commands-and-menus",
   paneActionBar: "tabs-and-split-panes",
+  comparison: "comparecraft",
   statusBar: "customizing-the-layout",
   fileListColumns: "view-modes",
   fileLister: "view-modes",
@@ -2706,6 +2709,10 @@ export function SettingsDialog(): JSX.Element | null {
 
               <Show when={activeCategory() === "paneActionBar"}>
                 <PaneActionBarSettings />
+              </Show>
+
+              <Show when={activeCategory() === "comparison"}>
+                <ComparisonSettings />
               </Show>
 
               <Show when={activeCategory() === "keyboard"}>

@@ -160,6 +160,160 @@ only argument, under ADR-027's Detached Launch Amendment, through the shared
 - `compare_files` reports whether two files are identical, and if not,
   whether size or content differs.
 
+### CompareCraft visual comparison
+
+Under [ADR-032](DECISIONS.md#adr-032-host-comparecraft-inside-tycho),
+`src-tauri/src/file_compare.rs` exposes `compare_visual_files` with a
+`request` containing `comparisonId`, `leftPath`, `rightPath`, `mode`
+(`auto`, `text`, `hex`, `table`, `picture`), `align` (`complete`, `fast`, `none`),
+`rules` (`standard` or `strict`) and `table` options. It validates absolute regular files,
+checks identity, size and modification time, and runs the linked engine
+on a blocking worker. No arbitrary rules, write operations or engine
+method names cross IPC. `byteIdentical` compares the original buffers;
+`diff.identical` concerns decoded lines only. Each side also reports
+encoding, BOM, line endings, final newline and lossy conversion.
+Highlights are UTF-16 ranges. See `src/types/tauri.types.ts`.
+
+Auto checks both detected raster signatures before CompareCraft's
+`fileio::kind_of` and text/binary classification. Unless both inputs are
+supported rasters, a binary side picks hex for both. The `hex` response
+carries `hex::align_data`'s run map and
+counts plus base64 for both original buffers. The shared viewer decodes
+the verified snapshot once per side and renders a window of aligned rows;
+no byte-range file command or path reopen is delegated to the webview.
+
+Two nonbinary CSV/TSV/TAB inputs select Table. Explicit Table also accepts
+other text filenames. `table` carries a delimiter enum, header flag and
+sorted, unique, zero-based key columns. Empty keys select content alignment.
+The native preflight uses CompareCraft's CSV parser on each bounded buffer
+before `table::compare_table_data` so quoted fields count as single cells.
+It preserves both headers and delimiters even though the engine's combined
+result reports only one of each. Each side allows 2,000 records including
+headers, 64 columns, 32,768 cells and 8,192 decoded UTF-8 bytes per cell.
+The shared viewer renders aligned rows and sends key choices, never edits.
+
+`file_compare/pictures.rs` restricts decoding to PNG, JPEG, GIF, WebP,
+BMP and ICO. Tycho checks file size (8 MiB each), decoder dimensions
+(4,096 per axis), decoder allocation budget (64 MiB each) and the shared
+top-left canvas (8,388,608 pixels). CompareCraft compares the original
+first frames as RGBA8 with zero tolerance and shading disabled. Tycho
+counts alpha-only changes separately because the engine's statistics
+compare RGB while its rendered map compares RGBA. Only after comparison
+are the two sides and difference map fitted to a common preview scale
+and a combined 720 KiB PNG budget before base64 encoding.
+
+`view_patch_file` accepts one local `.diff` or `.patch` and a comparison
+ID. It uses the same worker, regular-file checks, bounded text decoding
+and identity validation. File headers in the result are display strings,
+never paths for another read or write. No patch application is exposed.
+
+All views share one active request and 1 MiB of serialized output.
+Non-picture views allow 128 KiB per input. Text and patches allow 2,000 lines per side,
+8,192 decoded UTF-8 bytes per line and 32,768 highlight spans total.
+Over-budget results are rejected, never truncated.
+`cancel_visual_comparison` targets a `comparisonId`:
+reads check cancellation between chunks; a running diff keeps the slot
+until it ends and its cancelled result is discarded.
+
+In the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine),
+`fileComparisonStore.ts` captures the ordered pair or single patch and ignores retired
+requests. `WorkspaceShell.tsx` lazy-loads `CompareCraftHost.tsx` on demand.
+The shared Solid viewer receives decoded lines, table cells, PNG previews or byte buffers, metadata
+and alignment, without a Tauri handle, VS Code bridge or application store. Only
+Tycho reloads the files or invokes the separate streaming Quick Compare.
+Ordinary builds keep the original byte check and omit the viewer chunk.
+
+#### Full workbench
+
+Standard remains recommended in the opt-in build. Explicit Full uses
+the same `fileComparisonStore` with up to 12 independent comparison tabs.
+Each has an ID, optional parent, ordered inputs, options, bounded result
+and viewport. One view mounts at a time. Returning to Files parks the tab;
+changing level or profile drops the entire set and its in-memory recent
+list. There is no startup restore or background file monitoring.
+
+`ComparisonHome.tsx` manages a profile-local library (64 named items).
+`comparisonLibrary.ts` projects only local input paths and validated
+comparison options on save and profile load. Presets omit paths.
+The library follows profile renames but is excluded from duplication and
+export. It contains no results, credentials or grants. Open adds a group
+only if all tabs fit; each restored tab goes through the regular Rust
+read checks on first activation. Locks protect named entries from
+replacement and deletion, not the original files.
+
+#### Reports and snapshots
+
+In the Full preview `ComparisonExport.tsx` passes an existing docked
+result to `@comparecraft/embedded`'s plain-text formatter. No report
+operation rereads its sources. Summary and Details are capped at 512 KiB
+of UTF-8; overflow disables output rather than cutting off rows. The
+preview uses a text node. `print_comparison_report` opens Wry's native
+print dialog with print styles isolating that node from the file manager.
+
+`file_compare/exports.rs` admits local `.ccsnap` files through the same
+bounded regular-file and identity checks as the viewer. Only CompareCraft's
+`folders` feature is enabled for snapshot metadata. The inspector validates
+the v1 document, at most 10,000 entries and 1 MiB before and after
+normalization. Paths are inert labels. Keeping the normalized document
+as text across IPC preserves 64-bit sizes, timestamps and CRCs.
+
+`export_comparison` accepts a format and preview text, never a destination.
+Rust revalidates snapshots or wraps escaped report text in static HTML
+with a restrictive content policy. A native chooser selects a new local
+`.txt`, `.html` or `.ccsnap` file. After separate destination confirmation
+Tycho stages the file in that folder and publishes it without replacement.
+Only the main window may invoke these commands. No recursive enumeration,
+patch application, shell print commands or source writes are exposed.
+
+#### Detached comparison
+
+The opt-in build includes a second entry, `compare.html` / `src/compare.tsx`.
+Rust creates a single hidden `compare` window on demand. It mounts only the
+read-only Solid panel, not `WorkspaceShell`, a second profile store or file
+watchers. Its Tauri capability grants no plugins. The custom-command filter
+in `src-tauri/src/compare_window.rs` admits only `comparison_window_snapshot`
+and `comparison_window_action` from that label. Only `main` can present or
+control the window. The detached renderer never chooses a file to read.
+
+The main window owns every tab. Only the active result and a list of
+tab labels cross the bridge. The child selects by index within the
+current generation, not by path. Before adding a tab from Files, the
+owner requests the detached viewport and waits for its acknowledgement.
+Home and persistent changes remain in the main window. A fresh
+ID binds a private channel to each handoff or replacement. Rust stages up
+to 1,280 KiB in memory for the result, labels, colors and viewport. The
+destination acknowledges mounting before the source releases interaction.
+Docking transfers the current difference and scroll offsets back without
+rereading either file. A failed handoff falls back to the source. Profile
+switches, Light mode and explicit close invalidate the generation. No path,
+file contents or comparison session is stored as a placement preference.
+
+The `compare` window uses the main monitor-fitting rules but a separate
+`compare-window-state.json` and separate tracked bounds. A native close
+request docks it. Closing the last comparison and main-window shutdown destroy it without
+another close request. The current viewer is read-only; editable session
+transfer and dirty-work review are required before enabling edits.
+
+#### Comparison controls and inputs
+
+Settings v25 stores the integration preference separately from its
+effective level, and owns layout, ordered comparison pins, labels, default
+action and memory scope. Only an opted-in persistent mode name is part of
+the profile snapshot. Session modes follow profile renames in memory;
+marks and pending requests are cleared on a profile switch. The action
+catalog and pure resolver in `utils/comparisonActions.ts` are shared by
+Settings, the toolbar and `state/comparisonCommands.ts`. Smart uses
+explicit selections, while the original divider command retains the
+Commander cursor fallback.
+
+Rust's `find_comparison_counterpart` looks up a unique regular file in
+the other directory using the folder comparison's name rules and scan
+limit, not filtered rows. `prepare_comparison_folders` preflights local
+directories before opening new tabs. `state/tabCommands.ts` waits for
+both ordinary pane loaders and checks tab identity and paths before
+publishing marks or rolling back a failed load. None of these operations
+grant a write capability.
+
 ### Local Diagnostics Boundary
 
 `src-tauri/src/diagnostics.rs` owns production diagnostics. The official Tauri

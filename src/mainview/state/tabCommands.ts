@@ -1,5 +1,7 @@
+import { batch, createEffect, createRoot } from "solid-js";
 import { directoryTabsStore } from "./directoryTabsStore";
 import { explorerStore, fileListNavigation } from "./explorerStore";
+import { fileListStore } from "./fileListStore";
 import { paneStore } from "./paneStore";
 
 // Tab actions for the focused pane (Alpha UX R15). Tab shortcuts follow focus,
@@ -80,4 +82,64 @@ export function openFavoriteInFocusedPane(path: string): void {
   const tab = directoryTabsStore.openTab(path, { explorerSourceId: "favorites" });
   directoryTabsStore.activateTab(tab.id);
   fileListNavigation.navigate(path);
+}
+
+/** A pending picker must not redirect a different pair of tabs. */
+export function comparisonTabContext() {
+  const active = (side: "primary" | "secondary") => {
+    const { state } = paneStore.getTabsForPane(side);
+    return state.tabs.find(tab => tab.id === state.activeTabId);
+  };
+  const primary = active("primary");
+  const secondary = active("secondary");
+  const left = primary?.path;
+  const right = secondary?.path;
+  const split = paneStore.state.orientation !== "single";
+  return () => primary === active("primary") && secondary === active("secondary")
+    && primary?.path === left && secondary?.path === right && split === (paneStore.state.orientation !== "single");
+}
+
+/** Both directories have passed native preflight. Wait for the ordinary pane loaders. */
+export async function openComparisonTabs(left: string, right: string) {
+  const secondary = paneStore.getSecondaryTabs();
+  const wasSingle = paneStore.state.orientation === "single";
+  const priorLeft = directoryTabsStore.state.activeTabId;
+  const priorRight = secondary.state.activeTabId;
+  const [a, b] = batch(() => {
+    const a = directoryTabsStore.openTab(left);
+    fileListNavigation.navigate(left);
+    const b = secondary.openTab(right);
+    if (wasSingle) paneStore.splitVertical(null);
+    return [a.id, b.id] as const;
+  });
+  const current = comparisonTabContext();
+  const other = paneStore.getSecondaryController().state;
+  const error = await new Promise<string | null>(resolve => {
+    createRoot(dispose => {
+      createEffect(() => {
+        if (current() && (fileListStore.isLoading || other.isLoading)) return;
+        const reason = fileListStore.loadError ?? other.loadError;
+        dispose();
+        resolve(reason);
+      });
+    });
+  });
+  if (!current()) return;
+  if (error) {
+    batch(() => {
+      if (priorLeft && directoryTabsStore.state.tabs.some(tab => tab.id === priorLeft)) {
+        directoryTabsStore.activateTab(priorLeft);
+        directoryTabsStore.closeTab(a);
+        const previous = directoryTabsStore.state.tabs.find(tab => tab.id === priorLeft);
+        if (previous) fileListNavigation.navigate(previous.path);
+      }
+      if (wasSingle && secondary.state.tabs.length === 1) paneStore.closeSplit();
+      else if (priorRight && secondary.state.tabs.some(tab => tab.id === priorRight)) {
+        secondary.activateTab(priorRight);
+        secondary.closeTab(b);
+      }
+    });
+    throw new Error(`Could not open the comparison folders: ${error}`);
+  }
+  return current;
 }

@@ -1,4 +1,7 @@
+import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
+import type { ComparisonFamily } from "../utils/comparisonActions";
+import { normalizeComparisonLibrary, type SavedComparison } from "../utils/comparisonLibrary";
 import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
@@ -127,6 +130,8 @@ const [state, setState] = createStore<WorkspaceSnapshot>(
 const [profilesState, setProfilesState] = createStore<WorkspaceProfilesState>(
   readStoredWorkspaceProfilesState(),
 );
+// Session-only modes follow profile renames but never enter any serialized snapshot.
+const [comparisonModes, setComparisonModes] = createSignal(new Map<string | null, ComparisonFamily>());
 
 const startupProfile = profilesState.activeProfileName
   ? profilesState.profiles[profilesState.activeProfileName]
@@ -458,6 +463,33 @@ export const workspaceStore = {
     return profilesState.activeProfileName;
   },
 
+  comparisonLibrary(): SavedComparison[] {
+    const name = profilesState.activeProfileName;
+    return (name && profilesState.profiles[name]?.comparisonLibrary) || [];
+  },
+
+  saveComparisonLibrary(entries: SavedComparison[]) {
+    const name = profilesState.activeProfileName;
+    if (!name || !profilesState.profiles[name]) throw new Error("Select a workspace profile first.");
+    const comparisonLibrary = normalizeComparisonLibrary(entries);
+    if (comparisonLibrary.length !== entries.length) throw new Error("Only valid local comparisons can be saved.");
+    const profile = { ...profilesState.profiles[name], comparisonLibrary, updatedAt: currentTimestamp() };
+    const next = { ...profilesState, profiles: { ...profilesState.profiles, [name]: profile } };
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(next));
+    setProfilesState("profiles", name, profile);
+  },
+
+  sessionComparisonMode() {
+    return comparisonModes().get(profilesState.activeProfileName);
+  },
+
+  setSessionComparisonMode(mode: ComparisonFamily | null) {
+    const next = new Map(comparisonModes());
+    if (mode) next.set(profilesState.activeProfileName, mode);
+    else next.delete(profilesState.activeProfileName);
+    setComparisonModes(next);
+  },
+
   setActiveProfile(name: string | null) {
     setProfilesState(setActiveProfileName(profilesState, name));
     persistProfiles();
@@ -543,6 +575,8 @@ export const workspaceStore = {
     setProfilesState(nextProfiles);
     persistProfiles();
     deleteProfileFolderVisitHistory(normalizedName);
+    const modes = new Map(comparisonModes());
+    if (modes.delete(normalizedName)) setComparisonModes(modes);
 
     const remaining = getWorkspaceProfileNames(nextProfiles);
     const fallbackProfile = wasActive ? (remaining[0] ?? null) : null;
@@ -564,6 +598,13 @@ export const workspaceStore = {
     const normalizedNewName = normalizeProfileName(newName);
     if (normalizedNewName) {
       moveProfileFolderVisitHistory(oldName, normalizedNewName);
+      const previous = normalizeProfileName(oldName);
+      const mode = comparisonModes().get(previous);
+      if (mode) {
+        const next = new Map(comparisonModes());
+        next.delete(previous);
+        setComparisonModes(next.set(normalizedNewName, mode));
+      }
     }
     return normalizedNewName;
   },

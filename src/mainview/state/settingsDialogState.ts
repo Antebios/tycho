@@ -61,6 +61,7 @@ const [isOpen, setIsOpen] = createSignal(false);
 export type SettingsCategory =
   | "general"
   | "keyboard"
+  | "comparison"
   | "appearance"
   | "terminal"
   | "fileOps"

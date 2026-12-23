@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDefaultPaneActionBarConfig } from "../../src/mainview/utils/mainToolbarConfigHelpers";
+import { defaultComparisonSettings } from "../../src/mainview/utils/comparisonActions";
 import {
   clampThumbnailSize,
   createDefaultSettingsSnapshot,
@@ -156,6 +157,7 @@ describe("createDefaultSettingsSnapshot", () => {
         ],
       },
       paneActionBarConfig: createDefaultPaneActionBarConfig(),
+      comparison: defaultComparisonSettings(),
       workspaceToolbarConfig: {
         enabled: false,
         hidden: [],
@@ -176,6 +178,23 @@ describe("createDefaultSettingsSnapshot", () => {
 });
 
 describe("normalizeSettingsSnapshot", () => {
+  it("migrates comparison preferences without freezing the recommended level or importing arbitrary pins", () => {
+    expect(normalizeSettingsSnapshot({ version: 24 }).comparison.level).toBe("recommended");
+    const comparison = normalizeSettingsSnapshot({
+      comparison: {
+        level: "full", layout: "group", defaultAction: "remember", memory: "session",
+        lastAction: "folders", pins: ["quick", "quick", "file.delete", "files"], path: "/tmp",
+      },
+    }).comparison;
+    expect(comparison).toEqual({
+      level: "full", layout: "group", defaultAction: "remember", memory: "session",
+      lastAction: null, pins: ["quick", "files"], labels: true, placement: "inside", lastPlacement: "inside",
+    });
+    expect(normalizeSettingsSnapshot({
+      comparison: { ...comparison, memory: "profile", lastAction: "quick", pins: [] },
+    }).comparison).toMatchObject({ lastAction: "quick", pins: [] });
+  });
+
   it("falls back to defaults for non-object input", () => {
     expect(normalizeSettingsSnapshot(null)).toEqual(
       createDefaultSettingsSnapshot(),
@@ -685,6 +704,7 @@ describe("normalizeSettingsSnapshot", () => {
       },
       mainToolbarConfig: createDefaultSettingsSnapshot().mainToolbarConfig,
       paneActionBarConfig: createDefaultPaneActionBarConfig(),
+      comparison: defaultComparisonSettings(),
       workspaceToolbarConfig: createDefaultSettingsSnapshot().workspaceToolbarConfig,
       statusBarSegments: {
         selection: false,

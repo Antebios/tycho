@@ -1,4 +1,5 @@
 import { isDateFormat, type DateFormat } from "./dateFormat";
+import { defaultComparisonSettings, normalizeComparisonSettings, type ComparisonSettings } from "./comparisonActions";
 import type { SidebarFit } from "../state/panelStoreHelpers";
 import {
   isFunctionKeyBarMode,
@@ -276,6 +277,7 @@ export interface SettingsSnapshot {
   mainToolbarConfig: MainToolbarConfig;
   /** Pane Action Bar (Alpha UX R22): the same schema, shown between split panes. */
   paneActionBarConfig: MainToolbarConfig;
+  comparison: ComparisonSettings;
   /**
    * Shell-level workspace display toolbar above both File Listers: Control
    * Layout, Control Visibility, New-tab Organization, Density, and Split.
@@ -335,7 +337,7 @@ export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
   git: false,
 };
 
-export const SETTINGS_STATE_VERSION = 24;
+export const SETTINGS_STATE_VERSION = 25;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -648,6 +650,7 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     activityBarConfig: createDefaultActivityBarConfig(),
     mainToolbarConfig: createDefaultMainToolbarConfig(),
     paneActionBarConfig: createDefaultPaneActionBarConfig(),
+    comparison: defaultComparisonSettings(),
     workspaceToolbarConfig: createDefaultWorkspaceToolbarConfig(),
     statusBarSegments: { ...DEFAULT_STATUS_BAR_SEGMENTS },
     fileListColumns: createDefaultFileListColumns(),
@@ -994,6 +997,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     activityBarConfig: normalizeActivityBarConfig(candidate.activityBarConfig),
     mainToolbarConfig: normalizeMainToolbarConfig(candidate.mainToolbarConfig),
     paneActionBarConfig: normalizePaneActionBarConfig(candidate.paneActionBarConfig),
+    comparison: normalizeComparisonSettings(candidate.comparison),
     workspaceToolbarConfig: normalizeWorkspaceToolbarConfig(
       candidate.workspaceToolbarConfig,
     ),

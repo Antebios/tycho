@@ -39,6 +39,7 @@ active plans.
 ## Planning And Reference
 
 - [ROADMAP.md](ROADMAP.md) — MVP2 through MVP5 boundaries and deferrals
+- [CompareCraft integration](PLANS/COMPARECRAFT-INTEGRATION.md) — shared comparison engine, workbench and Tycho controls
 - [MVP1/README.md](MVP1/README.md) — completed foundation milestone
 - [MVP2/README.md](MVP2/README.md) — completed base-file-manager milestone
 - [MVP3/README.md](MVP3/README.md), [MVP4/README.md](MVP4/README.md), and

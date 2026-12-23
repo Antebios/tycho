@@ -1,5 +1,17 @@
 # Tycho Status
 
+- **[CompareCraft integration](PLANS/COMPARECRAFT-INTEGRATION.md)
+  (December 23, 2026) — in progress:** The owner passed Omarchy's initial
+  regression, read-only text viewer, profile controls, window handoff,
+  hex, CSV/TSV, pictures, patches and the Full workbench. The
+  [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine) now adds
+  [reports and snapshot inspection](USER-MANUAL.md#reports-and-snapshots)
+  to docked Full. Standard stays recommended. Typechecks, Linux release,
+  WebKitGTK exports and PDF printing, 121 focused Vitest, 44 Rust,
+  84 opt-in Tycho and 123 CompareCraft browser checks passed. The ordinary
+  build omits the viewer. Report and snapshot owner acceptance, Windows/macOS
+  and UI publication remain open.
+
 - **[Performance and scalability hardening](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md)
   (December 22, 2026) — COMPLETE:** The owner accepted all nine
   improvements on Omarchy and closed the workstream. The installed

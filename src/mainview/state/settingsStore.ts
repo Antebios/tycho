@@ -1,5 +1,6 @@
 import type { DockTabLabels, FolderSizeMode } from "../utils/settingsStoreHelpers";
 import type { DateFormat } from "../utils/dateFormat";
+import { normalizeComparisonSettings, type ComparisonSettings } from "../utils/comparisonActions";
 import type { FunctionKeyBarMode } from "../utils/keybindings/keyboardSettings";
 import type { UserKeyBinding } from "../utils/keybindings/keymap";
 import type { KeymapPresetId } from "../utils/keybindings/presets";
@@ -606,6 +607,11 @@ export const settingsStore = {
 
   resetMainToolbarConfig() {
     setState({ mainToolbarConfig: createDefaultMainToolbarConfig() });
+    persist();
+  },
+
+  setComparison(value: ComparisonSettings) {
+    setState("comparison", reconcile(normalizeComparisonSettings(value)));
     persist();
   },
 

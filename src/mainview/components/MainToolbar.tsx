@@ -12,6 +12,11 @@ import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
 import { focusedSelectedEntries } from "../state/focusedPaneSelection";
 import { folderComparisonStore } from "../state/folderComparisonStore";
+import { fileComparisonStore, fullComparison, visualCompareEnabled } from "../state/fileComparisonStore";
+import { comparisonTitle, markedName, primaryComparison } from "../state/comparisonCommands";
+import {
+  comparisonActions, comparisonActionIds, visibleComparisonActions, type ComparisonAction,
+} from "../utils/comparisonActions";
 import { keybindingService } from "../state/keybindingService";
 import { libraryPanel } from "../state/libraryPanel";
 import { paneCommandHandlers } from "../state/paneCommandHandlers";
@@ -34,6 +39,35 @@ const TOOLBAR_GAP = 4;
 const TOOLBAR_HORIZONTAL_PADDING = 16;
 const OVERFLOW_BUTTON_WIDTH = 26;
 const ROUTE_MIN_WIDTH = 200;
+
+function comparisonMenu(): MainToolbarItem[] {
+  const items: MainToolbarItem[] = visibleComparisonActions(comparisonActionIds, visualCompareEnabled()).map(id => {
+    const item = comparisonActions[id];
+    return {
+      id, kind: "button", enabled: true, icon: item.icon,
+      label: id === "marked" ? comparisonTitle(id) : item.label,
+      action: { kind: "tychoCommand", commandId: item.command },
+    };
+  });
+  if (markedName()) items.push({
+    id: "clearMark", kind: "button", label: "Clear Comparison Mark", icon: "close", enabled: true,
+    action: { kind: "tychoCommand", commandId: "compare.clearMark" },
+  });
+  if (fileComparisonStore.detached()) items.unshift(
+    { id: "dockComparison", kind: "button", label: "Dock Back", icon: "layout", enabled: true,
+      action: { kind: "tychoCommand", commandId: "compare.dock" } },
+    { id: "windowSeparator", kind: "separator" },
+  );
+  if (fileComparisonStore.detached() || fullComparison()) items.unshift({
+    id: "showComparison", kind: "button", label: "Show Workbench", icon: "multiple-windows", enabled: true,
+    action: { kind: "tychoCommand", commandId: "compare.show" },
+  });
+  items.push({ id: "compareSeparator", kind: "separator" }, {
+    id: "customizeCompare", kind: "button", label: "Customize Compare…", icon: "gear", enabled: true,
+    action: { kind: "tychoCommand", commandId: "compare.customize" },
+  });
+  return items;
+}
 
 interface MainToolbarProps {
   compact?: boolean;
@@ -159,20 +193,28 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
   const inlineItems = createMemo(() =>
     configuredItems().slice(0, inlineCount()),
   );
-  const overflowItems = createMemo(() =>
-    configuredItems().slice(inlineCount()),
-  );
+  const comparing = () => folderComparisonStore.result() !== null;
+  const showComparison = () => !props.compact && (width() >= 900 || comparing());
+  const overflowItems = createMemo(() => {
+    const items = configuredItems().slice(inlineCount());
+    if (!props.compact && !showComparison()) {
+      items.push({
+        id: "__compare", kind: "menu", label: "Comparison options", icon: "git-compare",
+        enabled: !customizing() && !folderComparisonStore.running(), children: comparisonMenu(),
+      });
+    }
+    return items;
+  });
   const activeMenuItem = createMemo(() => {
     const id = openMenuId();
     if (!id || id === "__overflow") return null;
     const item = configuredItems().find((candidate) => candidate.id === id);
     return item?.kind === "menu" ? item : null;
   });
-  const activeMenuItems = createMemo(() =>
-    openMenuId() === "__overflow"
-      ? overflowItems()
-      : (activeMenuItem()?.children ?? []),
-  );
+  const activeMenuItems = createMemo(() => {
+    if (openMenuId() === "__compare") return comparisonMenu();
+    return openMenuId() === "__overflow" ? overflowItems() : (activeMenuItem()?.children ?? []);
+  });
   const activeMenuAnchor = () => {
     const id = openMenuId();
     return id ? triggerRefs.get(id) : undefined;
@@ -187,9 +229,43 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     else setNewLibraryPaths(paths);
   };
   const showRoute = () => !props.compact && width() >= 1100 && paneStore.state.orientation !== "single";
-  const comparing = () => folderComparisonStore.result() !== null;
-  const canCompare = () => !folderComparisonStore.running() &&
-    (commandRegistry.get("panes.compareFolders")?.when?.() ?? false);
+  const primary = createMemo(primaryComparison);
+  const groupMode = () => settingsStore.state.comparison.layout === "group" && width() >= 1000;
+  const comparisonPins = createMemo(() => {
+    const pins = visibleComparisonActions(settingsStore.state.comparison.pins, visualCompareEnabled());
+    if (comparing() && !pins.includes("folders")) pins.unshift("folders");
+    const count = Math.max(3, Math.floor((width() - 850) / 40));
+    // Never overflow the Exit action, even if Folders was pinned last.
+    if (comparing() && pins.indexOf("folders") >= count) pins.splice(count - 1, 0, "folders");
+    return pins.slice(0, count);
+  });
+  const pinLabels = () => settingsStore.state.comparison.labels && width() >= 1100 + comparisonPins().length * 75;
+  const comparisonButton = (action: () => ComparisonAction | "exit", pinned: boolean) => {
+    const id = () => comparing() && action() === "folders" ? "exit" : action();
+    const item = () => {
+      const key = id();
+      return key === "exit"
+        ? { command: "panes.exitComparison", label: "Exit comparison", short: "Exit", icon: "close" as const }
+        : comparisonActions[key];
+    };
+    const title = () => {
+      const key = id();
+      return key === "exit" ? item().label : comparisonTitle(key);
+    };
+    return (
+      <button type="button" class="main-toolbar-btn main-toolbar-action"
+        classList={{ "is-comparing": id() === "exit", "is-compare-default": pinned && id() === primary() }}
+        aria-label={item().label} title={title()}
+        disabled={customizing() || (id() !== "exit" && folderComparisonStore.running()) ||
+          !(commandRegistry.get(item().command)?.when?.() ?? false)}
+        onClick={() => commandRegistry.execute(pinned ? item().command : "compare.default")}>
+        <ProductIcon icon={item().icon} />
+        <Show when={!pinned || pinLabels() || id() === "exit"}>
+          {pinned ? item().short : id() === "folders" ? "Compare" : item().label}
+        </Show>
+      </button>
+    );
+  };
   const showLabels = () =>
     !props.compact && displayMode() === "iconAndLabel";
 
@@ -217,6 +293,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
   const updateOverflow = () => {
     const availableWidth = toolbarRef?.clientWidth ?? 0;
     setWidth(availableWidth);
+    if (!showComparison() && openMenuId() === "__compare") closeMenu(false);
     const reserved = (actionsRef?.offsetWidth ?? 0) + TOOLBAR_GAP +
       (showRoute() ? ROUTE_MIN_WIDTH + TOOLBAR_GAP : 0);
     const itemWidthBudget = Math.max(0, availableWidth - reserved);
@@ -229,7 +306,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
       widths.reduce((total, width) => total + width, 0) +
       Math.max(0, widths.length - 1) * TOOLBAR_GAP +
       TOOLBAR_HORIZONTAL_PADDING;
-    if (allWidth <= itemWidthBudget) {
+    if (allWidth <= itemWidthBudget && (props.compact || showComparison())) {
       setInlineCount(widths.length);
       return;
     }
@@ -253,6 +330,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     if (
       openMenuId() &&
       openMenuId() !== "__overflow" &&
+      openMenuId() !== "__compare" &&
       !configuredItems().slice(0, count).some((item) => item.id === openMenuId())
     ) {
       setOpenMenuId(null);
@@ -491,20 +569,19 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
               <Show when={!props.compact}>Collect</Show>
             </button>
           </Show>
-          <Show when={!props.compact && (width() >= 900 || comparing())}>
-            <button
-              type="button"
-              class="main-toolbar-btn main-toolbar-action"
-              classList={{ "is-comparing": comparing() }}
-              aria-label={comparing() ? "Exit comparison" : "Compare Folders"}
-              title={comparing() ? "Exit comparison" : "Compare Folders"}
-              disabled={customizing() || (!comparing() && !canCompare())}
-              onClick={() => commandRegistry.execute(comparing() ? "panes.exitComparison" : "panes.compareFolders")}
-            >
-              <Show when={!comparing()} fallback="Exit comparison">
-                <ProductIcon icon="tycho.dual-pane" />
-                Compare
-              </Show>
+          <Show when={showComparison()}>
+            <Show when={groupMode()} fallback={comparisonButton(primary, false)}>
+              <For each={comparisonPins()}>{id => comparisonButton(() => id, true)}</For>
+            </Show>
+            <button type="button"
+              ref={element => triggerRefs.set("__compare", element)}
+              class="main-toolbar-btn main-toolbar-menu-trigger"
+              title={markedName() ? `Comparison options · Marked: ${markedName()}` : "Comparison options"}
+              aria-label="Comparison options"
+              aria-haspopup="menu" aria-expanded={openMenuId() === "__compare"}
+              disabled={customizing() || folderComparisonStore.running()}
+              onClick={() => setOpenMenuId(current => current === "__compare" ? null : "__compare")}>
+              <ProductIcon icon="chevron-down" />
             </button>
           </Show>
           <Show when={customizing()}>
@@ -540,7 +617,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
           label={
             openMenuId() === "__overflow"
               ? "More toolbar items"
-              : `${activeMenuItem()?.label ?? "Toolbar"} menu`
+              : openMenuId() === "__compare" ? "Comparison options" : `${activeMenuItem()?.label ?? "Toolbar"} menu`
           }
           onClose={closeMenu}
             onInvokeExecutable={(item, event) => {

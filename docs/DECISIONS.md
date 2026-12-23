@@ -2,6 +2,29 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-032: Host CompareCraft inside Tycho
+
+**Status:** DECIDED (December 22, 2026; [integration plan](PLANS/COMPARECRAFT-INTEGRATION.md))
+
+Link the pinned MIT-licensed Rust engine without CompareCraft's desktop
+runtime. Share reusable SolidJS views upstream rather than forking the
+editors, requiring an installed application or executing a VSIX. Tycho
+owns resource access, command dispatch, settings and window lifecycle.
+Use typed, bounded operations, never a generic engine or Tauri dispatcher.
+The initial native contract only reads local text pairs. Preserve the
+existing exact byte check and one-level folder marks.
+
+Integration level is a presentation preference, not a capability grant.
+This work does not enable plugins, source edits, synchronization, remote
+transports or external launches. A future MVP3 Diff Provider can reuse
+the service without duplicating its engine.
+
+**Reports amendment (December 23, 2026).** The owner chose reports from
+the displayed result and inspection/re-export of existing `.ccsnap`
+inventories. Only separately confirmed, new local export files may be
+created. Native dialogs own destinations and printing. Folder capture and
+comparison against inventories wait for deep folder comparison.
+
 ## ADR-031: Adaptive dual-pane workspace and scoped native operations
 
 **Status:** DECIDED (December 22, 2026; [implementation plan](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md))

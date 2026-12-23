@@ -113,6 +113,18 @@ pub fn canonical_directory(path: &Path) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+pub(crate) fn local_absolute(path: &Path) -> bool {
+    let Some(name) = path.to_str() else {
+        return false;
+    };
+    path.is_absolute()
+        && if cfg!(windows) {
+            name.as_bytes().get(1) == Some(&b':')
+        } else {
+            !name.starts_with("//")
+        }
+}
+
 pub fn canonical_existing_path(path: &Path) -> Result<PathBuf, String> {
     fs::canonicalize(path)
         .map(|canonical| strip_verbatim_prefix(&canonical))

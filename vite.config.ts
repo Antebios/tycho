@@ -3,9 +3,20 @@ import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
+
+// Pre-publication builds explicitly select a local, built CompareCraft package.
+const viewer = process.env.TYCHO_COMPARECRAFT_UI;
+const entries = viewer ? ["index.html", "compare.html"] : ["index.html"];
+if (viewer) {
+  const pkg = JSON.parse(readFileSync(resolve(viewer, "package.json"), "utf8"));
+  if (pkg.name !== "@comparecraft/embedded" || pkg.version !== "0.7.0") {
+    throw new Error("TYCHO_COMPARECRAFT_UI must point to @comparecraft/embedded 0.7.0.");
+  }
+}
 
 const packageVersion = (
   JSON.parse(
@@ -30,8 +41,14 @@ function resolveCommit(): string {
 // https://vite.dev/config/
 export default defineConfig(async ({ mode }) => ({
   plugins: [tailwindcss(), solid()],
+  optimizeDeps: { entries, exclude: viewer ? [] : ["@comparecraft/embedded"] },
+  resolve: viewer ? {
+    alias: { "@comparecraft/embedded": resolve(viewer, "index.js") },
+    dedupe: ["solid-js"],
+  } : undefined,
 
   define: {
+    "import.meta.env.TYCHO_COMPARECRAFT_ENABLED": JSON.stringify(Boolean(viewer)),
     __TYCHO_BUILD_INFO__: JSON.stringify({
       version: process.env.GitVersion_SemVer ?? packageVersion,
       commit: resolveCommit(),
@@ -67,6 +84,7 @@ export default defineConfig(async ({ mode }) => ({
     // module imports the same entries eagerly, so Rollup cannot split them.
     chunkSizeWarningLimit: 600,
     rollupOptions: {
+      input: entries,
       onwarn(warning, warn) {
         if (
           warning.message.includes("is dynamically imported by") &&

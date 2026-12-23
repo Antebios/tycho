@@ -197,8 +197,20 @@ fn generate_thumbnail(path: &Path, len: u64) -> ThumbnailResult {
     }
 }
 
+// Cargo unifies codecs with CompareCraft. Check the detected format, not just the suffix.
+pub(crate) fn supported_raster(format: ImageFormat) -> bool {
+    matches!(
+        format,
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif
+            | ImageFormat::WebP | ImageFormat::Bmp | ImageFormat::Ico
+    )
+}
+
 fn decode_and_encode(path: &Path) -> Result<ThumbnailResult, image::ImageError> {
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    if !reader.format().is_some_and(supported_raster) {
+        return Ok(unsupported("No thumbnail for this file type."));
+    }
     let mut limits = Limits::default();
     limits.max_image_width = Some(DECODE_MAX_DIMENSION);
     limits.max_image_height = Some(DECODE_MAX_DIMENSION);
@@ -294,6 +306,15 @@ mod tests {
         fs::write(&large, vec![b' '; (SVG_SOURCE_MAX_BYTES + 1) as usize]).unwrap();
         assert!(matches!(generate(&large), ThumbnailResult::Unsupported { .. }));
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rejects_non_thumbnail_formats_disguised_as_png() {
+        let dir = temp_dir();
+        let path = dir.join("image.png");
+        fs::write(&path, b"P6\n1 1\n255\n\xff\x00\x00").unwrap();
+        assert!(matches!(generate(&path), ThumbnailResult::Unsupported { .. }));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

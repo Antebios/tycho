@@ -1,10 +1,12 @@
 import { installFolderSizeAutomation } from "../state/folderSizeAutomation";
 import {
+  ErrorBoundary,
   JSX,
   Show,
   createEffect,
   createMemo,
   createSignal,
+  lazy,
   on,
   onMount,
   onCleanup,
@@ -25,6 +27,8 @@ import { SettingsDialog } from "./SettingsDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
 import { SelectionReviewDialog } from "./SelectionReviewDialog";
+import { fileComparisonStore, comparisonLevel } from "../state/fileComparisonStore";
+import { resetComparisonContext } from "../state/comparisonCommands";
 import { TransferToDialog } from "./TransferToDialog";
 import { ExecutableApprovalDialog } from "./ExecutableApprovalDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
@@ -61,6 +65,10 @@ import type {
 } from "../state/panelStore";
 import type { PersonalLuaNotificationEvent } from "../../types/tauri.types";
 
+const CompareCraftHost = import.meta.env.TYCHO_COMPARECRAFT_ENABLED
+  ? lazy(() => import("./CompareCraftHost"))
+  : undefined;
+
 const ACTIVITY_BAR_WIDTH = 48;
 
 const moduleTitles: Record<ModuleId, string> = {
@@ -89,6 +97,11 @@ function renderEmptyDock(message: string): JSX.Element {
 }
 
 export function WorkspaceShell(): JSX.Element {
+  createEffect(on(workspaceStore.getActiveProfileName, resetComparisonContext, { defer: true }));
+  createEffect(on(() => comparisonLevel(settingsStore.state.comparison.level), (level, previous) => {
+    if (previous !== level) fileComparisonStore.close(false);
+  }, { defer: true }));
+  onCleanup(resetComparisonContext);
   panelStore.restoreLegacyLibrary(workspaceStore.state.libraryPanel.enabled);
   const [contextMenu, setContextMenu] = createSignal<{
     moduleId: ModuleId;
@@ -663,6 +676,18 @@ export function WorkspaceShell(): JSX.Element {
       <TabGroupDialog />
       <SelectByPatternDialog />
       <SelectionReviewDialog />
+      {CompareCraftHost && (
+        <Show when={fileComparisonStore.visibleView()} keyed>
+          {view => (
+            <ErrorBoundary fallback={() => {
+              queueMicrotask(fileComparisonStore.failedMount);
+              return null;
+            }}>
+              <CompareCraftHost home={view === "home"} />
+            </ErrorBoundary>
+          )}
+        </Show>
+      )}
       <TransferToDialog />
       <ExecutableApprovalDialog />
       <ManageProfilesView />

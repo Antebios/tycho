@@ -136,6 +136,36 @@ test("switching profiles restores each profile's main toolbar configuration", as
   await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(0);
 });
 
+test("comparison controls belong to the active profile and drafts are discarded on close", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  const controls = page.locator(".main-toolbar-actions");
+  const choose = async (name: string) => {
+    await profileSwitcherBtn(page).click();
+    await page.locator(".header-profile-switcher-menu-item", { hasText: "Manage Profiles..." }).click();
+    const dialog = page.locator(".manage-profiles-dialog");
+    if (name === "Compare") {
+      await dialog.locator(".manage-profiles-new-input").fill(name);
+      await dialog.getByRole("button", { name: "New Empty Profile" }).click();
+    }
+    await profileRow(dialog, name).getByRole("button", { name: "Switch", exact: true }).click();
+    await dialog.locator(".settings-dialog-close").click();
+  };
+  await openSettings(page);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Comparison", exact: true }).click();
+  await settings.getByLabel("Compare controls").click();
+  await page.getByRole("option", { name: "Compact group" }).click();
+  await settings.getByRole("button", { name: "Apply", exact: true }).click();
+  await settings.getByRole("button", { name: "Reset controls" }).click();
+  await settings.getByLabel("Close settings").click();
+  const quick = controls.getByRole("button", { name: "Quick Compare" });
+  await expect(quick).toBeVisible();
+  await choose("Compare");
+  await expect(quick).toHaveCount(0);
+  await choose("Default");
+  await expect(quick).toBeVisible();
+});
+
 test("rename and duplicate a profile from the Manage Profiles view", async ({
   page,
 }) => {

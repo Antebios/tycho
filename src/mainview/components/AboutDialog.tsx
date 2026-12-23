@@ -5,6 +5,7 @@ import { trapModalFocus } from "../utils/modalFocusHelpers";
 import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon } from "./ProductIcon";
 import tychoLogo from "../../assets/logo.svg";
+import compareCraftLicense from "../../assets/comparecraft-LICENSE.txt?raw";
 
 const buildFields = [
   ["Version", __TYCHO_BUILD_INFO__.version],
@@ -75,7 +76,7 @@ export function AboutDialog(): JSX.Element {
               </button>
             </div>
           </header>
-          <div class="about-dialog-content">
+          <div class="about-dialog-content overflow-y-auto">
             <div class="about-dialog-brand">
               <img class="about-dialog-logo" src={tychoLogo} alt="" />
               <span>Tycho</span>
@@ -88,6 +89,10 @@ export function AboutDialog(): JSX.Element {
                 </div>
               ))}
             </dl>
+            <details class="mt-3 text-xs">
+              <summary class="cursor-pointer" tabIndex={0}>CompareCraft — MIT License</summary>
+              <pre class="mt-2 whitespace-pre-wrap select-text">{compareCraftLicense}</pre>
+            </details>
           </div>
         </div>
       </div>

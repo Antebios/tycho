@@ -13,12 +13,14 @@ use std::{
 use tauri::{Emitter, Manager};
 
 mod archive;
+mod compare_window;
 pub mod contribution_broker;
 mod developer_tools;
 mod diagnostics;
 mod directory_watcher;
 mod extensions;
 mod external_drag;
+mod file_compare;
 mod folder_compare;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod kde_service;
@@ -2972,10 +2974,12 @@ pub fn run() {
         .manage(lua_plugins::PackagedLuaPluginState::default())
         .manage(toolbar_execution::ToolbarExecutionState::default())
         .manage(folder_compare::FolderCompareState::default())
+        .manage(file_compare::VisualCompareState::default())
         .manage(linux_actions::LinuxActionState::default())
         .manage(thumbnails::ThumbnailState::default())
         .manage(window_geometry::WindowGeometryState::default())
-        .on_window_event(window_geometry::handle_window_event)
+        .manage(compare_window::CompareWindowState::default())
+        .on_window_event(compare_window::handle_window_event)
         .setup(|app| {
             diagnostics::install_panic_hook();
             if let Some(main_window) = app.get_webview_window(window_geometry::MAIN_WINDOW_LABEL) {
@@ -2985,7 +2989,11 @@ pub fn run() {
             schedule_startup_splash_failsafe(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(compare_window::restrict(tauri::generate_handler![
+            compare_window::present_comparison_window,
+            compare_window::control_comparison_window,
+            compare_window::comparison_window_snapshot,
+            compare_window::comparison_window_action,
             greet,
             read_dir_tree,
             list_directory,
@@ -3078,11 +3086,19 @@ pub fn run() {
             folder_compare::compare_directories,
             folder_compare::cancel_directory_comparison,
             folder_compare::compare_files,
+            folder_compare::find_comparison_counterpart,
+            folder_compare::prepare_comparison_folders,
+            file_compare::compare_visual_files,
+            file_compare::view_patch_file,
+            file_compare::exports::inspect_comparison_snapshot,
+            file_compare::exports::print_comparison_report,
+            file_compare::exports::export_comparison,
+            file_compare::cancel_visual_comparison,
             finish_startup_splash,
             diagnostics::report_frontend_diagnostic,
             diagnostics::get_diagnostics_info,
             diagnostics::open_logs_folder
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

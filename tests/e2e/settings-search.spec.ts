@@ -60,6 +60,7 @@ test("every indexed setting is rendered in its category", async ({ page }) => {
   const categoryLabels: Record<string, string> = {
     general: "General",
     keyboard: "Keyboard",
+    comparison: "Comparison",
     appearance: "Appearance",
     activityBar: "Activity Bar",
     explorer: "Explorer",

@@ -80,6 +80,13 @@ Profiles preserve workspace settings.
       .toContain("### Main toolbar");
   });
 
+  it("finds placement and close behavior in the dedicated CompareCraft topic", () => {
+    const [result] = searchHelpTopics(USER_MANUAL_TOPICS, "CompareCraft Dock Back");
+    expect(result.topic.id).toBe("comparecraft");
+    expect(result.topic.markdown).toContain("Remember last location");
+    expect(result.topic.markdown).toContain("Close comparison");
+  });
+
   it("renders formatting while removing active content and Markdown links", () => {
     const html = renderHelpMarkdown(`## Safe
 

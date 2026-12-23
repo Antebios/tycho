@@ -8,6 +8,10 @@ The reusable `@tycho/solid-tree` package is a separate MIT-licensed open-source 
 
 Third-party dependencies, generated icon data, fonts, and other bundled assets remain under their own licenses. The Tycho license does not relicense those materials.
 
+Tycho links the [CompareCraft](https://github.com/Antebios/comparecraft)
+comparison engine. Its [MIT notice](../src/assets/comparecraft-LICENSE.txt)
+is bundled in **Help → About**. Keep it synchronized with the pinned revision.
+
 ## Dual licensing & Contributor License Agreement (CLA)
 
 Tycho is open-source under GPL-3.0-only for the community. To ensure long-term sustainability and future potential commercial offerings, all contributors must accept the [Contributor License Agreement (CLA)](../CLA.md) (see [`CONTRIBUTING.md`](../CONTRIBUTING.md)).

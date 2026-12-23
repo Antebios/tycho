@@ -58,6 +58,7 @@ export function createPaneKeyHandler(options: PaneKeyHandlerOptions) {
 
   const actions: PaneKeyActions = {
     cursorEntry,
+    explicitSelection: options.getSelectedEntries,
     restoreNestedSelection: (paths, cursor) =>
       options.tree?.restoreNestedSelection?.(paths, cursor) ?? false,
     selectedEntries: () => {

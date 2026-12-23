@@ -123,6 +123,41 @@ Preferred:
 	without a new decision. Widening the asset-protocol scope for previews is
 	not preferred; thumbnails return as data URLs from Rust.
 
+### CompareCraft engine
+
+Use the Git revision pinned in `src-tauri/Cargo.toml` and `Cargo.lock`
+with default features off. Only `folders` is enabled for the v1 snapshot
+data types; do not enable the desktop, native or report executors. Reports
+use the existing result in the shared UI. Rust uses `tempfile` in the
+selected folder to publish confirmed exports without replacing a file.
+A fresh build needs access to that revision
+or a populated Cargo cache; neither a sibling checkout nor an installed
+CompareCraft application is required. On updates check the native contract,
+upstream alignment fixtures, bundled MIT notice and `cargo tree -e features -i image`
+from `src-tauri/`. CompareCraft also enables TIFF, TGA, PNM and QOI;
+Tycho's thumbnail decoder must still enforce the six formats above
+after sniffing the file, regardless of extension.
+
+Until the UI package is published, the **opt-in viewer** uses a
+local build of `@comparecraft/embedded` 0.7.0 from `feature/vscode-workspaces`.
+Rebuild the package before building Tycho; older builds lack the shared
+report formatter.
+With both repositories' dependencies already installed, run from Tycho:
+
+```bash
+cc_root=/absolute/path/to/comparecraft
+npm --prefix "$cc_root/embedded" run build
+TYCHO_COMPARECRAFT_UI="$cc_root/embedded" bun run tauri build --no-bundle
+```
+
+The variable points at the package directory, not its `dist` subdirectory.
+It is a build-time input only. The same setting works for `bun run dev` or
+`bunx playwright test --project=edge tests/e2e/dual-pane-commands.spec.ts`.
+Only use a trusted local package. Vite checks the expected package/version
+and shares Tycho's Solid runtime. Without the variable the UI dependency is
+not needed and `compare.html` is omitted from the production bundle.
+Do not commit a local dependency path or a packed archive.
+
 ### Executable Extension Runtime Direction (MVP3)
 
 Preferred:

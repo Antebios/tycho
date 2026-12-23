@@ -32,6 +32,10 @@ async function installMockTauri(page: Page) {
     const leafOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
     const invoke = async (cmd: string, args?: any) => {
+      if (cmd === "prepare_comparison_folders") {
+        if (!(args.leftPath in listings && args.rightPath in listings)) throw "Unavailable comparison folder";
+        return [args.leftPath, args.rightPath];
+      }
       if (cmd === "selection_identities") {
         return args.paths.map((path: string) => {
           const item = listings[parentOf(path)]?.find((entry) => entry.name === leafOf(path));
@@ -46,6 +50,10 @@ async function installMockTauri(page: Page) {
       }
       if (cmd === "list_directory") {
         const path = args?.path ?? "/";
+        if (path === "/work/project" && location.search === "?patch" && !listings[path].some(e => e.name === "change.patch")) {
+          listings[path].push({ name: "change.patch", isDirectory: false, size: 302 });
+        }
+        if (path === (window as any).__failedFolder) throw "No longer accessible";
         const entries = (listings[path] ?? []).map((entry) => ({
           ...entry,
           path: `${path === "/" ? "" : path}/${entry.name}`,
@@ -141,10 +149,89 @@ async function installMockTauri(page: Page) {
         });
         return { leftPath, rightPath, entries, truncated: false };
       }
+      if (cmd === "find_comparison_counterpart") {
+        const path = `${args.directory}/${leafOf(args.source)}`;
+        return listings[args.directory]?.some(entry => entry.name === leafOf(path))
+          ? { kind: "match", path } : { kind: "missing" };
+      }
+      if (cmd === "plugin:dialog|open") {
+        return (window as any).__pickedFiles?.shift() ?? null;
+      }
       if (cmd === "compare_files") {
+        (window as any).__quickPaths = [args.leftPath, args.rightPath];
         const size = (path: string) => listings[parentOf(path)]?.find((entry) => entry.name === leafOf(path))?.size;
         const identical = size(args.leftPath) === size(args.rightPath);
         return { identical, difference: identical ? null : "size" };
+      }
+      if (cmd === "view_patch_file") {
+        if (args.path !== "/work/project/change.patch") throw "invalidPatch";
+        const lines = ["--- a/one", "+++ b/one", "@@ -1 +1 @@", "-old", "+new",
+          "--- a/two", "+++ b/two", "@@ -0,0 +1 @@", "+<script>not markup</script>"];
+        return { kind: "patch", result: { lines, encoding: "UTF-8", bom: false, eol: "LF", finalNewline: true, lossy: false } };
+      }
+      if (cmd === "compare_visual_files") {
+        const { leftPath, rightPath, rules, mode, align, table } = args.request;
+        (window as any).__comparedPaths = [leftPath, rightPath];
+        if (leftPath === "/work/project/b.txt") throw "tooLarge";
+        if (mode === "picture") {
+          const src = document.createElement("canvas").toDataURL();
+          const info = { width: 2048, height: 4, hasAlpha: true, format: "PNG" };
+          return { kind: "picture", result: {
+            byteIdentical: false, left: info, right: info, scaled: true, previews: [src, src, src],
+            counts: { important: 1, unimportant: 0, same: 8191, leftOrphan: 0, rightOrphan: 0 },
+          } };
+        }
+        const binary = (window as typeof window & { binaryPair?: boolean }).binaryPair;
+        if (mode === "text" && binary) throw "unsupported";
+        if (mode === "table" || (mode === "auto" && (window as typeof window & { tablePair?: boolean }).tablePair)) {
+          const left = [["1", "50"]];
+          const right = [["1", "55"]];
+          const swap = leftPath.endsWith("readme.md");
+          const delimiter = table.delimiter === "semicolon" ? ";" : ",";
+          const keyed = table.keys.includes(1);
+          return { kind: "table", result: {
+            byteIdentical: false, lossy: false, rightHeader: table.header ? ["ID", "Cost"] : [],
+            rightDelimiter: table.delimiter === "auto" ? "\t" : delimiter,
+            data: {
+              header: table.header ? ["ID", "Price"] : [], columns: 2, delimiter,
+              left: swap ? right : left, right: swap ? left : right,
+              rows: keyed ? [{ l: 0, k: "left" }, { r: 0, k: "right" }] : [{ l: 0, r: 0, k: "changed", cells: [1] }],
+            },
+          } };
+        }
+        if (mode === "hex" || (mode === "auto" && binary)) {
+          const swap = leftPath.endsWith("readme.md");
+          const a = btoa("A\0B");
+          const b = btoa("A\xff\0B");
+          return {
+            kind: "hex",
+            result: {
+              byteIdentical: false, leftBase64: swap ? b : a, rightBase64: swap ? a : b,
+              alignment: {
+                leftSize: swap ? 4 : 3, rightSize: swap ? 3 : 4, align,
+                map: [[0, 1], [swap ? 1 : 2, 1], [0, 2]],
+                counts: swap ? [3, 1, 0, 0] : [3, 0, 1, 0],
+              },
+            },
+          };
+        }
+        const strict = rules === "strict";
+        const side = { encoding: "UTF-8", eol: "LF", bom: false, finalNewline: true, lossy: false };
+        const result = {
+          left: { ...side, lines: ["Hello", "same", "old"] },
+          right: { ...side, lines: ["hello", "same", "new"] },
+          byteIdentical: false,
+          diff: {
+            identical: false, sameLines: 1, important: strict ? 2 : 1, unimportant: strict ? 0 : 1,
+            rows: [
+              { l: 0, r: 0, k: strict ? "changed" : "unimportant", h: 0, ls: [[0, 5]], rs: [[0, 5]] },
+              { l: 1, r: 1, k: "same" },
+              { l: 2, r: 2, k: "changed", h: 1, ls: [[0, 3]], rs: [[0, 3]] },
+            ],
+            hunks: [{ start: 0, end: 1, important: strict }, { start: 2, end: 3, important: true }],
+          },
+        };
+        return { kind: "text", result };
       }
       if (cmd === "cancel_directory_comparison") {
         (window as any).__cancelledComparisons = ((window as any).__cancelledComparisons ?? 0) + 1;
@@ -864,6 +951,178 @@ test.describe("Pane Action Bar (R22)", () => {
     await expect(page.locator(".status-bar")).not.toContainText("Compared");
   });
 
+  test("Smart compares two files in displayed order and a single file by name", async ({ page }) => {
+    const target = () => page.evaluate(() => {
+      const state = window as typeof window & { __comparedPaths?: string[]; __quickPaths?: string[] };
+      return state.__comparedPaths ?? state.__quickPaths;
+    });
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const compare = toolbar.getByRole("button", { name: /^(Compare Files|Quick Compare)$/ });
+    await row(page, "primary", "b.txt").click();
+    await row(page, "primary", "a.txt").click({ modifiers: ["Control"] });
+    await compare.click();
+    await expect.poll(target).toEqual(["/work/project/a.txt", "/work/project/b.txt"]);
+    if (process.env.TYCHO_COMPARECRAFT_UI) {
+      const dialog = page.getByRole("dialog", { name: "Compare Files" });
+      await dialog.getByRole("button", { name: "Swap Sides" }).click();
+      await expect.poll(target).toEqual(["/work/project/b.txt", "/work/project/a.txt"]);
+      await dialog.getByRole("button", { name: "Close comparison" }).click();
+    }
+    await row(page, "primary", "a.txt").click();
+    await page.getByTitle("Split vertically").click();
+    await expect(row(page, "secondary", "a.txt")).toBeVisible();
+    await expect(compare).toHaveAttribute("title", /other pane/);
+    await compare.click();
+    await expect.poll(target).toEqual(["/work/project/a.txt", "/work/project/a.txt"]);
+  });
+
+  test("a missing counterpart offers a picker, not a folder comparison", async ({ page }) => {
+    await splitWithSecondaryAtOther(page);
+    await row(page, "secondary", "readme.md").click();
+    await page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: /^(Compare Files|Quick Compare)$/ }).click();
+    const choose = page.getByRole("button", { name: "Choose Other File…" });
+    await expect(choose).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Compare Folders" })).toHaveCount(0);
+    await page.evaluate(() => { Object.assign(window, { __pickedFiles: ["/work/project/a.txt"] }); });
+    await choose.click();
+    await expect.poll(() => page.evaluate(() => {
+      const state = window as typeof window & { __comparedPaths?: string[]; __quickPaths?: string[] };
+      return state.__comparedPaths ?? state.__quickPaths;
+    })).toEqual(["/work/project/a.txt", "/work/other/readme.md"]);
+  });
+
+  test("comparison settings stage pin order, honor Light, and remember only successful modes", async ({ page }) => {
+    await splitWithSecondaryAtOther(page);
+    await page.setViewportSize({ width: 1536, height: 864 });
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const menu = async (name: string) => {
+      await toolbar.getByRole("button", { name: "Comparison options" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    const select = async (label: string, value: string) => {
+      await dialog.getByRole("button", { name: label, exact: true }).click();
+      await page.getByRole("option", { name: value, exact: true }).click();
+    };
+    await menu("Customize Compare…");
+    await select("Compare controls", "Compact group");
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Compare controls" })).toHaveText(/Split button/);
+    await select("Compare controls", "Compact group");
+    await select("CompareCraft integration", "Light — exact byte check");
+    await select("Default comparison", "Remember last comparison");
+    await select("Remember for", "Across restarts");
+    await dialog.getByRole("button", { name: "Move Compare Folders up" }).click();
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.keyboard.press("Escape");
+    const buttons = toolbar.getByRole("button", { name: /^(Quick Compare|Compare Folders)$/ });
+    await expect(buttons).toHaveText(["Folders", "Quick"]);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    await toolbar.getByRole("button", { name: "Quick Compare" }).click();
+    await expect(page.getByLabel("Notifications")).toContainText("differ in size");
+    await expect(page.getByRole("dialog", { name: "Compare Files" })).toHaveCount(0);
+    await page.reload();
+    await page.setViewportSize({ width: 960, height: 768 });
+    await expect(toolbar.getByRole("button", { name: "Quick Compare" })).toBeDisabled();
+    await menu("Customize Compare…");
+    await select("Remember for", "This session");
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(toolbar.getByRole("button", { name: "Compare Folders" })).toBeVisible();
+    await page.setViewportSize({ width: 1536, height: 864 });
+    await expect(buttons).toHaveText(["Folders", "Quick"]);
+  });
+
+  test("comparison marks survive navigation but refuse a replacement file", async ({ page }) => {
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const choose = async (name: string) => {
+      await toolbar.getByRole("button", { name: "Comparison options" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    await row(page, "primary", "a.txt").click();
+    await choose("Mark for Comparison");
+    await expect(page.getByLabel("Notifications")).toContainText("Marked a.txt");
+    await splitWithSecondaryAtOther(page);
+    await row(page, "secondary", "readme.md").click();
+    await page.evaluate(() => {
+      Object.assign(window, { __identities: { "/work/project/a.txt": "replacement" } });
+    });
+
+    await choose("Compare With a.txt");
+    await expect(page.getByLabel("Notifications")).toContainText("marked file was replaced");
+    await choose("Clear Comparison Mark");
+    await page.evaluate(() => {
+      Object.assign(window, { __pickedFiles: ["/work/project/a.txt", "/work/other/readme.md"] });
+    });
+    await choose("Choose Two Files…");
+    await expect.poll(() => page.evaluate(() => {
+      const state = window as typeof window & { __comparedPaths?: string[]; __quickPaths?: string[] };
+      return state.__comparedPaths ?? state.__quickPaths;
+    })).toEqual(["/work/project/a.txt", "/work/other/readme.md"]);
+  });
+
+  test("fixed Files never falls back to open folders, and a successful marked pair retires its mark", async ({ page }) => {
+    await splitWithSecondaryAtOther(page);
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const options = toolbar.getByRole("button", { name: "Comparison options" });
+    await options.click();
+    await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByLabel("Default comparison").click();
+    await page.getByRole("option", { name: "Files", exact: true }).click();
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(toolbar.getByRole("button", { name: /^(Compare Files|Quick Compare)$/ })).toBeDisabled();
+    await row(page, "primary", "a.txt").click();
+    await options.click();
+    await page.getByRole("menuitem", { name: "Mark for Comparison" }).click();
+    await expect(page.getByLabel("Notifications")).toContainText("Marked a.txt");
+    await row(page, "secondary", "readme.md").click();
+    await options.click();
+    await page.getByRole("menuitem", { name: "Compare With a.txt" }).click();
+    if (process.env.TYCHO_COMPARECRAFT_UI) {
+      await page.getByRole("button", { name: "Close comparison" }).click();
+    } else {
+      await expect(page.getByLabel("Notifications")).toContainText("differ in size");
+    }
+    await options.click();
+    await expect(page.getByRole("menuitem", { name: "Clear Comparison Mark" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Compare With Marked File" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("picked comparison folders open fresh tabs and Exit leaves the originals available", async ({ page }) => {
+    await page.evaluate(() => {
+      Object.assign(window, { __pickedFiles: ["/work/other", "/work/project/src"] });
+    });
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await toolbar.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Choose Two Folders…" }).click();
+    await expect(currentFolder(page, "primary")).toHaveText("other");
+    await expect(currentFolder(page, "secondary")).toHaveText("src");
+    await expect(row(page, "primary", "readme.md")).toHaveAttribute("data-compare", "leftOnly");
+    await toolbar.getByRole("button", { name: "Exit comparison" }).click();
+    await expect(pane(page, "primary").locator(".file-list-tab")).toHaveCount(2);
+    await expect(pane(page, "secondary").locator(".file-list-tab")).toHaveCount(1);
+    await pane(page, "primary").getByRole("tab", { name: /^project/ }).click();
+    await expect(currentFolder(page, "primary")).toHaveText("project");
+  });
+
+  test("a failed comparison folder load restores both original tabs without marks", async ({ page }) => {
+    await page.getByTitle("Split vertically").click();
+    await row(page, "primary", "src").click();
+    await row(page, "secondary", "src").click();
+    await page.evaluate(() => { Object.assign(window, { __failedFolder: "/work/project/src" }); });
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Compare Selected Subfolders" }).click();
+    await expect(page.getByLabel("Notifications")).toContainText("No longer accessible");
+    for (const side of ["primary", "secondary"] as const) {
+      await expect(currentFolder(page, side)).toHaveText("project");
+      await expect(pane(page, side).locator(".file-list-tab")).toHaveCount(1);
+    }
+    await expect(page.locator("[data-compare]")).toHaveCount(0);
+  });
+
   test("Compare Files needs one file per pane and reports the result", async ({ page }) => {
     await splitWithSecondaryAtOther(page);
     const compareFiles = bar(page).getByRole("button", { name: /^Compare Files/ });
@@ -871,6 +1130,447 @@ test.describe("Pane Action Bar (R22)", () => {
     await row(page, "primary", "a.txt").click();
     await row(page, "secondary", "readme.md").click();
     await compareFiles.click();
+    if (process.env.TYCHO_COMPARECRAFT_UI) {
+      const dialog = page.getByRole("dialog", { name: "Compare Files" });
+      await expect(dialog.getByText("Hello", { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("status")).toContainText("1 unimportant");
+      await dialog.getByRole("button", { name: "Next difference" }).click();
+      await expect(dialog.getByRole("status")).toContainText("Difference 2 of 2");
+      await dialog.getByRole("checkbox", { name: "Strict" }).check();
+      await expect(dialog.getByRole("status")).toContainText("2 important");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(compareFiles).toBeFocused();
+      const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+      await toolbar.getByRole("button", { name: "Comparison options" }).click();
+      await page.getByRole("menuitem", { name: "Quick Compare" }).click();
+    }
     await expect(page.getByLabel("Notifications")).toContainText("The files differ in size.");
+  });
+
+  async function enableFull(page: Page) {
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toContainText("Active: Standard");
+    await settings.getByRole("button", { name: "CompareCraft integration" }).click();
+    await page.getByRole("option", { name: /Full — tabbed workbench/ }).click();
+    await settings.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.keyboard.press("Escape");
+  }
+
+  test("Full keeps independent comparisons, restores only named recipes and adds workspaces atomically", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const show = async () => {
+      await button("Comparison options").click();
+      await page.getByRole("menuitem", { name: "Show Workbench" }).click();
+    };
+    const save = async (kind: string, name: string) => {
+      await page.getByLabel("Save as name").fill(name);
+      await button(`Save ${kind}`).click();
+    };
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await button("Compare Files").click();
+    await page.getByLabel("Strict", { exact: true }).check();
+    await button("Home").click();
+    await save("Session", "Audit");
+    await button("Lock Audit").click();
+    await save("Session", "audit");
+    const alert = page.getByRole("dialog", { name: "CompareCraft Home" }).getByRole("alert");
+    await expect(alert).toContainText("locked");
+    await save("Preset", "Exact");
+    await button("Return to Files").click();
+    await expect(row(page, "primary", "a.txt")).toHaveClass(/selected/);
+    await button("Comparison options").click();
+    await page.getByRole("menuitem", { name: "Compare as Hex" }).click();
+    await expect(page.getByRole("tab", { name: /Hex/ })).toBeVisible();
+    await button("Home").click();
+    await save("Workspace", "Review");
+    await button("Apply Exact").click();
+    await expect(page.getByLabel("Strict", { exact: true })).toBeChecked();
+    await button("Open as Hex in new tab").click();
+    await button("Close comparison").click();
+    await expect(page.getByLabel("Strict", { exact: true })).toBeChecked();
+    await page.keyboard.press("Escape");
+    await show();
+    await expect(page.getByLabel("Strict", { exact: true })).toBeChecked();
+    await page.reload();
+    await expect(row(page, "primary", "a.txt")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Compare Files" })).toHaveCount(0);
+    await show();
+    await expect(button("Unlock Audit")).toBeVisible();
+    await button("Open Audit").click();
+    await expect(page.getByLabel("Strict", { exact: true })).toBeChecked();
+    for (let i = 0; i < 5; i++) {
+      await button("Home").click();
+      await button("Open Review").click();
+    }
+    await expect(page.getByRole("tablist", { name: "Comparison tabs" }).getByRole("tab")).toHaveCount(11);
+    await button("Home").click();
+    await button("Open Review").click();
+    await expect(alert).toContainText("12");
+    await expect(page.getByRole("tablist", { name: "Comparison tabs" }).getByRole("tab")).toHaveCount(11);
+    await page.getByRole("tablist", { name: "Comparison tabs" }).getByRole("tab").last().click();
+    await expect(page.getByRole("tablist", { name: "Comparison tabs" }).getByRole("tab").last()).toBeInViewport();
+    await button("Return to Files").click();
+    await button("Comparison options").click();
+    await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
+    await button("CompareCraft integration").click();
+    await page.getByRole("option", { name: "Use recommended" }).click();
+    await button("Apply").click();
+    await page.keyboard.press("Escape");
+    await enableFull(page);
+    await show();
+    await expect(page.getByRole("tablist", { name: "Comparison tabs" }).getByRole("tab")).toHaveCount(0);
+    await expect(button("Open Review")).toBeVisible();
+  });
+
+  test("Full reports use the selected snapshot without reading again and only print the preview", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Compare Files").click();
+    await page.getByLabel("Strict", { exact: true }).check();
+    await page.evaluate(() => {
+      const bridge = (window as typeof window & { __TAURI_INTERNALS__: {
+        invoke: (command: string, args: unknown) => Promise<unknown>;
+      }}).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      bridge.invoke = async (command, args) => {
+        if (command === "compare_visual_files") throw "unavailable";
+        if (command === "print_comparison_report") {
+          document.body.dataset.printed = "true";
+          return;
+        }
+        if (command === "export_comparison") {
+          Object.assign(window, { lastExport: args });
+          return false;
+        }
+        return invoke(command, args);
+      };
+    });
+    await button("Report").click();
+    const preview = page.getByRole("dialog", { name: "Comparison report" });
+    await expect(preview.locator("pre")).toContainText("strict");
+    await expect(preview.locator("pre")).not.toContainText("Hello");
+    await preview.getByRole("button", { name: "Details" }).click();
+    await expect(preview.locator("pre")).toContainText("Hello");
+    await button("Save HTML…").click();
+    await expect(preview.getByRole("status")).toHaveText("Export cancelled.");
+    expect(await page.evaluate(() => (window as typeof window & { lastExport: unknown }).lastExport))
+      .toEqual({ format: "html", body: await preview.locator("pre").textContent() });
+    await button("Print…").click();
+    await expect(page.locator("body")).toHaveAttribute("data-printed", "true");
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("#root")).toBeHidden();
+    await expect(preview.locator("pre")).toBeVisible();
+    await expect(button("Save HTML…")).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(button("Report")).toBeFocused();
+    await expect(page.getByLabel("Strict", { exact: true })).toBeChecked();
+  });
+
+  test("Full Home inspects an inert inventory and re-exports the exact snapshot document", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page);
+    const data = '{"format":"comparecraft-snapshot","version":1,"root":"mem:/test","created":0,"entries":[{"rel":"<img src=x>","dir":false,"size":9007199254740993,"modified":null,"crc":null}]}';
+    await page.evaluate(document => {
+      Object.assign(window, { __pickedFiles: ["/work/test.ccsnap", "/work/bad.ccsnap"] });
+      const bridge = (window as typeof window & { __TAURI_INTERNALS__: {
+        invoke: (command: string, args: { path?: string; body?: string; format?: string }) => Promise<unknown>;
+      }}).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      bridge.invoke = async (command, args) => {
+        if (command === "inspect_comparison_snapshot") {
+          if (args.path !== "/work/test.ccsnap") throw "Invalid snapshot";
+          return { files: 1, folders: 0, document };
+        }
+        if (command === "export_comparison") return args.body === document && args.format === "snapshot";
+        return invoke(command, args);
+      };
+    }, data);
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Show Workbench" }).click();
+    const inspect = page.getByRole("button", { name: "Inspect Snapshot…" });
+    await inspect.click();
+    const dialog = page.getByRole("dialog", { name: "Folder snapshot" });
+    await expect(dialog).toContainText("<img src=x>");
+    await expect(dialog).toContainText("9007199254740993");
+    await expect(dialog.locator("img")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Save Snapshot As…" }).click();
+    await expect(dialog.getByRole("status")).toHaveText("Export saved.");
+    await page.keyboard.press("Escape");
+    await inspect.click();
+    await expect(page.getByRole("dialog", { name: "CompareCraft Home" }).getByRole("alert")).toContainText("Invalid snapshot");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("Full preserves patch navigation when switching tabs and revalidates closed inputs", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await page.goto("/?patch");
+    await enableFull(page);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await row(page, "primary", "change.patch").click();
+    await button("Comparison options").click();
+    await page.getByRole("menuitem", { name: "View Patch" }).click();
+    await button("Next file").click();
+    await button("Return to Files").click();
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await button("Compare Files").click();
+    await page.getByRole("tab", { name: /change.patch/ }).click();
+    const patch = page.getByRole("dialog", { name: "View Patch" });
+    await expect(patch.getByRole("status")).toContainText("File 2 of 2");
+    await button("Close comparison").click();
+    await button("Home").click();
+    await page.evaluate(() => {
+      const bridge = (window as typeof window & { __TAURI_INTERNALS__: {
+        invoke: (command: string, args: unknown) => Promise<unknown>;
+      }}).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      bridge.invoke = async (command, args) => {
+        if (command === "view_patch_file") throw "unavailable";
+        return invoke(command, args);
+      };
+    });
+    await button("Reopen change.patch").click();
+    await expect(patch.getByRole("alert")).toContainText("missing");
+    await expect(patch).not.toContainText("not markup");
+    await button("Close comparison").click();
+    await expect(page.getByLabel("Strict", { exact: true })).toBeVisible();
+  });
+
+  test("View Patch reads one focused file without offering pair actions or executing markup", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await page.goto("/?patch");
+    await row(page, "primary", "change.patch").click();
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "View Patch" }).click();
+    const viewer = page.getByRole("dialog", { name: "View Patch" });
+    await expect(viewer.getByRole("status")).toContainText("File 1 of 2");
+    await viewer.getByRole("button", { name: "Next file" }).click();
+    await expect(viewer.getByRole("status")).toContainText("File 2 of 2");
+    await expect(viewer.getByText("+<script>not markup</script>")).toBeVisible();
+    await expect(viewer.getByRole("button", { name: /Swap Sides|Quick Compare/ })).toHaveCount(0);
+    await viewer.getByRole("button", { name: "Reload" }).click();
+    await expect(viewer.getByRole("status")).toContainText("File 1 of 2");
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+    await expect(row(page, "primary", "change.patch")).toHaveClass(/selected/);
+  });
+
+  test("Compare as Picture displays byte and pixel results without text controls", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await splitWithSecondaryAtOther(page);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Compare as Picture" }).click();
+    const viewer = page.getByRole("dialog", { name: "Compare Files" });
+    await expect(viewer.getByRole("img")).toHaveCount(3);
+    await expect(viewer.getByRole("img", { name: "Difference" })).toBeVisible();
+    await expect(viewer.getByRole("status")).toContainText("1 changed");
+    await expect(viewer.getByRole("status")).toContainText("Scaled previews");
+    await expect(viewer).toContainText("File bytes differ");
+    await expect(viewer.getByRole("checkbox", { name: "Strict" })).toHaveCount(0);
+    await viewer.getByRole("button", { name: "Text", exact: true }).click();
+    await expect(viewer.getByRole("checkbox", { name: "Strict" })).toBeVisible();
+  });
+
+  test("CompareCraft table mode changes keys, headers and delimiters and resets for a new pair", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await splitWithSecondaryAtOther(page);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await toolbar.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Compare as Table" }).click();
+    const dialog = page.getByRole("dialog", { name: "Compare Files" });
+    const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+    await expect(button("Table")).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.locator(".tchanged")).toHaveText(["50", "55"]);
+    await dialog.getByRole("checkbox", { name: "Header row" }).check();
+    await expect(dialog.getByRole("status")).toContainText("Headers differ");
+    await button("Key column 2: Cost").click();
+    await expect(dialog.getByRole("status")).toContainText("1 left only");
+    await button("Match by content").click();
+    await expect(dialog.locator(".tchanged")).toHaveText(["50", "55"]);
+    await button("Semicolon").click();
+    await button("Swap Sides").click();
+    await button("Reload").click();
+    await expect(dialog.locator(".tchanged")).toHaveText(["55", "50"]);
+    await expect(button("Semicolon")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("Key column 1: ID").first()).toHaveAttribute("aria-pressed", "false");
+    await button("Close comparison").click();
+    await page.evaluate(() => { Object.assign(window, { tablePair: true }); });
+    await toolbar.getByRole("button", { name: "Compare Files", exact: true }).click();
+    await expect(dialog.getByRole("checkbox", { name: "Header row" })).not.toBeChecked();
+    await expect(button("Key column 1: Col 1").first()).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.locator(".cc-text-meta").last()).toContainText("Tab");
+    await button("Key column 2: Col 2").last().press("Enter");
+    await expect(dialog.getByRole("status")).toContainText("1 left only");
+    await expect(button("Key column 2: Col 2").last()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("CompareCraft detects a binary pair and retains hex options across swap and reload", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await splitWithSecondaryAtOther(page);
+    await page.evaluate(() => { Object.assign(window, { binaryPair: true }); });
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    await bar(page).getByRole("button", { name: /^Compare Files/ }).click();
+    const viewer = page.getByRole("dialog", { name: "Compare Files" });
+    const button = (name: string) => viewer.getByRole("button", { name, exact: true });
+    await expect(button("Auto")).toHaveAttribute("aria-pressed", "true");
+    await expect(viewer.getByRole("status")).toContainText("1 right only");
+    await expect(viewer.locator(".hbytes .horph")).toHaveText("FF");
+    await expect(viewer.getByRole("checkbox", { name: "Strict" })).toHaveCount(0);
+    await button("Text").click();
+    await expect(viewer.getByRole("alert")).toContainText("cannot be displayed as text");
+    await button("Hex").click();
+    await button("Fast").click();
+    await button("Swap Sides").click();
+    await expect(viewer.getByRole("status")).toContainText("1 left only");
+    await button("Reload").click();
+    await expect(button("Fast")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("Hex")).toHaveAttribute("aria-pressed", "true");
+    await expect(viewer.getByRole("region", { name: "/work/other/readme.md" }).locator(".hbytes .horph")).toHaveText("FF");
+  });
+
+  test("Compare as Hex overrides a text pair without changing future automatic comparisons", async ({ page }) => {
+    await splitWithSecondaryAtOther(page);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await toolbar.getByRole("button", { name: "Comparison options" }).click();
+    const hex = page.getByRole("menuitem", { name: "Compare as Hex" });
+    if (!process.env.TYCHO_COMPARECRAFT_UI) {
+      await expect(hex).toHaveCount(0);
+      await expect(page.getByRole("menuitem", { name: "Compare as Table" })).toHaveCount(0);
+      await expect(page.getByRole("menuitem", { name: /Compare as Picture|View Patch/ })).toHaveCount(0);
+      return;
+    }
+    await hex.click();
+    const viewer = page.getByRole("dialog", { name: "Compare Files" });
+    await expect(viewer.getByRole("group", { name: "Hex alignment" })).toBeVisible();
+    await viewer.getByRole("button", { name: "Text", exact: true }).click();
+    await expect(viewer.getByRole("checkbox", { name: "Strict" })).toBeVisible();
+    await viewer.getByRole("button", { name: "Close comparison" }).click();
+    await toolbar.getByRole("button", { name: "Compare Files", exact: true }).click();
+    await expect(viewer.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+    await expect(viewer.getByText("Hello", { exact: true })).toBeVisible();
+  });
+
+  test("CompareCraft keeps the docked result when window creation fails and opens dedicated help", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await splitWithSecondaryAtOther(page);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    await bar(page).getByRole("button", { name: /^Compare Files/ }).click();
+    const viewer = page.getByRole("dialog", { name: "Compare Files" });
+    await viewer.getByRole("button", { name: "Next difference" }).click();
+    await viewer.getByRole("button", { name: "Pop Out" }).click();
+    await expect(page.getByLabel("Notifications")).toContainText("available inside Tycho");
+    await expect(viewer.getByRole("status")).toContainText("Difference 2 of 2");
+    const help = viewer.getByRole("button", { name: "Open comparison help" });
+    await help.click();
+    const manual = page.getByRole("dialog", { name: "User Manual" });
+    await expect(manual.getByRole("heading", { name: "CompareCraft", exact: true })).toBeVisible();
+    await expect(manual.getByRole("heading", { name: "Pop Out and Dock Back" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(help).toBeFocused();
+  });
+
+  test("CompareCraft acknowledges moves, remembers location and ignores a retired renderer", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await splitWithSecondaryAtOther(page);
+    await page.evaluate(() => {
+      type Owner = { onmessage: (value: { kind: string; position?: unknown }) => void };
+      const bridge = (window as typeof window & {
+        __TAURI_INTERNALS__: {
+          invoke: (command: string, args: { owner: Owner; control: string }) => Promise<unknown>;
+          transformCallback: () => number;
+        };
+      }).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      const owners: Owner[] = [];
+      bridge.transformCallback = () => 123;
+      bridge.invoke = async (command, args) => {
+        if (command === "present_comparison_window") {
+          owners.push(args.owner);
+          return;
+        }
+        if (command === "control_comparison_window") {
+          if (args.control === "dock") {
+            owners[owners.length - 1]?.onmessage({ kind: "dock", position: { difference: 1, top: 0, left: 0, right: 0 } });
+          }
+          return;
+        }
+        return invoke(command, args);
+      };
+      Object.assign(window, { owners });
+    });
+    const send = (index: number, kind: string) => page.evaluate(({ index, kind }) => {
+      const state = window as typeof window & { owners: Array<{ onmessage: (action: { kind: string }) => void }> };
+      state.owners[index].onmessage({ kind });
+    }, { index, kind });
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    const options = toolbar.getByRole("button", { name: "Comparison options" });
+    await options.click();
+    await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Open comparisons in" }).click();
+    await page.getByRole("option", { name: "Remember last location" }).click();
+    await settings.getByRole("button", { name: "Apply", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await row(page, "primary", "a.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    const compare = toolbar.getByRole("button", { name: "Compare Files" });
+    await compare.click();
+    const viewer = page.getByRole("dialog", { name: "Compare Files" });
+    await viewer.getByRole("button", { name: "Pop Out" }).click();
+    await expect(viewer).toBeVisible();
+    await send(0, "ready");
+    await expect(viewer).toBeHidden();
+    await send(0, "close");
+    await compare.click();
+    await expect.poll(() => page.evaluate(() => (window as typeof window & { owners: unknown[] }).owners.length)).toBe(2);
+    await send(1, "ready");
+    await send(0, "close");
+    await options.click();
+    await page.getByRole("menuitem", { name: "Dock Back" }).click();
+    await expect(viewer.getByRole("status")).toContainText("Difference 2 of 2");
+    await page.keyboard.press("Escape");
+    await compare.click();
+    await expect(viewer).toBeVisible();
+  });
+
+  test("CompareCraft offers an explicit byte check without losing folder marks", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await splitWithSecondaryAtOther(page);
+    await row(page, "primary", "b.txt").click();
+    await row(page, "secondary", "readme.md").click();
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await expect(toolbar.getByRole("button", { name: "Compare Files" })).toBeEnabled();
+    await toolbar.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Compare Folders" }).click();
+    await expect(page.getByRole("dialog", { name: "Compare Folders" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await bar(page).getByRole("button", { name: /^Compare Files/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Compare Files" });
+    await expect(dialog.getByRole("alert")).toContainText("too large");
+    await dialog.getByRole("button", { name: "Quick Compare" }).click();
+    await expect(dialog).toContainText("The files differ in size.");
+    await page.keyboard.press("Escape");
+    await expect(toolbar.getByRole("button", { name: "Exit comparison" })).toBeVisible();
   });
 });

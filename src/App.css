@@ -557,6 +557,10 @@ html[data-density="spacious"] {
   color: var(--primary);
 }
 
+.main-toolbar-action.is-compare-default {
+  box-shadow: inset 0 -2px var(--primary);
+}
+
 .main-toolbar-count {
   padding: 2px 7px;
   border-radius: 4px;
@@ -3339,6 +3343,26 @@ html[data-density="spacious"] {
   background: transparent;
 }
 
+.settings-dialog-overlay.comparison-preview { z-index: 10011; }
+@media print {
+  html:has(.comparison-preview), body:has(.comparison-preview) {
+    height: auto;
+    color: black;
+    background: white;
+  }
+  body:has(.comparison-preview) > :not(:has(.comparison-preview)),
+  .comparison-preview .settings-dialog > :not(pre) {
+    display: none !important;
+  }
+  body .comparison-preview, .comparison-preview .settings-dialog, .comparison-preview pre {
+    all: revert;
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 10pt monospace;
+  }
+}
+
 /* Settings dialog (MVP2 Phase 0 shell) */
 .settings-dialog-overlay {
   position: fixed;
@@ -5158,6 +5182,17 @@ html[data-density="spacious"] {
 
 .settings-dialog-installed-theme + .settings-dialog-installed-theme {
   border-top: 1px solid var(--theme-border-subtle);
+}
+
+.comparison-choices {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.comparison-choices button[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 0 -2px var(--primary);
 }
 
 .settings-dialog-secondary-button {

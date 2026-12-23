@@ -1,7 +1,7 @@
-//! Main-window geometry (Alpha UX R1): first-run sizing from the monitor work
+//! Window geometry (Alpha UX R1): first-run sizing from the monitor work
 //! area, and restoring the last size, position, and maximized state.
 //!
-//! Geometry is stored in physical pixels in `window-state.json` under the app
+//! Geometry is stored in physical pixels in separate files under the app
 //! config directory. Tiling compositors (e.g. Hyprland) may ignore requested
 //! positions; that is harmless.
 
@@ -11,7 +11,6 @@ use std::sync::Mutex;
 use tauri::{Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, Window, WindowEvent};
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
-const STATE_FILE: &str = "window-state.json";
 const STATE_VERSION: u32 = 1;
 const FIRST_RUN_FRACTION: f64 = 0.8;
 /// Minimum on-screen overlap (per axis) before a stored position is trusted.
@@ -41,7 +40,18 @@ struct Tracked {
 
 #[derive(Default)]
 pub struct WindowGeometryState {
-    tracked: Mutex<Tracked>,
+    main: Mutex<Tracked>,
+    compare: Mutex<Tracked>,
+}
+
+impl WindowGeometryState {
+    fn tracked(&self, label: &str) -> &Mutex<Tracked> {
+        if label == crate::compare_window::LABEL { &self.compare } else { &self.main }
+    }
+}
+
+fn state_file(label: &str) -> &'static str {
+    if label == crate::compare_window::LABEL { "compare-window-state.json" } else { "window-state.json" }
 }
 
 /// About 80% of the work area, centered in it.
@@ -109,20 +119,21 @@ fn work_area_rect(monitor: &Monitor) -> Rect {
     }
 }
 
-fn read_stored(config_dir: &Path) -> Option<StoredGeometry> {
-    let contents = std::fs::read_to_string(config_dir.join(STATE_FILE)).ok()?;
+fn read_stored(config_dir: &Path, label: &str) -> Option<StoredGeometry> {
+    let contents = std::fs::read_to_string(config_dir.join(state_file(label))).ok()?;
     parse_stored_geometry(&contents)
 }
 
-fn write_stored(config_dir: &Path, stored: &StoredGeometry) -> std::io::Result<()> {
+fn write_stored(config_dir: &Path, label: &str, stored: &StoredGeometry) -> std::io::Result<()> {
     std::fs::create_dir_all(config_dir)?;
     let json = serde_json::to_string_pretty(stored).map_err(std::io::Error::other)?;
-    let temp = config_dir.join(format!("{STATE_FILE}.tmp"));
+    let file = state_file(label);
+    let temp = config_dir.join(format!("{file}.tmp"));
     std::fs::write(&temp, json)?;
-    std::fs::rename(temp, config_dir.join(STATE_FILE))
+    std::fs::rename(temp, config_dir.join(file))
 }
 
-/// Sizes and positions the still-hidden main window before it is first shown.
+/// Sizes and positions the still-hidden window before it is first shown.
 pub fn restore<R: Runtime>(window: &Window<R>) {
     let Some(state) = window.try_state::<WindowGeometryState>() else {
         return;
@@ -137,7 +148,7 @@ pub fn restore<R: Runtime>(window: &Window<R>) {
         .path()
         .app_config_dir()
         .ok()
-        .and_then(|dir| read_stored(&dir));
+        .and_then(|dir| read_stored(&dir, window.label()));
 
     let restored = stored.and_then(|stored| {
         resolve_restored_bounds(stored.bounds, &work_areas).map(|bounds| (bounds, stored.maximized))
@@ -159,7 +170,7 @@ pub fn restore<R: Runtime>(window: &Window<R>) {
 
     let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
     let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
-    if let Ok(mut tracked) = state.tracked.lock() {
+    if let Ok(mut tracked) = state.tracked(window.label()).lock() {
         tracked.last_normal = Some(bounds);
         tracked.pending_maximize = maximized;
     };
@@ -171,7 +182,7 @@ pub fn apply_pending_maximize<R: Runtime>(window: &Window<R>) {
         return;
     };
     let pending = state
-        .tracked
+        .tracked(window.label())
         .lock()
         .map(|mut tracked| std::mem::take(&mut tracked.pending_maximize))
         .unwrap_or(false);
@@ -193,7 +204,7 @@ fn record_normal_bounds<R: Runtime>(window: &Window<R>, state: &WindowGeometrySt
     if size.width == 0 || size.height == 0 {
         return;
     }
-    if let Ok(mut tracked) = state.tracked.lock() {
+    if let Ok(mut tracked) = state.tracked(window.label()).lock() {
         tracked.last_normal = Some(Rect {
             x: position.x,
             y: position.y,
@@ -203,8 +214,11 @@ fn record_normal_bounds<R: Runtime>(window: &Window<R>, state: &WindowGeometrySt
     }
 }
 
-fn save<R: Runtime>(window: &Window<R>, state: &WindowGeometryState) {
-    let Some(bounds) = state.tracked.lock().ok().and_then(|tracked| tracked.last_normal) else {
+pub fn save<R: Runtime>(window: &Window<R>) {
+    let Some(state) = window.try_state::<WindowGeometryState>() else {
+        return;
+    };
+    let Some(bounds) = state.tracked(window.label()).lock().ok().and_then(|tracked| tracked.last_normal) else {
         return;
     };
     let Ok(config_dir) = window.path().app_config_dir() else {
@@ -215,13 +229,13 @@ fn save<R: Runtime>(window: &Window<R>, state: &WindowGeometryState) {
         bounds,
         maximized: window.is_maximized().unwrap_or(false),
     };
-    if let Err(error) = write_stored(&config_dir, &stored) {
-        log::warn!("Could not save the main window geometry: {error}");
+    if let Err(error) = write_stored(&config_dir, window.label(), &stored) {
+        log::warn!("Could not save window geometry: {error}");
     }
 }
 
 pub fn handle_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
-    if window.label() != MAIN_WINDOW_LABEL {
+    if !matches!(window.label(), MAIN_WINDOW_LABEL | crate::compare_window::LABEL) {
         return;
     }
     let Some(state) = window.try_state::<WindowGeometryState>() else {
@@ -229,7 +243,7 @@ pub fn handle_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) 
     };
     match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => record_normal_bounds(window, &state),
-        WindowEvent::CloseRequested { .. } => save(window, &state),
+        WindowEvent::CloseRequested { .. } => save(window),
         _ => {}
     }
 }
@@ -240,6 +254,18 @@ mod tests {
 
     const LAPTOP: Rect = Rect { x: 0, y: 0, width: 1920, height: 1040 };
     const RIGHT_MONITOR: Rect = Rect { x: 1920, y: 0, width: 2560, height: 1400 };
+
+    #[test]
+    fn detached_geometry_never_overwrites_main_bounds() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let main = StoredGeometry { version: STATE_VERSION, bounds: LAPTOP, maximized: true };
+        let compare = StoredGeometry { version: STATE_VERSION, bounds: RIGHT_MONITOR, maximized: false };
+        write_stored(&root, MAIN_WINDOW_LABEL, &main).unwrap();
+        write_stored(&root, crate::compare_window::LABEL, &compare).unwrap();
+        assert_eq!(read_stored(&root, MAIN_WINDOW_LABEL), Some(main));
+        assert_eq!(read_stored(&root, crate::compare_window::LABEL), Some(compare));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn first_run_uses_eighty_percent_centered_in_the_work_area() {

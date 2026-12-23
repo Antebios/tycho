@@ -229,6 +229,9 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 1. **Git Lens** – Repository status, branch info, unstaged/staged counts, blame, log
 2. **Search** – Content search, regex, file-type filters, ripgrep integration
 3. **Diff Provider** – Visual file comparison, side-by-side diffs
+   - [CompareCraft integration](PLANS/COMPARECRAFT-INTEGRATION.md) supplies
+     the app-owned engine foundation. The provider and visual workbench
+     remain separate from the initial read-only text IPC.
 4. **Formatter** – Prettier, Black, etc. via command system
 5. **Preview Provider** – Generalizes MVP2's hardcoded image/text/markdown preview pane into a plugin-registrable interface (adds PDF, code-diff-aware, and other custom viewers)
 6. **Archive Browser** – Browse `.zip`/`.7z`/`.tar(.gz)` archives as virtual folders; extract and add-to-archive commands

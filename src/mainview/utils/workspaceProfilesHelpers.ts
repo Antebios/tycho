@@ -1,3 +1,4 @@
+import { normalizeComparisonLibrary, type SavedComparison } from "./comparisonLibrary";
 import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
@@ -56,6 +57,7 @@ export const DEFAULT_PROFILE_ICON: ProductIconId = PROFILE_ICONS[0];
 export const DEFAULT_WORKSPACE_PROFILE_NAME = "Default";
 
 export interface WorkspaceProfile {
+  comparisonLibrary?: SavedComparison[];
   name: string;
   snapshot: WorkspaceSnapshot;
   updatedAt: string;
@@ -190,6 +192,7 @@ export function normalizeWorkspaceProfilesState(
 
     profiles[name] = {
       name,
+      comparisonLibrary: normalizeComparisonLibrary(candidateProfile.comparisonLibrary),
       snapshot,
       updatedAt: normalizeUpdatedAt(candidateProfile.updatedAt),
       accentColor: normalizeAccentColor(candidateProfile.accentColor),
@@ -234,6 +237,7 @@ export function upsertWorkspaceProfile(
       ...state.profiles,
       [normalizedName]: {
         name: normalizedName,
+        comparisonLibrary: existing?.comparisonLibrary ?? [],
         snapshot: normalizeWorkspaceForSettings(snapshot, normalizedSettings),
         updatedAt: normalizeUpdatedAt(updatedAt),
         accentColor: normalizeAccentColor(

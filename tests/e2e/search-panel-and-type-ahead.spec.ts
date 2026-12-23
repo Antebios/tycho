@@ -74,8 +74,25 @@ async function installMockTauri(page: Page) {
         if (path === "/cherry/vault") return { path, entries: [vaultFile] };
         return { path, entries: [] };
       }
+      if (cmd === "cancel_workspace_search") {
+        const pending = (window as any).__pendingSearch;
+        if (!pending || pending.id !== args.requestId) return false;
+        pending.finish();
+        return true;
+      }
       if (cmd === "search_workspace") {
         const req = args?.request ?? {};
+        if (req.query === "slow") {
+          return new Promise((resolve) => {
+            (window as any).__pendingSearch = {
+              id: args.requestId,
+              finish: () => {
+                document.documentElement.dataset.cancelledSearch = "true";
+                resolve({ nameMatches: [], contentMatches: [], truncated: false });
+              },
+            };
+          });
+        }
         if (req.mode === "name") {
           const query = String(req.query ?? "").toLowerCase();
           let candidates = rootEntries.filter((e) =>
@@ -138,6 +155,22 @@ async function installMockTauri(page: Page) {
   });
 }
 
+
+test("superseding an active search cancels its native walk and ignores the late response", async ({ page }) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await page.locator('[title="Search"]').click();
+  await page.getByRole("button", { name: "Advanced Search" }).click();
+  const input = page.getByLabel("Filenames to include");
+  await input.fill("slow");
+  await input.press("Enter");
+  await expect(page.getByText("Searching…")).toBeVisible();
+  await input.fill("zebra");
+  await input.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-cancelled-search", "true");
+  await expect(page.locator(".search-panel")).toContainText("zebra");
+  await expect(page.getByText("No matches found.")).toHaveCount(0);
+});
 
 test("quick filter lives in the Search side panel and filters the active file lister", async ({
   page,

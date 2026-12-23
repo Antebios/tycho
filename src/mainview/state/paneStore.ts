@@ -102,7 +102,8 @@ function persistSplitWorkspace() {
 
 function getSecondaryTabs(): DirectoryTabsController {
   if (!secondaryTabs) {
-    secondaryTabs = createDirectoryTabsController([], null, (tabsState) => {
+    secondaryTabs = createDirectoryTabsController([], null, (tabsState, filterTab) => {
+      if (filterTab && workspaceStore.stageFilter("secondary", filterTab.id, filterTab.presentation.filterText)) return;
       const activeTab = tabsState.tabs.find(
         (tab) => tab.id === tabsState.activeTabId,
       );
@@ -360,8 +361,9 @@ export const paneStore = {
       Math.max(MIN_SPLIT_RATIO, ratio),
     );
     setState("splitRatio", clamped);
-    persistSplitWorkspace();
   },
+
+  finishSplitResize: persistSplitWorkspace,
 
   restoreWorkspace(snapshot: WorkspaceSnapshot, restoreSplit: boolean) {
     const split = restoreSplit ? snapshot.split : null;

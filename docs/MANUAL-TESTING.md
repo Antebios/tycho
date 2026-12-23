@@ -41,6 +41,15 @@ reference's example files and review strip are not part of the app.
 
 ### Workspace and workflow checks
 
+- [ ] **Performance hardening:** Repeat in both panes on Windows, Omarchy,
+      another Linux desktop and macOS. Open a 10,000+ entry folder in each
+      view. Check deep scrolling, resize, Home/End, type-ahead, nested Tree
+      expansion, range selection and marquee across offscreen rows. Change
+      thumbnail size and confirm no gaps or skipped files. Check a same-folder
+      split, independent filters, external changes and divider persistence
+      after restart. Replace and clear a long recursive search; obsolete
+      results must not reappear. In Library select distant members, edit
+      references and refresh a missing original.
 - **Omarchy startup (owner, December 22, 2026):** Passed, fast and fully
   painted after the large-list fix. The broader interaction checks follow.
 - [ ] **Large-folder interactions:** With Inspector and Preview open, restore

@@ -1,5 +1,6 @@
-import { For, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount, type Accessor, type JSX } from "solid-js";
 import type { PresentedListerEntry, PresentedListerSection } from "../../../utils/listerPresentationHelpers";
+import { revealTile } from "../../../utils/itemWindow";
 
 const OVERSCAN = 12;
 
@@ -14,12 +15,32 @@ export function ListSectionRows(props: {
   columnCount: number;
   children: (item: PresentedListerEntry, index: Accessor<number>) => JSX.Element;
 }) {
-  const { entries, startIndex } = props.section;
-  const count = entries.length;
-  if (count <= 128) {
-    return <For each={entries}>{(item, i) => props.children(item, () => startIndex + i())}</For>;
-  }
+  return (
+    <TableRows items={props.section.entries} startIndex={props.section.startIndex} columnCount={props.columnCount}>
+      {props.children}
+    </TableRows>
+  );
+}
 
+interface TableRowsProps<T> {
+  items: T[];
+  columnCount: number;
+  startIndex?: number;
+  children: (item: T, index: Accessor<number>) => JSX.Element;
+}
+
+export function TableRows<T>(props: TableRowsProps<T>) {
+  return (
+    <Show when={props.items.length > 128} fallback={
+      <For each={props.items}>{(item, i) => props.children(item, () => (props.startIndex ?? 0) + i())}</For>
+    }>
+      <WindowedTableRows {...props} />
+    </Show>
+  );
+}
+
+function WindowedTableRows<T>(props: TableRowsProps<T>) {
+  const startIndex = props.startIndex ?? 0;
   let before!: HTMLTableRowElement;
   const [range, setRange] = createSignal({ start: 0, end: 0 });
   onMount(() => {
@@ -27,6 +48,7 @@ export function ListSectionRows(props: {
     const viewport = table.parentElement!;
     let height: number;
     const update = () => {
+      const count = props.items.length;
       const offset = viewport.getBoundingClientRect().top - before.getBoundingClientRect().top;
       const start = Math.min(count, Math.max(0, Math.floor(offset / height) - OVERSCAN));
       const end = Math.max(0, Math.min(count, Math.ceil((offset + viewport.clientHeight) / height) + OVERSCAN));
@@ -52,26 +74,27 @@ export function ListSectionRows(props: {
       <tr ref={before} aria-hidden="true" data-list-gap={startIndex} data-gap-count={range().start}>
         <td colspan={props.columnCount} style={{ height: `calc(${range().start} * var(--dpu-row-height))` }} />
       </tr>
-      <For each={entries.slice(range().start, range().end)}>
+      <For each={props.items.slice(range().start, range().end)}>
         {(item, i) => props.children(item, () => startIndex + range().start + i())}
       </For>
-      <tr aria-hidden="true" data-list-gap={startIndex + range().end} data-gap-count={count - range().end}>
-        <td colspan={props.columnCount} style={{ height: `calc(${count - range().end} * var(--dpu-row-height))` }} />
+      <tr aria-hidden="true" data-list-gap={startIndex + range().end} data-gap-count={Math.max(0, props.items.length - range().end)}>
+        <td colspan={props.columnCount} style={{ height: `calc(${Math.max(0, props.items.length - range().end)} * var(--dpu-row-height))` }} />
       </tr>
     </>
   );
 }
 
 /** Home, End, type-ahead and restored selections can target an unmounted row. */
-export function scrollPaneRowIntoView(pane: HTMLElement | undefined, index: number) {
+export function scrollPaneRowIntoView(pane: HTMLElement | undefined, index: number, treePosition?: number) {
   if (!pane) return;
-  const row = pane.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
+  const row = pane.querySelector<HTMLElement>(treePosition === undefined
+    ? `[data-row-index="${index}"]` : `[data-tree-position="${treePosition}"]`);
   if (row) {
     row.scrollIntoView({ block: "nearest" });
     return;
   }
   for (const gap of pane.querySelectorAll<HTMLElement>("[data-list-gap]")) {
-    const relative = index - Number(gap.dataset.listGap);
+    const relative = (treePosition ?? index) - Number(gap.dataset.listGap);
     const count = Number(gap.dataset.gapCount);
     if (relative < 0 || relative >= count) continue;
     const viewport = gap.closest<HTMLElement>(".file-list-table-wrap")!;
@@ -80,4 +103,5 @@ export function scrollPaneRowIntoView(pane: HTMLElement | undefined, index: numb
     viewport.scrollTop += middle - viewport.getBoundingClientRect().top - viewport.clientHeight / 2;
     return;
   }
+  revealTile(pane, index);
 }

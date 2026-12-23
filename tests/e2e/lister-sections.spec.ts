@@ -204,6 +204,125 @@ async function revealPresentationControl(pane: Locator, name: string) {
   return control;
 }
 
+for (const mode of ["Icon", "Grid", "Thumbnail"]) {
+  test(`large ${mode} panes window tiles and reach the last file after resizing`, async ({ page }) => {
+    await page.setViewportSize({ width: 1588, height: 962 });
+    await installMockTauri(page, "/large-list");
+    await installInspectorListerSettings(page, "standard");
+    await page.goto("/");
+    await page.getByTitle("Split vertically").click();
+    for (const side of ["primary", "secondary"]) {
+      const pane = page.locator(`[data-pane="${side}"]`);
+      await pane.getByRole("button", { name: `${mode} view` }).click();
+      const rows = pane.locator("[data-file-entry]");
+      await expect(rows.first()).toBeInViewport();
+      expect(await rows.count()).toBeLessThan(200);
+      if (mode === "Thumbnail") await pane.getByRole("slider", { name: "Thumbnail size" }).fill("184");
+      await page.setViewportSize({ width: side === "primary" ? 1200 : 1588, height: 780 });
+      await rows.first().click();
+      await page.keyboard.press("Shift+End");
+      const last = pane.locator('[data-row-index="6259"]');
+      await expect(last).toBeInViewport();
+      await expect(last).toContainText("lib-6255.so");
+      await expect(pane.locator(".file-list-footer")).toContainText("6260 selected");
+      expect(await rows.count()).toBeLessThan(200);
+      await page.keyboard.press("Home");
+      await expect(pane.locator('[data-row-index="0"]')).toBeInViewport();
+    }
+  });
+}
+
+test("large Grid marquee retains one column of tiles after scrolling past the anchor", async ({ page }) => {
+  await page.setViewportSize({ width: 1588, height: 962 });
+  await installMockTauri(page, "/large-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grid view" }).click();
+  const canvas = page.locator(".grid-canvas").first();
+  const { x, y, columns, pitch } = await canvas.evaluate((el) => {
+    const rect = el.firstElementChild!.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return {
+      x: rect.left - 3, y: rect.top + rect.height / 2,
+      columns: style.gridTemplateColumns.split(" ").length,
+      pitch: rect.height + parseFloat(style.rowGap),
+    };
+  });
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 12);
+  await page.locator(".grid-canvas-wrap").evaluate((el, step) => { el.scrollTop = 10 * step; }, pitch);
+  await expect(canvas.locator('[data-row-index="0"]')).toHaveCount(0);
+  await page.mouse.move(x + 40, y);
+  await page.mouse.up();
+  await expect(page.locator(".file-list-footer")).toContainText("11 selected");
+  await expect(canvas.locator(`[data-row-index="${columns * 10}"]`)).toHaveClass(/selected/);
+  await expect(canvas.locator(`[data-row-index="${columns * 10 + 1}"]`)).not.toHaveClass(/selected/);
+});
+
+test("large Tree keeps navigation and expansion independent in both panes", async ({ page }) => {
+  await page.setViewportSize({ width: 1588, height: 962 });
+  await installMockTauri(page, "/large-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    await pane.getByRole("button", { name: "Tree view" }).click();
+    const rows = pane.locator("tbody [data-file-entry]");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeLessThan(120);
+    await rows.first().click();
+    await page.keyboard.press("ArrowRight");
+    await expect(pane.locator('[data-row-path="/archive/notes"]')).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(pane.locator('[data-row-path="/archive/notes"]')).toHaveClass(/selected/);
+    await page.keyboard.press("End");
+    await expect(pane.locator('[data-row-index="6259"]')).toBeInViewport();
+    await page.keyboard.press("Home");
+    await expect(pane.locator('[data-row-index="0"]')).toBeInViewport();
+    await expect(pane.locator(".content-tree-group-row").first()).toBeVisible();
+  }
+});
+
+test("filter edits and divider drags commit once without filter-driven volume reads", async ({ page }) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  await expect(page.locator('[data-pane="secondary"] tbody [data-file-entry]')).toHaveCount(4);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    const target = window as typeof window & { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } };
+    const invoke = target.__TAURI_INTERNALS__.invoke;
+    const metrics = { saves: 0, volumes: 0 };
+    Object.assign(window, { metrics });
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "tycho:workspace-state") metrics.saves++;
+      set.call(this, key, value);
+    };
+    target.__TAURI_INTERNALS__.invoke = (cmd, args) => {
+      if (cmd === "get_volume_space") metrics.volumes++;
+      return invoke(cmd, args);
+    };
+  });
+  const metrics = () => page.evaluate(() => (window as typeof window & { metrics: { saves: number; volumes: number } }).metrics);
+  const primary = page.locator('[data-pane="primary"]');
+  await primary.getByRole("button", { name: "Filter", exact: true }).click();
+  await primary.getByRole("searchbox", { name: "Filter file list" }).pressSequentially("alpha");
+  await expect(primary.locator("tbody [data-file-entry]")).toHaveCount(1);
+  await expect.poll(metrics).toEqual({ saves: 1, volumes: 0 });
+  const box = (await page.locator(".pane-action-bar").boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + 1, { steps: 12 });
+  expect((await metrics()).saves).toBe(1);
+  await page.mouse.up();
+  await expect.poll(metrics).toEqual({ saves: 2, volumes: 0 });
+  await page.reload();
+  await expect(primary.locator("tbody [data-file-entry]")).toHaveCount(1);
+});
+
 test("large List panes render a bounded window and retain global row indices across sections", async ({ page }) => {
   await page.setViewportSize({ width: 1588, height: 962 });
   await installMockTauri(page, "/large-list");

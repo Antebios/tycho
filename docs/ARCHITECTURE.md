@@ -472,11 +472,28 @@ App.tsx
   List, Icon, Grid and Thumbnail rows use the section's starting index plus
   the local index, not a new filter and sort per row. Collapsing a section
   does not renumber entries; synthetic headers never become operation targets.
-- In List view each section over 128 entries mounts only the rows near
-  the viewport. Table spacers use the active density's row height and carry
-  the omitted index ranges for keyboard jumps and marquee selection.
-  Both panes retain the complete filtered listing for operations, counts
-  and Preview. This is a rendering optimization, not filesystem paging.
+- [Performance hardening](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md):
+  both panes window List sections, flattened Tree rows and tile sections
+  over 128 entries. Table spacers use the active density. Tile windows measure
+  whole rows and track resize, gaps and thumbnail size. Keyboard jumps and
+  marquee selection resolve offscreen entries without mounting them all.
+  Pane Tree (not Explorer) memoizes expansion, path and selection indices;
+  group headers and nested entries are never top-level operation indices.
+  Quick filters reuse the sorted listing. The complete filtered result
+  still drives operations, counts and Preview; this is not filesystem paging.
+- Filter edits update live tab state immediately and coalesce workspace
+  writes for 200 ms. Blur, page hide, profile load and immediate saves
+  flush pending state. Divider changes save at gesture end. Free space
+  follows real listing refreshes and path changes, not filtered counts.
+- Real directories share identical in-flight reads only. Refreshes and
+  watcher events start new reads shared within that batch. Pane generations
+  reject obsolete results; Trash and virtual Libraries resolve separately.
+  Rust computes folder-first lowercase keys once per listing entry.
+- Advanced Search assigns a request ID to each native walk. A new query
+  or clear invalidates old UI responses and calls `cancel_workspace_search`.
+  Rust checks cancellation between directories, entries and content lines;
+  it cannot interrupt a filesystem call already in progress. Name and type
+  filters precede metadata work without pruning recursion on a name miss.
 - Profile settings select the Clean, Balanced, Section Focus, or Inspector
   chrome arrangement without rewriting a tab's presentation state.
 - The arrangements share `ListerChrome` and pane-local callbacks but preserve
@@ -508,7 +525,10 @@ App.tsx
   `libraryPanel.selectedId`. The old `enabled` field can open Library once
   if no Library dock assignment exists and Secondary is closed. It never
   overrides an open tab. `libraryPanel.ts` resolves the ADR-014 overlay
-  against the shared platform catalog even if Explorer is not mounted;
+  against the shared platform catalog even if Explorer is not mounted.
+  Large Library panels window reference rows, retain selection and totals
+  across scrolling, and check new or missing members on edits. Explicit
+  refresh, profile or collection changes recheck all members;
   Search and both panes add references by full path.
   A group stores paths, tab presentation, Explorer source, and active index but
   never runtime tab IDs or navigation history. Group restores allocate fresh
@@ -940,13 +960,15 @@ expose only the granted subset. Plugins can:
 ## Performance Constraints
 
 ### Rendering (UI Layer)
-- **TanStack Virtual:** Only visible DOM nodes are rendered (50K+ items at 60 fps)
-- **Memoization:** FileTree.tsx memoizes child renders to avoid unnecessary re-renders
-- **Large trees:** Test with real 10K+ node directories to validate performance
+- **Pane rendering:** Tycho-owned row and tile windows bound mounted items.
+  The 50K/60 fps roadmap goal requires real hardware measurements; synthetic
+  scale checks do not establish an FPS guarantee.
+- **Large trees:** Measure cursor movement and expansion separately from
+  enumeration. Test with real 10K+ node directories on target platforms.
 
 ### File System Operations (Rust Layer)
 - **Async I/O:** All file operations are async; no blocking calls in main thread
-- **Watch throttling:** chokidar is configured to aggregate file events (100ms debounce) to avoid UI thrashing
+- **Watch throttling:** Rust batches external events with a 250 ms debounce.
 - **Index strategy:** For MVP4+, lazy-load and cache directory listings
 
 ### State Updates (Store Layer)

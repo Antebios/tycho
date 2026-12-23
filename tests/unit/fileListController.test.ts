@@ -51,6 +51,10 @@ describe("file-list controller presentation callbacks", () => {
     expect(readHidden).not.toHaveBeenCalled();
     controller.actions.setFilterText("unmatched");
     expect(controller.filteredAndSortedEntries()).toHaveLength(0);
+    expect(controller.treeEntries()).toHaveLength(0);
+    controller.actions.setFilterText("lib");
+    expect(controller.treeEntries()[0].name).toBe("lib.so");
+    expect(readHidden).not.toHaveBeenCalled();
   });
 
   it("keeps sort and filter state isolated for same-path active tabs", () => {

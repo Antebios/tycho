@@ -5,6 +5,10 @@ use std::{
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 use tauri::{Emitter, Manager};
 
@@ -932,36 +936,17 @@ fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
         return Ok(node);
     }
 
-    let mut children: Vec<PathBuf> = fs::read_dir(path)
+    let children = fs::read_dir(path)
         .map_err(|e| format!("Failed to read directory {}: {e}", path.display()))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .collect();
-
-    // Keep folders first for explorer-style browsing, then sort by name.
-    children.sort_by(|a, b| {
-        let a_is_dir = a.is_dir();
-        let b_is_dir = b.is_dir();
-        if a_is_dir != b_is_dir {
-            return b_is_dir.cmp(&a_is_dir);
-        }
-
-        let a_name = a
-            .file_name()
-            .map(|v| v.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        let b_name = b
-            .file_name()
-            .map(|v| v.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-
-        a_name.cmp(&b_name)
-    });
+        .filter_map(|entry| entry.ok().map(|e| e.path()));
 
     for child_path in children {
         if let Ok(child) = build_tree(&child_path, depth - 1) {
             node.children.push(child);
         }
     }
+    node.children
+        .sort_by_cached_key(|child| (!child.is_directory, child.name.to_lowercase()));
 
     Ok(node)
 }
@@ -1039,14 +1024,7 @@ fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
         })
         .collect();
 
-    // Sort: folders first, then by name
-    entries.sort_by(|a, b| {
-        if a.is_directory != b.is_directory {
-            return b.is_directory.cmp(&a.is_directory);
-        }
-
-        a.name.to_lowercase().cmp(&b.name.to_lowercase())
-    });
+    sort_listing(&mut entries);
 
     Ok(DirectoryListing {
         path: dir_path.display().to_string(),
@@ -1171,18 +1149,17 @@ fn file_entry_for_path(path: &Path) -> Option<FileEntry> {
     })
 }
 
+fn sort_listing(entries: &mut [FileEntry]) {
+    entries.sort_by_cached_key(|entry| (!entry.is_directory, entry.name.to_lowercase()));
+}
+
 fn list_paths_impl(paths: Vec<String>) -> DirectoryListing {
     let mut entries: Vec<FileEntry> = paths
         .iter()
         .filter_map(|path| file_entry_for_path(Path::new(path)))
         .collect();
 
-    entries.sort_by(|a, b| {
-        if a.is_directory != b.is_directory {
-            return b.is_directory.cmp(&a.is_directory);
-        }
-        a.name.to_lowercase().cmp(&b.name.to_lowercase())
-    });
+    sort_listing(&mut entries);
 
     DirectoryListing {
         path: String::new(),
@@ -1754,7 +1731,11 @@ impl SearchFilters {
     }
 }
 
-struct SearchAccumulator {
+#[derive(Default)]
+struct WorkspaceSearchState(Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>);
+
+struct SearchAccumulator<'a> {
+    cancelled: &'a AtomicBool,
     name_matches: Vec<SearchNameMatch>,
     content_matches: Vec<SearchContentMatch>,
     visited: usize,
@@ -1762,7 +1743,7 @@ struct SearchAccumulator {
     truncated: bool,
 }
 
-impl SearchAccumulator {
+impl SearchAccumulator<'_> {
     fn total(&self) -> usize {
         self.name_matches.len() + self.content_matches.len()
     }
@@ -1770,17 +1751,24 @@ impl SearchAccumulator {
     fn is_full(&self) -> bool {
         self.total() >= self.max_results
     }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
 }
 
 /// Scans a single file's lines for regex matches, appending up to
 /// `SEARCH_MAX_MATCHES_PER_FILE` content matches. Skips files that are too
 /// large or that look binary (reusing the same heuristic as file preview).
 fn search_file_contents(path: &Path, regex: &Regex, acc: &mut SearchAccumulator) {
+    if acc.cancelled() {
+        return;
+    }
     let metadata = match fs::metadata(path) {
         Ok(m) => m,
         Err(_) => return,
     };
-    if metadata.len() > SEARCH_CONTENT_MAX_BYTES {
+    if metadata.len() > SEARCH_CONTENT_MAX_BYTES || acc.cancelled() {
         return;
     }
 
@@ -1800,7 +1788,7 @@ fn search_file_contents(path: &Path, regex: &Regex, acc: &mut SearchAccumulator)
 
     let mut matches_in_file = 0;
     for (idx, line) in text.lines().enumerate() {
-        if matches_in_file >= SEARCH_MAX_MATCHES_PER_FILE || acc.is_full() {
+        if acc.cancelled() || matches_in_file >= SEARCH_MAX_MATCHES_PER_FILE || acc.is_full() {
             break;
         }
         if let Some(m) = regex.find(line) {
@@ -1832,12 +1820,18 @@ fn search_directory(
     filters: &SearchFilters,
     acc: &mut SearchAccumulator,
 ) {
+    if acc.cancelled() {
+        return;
+    }
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(_) => return,
     };
 
     for entry in entries.filter_map(|e| e.ok()) {
+        if acc.cancelled() {
+            return;
+        }
         if acc.is_full() || acc.visited >= SEARCH_MAX_VISITED_ENTRIES {
             acc.truncated = true;
             return;
@@ -1848,16 +1842,18 @@ fn search_directory(
         let name = entry.file_name().to_string_lossy().to_string();
         let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
 
-        // Name-mode matches always need metadata for the size/modified
-        // display fields; other modes only pay for the extra stat() when a
-        // metadata filter actually requires it.
-        let metadata = if filters.has_metadata_constraints() || mode == SearchMode::Name {
-            entry.metadata().ok()
-        } else {
-            None
-        };
+        // Reject non-matches before stat, but still descend into unmatched directories.
+        let candidate = filters.matches_entry_type(is_dir)
+            && (mode == SearchMode::Name || !is_dir)
+            && name_regex.map(|re| re.is_match(&name)).unwrap_or(true);
+        let metadata =
+            if candidate && (filters.has_metadata_constraints() || mode == SearchMode::Name) {
+                entry.metadata().ok()
+            } else {
+                None
+            };
 
-        let qualifies = filters.matches_entry_type(is_dir)
+        let qualifies = candidate
             && (!filters.has_metadata_constraints()
                 || metadata
                     .as_ref()
@@ -1867,36 +1863,20 @@ fn search_directory(
         if qualifies {
             match mode {
                 SearchMode::Name => {
-                    if name_regex.map(|re| re.is_match(&name)).unwrap_or(false) {
-                        acc.name_matches.push(SearchNameMatch {
-                            name: name.clone(),
-                            path: path.display().to_string(),
-                            is_directory: is_dir,
-                            size: metadata.as_ref().map(|m| m.len()).unwrap_or(0),
-                            modified: metadata
-                                .as_ref()
-                                .and_then(|m| file_time_secs(m.modified()))
-                                .unwrap_or(0),
-                        });
-                    }
+                    acc.name_matches.push(SearchNameMatch {
+                        name,
+                        path: path.display().to_string(),
+                        is_directory: is_dir,
+                        size: metadata.as_ref().map(|m| m.len()).unwrap_or(0),
+                        modified: metadata
+                            .as_ref()
+                            .and_then(|m| file_time_secs(m.modified()))
+                            .unwrap_or(0),
+                    });
                 }
-                SearchMode::Content => {
-                    if !is_dir && !acc.is_full() {
-                        if let Some(re) = content_regex {
-                            search_file_contents(&path, re, acc);
-                        }
-                    }
-                }
-                SearchMode::Combined => {
-                    // Filename narrows candidates first; only files that
-                    // pass it get their content searched.
-                    if !is_dir && !acc.is_full() {
-                        let name_ok = name_regex.map(|re| re.is_match(&name)).unwrap_or(true);
-                        if name_ok {
-                            if let Some(re) = content_regex {
-                                search_file_contents(&path, re, acc);
-                            }
-                        }
+                SearchMode::Content | SearchMode::Combined => {
+                    if let Some(re) = content_regex {
+                        search_file_contents(&path, re, acc);
                     }
                 }
             }
@@ -1916,7 +1896,15 @@ fn search_directory(
     }
 }
 
+#[cfg(test)]
 fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, String> {
+    search_workspace_cancellable(request, &AtomicBool::new(false))
+}
+
+fn search_workspace_cancellable(
+    request: SearchRequest,
+    cancelled: &AtomicBool,
+) -> Result<SearchResponse, String> {
     let root = PathBuf::from(&request.root_path);
     if !root.is_dir() {
         return Err(format!("Path is not a directory: {}", request.root_path));
@@ -2004,6 +1992,7 @@ fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, Strin
     };
 
     let mut acc = SearchAccumulator {
+        cancelled,
         name_matches: Vec::new(),
         content_matches: Vec::new(),
         visited: 0,
@@ -2021,6 +2010,9 @@ fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, Strin
         &mut acc,
     );
 
+    if acc.cancelled() {
+        return Err("Search cancelled.".to_string());
+    }
     Ok(SearchResponse {
         name_matches: acc.name_matches,
         content_matches: acc.content_matches,
@@ -2032,10 +2024,45 @@ fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, Strin
 // rationale as `read_dir_tree`/`list_directory` — so this is offloaded to
 // `spawn_blocking` to avoid stalling the IPC thread pool.
 #[tauri::command]
-async fn search_workspace(request: SearchRequest) -> Result<SearchResponse, String> {
-    tauri::async_runtime::spawn_blocking(move || search_workspace_impl(request))
-        .await
-        .map_err(|e| format!("Search task failed: {e}"))?
+async fn search_workspace(
+    state: tauri::State<'_, WorkspaceSearchState>,
+    request_id: String,
+    request: SearchRequest,
+) -> Result<SearchResponse, String> {
+    if request_id.is_empty() || request_id.len() > 128 {
+        return Err("Invalid search request ID.".to_string());
+    }
+    let cancelled = Arc::new(AtomicBool::new(false));
+    {
+        let mut active = state.0.lock().map_err(|_| "Search state unavailable.")?;
+        if active.contains_key(&request_id) {
+            return Err("Search ID is already in use.".to_string());
+        }
+        active.insert(request_id.clone(), cancelled.clone());
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        search_workspace_cancellable(request, &cancelled)
+    })
+    .await;
+    state
+        .0
+        .lock()
+        .map_err(|_| "Search state unavailable.")?
+        .remove(&request_id);
+    result.map_err(|e| format!("Search task failed: {e}"))?
+}
+
+#[tauri::command]
+fn cancel_workspace_search(
+    state: tauri::State<'_, WorkspaceSearchState>,
+    request_id: String,
+) -> Result<bool, String> {
+    let active = state.0.lock().map_err(|_| "Search state unavailable.")?;
+    if let Some(cancelled) = active.get(&request_id) {
+        cancelled.store(true, Ordering::Relaxed);
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 #[tauri::command]
@@ -2937,6 +2964,7 @@ pub fn run() {
         .manage(TerminalState::default())
         .manage(PlatformThemeWatcherState::default())
         .manage(DirectoryWatcherState::default())
+        .manage(WorkspaceSearchState::default())
         .manage(shell_host::ShellHostState::default())
         .manage(lua_host::LuaHostState::default())
         .manage(contribution_broker::ContributionBrokerState::default())
@@ -2977,6 +3005,7 @@ pub fn run() {
             read_file_preview,
             get_thumbnail,
             search_workspace,
+            cancel_workspace_search,
             compute_path_metadata,
             cancel_path_metadata,
             terminal_spawn,
@@ -3755,6 +3784,41 @@ mod tests {
     }
 
     #[test]
+    fn search_workspace_cancellation_stops_walk_and_content_reads() {
+        let temp = TempDirGuard::new("search-cancel");
+        let file = temp.path().join("match.txt");
+        fs::write(&file, "match").unwrap();
+        let stop = AtomicBool::new(true);
+        let request = search_request(temp.path(), "match", SearchMode::Content, true);
+        let filters = SearchFilters::from_request(&request);
+        let pattern = Regex::new("match").unwrap();
+        let mut acc = SearchAccumulator {
+            cancelled: &stop,
+            name_matches: Vec::new(),
+            content_matches: Vec::new(),
+            visited: 0,
+            max_results: 10,
+            truncated: false,
+        };
+        search_directory(
+            temp.path(),
+            SearchMode::Content,
+            None,
+            Some(&pattern),
+            true,
+            &filters,
+            &mut acc,
+        );
+        assert_eq!(acc.visited, 0);
+        search_file_contents(&file, &pattern, &mut acc);
+        assert!(acc.content_matches.is_empty());
+        assert!(search_workspace_cancellable(request, &stop).is_err());
+        stop.store(false, Ordering::Relaxed);
+        search_file_contents(&file, &pattern, &mut acc);
+        assert_eq!(acc.content_matches.len(), 1);
+    }
+
+    #[test]
     fn search_workspace_finds_name_matches_in_current_directory_only() {
         let temp = TempDirGuard::new("search-name-current");
         fs::write(temp.path().join("alpha.txt"), "hello").unwrap();
@@ -4400,6 +4464,30 @@ mod tests {
 
     // Editable Libraries: a library is an explicit set of paths gathered from
     // anywhere, so the listing is built from the members rather than a parent.
+    #[test]
+    fn list_paths_preserves_unicode_case_ties_and_tree_order() {
+        let temp = TempDirGuard::new("sort-cached");
+        let folder = temp.path().join("z");
+        fs::create_dir(&folder).unwrap();
+        let first = folder.join("Ωmega");
+        let second = temp.path().join("ωmega");
+        let alpha = temp.path().join("Alpha");
+        for path in [&first, &second, &alpha] {
+            fs::write(path, "data").unwrap();
+        }
+        let listed = list_paths_impl(
+            [&first, &second, &alpha, &folder]
+                .into_iter()
+                .map(|path| path.display().to_string())
+                .collect(),
+        );
+        let names: Vec<_> = listed.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["z", "Alpha", "Ωmega", "ωmega"]);
+        let tree = build_tree(&temp.path().to_path_buf(), 1).unwrap();
+        let children: Vec<_> = tree.children.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(children, ["z", "Alpha", "ωmega"]);
+    }
+
     #[test]
     fn list_paths_lists_members_with_directories_first() {
         let temp = TempDirGuard::new("list-paths-order");

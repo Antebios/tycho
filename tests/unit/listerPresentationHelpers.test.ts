@@ -253,6 +253,7 @@ describe("createListerTreeItems", () => {
       },
     ]);
     expect(entries).toEqual(["zeta", ".cache", "alpha.txt"]);
+    expect(items.flatMap((item) => item.type === "entry" ? [item.entryIndex] : [])).toEqual([0, 2, 1]);
   });
 
   it("keeps synthetic IDs distinct from entry paths and identifies only group items", () => {

@@ -14,6 +14,7 @@ interface VolumeSpace {
 interface PaneFooterProps {
   /** The pane's visible entries; selection indices refer to this list. */
   entries: FileEntry[];
+  listing: FileEntry[];
   selectedIndices: number[];
   path: string;
   columns?: ColumnLayoutController;
@@ -30,7 +31,7 @@ export function PaneFooter(props: PaneFooterProps): JSX.Element {
 
   createEffect(
     on(
-      () => [props.path, props.entries.length] as const,
+      () => [props.path, props.listing] as const,
       ([path]) => {
         const token = ++request;
         if (!path) {

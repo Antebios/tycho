@@ -202,6 +202,13 @@ export function WorkspaceShell(): JSX.Element {
 
   onMount(() => {
     onCleanup(scheduleStartupSplashCompletion(iconThemeStore.whenReady()));
+    window.addEventListener("pagehide", workspaceStore.flushFilter);
+    window.addEventListener("blur", workspaceStore.flushFilter);
+    onCleanup(() => {
+      window.removeEventListener("pagehide", workspaceStore.flushFilter);
+      window.removeEventListener("blur", workspaceStore.flushFilter);
+      workspaceStore.flushFilter();
+    });
   });
 
   // -------------------------------------------------------------------------

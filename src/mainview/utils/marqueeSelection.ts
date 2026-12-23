@@ -1,4 +1,5 @@
 import { resolveDragScrollStep } from "../state/fileDragState";
+import { tileHits } from "./itemWindow";
 
 export interface MarqueeRect {
   startX: number;
@@ -70,6 +71,7 @@ export interface MarqueeGestureOptions {
   event: PointerEvent;
   container: HTMLElement;
   baseline: readonly number[];
+  gapIndex?: (position: number) => number;
   onRect: (rect: MarqueeRect | null) => void;
   onSelect: (indices: number[]) => void;
   /** Called on release without movement. */
@@ -125,7 +127,8 @@ export function startMarqueeSelection(options: MarqueeGestureOptions): void {
     const hits = Array.from(
       container.querySelectorAll<HTMLElement>("[data-file-entry][data-row-index]"),
     )
-      .filter((element) => boundsIntersect(element.getBoundingClientRect(), area))
+      .filter((element) => !element.parentElement?.hasAttribute("data-windowed-tiles") &&
+        boundsIntersect(element.getBoundingClientRect(), area))
       .map((element) => Number(element.dataset.rowIndex))
       .filter((index) => Number.isInteger(index) && index >= 0);
     // Autoscroll may have unmounted rows between the anchor and the pointer.
@@ -137,9 +140,12 @@ export function startMarqueeSelection(options: MarqueeGestureOptions): void {
       const start = Number(gap.dataset.listGap);
       const first = Math.max(0, Math.ceil((area.top - bounds.top) / height) - 1);
       const last = Math.min(count - 1, Math.floor((area.bottom - bounds.top) / height));
-      for (let i = first; i <= last; i++) hits.push(start + i);
+      for (let i = first; i <= last; i++) {
+        const index = options.gapIndex?.(start + i) ?? start + i;
+        if (index >= 0) hits.push(index);
+      }
     }
-    onSelect(combineMarqueeSelection(baseline, hits, mode));
+    onSelect(combineMarqueeSelection(baseline, hits.concat(tileHits(container, area)), mode));
   };
 
   const autoscrollStep = () => {

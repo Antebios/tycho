@@ -6,7 +6,8 @@ import { directoryTabsStore } from "./directoryTabsStore";
 import { filterOptionsStore } from "./filterOptionsStore";
 import {
   createDefaultListerPresentationState,
-  selectPresentedListerEntries,
+  prepareListerEntries,
+  filterListerEntries,
   type ListerItemSeparation,
   type PresentedListerEntries,
   type ListerPresentationState,
@@ -107,16 +108,18 @@ export function createFileListController(
 
   // Both pane controllers outlive their views. Share a single projection with
   // the footer, selection commands and side panels, even after a pane remount.
-  const { presentedEntries, filteredAndSortedEntries } = createRoot(() => {
-    const presentedEntries = createMemo(() => selectPresentedListerEntries(
-      state.entries,
-      activePresentation(),
-      { filterOptions: filterOptionsStore.state },
-    ));
-    const filteredAndSortedEntries = createMemo(() =>
-      presentedEntries().flatEntries.map((item) => item.entry),
+  const { presentedEntries, filteredAndSortedEntries, treeEntries } = createRoot(() => {
+    const prepared = createMemo(() => prepareListerEntries(state.entries, activePresentation()));
+    const presentedEntries = createMemo(() =>
+      filterListerEntries(prepared(), activePresentation(), filterOptionsStore.state),
     );
-    return { presentedEntries, filteredAndSortedEntries };
+    const treeEntries = createMemo(() => presentedEntries().mixedEntries.map((item) => item.entry));
+    const filteredAndSortedEntries = createMemo(() =>
+      activePresentation().viewMode === "tree"
+        ? treeEntries()
+        : presentedEntries().flatEntries.map((item) => item.entry),
+    );
+    return { presentedEntries, filteredAndSortedEntries, treeEntries };
   });
 
   const actions: FileListController["actions"] = {
@@ -369,12 +372,7 @@ export function createFileListController(
         activePresentation().sortAsc,
       ),
     filteredAndSortedEntries,
-    treeEntries: () =>
-      selectPresentedListerEntries(
-        state.entries,
-        { ...activePresentation(), itemSeparation: "mixed" },
-        { filterOptions: filterOptionsStore.state },
-      ).flatEntries.map((item) => item.entry),
+    treeEntries,
   };
 }
 

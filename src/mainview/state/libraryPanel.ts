@@ -11,6 +11,7 @@ import {
 } from "../utils/explorerLibrariesHelpers";
 import { isVirtualPath, parseLibraryVirtualPath, VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
 import { explorerStore } from "./explorerStore";
+import { createDirectoryReader } from "./directoryLoadCoordinator";
 import { focusedSelectedEntries } from "./focusedPaneSelection";
 import { paneKeyActions } from "./paneKeyActions";
 import { panelStore } from "./panelStore";
@@ -20,6 +21,7 @@ import { toastStore } from "./toastStore";
 
 export const libraryPanel = createRoot(() => {
   const state = workspaceStore.state;
+  const readDirectory = createDirectoryReader((path) => invoke("list_directory", { path }));
   const visible = () => panelStore.isModuleOpen("library");
   // Library can replace Explorer in Primary, including on a cold start.
   createEffect(() => {
@@ -64,14 +66,14 @@ export const libraryPanel = createRoot(() => {
     name: () => active()?.label ?? "Library",
     count: () => members().length,
     contains: (path: string) => showDiamonds() && memberKeys().has(libraryPathKey(path)),
-    listDirectory(path: string): Promise<DirectoryListing> {
+    listDirectory(path: string, refresh?: symbol): Promise<DirectoryListing> {
       // Resolve the tab's own collection, even when the panel shows a different one.
       const id = parseLibraryVirtualPath(path);
       if (id) {
         const paths = findLibraryById(state.libraries, id)?.members ?? [];
         return invoke("list_paths", { paths: [...paths] });
       }
-      return path === VIRTUAL_TRASH_PATH ? invoke("list_trash") : invoke("list_directory", { path });
+      return path === VIRTUAL_TRASH_PATH ? invoke("list_trash") : readDirectory(path, refresh);
     },
     selectionPaths(): string[] {
       // A restored panel can render before the pane registers its actions.

@@ -53,7 +53,9 @@ import { PanePathRow } from "./pane/PanePathRow";
 import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
-import { ListSectionRows, listRowIndex, scrollPaneRowIntoView } from "./pane/ListSectionRows";
+import { ListSectionRows, TableRows, listRowIndex, scrollPaneRowIntoView } from "./pane/ListSectionRows";
+import { createPaneTreeRows } from "./pane/paneTreeRows";
+import { TileSection } from "./pane/TileSection";
 import { workspaceStore } from "../../state/workspaceStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { paneStore } from "../../state/paneStore";
@@ -118,7 +120,6 @@ import {
   inferFileType,
   suppressMiddleClickAutoscroll,
 } from "../../utils/fileListViewHelpers";
-import { sortEntries } from "../../utils/fileListStoreHelpers";
 import { measurePageStep } from "../../utils/paneKeyboard";
 import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
 import { createPaneNavigation } from "./pane/paneNavigation";
@@ -130,7 +131,6 @@ import {
   selectSameExtension,
 } from "../../utils/selectionTools";
 import {
-  createListerTreeItems,
   type ListerItemSeparation,
 } from "../../utils/listerPresentationHelpers";
 import {
@@ -357,7 +357,6 @@ export function FileListView(): JSX.Element {
 
 
   let containerRef!: HTMLDivElement;
-  let tbodyRef!: HTMLTableSectionElement;
   let splitZoneRef: HTMLDivElement | undefined;
   let operationDialogRef: HTMLDivElement | undefined;
   let openWithDialogRef: HTMLDivElement | undefined;
@@ -374,7 +373,8 @@ export function FileListView(): JSX.Element {
   const primaryPaneElement = () =>
     containerRef?.querySelector<HTMLElement>('[data-pane="primary"]') ?? undefined;
 
-  const scrollRowIntoView = (index: number) => scrollPaneRowIntoView(primaryPaneElement(), index);
+  const scrollRowIntoView = (index: number) =>
+    scrollPaneRowIntoView(primaryPaneElement(), index, tree.position(index));
 
   const handleRowClick = (e: MouseEvent, index: number, entry: FileEntry) => {
     if (fileDragState.consumeClick("primary") || consumeMarqueeClick()) return;
@@ -455,6 +455,7 @@ export function FileListView(): JSX.Element {
       event,
       container: event.currentTarget as HTMLElement,
       baseline: fileListStore.selectedIndices,
+      gapIndex: activeViewMode() === "tree" ? tree.selectionIndex : undefined,
       onRect: setSelectionMarquee,
       onSelect: fileListActions.selectEntries,
       onStationaryRelease: () => {
@@ -465,6 +466,7 @@ export function FileListView(): JSX.Element {
 
   const renderPrimaryFooter = (children?: JSX.Element) => (
     <PaneFooter
+      listing={fileListStore.entries}
       columns={activeViewMode() === "list" || activeViewMode() === "tree" ? columnLayout : undefined}
       entries={
         activeViewMode() === "tree" ? treeFileListEntries() : filteredAndSortedEntries()
@@ -479,10 +481,8 @@ export function FileListView(): JSX.Element {
   /** All currently selected entries, in visible list order. */
   const getSelectedEntries = (): FileEntry[] => {
     if (activeViewMode() === "tree" && treeHighlightedPath()) {
-      const highlighted = treeRows().find(
-        (row) => row.type === "entry" && row.entry.path === treeHighlightedPath(),
-      );
-      return highlighted?.type === "entry" ? [highlighted.entry] : [];
+      const highlighted = tree.entryAt(treeHighlightedPath());
+      return highlighted ? [highlighted] : [];
     }
     const entries =
       activeViewMode() === "tree"
@@ -614,55 +614,11 @@ export function FileListView(): JSX.Element {
 
   type TreeRow = PaneTreeRow;
 
-  const treeRows = (): TreeRow[] => {
-    const rows: TreeRow[] = [];
-    const expanded = treeExpandedPaths();
-    const cache = treeChildrenCache();
-
-    const walk = (
-      parentPath: string,
-      entries: FileEntry[],
-      depth: number,
-      isTopLevel: boolean,
-    ) => {
-      createListerTreeItems(parentPath, entries).forEach((item) => {
-        if (item.type === "group") {
-          rows.push({ ...item, depth });
-          return;
-        }
-
-        const entryIndex = entries.indexOf(item.entry);
-        rows.push({
-          ...item,
-          depth: depth + 1,
-          topLevelIndex: isTopLevel ? entryIndex : -1,
-        });
-        const { entry } = item;
-        if (entry.isDirectory && expanded.has(entry.path)) {
-          const children = cache[entry.path];
-          if (children) {
-            walk(
-              entry.path,
-              sortEntries(
-                children,
-                activeFileListPresentation().sortBy,
-                activeFileListPresentation().sortAsc,
-              ),
-              depth + 2,
-              false,
-            );
-          }
-        }
-      });
-    };
-    walk(
-      explorerStore.state.selectedPath ?? "",
-      treeFileListEntries(),
-      0,
-      true,
-    );
-    return rows;
-  };
+  const tree = createPaneTreeRows(
+    () => explorerStore.state.selectedPath ?? "", treeFileListEntries,
+    activeFileListPresentation, treeExpandedPaths, treeChildrenCache,
+  );
+  const treeRows = tree.rows;
 
   const isTreeRowSelected = (row: TreeRow) =>
     row.type === "entry" && row.topLevelIndex >= 0
@@ -804,20 +760,10 @@ export function FileListView(): JSX.Element {
     );
   };
 
-  /** Scrolls a tree row into view by its entry path (works for nested rows
-   * too, unlike `scrollRowIntoView`, which keys off `data-row-index` — a
-   * value that's `-1` and thus ambiguous for every nested row). */
-  const scrollTreeRowIntoView = (path: string) => {
-    if (typeof CSS === "undefined" || !CSS.escape) return;
-    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-path="${CSS.escape(path)}"]`,
-    );
-    row?.scrollIntoView({ block: "nearest" });
-  };
-
   const treeKeyboard = createPaneTreeKeyboard({
     viewMode: () => activeViewMode(),
-    rows: () => treeRows(),
+    rows: treeRows,
+    position: tree.position,
     selectedIndex: () => fileListStore.selectedIndex,
     selection: {
       selectEntry: (index) => fileListActions.selectEntry(index),
@@ -832,7 +778,7 @@ export function FileListView(): JSX.Element {
     isExpanded: (path) => treeExpandedPaths().has(path),
     toggleExpand: (entry) => void toggleTreeExpand(entry),
     openEntry: (entry) => handleRowDblClick(entry),
-    scrollRowIntoView: (path) => scrollTreeRowIntoView(path),
+    scrollRowIntoView: (path) => scrollPaneRowIntoView(primaryPaneElement(), -1, tree.position(path)),
     announce: setTreeAnnouncement,
     isolateEvents: false,
     cursorOnly: () => keybindingService.preset().cursorModel === "mark",
@@ -841,6 +787,7 @@ export function FileListView(): JSX.Element {
   const loadDirectoryEntries = (
     path: string,
     mode: "foreground" | "background" = "foreground",
+    refresh?: symbol,
   ) => {
     const generation = beginDirectoryLoad(fileListActions);
     if (!isTauriRuntime()) {
@@ -852,7 +799,7 @@ export function FileListView(): JSX.Element {
       fileListActions.setLoading(true);
     }
 
-    return libraryPanel.listDirectory(path)
+    return libraryPanel.listDirectory(path, refresh)
       .then((result) => {
         if (
           isCurrentDirectoryLoad(fileListActions, generation) &&
@@ -878,13 +825,14 @@ export function FileListView(): JSX.Element {
   const loadSecondaryDirectoryEntries = (
     path: string,
     mode: "foreground" | "background" = "foreground",
+    refresh?: symbol,
   ) => {
     const secondary = paneStore.getSecondaryController();
     const generation = beginDirectoryLoad(secondary.actions);
     if (mode === "foreground") {
       secondary.actions.setLoading(true);
     }
-    return libraryPanel.listDirectory(path)
+    return libraryPanel.listDirectory(path, refresh)
       .then((result) => {
         if (
           isCurrentDirectoryLoad(secondary.actions, generation) &&
@@ -910,15 +858,16 @@ export function FileListView(): JSX.Element {
   };
 
   const refreshActiveDirectory = () => {
+    const refresh = Symbol();
     const requests: Promise<unknown>[] = [];
     const primaryPath = explorerStore.state.selectedPath;
     if (primaryPath) {
-      requests.push(loadDirectoryEntries(primaryPath, "background"));
+      requests.push(loadDirectoryEntries(primaryPath, "background", refresh));
     }
 
     const secondaryPath = paneStore.state.secondaryPath;
     if (paneStore.state.orientation !== "single" && secondaryPath) {
-      requests.push(loadSecondaryDirectoryEntries(secondaryPath, "background"));
+      requests.push(loadSecondaryDirectoryEntries(secondaryPath, "background", refresh));
     }
     return Promise.all(requests).then(() => undefined);
   };
@@ -935,9 +884,10 @@ export function FileListView(): JSX.Element {
 
   onMount(() => {
     void listenToDirectoryChanges(({ paths }) => {
+      const refresh = Symbol();
       const primaryPath = explorerStore.state.selectedPath;
       if (primaryPath && paths.includes(primaryPath)) {
-        void loadDirectoryEntries(primaryPath, "background");
+        void loadDirectoryEntries(primaryPath, "background", refresh);
       }
 
       const secondaryPath = paneStore.state.secondaryPath;
@@ -946,7 +896,7 @@ export function FileListView(): JSX.Element {
         secondaryPath &&
         paths.includes(secondaryPath)
       ) {
-        void loadSecondaryDirectoryEntries(secondaryPath, "background");
+        void loadSecondaryDirectoryEntries(secondaryPath, "background", refresh);
       }
     })
       .then((dispose) => {
@@ -2380,12 +2330,9 @@ export function FileListView(): JSX.Element {
     "primary",
     (directory) => {
       if (activeViewMode() === "tree") {
-        const row = treeRows().find(
-          (candidate) =>
-            candidate.type === "entry" && candidate.entry.path === directory,
-        );
-        if (row?.type === "entry" && !treeExpandedPaths().has(directory)) {
-          void toggleTreeExpand(row.entry);
+        const entry = tree.entryAt(directory);
+        if (entry && !treeExpandedPaths().has(directory)) {
+          void toggleTreeExpand(entry);
         }
         return;
       }
@@ -3111,7 +3058,7 @@ export function FileListView(): JSX.Element {
     isModalOpen: () => Boolean(operationDialog() || conflictDialog()),
     openCurrentFolderList: () => breadcrumbTrail?.openCurrentFolderList(),
     tree: treeKeyboard,
-    entries: () => filteredAndSortedEntries(),
+    entries: filteredAndSortedEntries,
     selectedIndex: () => fileListStore.selectedIndex,
     selection: fileListActions,
     getSelectedEntries,
@@ -3309,7 +3256,7 @@ export function FileListView(): JSX.Element {
     currentPath,
     navigate: (path, options) => fileListNavigation.navigate(path, options),
     setFilterText: (text) => fileListActions.setFilterText(text),
-    entries: () => filteredAndSortedEntries(),
+    entries: filteredAndSortedEntries,
     selectEntry: (index) => fileListActions.selectEntry(index),
     scrollRowIntoView: (index) => scrollRowIntoView(index),
   });
@@ -3784,6 +3731,7 @@ export function FileListView(): JSX.Element {
     const orientation = paneStore.state.orientation;
     const rect = splitZoneRef.getBoundingClientRect();
     const isVertical = orientation === "vertical";
+    const initialRatio = paneStore.state.splitRatio;
 
     document.body.style.cursor = isVertical ? "col-resize" : "row-resize";
     document.body.style.userSelect = "none";
@@ -3800,10 +3748,13 @@ export function FileListView(): JSX.Element {
       document.body.style.userSelect = "";
       window.removeEventListener("mousemove", handlePointerMove);
       window.removeEventListener("mouseup", handlePointerUp);
+      window.removeEventListener("blur", handlePointerUp);
+      if (paneStore.state.splitRatio !== initialRatio) paneStore.finishSplitResize();
     };
 
     window.addEventListener("mousemove", handlePointerMove);
     window.addEventListener("mouseup", handlePointerUp);
+    window.addEventListener("blur", handlePointerUp);
   };
 
   return (
@@ -4893,8 +4844,7 @@ export function FileListView(): JSX.Element {
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>
-                        <div class="icon-canvas">
-                          <For each={section.entries}>
+                        <TileSection class="icon-canvas" section={section}>
                             {({ entry }, entryIndex) => {
                               const index = () => section.startIndex + entryIndex();
                               return (
@@ -4949,8 +4899,7 @@ export function FileListView(): JSX.Element {
                                 </div>
                               );
                             }}
-                          </For>
-                        </div>
+                        </TileSection>
                       </Show>
                     </section>
                   )}
@@ -5044,8 +4993,7 @@ export function FileListView(): JSX.Element {
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>
-                        <div class="grid-canvas">
-                          <For each={section.entries}>
+                        <TileSection class="grid-canvas" section={section}>
                             {({ entry }, entryIndex) => {
                               const index = () => section.startIndex + entryIndex();
                               return (
@@ -5114,8 +5062,7 @@ export function FileListView(): JSX.Element {
                                 </div>
                               );
                             }}
-                          </For>
-                        </div>
+                        </TileSection>
                       </Show>
                     </section>
                   )}
@@ -5210,8 +5157,7 @@ export function FileListView(): JSX.Element {
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>
-                        <div class="thumbnail-canvas">
-                          <For each={section.entries}>
+                        <TileSection class="thumbnail-canvas" section={section}>
                             {({ entry }, entryIndex) => {
                               const index = () => section.startIndex + entryIndex();
                               return (
@@ -5256,8 +5202,7 @@ export function FileListView(): JSX.Element {
                                 </div>
                               );
                             }}
-                          </For>
-                        </div>
+                        </TileSection>
                       </Show>
                     </section>
                   )}
@@ -5338,7 +5283,7 @@ export function FileListView(): JSX.Element {
                 onContextMenu={handleBackgroundContextMenu}
                 onPointerDown={handleMarqueePointerDown}
               >
-                <table class="file-list-table" aria-label="File tree" style={{ width: columnLayout.tableWidth() }}>
+                <table class="file-list-table" aria-label="File tree" aria-rowcount={treeRows().length + 1} style={{ width: columnLayout.tableWidth() }}>
                   <colgroup>
                     <For each={columnOrder()}>
                       {(column) => (
@@ -5389,11 +5334,12 @@ export function FileListView(): JSX.Element {
                       </For>
                     </tr>
                   </thead>
-                  <tbody ref={tbodyRef}>
-                    <For each={treeRows()}>
-                      {(row) =>
+                  <tbody>
+                    <TableRows items={treeRows()} columnCount={columnOrder().length}>
+                      {(row, position) =>
                         row.type === "group" ? (
                           <tr
+                            aria-rowindex={position() + 2}
                             class="content-tree-group-row"
                             role="row"
                             data-tree-group={row.group}
@@ -5407,6 +5353,8 @@ export function FileListView(): JSX.Element {
                           </tr>
                         ) : (
                           <tr
+                            data-tree-position={position()}
+                            aria-rowindex={position() + 2}
                             data-row-index={row.topLevelIndex}
                             data-row-path={row.entry.path}
                             data-tree-depth={row.depth}
@@ -5450,7 +5398,7 @@ export function FileListView(): JSX.Element {
                           </tr>
                         )
                       }
-                    </For>
+                    </TableRows>
                   </tbody>
                 </table>
               </div>
@@ -5606,7 +5554,7 @@ export function FileListView(): JSX.Element {
                       </For>
                     </tr>
                   </thead>
-                  <tbody ref={tbodyRef}>
+                  <tbody>
                     <For each={presentedFileListEntries().sections}>
                       {(section) => (
                         <>

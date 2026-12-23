@@ -553,6 +553,11 @@ The mode is per tab, so you can keep a detail-heavy List tab next to a
 Thumbnail tab for a photo folder. Switch modes from the lister controls or the
 Command Palette (**File Lister: Thumbnail View**).
 
+In large folders Tycho draws the rows or tiles near the visible area.
+Scrolling, keyboard navigation, filters and selection still work across
+the full listing. The two panes keep independent views and selections,
+even when they show the same directory.
+
 ### Thumbnail size
 
 In Thumbnail view, drag the slider at the right of the lister footer to resize
@@ -890,7 +895,8 @@ the whole gesture — though any folders you sprang open stay open.
 ## Finding Things
 
 Tycho has a Search module for content and name search across a directory,
-including filters such as modified-date range.
+including filters such as modified-date range. Changing the search text
+stops the previous search; you don't need to wait for it to finish.
 
 To collect results without moving files, check results in the list or tree,
 choose a **Destination Library** (or **New Library…**) and use **Add selected**

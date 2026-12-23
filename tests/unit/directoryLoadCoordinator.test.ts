@@ -1,11 +1,28 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   beginDirectoryLoad,
+  createDirectoryReader,
   invalidateDirectoryLoad,
   isCurrentDirectoryLoad,
 } from "../../src/mainview/state/directoryLoadCoordinator";
 
 describe("directoryLoadCoordinator", () => {
+  it("shares simultaneous reads but never reuses a stale or rejected listing", async () => {
+    const fetch = vi.fn(async (path: string) => ({ path, entries: [] }));
+    const read = createDirectoryReader(fetch);
+    const first = read("/same");
+    expect(read("/same")).toBe(first);
+    const refresh = Symbol();
+    const updated = read("/same", refresh);
+    expect(updated).not.toBe(first);
+    expect(read("/same", refresh)).toBe(updated);
+    await Promise.all([first, updated]);
+    fetch.mockRejectedValueOnce(new Error("unavailable"));
+    await expect(read("/same")).rejects.toThrow("unavailable");
+    await expect(read("/same")).resolves.toMatchObject({ path: "/same" });
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it("keeps generations independent per controller", () => {
     const primary = {};
     const secondary = {};

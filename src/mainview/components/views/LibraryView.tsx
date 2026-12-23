@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { DirectoryListing, FileEntry } from "../../../types/tauri.types";
 import { libraryPanel } from "../../state/libraryPanel";
@@ -12,6 +12,7 @@ import { selectionReview } from "../../state/selectionReview";
 import { transferDialogState } from "../../state/transferDialogState";
 import { workspaceStore } from "../../state/workspaceStore";
 import { libraryPathKey } from "../../utils/explorerLibrariesHelpers";
+import { createItemWindow } from "../../utils/itemWindow";
 import { getParentPath, getPathLeaf } from "../../utils/fileListViewHelpers";
 import { formatStatusBarSize } from "../../utils/statusBarHelpers";
 import { isVirtualPath } from "../../utils/virtualLocations";
@@ -75,6 +76,25 @@ function LibraryMenu(props: { create: () => void; refresh: () => void }) {
 
 const memberSize = (entry: FileEntry) => entry.isDirectory ? folderSizeStore.size(entry.path) : entry.size;
 
+function LibraryMembers(props: {
+  children: (path: string, index: Accessor<number>) => JSX.Element;
+}) {
+  let list!: HTMLUListElement;
+  const range = createItemWindow(() => list, libraryPanel.count, 0, true);
+  const large = () => libraryPanel.count() > 128;
+  const start = () => large() && range().start < libraryPanel.count() ? range().start : 0;
+  const visible = () => large()
+    ? libraryPanel.members().slice(start(), Math.max(start() + 1, range().end))
+    : libraryPanel.members();
+  return (
+    <ul ref={list} class="library-members min-h-0 flex-1 overflow-auto" aria-label="Library references"
+      classList={{ "is-windowed": large() }}
+      style={{ "--before": `${range().before}px`, "--after": `${range().after}px` }}>
+      <For each={visible()}>{(path, i) => props.children(path, () => start() + i())}</For>
+    </ul>
+  );
+}
+
 export function LibraryView() {
   const [creating, setCreating] = createSignal<string[]>();
   const [revision, refresh] = createSignal(0);
@@ -125,23 +145,46 @@ export function LibraryView() {
   createEffect(on([workspaceStore.getActiveProfileName, () => libraryPanel.active()?.id], () => {
     setSelected(new Set<string>());
   }));
+  let previous: { profile: string | null; id: string | undefined; revision: number; listed: Map<string, FileEntry> } | undefined;
   createEffect(() => {
-    revision();
+    const profile = workspaceStore.getActiveProfileName();
+    const id = libraryPanel.active()?.id;
+    const version = revision();
     const paths = libraryPanel.members();
     setFailed(false);
-    setEntries(undefined);
     if (!paths.length) {
+      previous = undefined;
+      setEntries(undefined);
       setSelected(new Set<string>());
       return;
     }
+    const cached = previous && previous.profile === profile && previous.id === id && previous.revision === version
+      ? previous.listed : undefined;
+    const listed = new Map<string, FileEntry>();
+    const missing: string[] = [];
+    for (const path of paths) {
+      const key = libraryPathKey(path);
+      const entry = cached?.get(key);
+      if (entry) listed.set(key, entry);
+      else missing.push(path);
+    }
+    const publish = () => {
+      previous = { profile, id, revision: version, listed };
+      setSelected((old) => new Set([...old].filter((path) => listed.has(libraryPathKey(path)))));
+      setEntries(listed);
+    };
+    if (!missing.length) {
+      publish();
+      return;
+    }
+    setEntries(undefined);
     let stale = false;
     onCleanup(() => { stale = true; });
-    void invoke<DirectoryListing>("list_paths", { paths: [...paths] })
+    void invoke<DirectoryListing>("list_paths", { paths: missing })
       .then((result) => {
         if (stale) return;
-        const listed = new Map(result.entries.map((entry) => [libraryPathKey(entry.path), entry]));
-        setSelected((previous) => new Set([...previous].filter((path) => listed.has(libraryPathKey(path)))));
-        setEntries(listed);
+        for (const entry of result.entries) listed.set(libraryPathKey(entry.path), entry);
+        publish();
       })
       .catch(() => { if (!stale) setFailed(true); });
   });
@@ -198,13 +241,13 @@ export function LibraryView() {
             </div>
             <Show when={failed()}><p role="alert">Could not check originals. Refresh to retry.</p></Show>
             <Show when={!libraryPanel.count()}><p>No references yet. Add a selection from either pane or Search.</p></Show>
-            <ul class="library-members min-h-0 flex-1 overflow-auto" aria-label="Library references">
-              <For each={libraryPanel.members()}>
-                {(path) => {
+            <LibraryMembers>
+                {(path, index) => {
                   const entry = () => entries()?.get(libraryPathKey(path));
                   const name = () => entry()?.name ?? (getPathLeaf(path) || path);
                   return (
-                    <li class="flex items-center" classList={{ "is-selected": !!entry() && selected().has(path) }}>
+                    <li class="flex items-center" aria-posinset={index() + 1} aria-setsize={libraryPanel.count()}
+                      classList={{ "is-selected": !!entry() && selected().has(path) }}>
                       <button type="button" class="library-member flex-1" title={path}
                         aria-label={path} aria-pressed={!!entry() && selected().has(path)}
                         aria-description={entry() ? "Ctrl or Command + Space toggles selection." :
@@ -238,8 +281,7 @@ export function LibraryView() {
                     </li>
                   );
                 }}
-              </For>
-            </ul>
+            </LibraryMembers>
             <Show when={selectedEntries().length}>
               <div class="library-scope flex flex-wrap items-center gap-1" role="group" aria-label="Selected Library references">
                 <strong aria-live="polite">{selectedEntries().length} in Library</strong>

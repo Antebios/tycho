@@ -19,6 +19,8 @@ import {
   type PaneTreeRow,
 } from "../../src/mainview/components/views/pane/paneTreeKeyboard";
 import type { FileEntry } from "../../src/types/tauri.types";
+import { createPaneTreeRows } from "../../src/mainview/components/views/pane/paneTreeRows";
+import { createDefaultListerPresentationState } from "../../src/mainview/utils/listerPresentationHelpers";
 
 const entry = (name: string, isDirectory = false): FileEntry =>
   ({ name, path: `/work/${name}`, isDirectory }) as FileEntry;
@@ -244,6 +246,14 @@ describe("createPathEditor", () => {
 });
 
 describe("createPaneTreeKeyboard", () => {
+  const expandedTree = () => createPaneTreeRows(
+    () => "/work",
+    () => [entry("dir", true)],
+    () => createDefaultListerPresentationState({ viewMode: "tree" }),
+    () => new Set(["/work/dir"]),
+    () => ({ "/work/dir": [entry("dir/nested.txt")] }),
+  );
+
   const rows: PaneTreeRow[] = [
     { type: "group", depth: 0 } as PaneTreeRow,
     { type: "entry", depth: 0, topLevelIndex: 0, entry: entry("dir", true) } as PaneTreeRow,
@@ -267,7 +277,7 @@ describe("createPaneTreeKeyboard", () => {
       };
       const tree = createPaneTreeKeyboard({
         viewMode: () => "tree",
-        rows: () => rows,
+        ...expandedTree(),
         selectedIndex: () => 0,
         selection,
         cursorPath: cursor,
@@ -304,7 +314,7 @@ describe("createPaneTreeKeyboard", () => {
       };
       const tree = createPaneTreeKeyboard({
         viewMode: () => "tree",
-        rows: () => rows,
+        ...expandedTree(),
         selectedIndex: () => null,
         selection,
         cursorPath: cursor,
@@ -337,7 +347,7 @@ describe("createPaneTreeKeyboard", () => {
     createRoot((dispose) => {
       const tree = createPaneTreeKeyboard({
         viewMode: () => "list",
-        rows: () => rows,
+        ...expandedTree(),
         selectedIndex: () => 0,
         selection: {
           selectEntry: vi.fn(),

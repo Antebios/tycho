@@ -27,7 +27,6 @@ import {
   resolveTypeAheadMatch,
   type SortBy,
 } from "../../state/fileListStore";
-import { sortEntries } from "../../utils/fileListStoreHelpers";
 import { measurePageStep } from "../../utils/paneKeyboard";
 import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
 import { createPaneNavigation } from "./pane/paneNavigation";
@@ -72,7 +71,9 @@ import { PanePathRow } from "./pane/PanePathRow";
 import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
-import { ListSectionRows, listRowIndex, scrollPaneRowIntoView } from "./pane/ListSectionRows";
+import { ListSectionRows, TableRows, listRowIndex, scrollPaneRowIntoView } from "./pane/ListSectionRows";
+import { createPaneTreeRows } from "./pane/paneTreeRows";
+import { TileSection } from "./pane/TileSection";
 import {
   buildCopyPathText,
   trimTrailingSeparator,
@@ -86,9 +87,6 @@ import {
   PathRowContextMenu,
   type PathRowMenuTarget,
 } from "./PathRowContextMenu";
-import {
-  createListerTreeItems,
-} from "../../utils/listerPresentationHelpers";
 import {
   buildActionMenuModel,
   ProviderRequestCoordinator,
@@ -386,7 +384,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     if (mode === "foreground") {
       actions.setLoading(true);
     }
-    libraryPanel.listDirectory(path)
+    libraryPanel.listDirectory(path, mode === "background" ? Symbol() : undefined)
       .then((result) => {
         if (
           isCurrentDirectoryLoad(actions, generation) &&
@@ -474,6 +472,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
       event,
       container: event.currentTarget as HTMLElement,
       baseline: state.selectedIndices,
+      gapIndex: activeViewMode() === "tree" ? tree.selectionIndex : undefined,
       onRect: setSelectionMarquee,
       onSelect: actions.selectEntries,
       onStationaryRelease: () => {
@@ -1042,50 +1041,10 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
 
   type TreeRow = PaneTreeRow;
 
-  const treeRows = (): TreeRow[] => {
-    const rows: TreeRow[] = [];
-    const expanded = treeExpandedPaths();
-    const cache = treeChildrenCache();
-
-    const walk = (
-      parentPath: string,
-      entries: FileEntry[],
-      depth: number,
-      isTopLevel: boolean,
-    ) => {
-      createListerTreeItems(parentPath, entries).forEach((item) => {
-        if (item.type === "group") {
-          rows.push({ ...item, depth });
-          return;
-        }
-
-        const entryIndex = entries.indexOf(item.entry);
-        rows.push({
-          ...item,
-          depth: depth + 1,
-          topLevelIndex: isTopLevel ? entryIndex : -1,
-        });
-        const { entry } = item;
-        if (entry.isDirectory && expanded.has(entry.path)) {
-          const children = cache[entry.path];
-          if (children) {
-            walk(
-              entry.path,
-              sortEntries(
-                children,
-                controller.activePresentation().sortBy,
-                controller.activePresentation().sortAsc,
-              ),
-              depth + 2,
-              false,
-            );
-          }
-        }
-      });
-    };
-    walk(currentPath(), controller.treeEntries(), 0, true);
-    return rows;
-  };
+  const tree = createPaneTreeRows(
+    currentPath, controller.treeEntries, controller.activePresentation, treeExpandedPaths, treeChildrenCache,
+  );
+  const treeRows = tree.rows;
 
   const isTreeRowSelected = (row: TreeRow) =>
     row.type === "entry" && row.topLevelIndex >= 0
@@ -1104,12 +1063,9 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     "secondary",
     (directory) => {
       if (activeViewMode() === "tree") {
-        const row = treeRows().find(
-          (candidate) =>
-            candidate.type === "entry" && candidate.entry.path === directory,
-        );
-        if (row?.type === "entry" && !treeExpandedPaths().has(directory)) {
-          void toggleTreeExpand(row.entry);
+        const entry = tree.entryAt(directory);
+        if (entry && !treeExpandedPaths().has(directory)) {
+          void toggleTreeExpand(entry);
         }
         return;
       }
@@ -1225,7 +1181,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     currentPath,
     navigate: (path, options) => paneStore.navigateSecondary(path, options),
     setFilterText: (text) => actions.setFilterText(text),
-    entries: () => filteredAndSortedEntries(),
+    entries: filteredAndSortedEntries,
     selectEntry: (index) => actions.selectEntry(index),
     scrollRowIntoView: (index) => scrollRowIntoView(index),
   });
@@ -1294,25 +1250,15 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     });
   };
 
-  let tbodyRef!: HTMLTableSectionElement;
   let containerRef!: HTMLElement;
 
-  const scrollRowIntoView = (index: number) => scrollPaneRowIntoView(containerRef, index);
-
-  /** Scrolls a tree row into view by entry path (works for nested rows too,
-   * unlike `scrollRowIntoView`, which keys off `data-row-index` — a value
-   * that's `-1` and thus ambiguous for every nested row). */
-  const scrollTreeRowIntoView = (path: string) => {
-    if (typeof CSS === "undefined" || !CSS.escape) return;
-    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-path="${CSS.escape(path)}"]`,
-    );
-    row?.scrollIntoView({ block: "nearest" });
-  };
+  const scrollRowIntoView = (index: number) =>
+    scrollPaneRowIntoView(containerRef, index, tree.position(index));
 
   const treeKeyboard = createPaneTreeKeyboard({
     viewMode: () => activeViewMode(),
-    rows: () => treeRows(),
+    rows: treeRows,
+    position: tree.position,
     selectedIndex: () => state.selectedIndex,
     selection: {
       selectEntry: (index) => actions.selectEntry(index),
@@ -1327,7 +1273,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     isExpanded: (path) => treeExpandedPaths().has(path),
     toggleExpand: (entry) => void toggleTreeExpand(entry),
     openEntry: (entry) => handleRowDblClick(entry),
-    scrollRowIntoView: (path) => scrollTreeRowIntoView(path),
+    scrollRowIntoView: (path) => scrollPaneRowIntoView(containerRef, -1, tree.position(path)),
     announce: setTreeAnnouncement,
     isolateEvents: true,
     cursorOnly: () => keybindingService.preset().cursorModel === "mark",
@@ -1336,10 +1282,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
   const getSelectedEntries = (): FileEntry[] => {
     const highlightedPath = treeHighlightedPath();
     if (activeViewMode() === "tree" && highlightedPath) {
-      const highlighted = treeRows().find(
-        (row) => row.type === "entry" && row.entry.path === highlightedPath,
-      );
-      return highlighted?.type === "entry" ? [highlighted.entry] : [];
+      const highlighted = tree.entryAt(highlightedPath);
+      return highlighted ? [highlighted] : [];
     }
 
     const entries =
@@ -1361,7 +1305,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
     focusPane: () => paneStore.setFocusedPane("secondary"),
     openCurrentFolderList: () => breadcrumbTrail?.openCurrentFolderList(),
     tree: treeKeyboard,
-    entries: () => filteredAndSortedEntries(),
+    entries: filteredAndSortedEntries,
     selectedIndex: () => state.selectedIndex,
     selection: actions,
     getSelectedEntries,
@@ -2060,8 +2004,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     />
                   </Show>
                   <Show when={!isSectionCollapsed(section.kind)}>
-                    <div class="icon-canvas">
-                      <For each={section.entries}>
+                    <TileSection class="icon-canvas" section={section}>
                         {({ entry }, entryIndex) => {
                           const index = () => section.startIndex + entryIndex();
                           return (
@@ -2113,8 +2056,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             </div>
                           );
                         }}
-                      </For>
-                    </div>
+                    </TileSection>
                   </Show>
                 </section>
               )}
@@ -2140,8 +2082,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     />
                   </Show>
                   <Show when={!isSectionCollapsed(section.kind)}>
-                    <div class="grid-canvas">
-                      <For each={section.entries}>
+                    <TileSection class="grid-canvas" section={section}>
                         {({ entry }, entryIndex) => {
                           const index = () => section.startIndex + entryIndex();
                           return (
@@ -2196,8 +2137,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             </div>
                           );
                         }}
-                      </For>
-                    </div>
+                    </TileSection>
                   </Show>
                 </section>
               )}
@@ -2227,8 +2167,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                     />
                   </Show>
                   <Show when={!isSectionCollapsed(section.kind)}>
-                    <div class="thumbnail-canvas">
-                      <For each={section.entries}>
+                    <TileSection class="thumbnail-canvas" section={section}>
                         {({ entry }, entryIndex) => {
                           const index = () => section.startIndex + entryIndex();
                           return (
@@ -2270,8 +2209,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                             </div>
                           );
                         }}
-                      </For>
-                    </div>
+                    </TileSection>
                   </Show>
                 </section>
               )}
@@ -2287,7 +2225,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
             onKeyDown={columnLayout.scrollColumns}
             onPointerDown={handleMarqueePointerDown}
           >
-            <table class="file-list-table" aria-label="File tree" style={{ width: columnLayout.tableWidth() }}>
+            <table class="file-list-table" aria-label="File tree" aria-rowcount={treeRows().length + 1} style={{ width: columnLayout.tableWidth() }}>
               <colgroup>
                 <For each={columnOrder()}>
                   {(column) => (
@@ -2336,11 +2274,12 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                   </For>
                 </tr>
               </thead>
-              <tbody ref={tbodyRef}>
-                <For each={treeRows()}>
-                  {(row) =>
+              <tbody>
+                <TableRows items={treeRows()} columnCount={columnOrder().length}>
+                  {(row, position) =>
                     row.type === "group" ? (
                       <tr
+                        aria-rowindex={position() + 2}
                         class="content-tree-group-row"
                         role="row"
                         data-tree-group={row.group}
@@ -2352,6 +2291,8 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                       </tr>
                     ) : (
                       <tr
+                        data-tree-position={position()}
+                        aria-rowindex={position() + 2}
                         data-row-index={row.topLevelIndex}
                         data-row-path={row.entry.path}
                         data-tree-depth={row.depth}
@@ -2395,7 +2336,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                       </tr>
                     )
                   }
-                </For>
+                </TableRows>
               </tbody>
             </table>
           </div>
@@ -2459,7 +2400,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
                   </For>
                 </tr>
               </thead>
-              <tbody ref={tbodyRef}>
+              <tbody>
                 <For each={presentedEntries().sections}>
                   {(section) => (
                     <>
@@ -2552,6 +2493,7 @@ export function SplitPaneView(props: SplitPaneViewProps): JSX.Element {
         </Show>
 
         <PaneFooter
+          listing={state.entries}
           columns={activeViewMode() === "list" || activeViewMode() === "tree" ? columnLayout : undefined}
           entries={
             activeViewMode() === "tree" ? controller.treeEntries() : filteredAndSortedEntries()

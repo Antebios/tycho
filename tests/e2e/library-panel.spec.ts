@@ -45,6 +45,7 @@ test.beforeEach(async ({ page }) => {
           return { path: args.path, entries: [entry(`${args.path}/report.txt`), ...extra.map(entry)] };
         }
         if (cmd === "list_paths") {
+          document.documentElement.dataset.lastLibraryRead = String(args.paths.length);
           return { path: "", entries: args.paths.filter((p: string) => !p.startsWith("/missing")).map(entry) };
         }
         if (cmd === "get_thumbnail" || (cmd === "read_file_preview" && /^\/(one|two)\/.*\.png$/.test(args.path))) {
@@ -283,6 +284,34 @@ test("new Library from a pane can be cancelled; profile changes swap collections
   await expect.poll(diamonds).toBe("never");
   await expect(panel.getByLabel("Active Library")).toContainText("Research");
   await expect(panel.locator("li")).toHaveCount(1);
+});
+
+test("large Library limits mounted references and keeps selection and totals while scrolling", async ({ page }) => {
+  await page.evaluate(() => {
+    const workspace = JSON.parse(localStorage.getItem("tycho:workspace-state")!);
+    workspace.libraries[0].members = Array.from({ length: 10000 }, (_, i) => `/work/${i}.txt`);
+    localStorage.setItem("tycho:workspace-state", JSON.stringify(workspace));
+    localStorage.removeItem("tycho:workspace-profiles");
+  });
+  await page.reload();
+  const panel = page.getByRole("region", { name: "Library", exact: true });
+  const members = panel.locator(".library-members");
+  await expect(panel.locator(".library-footer")).toContainText("References only");
+  await panel.getByLabel("/work/0.txt", { exact: true }).click();
+  expect(await members.locator("li").count()).toBeLessThan(64);
+  const total = await panel.locator(".library-footer").innerText();
+  await members.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await panel.getByLabel("/work/9999.txt", { exact: true }).click({ modifiers: ["Control"] });
+  await expect(panel.getByText("2 in Library")).toBeVisible();
+  await expect(panel.locator(".library-footer")).toHaveText(total);
+  await members.evaluate(el => { el.scrollTop = 0; });
+  await expect(panel.getByLabel("/work/0.txt", { exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-pane="primary"] tbody [data-file-entry]').click();
+  await panel.getByRole("button", { name: "Add selection" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-last-library-read", "1");
+  await panel.getByLabel("Library actions").click();
+  await panel.getByRole("menuitem", { name: "Refresh Library" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-last-library-read", "10001");
 });
 
 test("Library picker loads nearby thumbnails, retains full paths and opens the active collection", async ({ page }) => {

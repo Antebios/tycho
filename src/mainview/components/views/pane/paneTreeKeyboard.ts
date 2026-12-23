@@ -21,6 +21,7 @@ export interface PaneTreeSelection {
 export interface PaneTreeKeyboardOptions {
   viewMode: () => ViewMode;
   rows: () => PaneTreeRow[];
+  position: (key: string | number) => number | undefined;
   selectedIndex: () => number | null;
   selection: PaneTreeSelection;
   cursorPath: () => string | null;
@@ -62,21 +63,19 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
   };
 
   /** Index of the active row: the cursor row, else the nested highlight, else the selection. */
-  const activeRowIndex = (rows: PaneTreeRow[]): number | null => {
+  const activeRowIndex = (): number | null => {
     const cursorPath = options.cursorPath();
     if (cursorPath !== null) {
-      const index = rows.findIndex((row) => row.type === "entry" && row.entry.path === cursorPath);
-      if (index >= 0) return index;
+      const index = options.position(cursorPath);
+      if (index !== undefined) return index;
     }
     const highlighted = options.highlightedPath();
     if (highlighted !== null) {
-      const index = rows.findIndex((row) => row.type === "entry" && row.entry.path === highlighted);
-      return index >= 0 ? index : null;
+      return options.position(highlighted) ?? null;
     }
     const selected = options.selectedIndex();
     if (selected === null) return null;
-    const index = rows.findIndex((row) => row.type === "entry" && row.topLevelIndex === selected);
-    return index >= 0 ? index : null;
+    return options.position(selected) ?? null;
   };
 
   const selectRowAt = (rows: PaneTreeRow[], index: number) => {
@@ -107,7 +106,7 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
   const activeEntry = () => {
     if (options.viewMode() !== "tree") return null;
     const rows = options.rows();
-    const index = activeRowIndex(rows);
+    const index = activeRowIndex();
     const row = index === null ? undefined : rows[index];
     return row?.type === "entry" ? row : null;
   };
@@ -142,7 +141,7 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
   const moveCursorBy = (direction: 1 | -1): boolean => {
     if (options.viewMode() !== "tree") return false;
     const rows = options.rows();
-    const activeIndex = activeRowIndex(rows);
+    const activeIndex = activeRowIndex();
     const startIndex =
       activeIndex === null ? (direction === 1 ? 0 : rows.length - 1) : activeIndex + direction;
     const nextIndex = findTreeEntryRowIndex(rows, startIndex, direction);
@@ -162,7 +161,7 @@ export function createPaneTreeKeyboard(options: PaneTreeKeyboardOptions) {
     const rows = options.rows();
     if (rows.length === 0) return true;
     handled(event);
-    const activeIndex = activeRowIndex(rows);
+    const activeIndex = activeRowIndex();
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const direction = event.key === "ArrowDown" ? 1 : -1;

@@ -203,15 +203,15 @@ export interface DirectoryTabsController {
 export function createDirectoryTabsController(
   initialTabs: DirectoryTab[],
   initialActiveTabId: string | null,
-  onTabsChanged: (state: DirectoryTabsState) => void,
+  onTabsChanged: (state: DirectoryTabsState, filterTab?: DirectoryTab) => void,
 ): DirectoryTabsController {
   const [state, setState] = createStore<DirectoryTabsState>({
     tabs: initialTabs,
     activeTabId: initialActiveTabId,
   });
 
-  function notify() {
-    onTabsChanged(state);
+  function notify(filterTab?: DirectoryTab) {
+    onTabsChanged(state, filterTab);
   }
 
   const controller: DirectoryTabsController = {
@@ -451,6 +451,12 @@ export function createDirectoryTabsController(
           : { ...tab.presentation, ...update },
         tab.presentation,
       );
+      if (typeof update !== "function" && "filterText" in update && Object.keys(update).length === 1) {
+        if (next.filterText === tab.presentation.filterText) return;
+        setState("tabs", (candidate) => candidate.id === tabId, "presentation", "filterText", next.filterText);
+        notify(tab);
+        return;
+      }
       setState(
         "tabs",
         (candidate) => candidate.id === tabId,
@@ -582,7 +588,8 @@ function buildInitialPrimaryTabs(): {
 
 const initialPrimary = buildInitialPrimaryTabs();
 
-function persistPrimaryWorkspaceTabs(state: DirectoryTabsState) {
+function persistPrimaryWorkspaceTabs(state: DirectoryTabsState, filterTab?: DirectoryTab) {
+  if (filterTab && workspaceStore.stageFilter("primary", filterTab.id, filterTab.presentation.filterText)) return;
   workspaceStore.setTabs(state.tabs.map(serializeTab), state.activeTabId);
 }
 

@@ -128,6 +128,32 @@
   min-height: 64px;
 }
 
+.library-members.is-windowed {
+  overflow-anchor: none;
+}
+
+.library-members.is-windowed::before,
+.library-members.is-windowed::after {
+  content: "";
+  display: block;
+  height: var(--before);
+}
+
+.library-members.is-windowed::after {
+  height: var(--after);
+}
+
+.library-members.is-windowed li {
+  height: 72px;
+}
+
+.library-members.is-windowed small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .grid-bottom .library-view {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

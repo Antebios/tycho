@@ -141,7 +141,11 @@ if (typeof localStorage !== "undefined") {
   localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profilesState));
 }
 
+let filterSave: ReturnType<typeof setTimeout> | undefined;
+
 function persist() {
+  clearTimeout(filterSave);
+  filterSave = undefined;
   if (typeof localStorage === "undefined") {
     return;
   }
@@ -200,6 +204,21 @@ function setTabGroups(tabGroups: SavedTabGroup[]) {
 export const workspaceStore = {
   state,
   profilesState,
+
+  stageFilter(pane: "primary" | "secondary", tabId: string, text: string): boolean {
+    const tabs = pane === "primary" ? state.tabs : state.split?.tabs;
+    const index = tabs?.findIndex((tab) => tab.id === tabId) ?? -1;
+    if (index < 0) return false;
+    if (pane === "primary") setState("tabs", index, "presentation", "filterText", text);
+    else setState("split", "tabs", index, "presentation", "filterText", text);
+    clearTimeout(filterSave);
+    filterSave = setTimeout(persist, 200);
+    return true;
+  },
+
+  flushFilter() {
+    if (filterSave !== undefined) persist();
+  },
 
   setSnapshot(snapshot: WorkspaceSnapshot) {
     const normalized = normalizeWorkspaceWithCurrentSettings(snapshot);
@@ -477,6 +496,7 @@ export const workspaceStore = {
       return null;
     }
 
+    workspaceStore.flushFilter();
     setProfilesState(setActiveProfileName(profilesState, normalizedName));
     persistProfiles();
     settingsStore.replaceSnapshot(profile.settingsSnapshot);

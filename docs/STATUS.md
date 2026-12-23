@@ -1,5 +1,15 @@
 # Tycho Status
 
+- **[Performance and scalability hardening](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md)
+  (December 22, 2026):** All nine improvements implemented. The installed
+  Omarchy binaries match the verified release and the launcher validates.
+  Tree cursor movement no longer re-sorts the listing. All five views
+  passed the 10K and 50K synthetic-entry checks; 10K Library references
+  passed scoped selection and incremental refresh checks. Typecheck, build,
+  1,063 Vitest tests, 309 Rust tests and 388 Chromium tests passed.
+  [Native acceptance](MANUAL-TESTING.md#workspace-and-workflow-checks)
+  remains separate from browser evidence.
+
 - **Large-folder startup (December 22, 2026; Omarchy):** The owner
   confirmed fast, fully painted launches with the updated installation.
   Two final launch scopes peaked at 334.4 and 289 MiB, down from 1.1–1.3 GiB

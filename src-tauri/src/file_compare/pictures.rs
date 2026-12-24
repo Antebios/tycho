@@ -34,7 +34,9 @@ fn decode_error(error: image::ImageError) -> CompareError {
     }
 }
 
-fn decoder(bytes: &[u8]) -> Result<(impl ImageDecoder + '_, pix::PicInfo), CompareError> {
+pub(super) fn decoder(
+    bytes: &[u8],
+) -> Result<(impl ImageDecoder + '_, pix::PicInfo), CompareError> {
     let format = image::guess_format(bytes).map_err(decode_error)?;
     if !crate::thumbnails::supported_raster(format) {
         return Err(CompareError::UnsupportedPicture);

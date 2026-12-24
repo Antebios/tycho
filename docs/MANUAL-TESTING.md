@@ -520,7 +520,7 @@ Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-eng
       Reload and close. Verify the patch, referenced paths and original
       selection stayed untouched. Confirm Light hides both new actions.
 - [ ] In the test build verify recommended is still Standard, then choose
-      **Full**. Compare a long pair, change Strict and navigate to a later
+      **Full**. Choose **Simplified viewer**. Compare a long pair, change Strict and navigate to a later
       difference. **Return to Files**, open another pair, inspect it as
       Hex in a child tab, then close the child. Check the original tab's
       position and options. Repeat with Pop Out, adding a pair from Tycho,
@@ -533,7 +533,7 @@ Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-eng
 - [ ] Switch profiles and levels with parked and detached tabs. Verify
       no old results or recent items remain, the named library is available
       only in its original profile, and exports contain no comparison library.
-- [ ] In docked Full try **Report** on text, table, hex, picture and patch
+- [ ] In docked Full try **Simplified viewer → Report** on text, table, hex, picture and patch
       results. Modify an input externally and check that reports still match
       the displayed result until Reload. Check **Summary**, **Details**,
       HTML containing literal markup, plain text, oversized details and
@@ -543,6 +543,28 @@ Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-eng
       CRCs. Check wrong version, oversized input and invalid relative paths.
       Cancel at both save steps and try an existing output name. No source
       or existing destination should change.
+- [ ] With Full and Inside Tycho, compare two files and verify the desktop
+      menus, **Report…** beside Home, text filters, Find, difference
+      navigation, undo and clipboard commands. Try Blend, offset and zoom
+      for images. Verify the desktop-first preference in two profiles.
+- [ ] With both listers, Explorer and Details open, toggle Files and
+      CompareCraft via the center tabs, arrow keys and left Activity Bar.
+      Keep an edit unsaved, compare a second pair and verify both tabs
+      survive. Check Undo, hidden dirty indicators, profile and downgrade
+      protection, quit cancellation and the workspace tab's × while active
+      and hidden. Verify Files alone at startup and after closing the last
+      comparison with × or Ctrl+W. Reopen from the Activity Bar. Check the controls
+      disappear outside Full and do not change folder tab state.
+- [ ] Compare the desktop reports to CompareCraft on the same saved files
+      and rules: side-by-side, summary, interleaved, unified patch, statistics,
+      XML, line numbers and monochrome HTML where available. Check an external
+      change appears in a fresh desktop report, not the simplified snapshot.
+- [ ] Use **disposable files** for editing. Cancel a save, check the edits
+      remain, then accept. Verify the adjacent backup, BOM and line endings.
+      Change a file externally and verify the stale save fails. Cancel
+      closing a dirty tab, leaving the editor and quitting Tycho.
+- [ ] Use **Session → Merge Files**, pick a center base, take a side,
+      undo, resolve and save to a fresh output. Check all three originals.
 
 ## Alpha UX R22: Pane Action Bar
 

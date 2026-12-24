@@ -27,7 +27,8 @@ import { SettingsDialog } from "./SettingsDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
 import { SelectionReviewDialog } from "./SelectionReviewDialog";
-import { fileComparisonStore, comparisonLevel } from "../state/fileComparisonStore";
+import { fileComparisonStore, comparisonLevel, fullComparison } from "../state/fileComparisonStore";
+import { compareCraftWorkspace as desktop } from "../state/compareCraftWorkspace";
 import { resetComparisonContext } from "../state/comparisonCommands";
 import { TransferToDialog } from "./TransferToDialog";
 import { ExecutableApprovalDialog } from "./ExecutableApprovalDialog";
@@ -68,6 +69,9 @@ import type { PersonalLuaNotificationEvent } from "../../types/tauri.types";
 const CompareCraftHost = import.meta.env.TYCHO_COMPARECRAFT_ENABLED
   ? lazy(() => import("./CompareCraftHost"))
   : undefined;
+const ComparisonDesktop = import.meta.env.TYCHO_COMPARECRAFT_ENABLED
+  ? lazy(() => import("./ComparisonDesktop"))
+  : undefined;
 
 const ACTIVITY_BAR_WIDTH = 48;
 
@@ -96,10 +100,63 @@ function renderEmptyDock(message: string): JSX.Element {
   );
 }
 
+function WorkspaceTabs() {
+  let files!: HTMLButtonElement;
+  let compare!: HTMLButtonElement;
+  createEffect(on(desktop.started, started => {
+    if (started) return;
+    fileComparisonStore.releaseDesktopPreviews();
+    if (document.activeElement === document.body) files.focus({ preventScroll: true });
+  }, { defer: true }));
+  function switchTab(event: KeyboardEvent) {
+    if (!desktop.started()) return;
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const selectDesktop = event.key === "End" || (event.key !== "Home" && !desktop.visible());
+    if (selectDesktop) desktop.show();
+    else desktop.hide();
+    (selectDesktop ? compare : files).focus();
+  }
+  return (
+    <div class="central-tabs">
+      <div role="tablist" aria-label="Central workspace" class="flex h-full" onKeyDown={switchTab}>
+        <button type="button" role="tab" ref={files} class="bottom-tab" classList={{ "is-active": !desktop.visible() }}
+          id="workspace-files-tab" aria-controls="workspace-files" aria-selected={!desktop.visible()}
+          tabIndex={desktop.visible() ? -1 : 0} onClick={desktop.hide}>
+          <ProductIcon icon="files" />Files
+        </button>
+        <Show when={desktop.started()}>
+          <button type="button" role="tab" ref={compare} class="bottom-tab workspace-compare-tab"
+            classList={{ "is-active": desktop.visible() }} id="workspace-compare-tab"
+            aria-controls="workspace-compare" aria-selected={desktop.visible()}
+            tabIndex={desktop.visible() ? 0 : -1} onClick={() => desktop.show()}>
+            <ProductIcon icon="git-compare" />CompareCraft
+            <Show when={desktop.dirty()}><span class="workspace-dirty" aria-label="Unsaved changes" title="Unsaved changes" /></Show>
+          </button>
+        </Show>
+      </div>
+      <Show when={desktop.started()}>
+        <button type="button" class="workspace-tab-close" aria-label="Close CompareCraft workspace"
+          title="Close CompareCraft and its temporary sessions" disabled={desktop.saving()} onClick={() => void desktop.close()}>
+          <ProductIcon icon="close" />
+        </button>
+      </Show>
+      <Show when={desktop.visible()}>
+        <button type="button" class="settings-dialog-secondary-button ml-auto" disabled={fileComparisonStore.busy()}
+          onClick={fileComparisonStore.simplified}>Simplified viewer</button>
+      </Show>
+    </div>
+  );
+}
+
 export function WorkspaceShell(): JSX.Element {
   createEffect(on(workspaceStore.getActiveProfileName, resetComparisonContext, { defer: true }));
   createEffect(on(() => comparisonLevel(settingsStore.state.comparison.level), (level, previous) => {
-    if (previous !== level) fileComparisonStore.close(false);
+    if (previous !== level) {
+      desktop.reset();
+      fileComparisonStore.close(false);
+    }
   }, { defer: true }));
   onCleanup(resetComparisonContext);
   panelStore.restoreLegacyLibrary(workspaceStore.state.libraryPanel.enabled);
@@ -492,13 +549,29 @@ export function WorkspaceShell(): JSX.Element {
       </div>
 
       <div class="grid-center">
-        <Panel
-          panel={center()}
-          hideHeader={!settingsStore.state.workspaceToolbarConfig.enabled}
-          headerContent={<WorkspaceDisplayToolbar />}
-        >
-          {renderView(center().activeView)}
-        </Panel>
+        <Show when={fullComparison()}><WorkspaceTabs /></Show>
+        <div class="central-surfaces">
+          <div id="workspace-files" class="central-surface" role={fullComparison() ? "tabpanel" : undefined}
+            aria-labelledby={fullComparison() ? "workspace-files-tab" : undefined} inert={desktop.visible()}>
+            <Panel
+              panel={center()}
+              hideHeader={!settingsStore.state.workspaceToolbarConfig.enabled}
+              headerContent={<WorkspaceDisplayToolbar />}
+            >
+              {renderView(center().activeView)}
+            </Panel>
+          </div>
+          {ComparisonDesktop && (
+            <Show when={fullComparison() && desktop.started()}>
+              <div id="workspace-compare" class="central-surface flex-col" role="tabpanel"
+                aria-labelledby="workspace-compare-tab" inert={!desktop.visible()}>
+                <ErrorBoundary fallback={<p role="alert">Desktop tools failed to load. Close CompareCraft and retry.</p>}>
+                  <ComparisonDesktop />
+                </ErrorBoundary>
+              </div>
+            </Show>
+          )}
+        </div>
       </div>
 
       <div

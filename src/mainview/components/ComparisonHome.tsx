@@ -13,7 +13,7 @@ const groups = { session: "Session", workspace: "Workspace", preset: "Preset" } 
 const kinds = Object.keys(groups) as (keyof typeof groups)[];
 const button = "settings-dialog-secondary-button";
 
-export function ComparisonHome() {
+export function ComparisonHome(props: { openDesktop: () => void }) {
   const library = workspaceStore.comparisonLibrary;
   const [name, setName] = createSignal(comparison.current()?.name ?? "");
   const [message, setMessage] = createSignal("");
@@ -87,6 +87,7 @@ export function ComparisonHome() {
         )}</Show>
         <div class="min-h-0 flex-1 overflow-auto px-5 py-4 text-sm">
           <div class="mb-3 flex flex-wrap items-center gap-2">
+            <button class={button} onClick={props.openDesktop}>Desktop tools</button>
             <ComparisonExport />
             <span class="settings-dialog-hint">View a CompareCraft .ccsnap inventory without opening the recorded paths.</span>
           </div>

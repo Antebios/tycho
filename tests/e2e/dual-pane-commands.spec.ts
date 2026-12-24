@@ -1148,16 +1148,187 @@ test.describe("Pane Action Bar (R22)", () => {
     await expect(page.getByLabel("Notifications")).toContainText("The files differ in size.");
   });
 
-  async function enableFull(page: Page) {
+  async function enableFull(page: Page, desktop = false) {
     await page.getByRole("button", { name: "Comparison options" }).click();
     await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toContainText("Active: Standard");
     await settings.getByRole("button", { name: "CompareCraft integration" }).click();
     await page.getByRole("option", { name: /Full — tabbed workbench/ }).click();
+    const desktopFirst = settings.getByRole("checkbox", { name: /Open new docked comparisons/ });
+    if (desktop) await expect(desktopFirst).toBeChecked();
+    else await desktopFirst.uncheck();
     await settings.getByRole("button", { name: "Apply", exact: true }).click();
     await page.keyboard.press("Escape");
   }
+
+  async function mockDesktop(page: Page) {
+    await page.evaluate(() => {
+      const bridge = (window as typeof window & { __TAURI_INTERNALS__: {
+        invoke: (command: string, args: {operation: {kind: string; path: string}; save: boolean}) => Promise<unknown>;
+      }}).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      bridge.invoke = async (command, args) => {
+        if (command === "comparison_desktop_view") {
+          const op = args.operation;
+          if (op.kind === "text") return { path: op.path, lines: [op.path.endsWith("a.txt") ? "before" : "after"],
+            encoding: "UTF-8", eol: "LF", finalNewline: true, size: 6, readOnly: false, version: "abc" };
+          if (op.kind === "diff") return { important: 1, unimportant: 0, identical: false, sameLines: 0,
+            hunks: [{ start: 0, end: 1, important: true }], rows: [{ k: "changed", l: 0, r: 0, h: 0 }] };
+        }
+        if (command === "comparison_desktop_report") return "<html><body><table><tr><td>desktop report</td></tr></table></body></html>";
+        return invoke(command, args);
+      };
+    });
+  }
+
+  test("Full removes the workspace tab on explicit close or closing the last comparison", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page, true);
+    await page.reload();
+    await mockDesktop(page);
+    const strip = page.getByRole("tablist", { name: "Central workspace" });
+    const files = strip.getByRole("tab", { name: "Files", exact: true });
+    const desktop = strip.getByRole("tab", { name: "CompareCraft" });
+    const shortcut = page.getByRole("navigation", { name: "Activity" }).getByRole("button", { name: "CompareCraft" });
+    const close = page.getByRole("button", { name: "Close CompareCraft workspace" });
+    const editor = page.locator('iframe[title="CompareCraft desktop"]');
+    const frame = editor.contentFrame();
+    const compare = page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: "Compare Files", exact: true });
+    await expect(files).toHaveAttribute("aria-selected", "true");
+    await expect(desktop).toHaveCount(0);
+    await files.press("ArrowRight");
+    await expect(editor).toHaveCount(0);
+    await shortcut.click();
+    await expect(frame.getByText("New session", { exact: true })).toBeVisible();
+    await files.click();
+    await expect(desktop).toHaveAttribute("aria-selected", "false");
+    await close.click();
+    await expect(desktop).toHaveCount(0);
+    await expect(editor).toHaveCount(0);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await compare.click();
+    await expect(frame.locator(".tab-close")).toHaveCount(1);
+    await files.click();
+    await compare.click();
+    await expect(frame.locator(".tab-close")).toHaveCount(2);
+    await frame.locator(".tab.active .tab-close").click();
+    await expect(frame.locator(".tab-close")).toHaveCount(1);
+    await expect(desktop).toHaveAttribute("aria-selected", "true");
+    // The last click destroys the frame itself; dispatch the pointer from the parent.
+    const box = await frame.locator(".tab-close").boundingBox();
+    if (!box) throw new Error("Missing final comparison close button");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(desktop).toHaveCount(0);
+    await expect(files).toHaveAttribute("aria-selected", "true");
+    await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+    await expect(row(page, "primary", "a.txt")).toHaveClass(/selected/);
+    await compare.click();
+    await expect(frame.locator(".tab-view:visible")).toContainText("before");
+    await frame.locator(".tab-view:visible .toolbar").click({ position: { x: 2, y: 2 } });
+    await page.keyboard.press("Control+w");
+    await expect(desktop).toHaveCount(0);
+    await expect(editor).toHaveCount(0);
+    await expect(shortcut).toBeVisible();
+  });
+
+  test("Full center tabs and Activity share one desktop, protecting hidden edits across file comparisons", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    const strip = page.getByRole("tablist", { name: "Central workspace" });
+    const files = strip.getByRole("tab", { name: "Files", exact: true });
+    const desktop = strip.getByRole("tab", { name: "CompareCraft" });
+    const shortcut = page.getByRole("navigation", { name: "Activity" }).getByRole("button", { name: "CompareCraft" });
+    await expect(strip).toHaveCount(0);
+    await expect(shortcut).toHaveCount(0);
+    await enableFull(page, true);
+    await mockDesktop(page);
+    await expect(files).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".grid-center iframe")).toHaveCount(0);
+    await shortcut.click();
+    const editor = page.locator('.grid-center iframe[title="CompareCraft desktop"]');
+    const frame = editor.contentFrame();
+    await expect(frame.getByText("New session", { exact: true })).toBeVisible();
+    await expect(desktop).toHaveAttribute("aria-selected", "true");
+    await expect(frame.locator("html")).toHaveAttribute("data-theme", await page.evaluate(() => document.documentElement.style.colorScheme));
+    await expect(row(page, "primary", "a.txt")).toBeHidden();
+    await expect(page.locator(".grid-left")).toBeVisible();
+    await shortcut.click();
+    await expect(files).toHaveAttribute("aria-selected", "true");
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    const compare = page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: "Compare Files", exact: true });
+    await compare.click();
+    await expect(frame.locator(".tab-view:visible")).toContainText("before");
+    await frame.getByRole("button", { name: /Next$/, exact: false }).first().click();
+    await frame.getByRole("button", { name: /Copy to Right/ }).click();
+    await expect(frame.locator(".tab-dirty")).toHaveCount(1);
+    await files.click();
+    await expect(shortcut).toHaveAttribute("aria-pressed", "false");
+    await expect(editor).toBeHidden();
+    await expect(row(page, "primary", "b.txt")).toHaveClass(/selected/);
+    await page.locator(".activity-bar").getByRole("button", { name: "Workspace profile switcher" }).click();
+    await page.getByText("Manage Profiles...", { exact: true }).click();
+    const profiles = page.locator(".manage-profiles-dialog");
+    await profiles.locator(".manage-profiles-new-input").fill("Temporary");
+    await profiles.getByRole("button", { name: "New Empty Profile" }).click();
+    await profiles.locator('[data-profile-name="Temporary"]').getByRole("button", { name: "Switch", exact: true }).click();
+    await expect(profiles).toContainText("Could not switch to profile: Temporary");
+    await profiles.locator(".settings-dialog-close").click();
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "CompareCraft integration" }).click();
+    await page.getByRole("option", { name: "Use recommended" }).click();
+    await settings.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(page.getByLabel("Notifications")).toContainText("CompareCraft");
+    await page.keyboard.press("Escape");
+    await compare.click();
+    await expect(shortcut).toHaveAttribute("aria-pressed", "true");
+    await expect(frame.locator(".tabbar .tab:not(.home-tab)")).toHaveCount(2);
+    await expect(frame.locator(".tab-dirty")).toHaveCount(1);
+    await files.click();
+    await files.press("ArrowRight");
+    await expect(desktop).toHaveAttribute("aria-selected", "true");
+    await expect(frame.locator(".tab-dirty")).toHaveCount(1);
+    await expect(editor).toHaveCount(1);
+    await page.setViewportSize({ width: 780, height: 650 });
+    await expect(desktop).toBeInViewport();
+    await expect(editor).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Close CompareCraft workspace" })).toBeInViewport();
+  });
+
+  test("Full opens the actual desktop menus, reports and merge, then returns to the snapshot", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page, true);
+    await mockDesktop(page);
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await page.getByRole("button", { name: "Compare Files", exact: true }).click();
+    const frame = page.frameLocator('iframe[title="CompareCraft desktop"]');
+    await expect(frame.locator(".tab-view:visible")).toContainText("before");
+    await expect(frame.locator(".tab-view:visible")).toContainText("after");
+    await frame.getByRole("button", { name: "Diffs", exact: true }).click();
+    await expect(frame.getByRole("button", { name: "Diffs", exact: true })).toHaveClass(/active/);
+    await frame.getByText("Search", { exact: true }).first().click();
+    await expect(frame.getByText(/Next Difference Section/).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await frame.getByRole("button", { name: "Report…", exact: true }).click();
+    await expect(frame.getByText("Side-by-side", { exact: true })).toHaveCount(1);
+    await frame.getByRole("button", { name: "Preview", exact: true }).click();
+    await expect(frame.frameLocator(".report-preview").locator("td")).toContainText("desktop report");
+    await frame.getByRole("button", { name: "Close", exact: true }).last().click();
+    await frame.getByRole("button", { name: "Close", exact: true }).last().click();
+    await frame.getByText("Session", { exact: true }).first().click();
+    await frame.getByText("Merge Files", { exact: true }).click();
+    await expect(frame.locator(".tab-view:visible")).toContainText("Center");
+    await page.getByRole("button", { name: "Simplified viewer" }).click();
+    await expect(page.getByRole("button", { name: "Report", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page.getByRole("button", { name: "Desktop tools", exact: true }).click();
+    await expect(frame.getByText("New session", { exact: true })).toBeVisible();
+    await expect(frame.locator(".new-card")).toHaveCount(5);
+  });
 
   test("Full keeps independent comparisons, restores only named recipes and adds workspaces atomically", async ({ page }) => {
     test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");

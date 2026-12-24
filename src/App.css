@@ -1837,6 +1837,7 @@ html[data-density="spacious"] {
 
 .grid-center {
   grid-area: center;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -1853,7 +1854,66 @@ html[data-density="spacious"] {
   background: var(--dpu-panel);
 }
 
-.grid-center > .panel > .panel-body {
+.central-tabs {
+  font-size: var(--dpu-font-ui);
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  background: var(--dpu-panel-2);
+  border-bottom: 1px solid var(--outline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.central-tabs .bottom-tab {
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.central-tabs .tycho-icon { width: 16px; height: 16px; }
+.central-tabs > button {
+  flex-shrink: 0;
+  margin-right: 5px;
+}
+.central-tabs .workspace-compare-tab { padding-right: 32px; }
+.workspace-tab-close {
+  position: relative;
+  margin-left: -27px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--dpu-radius);
+  color: var(--on-surface);
+  cursor: pointer;
+}
+.workspace-tab-close:hover { background: var(--theme-surface-hover); }
+.workspace-tab-close:disabled { cursor: default; opacity: 0.5; }
+.workspace-dirty {
+  width: 7px;
+  height: 7px;
+  background: var(--dpu-yellow);
+  border-radius: 50%;
+}
+.central-surfaces {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.central-surface {
+  grid-area: 1 / 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+/* Keep both virtualized listers and the editor measured while switching. */
+.central-surface[inert] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.central-surface > .panel > .panel-body {
   padding: 0;
 }
 

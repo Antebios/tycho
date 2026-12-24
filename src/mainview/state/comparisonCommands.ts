@@ -19,6 +19,7 @@ import { paneStore } from "./paneStore";
 import { settingsDialogState } from "./settingsDialogState";
 import { toastStore } from "./toastStore";
 import { comparisonTabContext, openComparisonTabs } from "./tabCommands";
+import { compareCraftWorkspace } from "./compareCraftWorkspace";
 
 interface Mark {
   path: string;
@@ -31,6 +32,7 @@ let generation = 0;
 let lookupToast: string | undefined;
 
 export function resetComparisonContext() {
+  compareCraftWorkspace.reset();
   generation++;
   setMark(undefined);
   if (lookupToast) toastStore.dismiss(lookupToast);

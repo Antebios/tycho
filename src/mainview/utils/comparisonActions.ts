@@ -35,6 +35,7 @@ export type ComparisonFamily = "files" | "folders" | "quick";
 type Level = "light" | "standard" | "full";
 export type FilePair = readonly [string, string];
 export interface ComparisonSettings {
+  desktopFirst: boolean;
   level: "recommended" | Level;
   placement: "inside" | "separate" | "remember";
   lastPlacement: "inside" | "separate";
@@ -48,7 +49,7 @@ export interface ComparisonSettings {
 
 export function defaultComparisonSettings(): ComparisonSettings {
   return {
-    level: "recommended", placement: "inside", lastPlacement: "inside",
+    level: "recommended", desktopFirst: true, placement: "inside", lastPlacement: "inside",
     layout: "split", defaultAction: "smart", memory: "session",
     lastAction: null, pins: ["files", "folders", "quick"], labels: true,
   };
@@ -86,6 +87,7 @@ export function normalizeComparisonSettings(value: unknown): ComparisonSettings 
   const { level, placement, lastPlacement, layout, defaultAction, memory, lastAction, pins, labels } = value as Partial<ComparisonSettings>;
   return {
     level: level === "light" || level === "standard" || level === "full" ? level : "recommended",
+    desktopFirst: !("desktopFirst" in value) || value.desktopFirst !== false,
     placement: placement === "separate" || placement === "remember" ? placement : "inside",
     lastPlacement: lastPlacement === "separate" ? "separate" : "inside",
     layout: layout === "group" ? layout : "split",

@@ -15,7 +15,7 @@ The initial native contract only reads local text pairs. Preserve the
 existing exact byte check and one-level folder marks.
 
 Integration level is a presentation preference, not a capability grant.
-This work does not enable plugins, source edits, synchronization, remote
+This work does not enable plugins, synchronization, remote
 transports or external launches. A future MVP3 Diff Provider can reuse
 the service without duplicating its engine.
 
@@ -24,6 +24,16 @@ the displayed result and inspection/re-export of existing `.ccsnap`
 inventories. Only separately confirmed, new local export files may be
 created. Native dialogs own destinations and printing. Folder capture and
 comparison against inventories wait for deep folder comparison.
+
+**Desktop tools amendment (owner, December 23).** Full opens new docked
+file comparisons in CompareCraft's actual Solid desktop app by default,
+with a per-profile opt-out and the previous simplified viewer preserved.
+Allow file-pair reports from explicitly reread inputs alongside snapshot
+reports. Host the app in an isolated document with a private typed bridge;
+do not link its Tauri desktop, shell, folder mutation or script runtime.
+Only Tycho can approve native writes. Editing stays docked, with explicit
+confirmation, version checks, backups and unsaved-work review. Merge starts
+with a new output file. Standard remains the recommended preview level.
 
 ## ADR-031: Adaptive dual-pane workspace and scoped native operations
 

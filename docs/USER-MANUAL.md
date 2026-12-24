@@ -518,8 +518,8 @@ and action memory, not the integration level or window placement.
 
 - **Light** checks exact bytes and reports the result. There is no viewer
   to pop out. **Standard** adds read-only text, hex, table, picture and patch
-  views in the CompareCraft test build. **Full** adds a read-only tabbed
-  workbench. **Use recommended** selects Standard in the test build and
+  views in the CompareCraft test build. **Full** adds the tabbed workbench
+  and docked desktop editing tools. **Use recommended** selects Standard in the test build and
   Light in ordinary builds. If your preferred level is unavailable, Tycho
   retains it and shows the effective level. Changing levels closes open tabs.
 - **Split button:** click the main action beside Review or open the arrow
@@ -682,9 +682,72 @@ lines and 8,192 decoded UTF-8 bytes per line.
 ### Full workbench
 
 Choose **Settings → Comparison → CompareCraft integration → Full — tabbed
-workbench (preview)** and **Apply**. Start a comparison, or use **Comparison
-options → Show Workbench** to open Home without selecting files. Full
-is read-only: it does not enable editing, merging or synchronization.
+workbench (preview)** and **Apply**. Start a file comparison **Inside Tycho**
+to open CompareCraft's desktop interface. No standalone install is needed.
+Only **Files** appears above the file listers at startup. Click the
+**CompareCraft** icon in the left Activity Bar to open Home without
+selecting files. This adds the **CompareCraft** tab next to **Files**.
+Click the icon again to switch views without closing anything.
+
+Switch back to **Files** to browse or select another pair. **Compare Files**
+adds a desktop tab without replacing earlier comparisons. Your folder
+tabs, selection, editor tabs and unsaved changes stay in memory while
+you switch. With keyboard focus on a workspace tab, use the arrow keys,
+`Home` or `End` to switch.
+
+The dot on **CompareCraft** signals unsaved work, even while Files is
+visible. Click **× on the CompareCraft tab** to close the entire workspace
+and remove the tab, even when Files is selected. To close just one
+comparison, click **×** on its filename tab or press `Ctrl+W` inside
+CompareCraft. Closing the last comparison also removes the workspace tab.
+Tycho prompts before discarding unsaved edits. Reopen from the Activity
+Bar or start another comparison.
+Save your changes or close the editor before changing profiles or levels.
+
+### Desktop tools
+
+- In Text Compare choose **All**, **Diffs**, **Context** or **Same**.
+  **Search → Find** (`Ctrl+F`) searches text. **Next** and **Prev** move
+  between sections. **Rules** changes which differences count.
+- In Picture Compare use **+**, **−**, **1:1** and **Fit**. Choose
+  **Blend** to overlay images, adjust the blend percentage, or shift
+  the offset to align them. Return to Difference to inspect mismatches.
+- **Report…** next to **Home** opens the desktop report options. See below
+  for the difference between disk and snapshot reports.
+- Desktop tabs, settings and sessions are temporary and stay docked.
+  **Simplified viewer** opens the read-only comparison without closing
+  the desktop editor. Use **Reload** there after saving changes.
+  Turn off **Open new docked comparisons in CompareCraft desktop** in
+  Comparison settings to start with the simplified viewer instead.
+
+### Editing and three-way merge
+
+Try this on disposable files first. **Copy to Left** replaces the selected
+section on the left with the right side. **Copy to Right** does the reverse.
+Double-click a line to edit it, or choose **Edit → Edit Left as Text…**.
+**Undo** reverses changes in memory. **Tools → Edit Text File…** opens a
+single file. A dot on a tab indicates unsaved work.
+
+**Save** asks before replacing an original and shows the adjacent `.bak`
+backup path. Tycho checks that the file still matches the loaded version,
+preserving the original encoding, BOM, line endings and final newline.
+If another program changed the file, save to a new name instead. Do not
+reload unless you want to discard the edits. Mixed line endings, lossy
+decoding and protected files prevent in-place replacement.
+
+For a three-way merge, choose **Session → Merge Files** from Text Compare,
+then use **…** in **Center (base)** to choose the common ancestor. Review
+each conflict, take a side or edit the output section. **Save Output**
+requires a new file the first time. Review any warning about unresolved
+conflict markers before confirming. The three source files are not the
+merge destination. Closing an edited tab, closing CompareCraft or quitting
+Tycho prompts before discarding changes. Choose **Keep editing** to go back
+and save the tabs you want to keep.
+
+### Simplified viewer and saved workspaces
+
+The simplified viewer is also used for separate windows. Choose
+**Desktop tools** in a docked Full comparison to reopen the desktop UI.
 
 - **Return to Files** or `Escape` hides the docked workbench. Compare another
   pair to add a tab or choose **Show Workbench** to resume. Comparison tabs
@@ -709,9 +772,20 @@ is read-only: it does not enable editing, merging or synchronization.
 
 ### Reports and snapshots
 
-In **Full**, dock the workbench and open **Report** on a text, hex, table,
-picture or patch tab. Reports use the result already on screen. They do not
-reread files. Use **Reload** first if you need the current disk contents.
+**Desktop reports:** In docked Full, click **Report…** next to **Home**
+or use the report command under **Session** in Text, Table, Hex or Picture
+Compare. Choose **Side-by-side** and **HTML report** for styled columns.
+Choose the display filter, highlighting, wrapping and title, then **Preview**
+or **Save As…**. Options depend on the comparison type. Text also supports
+interleaved, patch, statistics and XML layouts. Each preview or export
+rereads both files from disk, not unsaved edits. Save edits first if they
+should appear. Desktop reports are limited to 8 MiB. The HTML file includes
+its styles and images; external stylesheets are unavailable. To print the
+styled layout, open the saved HTML in your browser and print from there.
+
+**Snapshot reports:** Choose **Simplified viewer → Report** on a text,
+hex, table, picture or patch tab. These reports use the result already on
+screen. They do not reread files. Use **Reload** for current disk contents.
 Quick Compare verdicts and failed comparisons have no report.
 
 1. Review the **Summary**. Choose **Details** for changed lines, byte ranges,
@@ -725,7 +799,7 @@ Quick Compare verdicts and failed comparisons have no report.
    destination. Tycho will not replace an existing file. Cancel either dialog
    to leave the preview open without saving.
 
-For a CompareCraft folder inventory, choose **Home → Inspect Snapshot…**
+For a CompareCraft folder inventory, choose **Home → Inspect Snapshot…** in the simplified viewer
 and open a `.ccsnap` file. Inspect the recorded metadata, including the
 root label, relative names, sizes, timestamps and optional CRCs. **Save
 Snapshot As…** writes a normalized version 1 copy to a new `.ccsnap` file.
@@ -740,7 +814,8 @@ In **Standard**, click **Pop Out** to move the viewer to a separate Tycho
 window. Drag it to a second monitor if you like. You can browse either pane
 without changing the displayed comparison. It is a snapshot; **Reload**
 rereads the files. Starting another visual comparison replaces the current
-pair in that window. In **Full**, Pop Out moves all tabs together. Another
+pair in that window. In **Full**, Pop Out moves the simplified tabs together.
+Save your desktop edits and choose **Simplified viewer** first. Another
 comparison adds a tab and **Close tab** closes just the active one. Dock
 back for Home and saved items. Quick checks and folder marks stay in the file manager.
 

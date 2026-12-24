@@ -7,8 +7,12 @@ import { ContextualHelpButton } from "./ContextualHelpButton";
 import { ProductIcon } from "./ProductIcon";
 
 export default function CompareCraftHost(props: { home: boolean }) {
-  if (props.home) return <ComparisonHome />;
+  if (props.home) return <ComparisonHome openDesktop={comparison.openDesktop} />;
   let close!: HTMLButtonElement;
+  const format = () => {
+    const { kind } = comparison.outcome();
+    return kind === "loading" || kind === "error" || kind === "quick" ? undefined : kind;
+  };
   return (
     <ComparisonPanel
       snapshot={comparison.snapshot()}
@@ -18,6 +22,10 @@ export default function CompareCraftHost(props: { home: boolean }) {
       onMount={capture => comparison.mounted(capture, () => close.focus({ preventScroll: true }))}
       header={<>
         <Show when={fullComparison()}>
+          <Show when={format()}>
+            <button type="button" class="settings-dialog-secondary-button"
+              onClick={comparison.openDesktop}>Desktop tools</button>
+          </Show>
           <ComparisonExport snapshot={comparison.snapshot()} />
           <button type="button" class="settings-dialog-secondary-button"
             disabled={comparison.busy()} onClick={comparison.home}>Home</button>

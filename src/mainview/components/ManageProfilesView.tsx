@@ -93,7 +93,10 @@ export function ManageProfilesView(): JSX.Element | null {
   };
 
   const handleSwitch = (name: string) => {
-    workspaceProfileActions.switchToProfile(name);
+    if (!workspaceProfileActions.switchToProfile(name)) {
+      setStatus(`Could not switch to profile: ${name}`);
+      return;
+    }
     refresh();
     setStatus(`Switched to profile: ${name}`);
   };

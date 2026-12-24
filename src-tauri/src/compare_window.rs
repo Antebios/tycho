@@ -21,6 +21,10 @@ fn allowed(label: &str, command: &str) -> bool {
         | "control_comparison_window"
         | "inspect_comparison_snapshot"
         | "print_comparison_report"
+        | "comparison_desktop_view"
+        | "comparison_desktop_report"
+        | "comparison_output_path"
+        | "save_comparison_text"
         | "export_comparison" => label == MAIN_WINDOW_LABEL,
         _ => label != LABEL,
     }
@@ -349,6 +353,10 @@ mod tests {
             "execute_file_operation",
             "inspect_comparison_snapshot",
             "print_comparison_report",
+            "comparison_desktop_view",
+            "comparison_desktop_report",
+            "comparison_output_path",
+            "save_comparison_text",
             "export_comparison",
             "present_comparison_window",
             "control_comparison_window",

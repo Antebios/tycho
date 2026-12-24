@@ -126,10 +126,10 @@ Preferred:
 ### CompareCraft engine
 
 Use the Git revision pinned in `src-tauri/Cargo.toml` and `Cargo.lock`
-with default features off. Only `folders` is enabled for the v1 snapshot
-data types; do not enable the desktop, native or report executors. Reports
-use the existing result in the shared UI. Rust uses `tempfile` in the
-selected folder to publish confirmed exports without replacing a file.
+with default features off. `reports` includes `folders` and requires
+`chrono` 0.4.45. Do not enable the `native` or `desktop` features or use
+the report delivery executor. Tycho supplies bounded bytes to the renderer.
+Rust uses `tempfile` for staged writes and `sha2` for local version checks.
 A fresh build needs access to that revision
 or a populated Cargo cache; neither a sibling checkout nor an installed
 CompareCraft application is required. On updates check the native contract,
@@ -139,15 +139,17 @@ Tycho's thumbnail decoder must still enforce the six formats above
 after sniffing the file, regardless of extension.
 
 Until the UI package is published, the **opt-in viewer** uses a
-local build of `@comparecraft/embedded` 0.7.0 from `feature/vscode-workspaces`.
-Rebuild the package before building Tycho; older builds lack the shared
-report formatter.
+local build of `@comparecraft/embedded` 0.9.1 from `feature/vscode-workspaces`.
+Rebuild the package before building Tycho; older builds do not notify
+Tycho to close the workspace after closing the final comparison.
 With both repositories' dependencies already installed, run from Tycho:
 
 ```bash
 cc_root=/absolute/path/to/comparecraft
 npm --prefix "$cc_root/embedded" run build
 TYCHO_COMPARECRAFT_UI="$cc_root/embedded" bun run tauri build --no-bundle
+# Optional per-user Linux installation of that exact build:
+bash scripts/install-linux.sh --no-build
 ```
 
 The variable points at the package directory, not its `dist` subdirectory.

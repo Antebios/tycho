@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { compareCraftWorkspace } from "./compareCraftWorkspace";
 import { createStore } from "solid-js/store";
 import type { ComparisonFamily } from "../utils/comparisonActions";
 import { normalizeComparisonLibrary, type SavedComparison } from "../utils/comparisonLibrary";
@@ -497,6 +498,7 @@ export const workspaceStore = {
 
   saveProfile(name: string) {
     const normalizedName = normalizeProfileName(name);
+    if (normalizedName !== profilesState.activeProfileName && !compareCraftWorkspace.canReset()) return null;
     if (!normalizedName) {
       return null;
     }
@@ -519,6 +521,7 @@ export const workspaceStore = {
 
   loadProfile(name: string) {
     const normalizedName = normalizeProfileName(name);
+    if (normalizedName !== profilesState.activeProfileName && !compareCraftWorkspace.canReset()) return null;
     if (!normalizedName) {
       return null;
     }
@@ -571,6 +574,7 @@ export const workspaceStore = {
     }
 
     const wasActive = profilesState.activeProfileName === normalizedName;
+    if (wasActive && !compareCraftWorkspace.canReset()) return { deleted: false, fallbackProfile: null };
     const nextProfiles = removeWorkspaceProfile(profilesState, normalizedName);
     setProfilesState(nextProfiles);
     persistProfiles();
@@ -588,6 +592,7 @@ export const workspaceStore = {
   },
 
   renameProfile(oldName: string, newName: string): string | null {
+    if (normalizeProfileName(oldName) === profilesState.activeProfileName && !compareCraftWorkspace.canReset()) return null;
     const before = profilesState.profiles;
     const nextState = renameWorkspaceProfile(profilesState, oldName, newName);
     if (nextState.profiles === before) {

@@ -11,7 +11,7 @@ export interface SettingsSearchEntry {
 }
 
 export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
-  { id: "comparison.level", label: "CompareCraft integration", category: "comparison", keywords: ["comparison", "light", "standard", "full", "diff", "workbench", "sessions", "workspaces", "presets"] },
+  { id: "comparison.level", label: "CompareCraft integration", category: "comparison", keywords: ["comparison", "light", "standard", "full", "diff", "workbench", "sessions", "workspaces", "presets", "desktop tools", "merge", "reports"] },
   { id: "comparison.placement", label: "Open comparisons in", category: "comparison", keywords: ["comparecraft", "pop out", "dock back", "separate window", "placement", "remember last location"] },
   { id: "comparison.action", label: "Default comparison", category: "comparison", keywords: ["smart", "remember", "quick", "files", "folders"] },
   { id: "comparison.layout", label: "Compare controls", category: "comparison", keywords: ["toolbar", "pins", "compact", "split button"] },

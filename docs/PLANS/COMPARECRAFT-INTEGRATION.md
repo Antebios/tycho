@@ -31,17 +31,17 @@ with evidence in the notes is partially delivered, not yet complete.
 
 - [x] T023 Placement settings and Pop Out / Show / Dock Back actions.
 - [x] T024 Dedicated comparison window, permissions and geometry.
-- [x] T025 Transfer the current read-only viewer with rollback. Editable tabs remain gated on T018.
-- [ ] T026 Native X, explicit close and read-only shutdown implemented; consolidated dirty-work review awaits T018.
+- [x] T025 Transfer the read-only viewer with rollback. Desktop editing stays docked by owner choice.
+- [ ] T026 Native X, read-only shutdown and docked dirty confirmation implemented; consolidated selective save remains.
 - [x] T013 Hex comparison.
 - [x] T014 Table comparison.
 - [x] T015 Picture comparison and patch viewer.
 
 ### Full workbench and later gates
 
-- [x] T016 Read-only Full preview: tabbed workbench, sessions, workspaces and presets.
-- [x] T017 Reports, printing and .ccsnap inspection/re-export. Folder capture awaits T019.
-- [ ] T018 Editing and three-way text merge.
+- [x] T016 Full workbench, central Files / CompareCraft tabs, Activity Bar shortcut, sessions, workspaces and presets.
+- [x] T017 Desktop file-pair reports plus snapshot reports, printing and .ccsnap inspection/re-export. Folder capture awaits T019.
+- [x] T018 Docked desktop editing, guarded original replacement and three-way text merge.
 - [ ] T019 Advanced folders, merge and sync after the MVP4 queue.
 - [ ] T020 Remote pairs after MVP5 providers.
 - [ ] T021 Git and approved external tools.
@@ -76,8 +76,58 @@ with evidence in the notes is partially delivered, not yet complete.
   workbench, tabs, sessions, workspaces and presets round.
 - [ ] **Reports and snapshots:** verify summaries, details, print,
   confirmed create-only exports, snapshot inspection and re-export.
+- [ ] **Desktop tools:** compare the installed disk reports to the standalone
+  app with matching rules. Test search, filters, picture blend and zoom,
+  editing, clipboard, save cancellation, stale-file refusal, backup,
+  three-way conflicts, quit cancellation and returning to simplified mode.
+- [ ] **Central workspace:** toggle via the tabs and Activity Bar. Compare
+  a second pair while the first has an edit, switch back and undo it.
+  Confirm the file listers, Explorer and Details stay in place. Check
+  the tab's own ×, last comparison close, cancellation and reopening.
 
 ## Implementation evidence
+
+### Persistent central workspace (December 23, 2026)
+
+- **T016/T018 amendment:** the owner chose both controls in Full, then
+  revised startup to Files only. The [Files and CompareCraft tabs](../USER-MANUAL.md#full-workbench)
+  and left Activity Bar shortcut switch the same central surface. The
+  0.9.1 desktop host accepts further pairs in new tabs without restarting.
+  The workspace × and closing the last comparison both remove the tab.
+  Hiding the workspace or opening the simplified viewer does not.
+  The editor follows the host light/dark appearance.
+- **Omarchy:** installed and verified the launcher and both executables.
+  WebKitGTK with two listers and Explorer and Details open preserved
+  selection, a dirty tab, undo history, matching simplified snapshot and
+  quit cancellation while hidden. Both typechecks, 147 Vitest, 105
+  opt-in and 19 ordinary Tycho browser checks and five shared UI checks passed.
+
+### Desktop UI and editing preview (December 23, 2026)
+
+- **Owner feedback:** the earlier reports generated but did not match
+  CompareCraft desktop. Keep those as snapshot reports. Open new docked
+  Full comparisons using the actual CompareCraft app by default, with an
+  opt-out. Desktop editing stays inside Tycho. See [Desktop tools](../USER-MANUAL.md#desktop-tools).
+- **T017 amendment:** the 0.8.0 package includes the upstream Solid app,
+  report dialog, menus and file views. The `reports` engine feature renders
+  file-pair reports with supplied disk bytes, layout, filters and styles.
+  Preview and Save As explicitly reread the inputs; no arbitrary delivery
+  command, remote stylesheet or external launch. The simplified viewer
+  retains snapshot printing, saved comparison recipes and Pop Out.
+- **T018 and T026:** `file_compare/desktop.rs` validates bounded reads, text
+  saves and original versions, confirms replacements and requires adjacent
+  backups. The native smoke run confirmed a three-way merge to a new file,
+  hunk copy, backup, undo, stale-save rejection and cancelling both exit
+  from the editor and main-window quit with unsaved changes. Selective
+  save at shutdown remains open; choose Keep editing to save individually.
+- **Validation:** both typechecks and frontend builds, 47 focused Rust
+  tests, 121 Vitest, 85 opt-in and five ordinary Tycho browser checks,
+  123 CompareCraft UI checks. Built and installed on Omarchy; verified
+  both binaries, icon and launcher. Real WebKitGTK also rendered and saved
+  a styled report and blended 250 × 200 pictures at 125% zoom.
+- **Limits:** Desktop tabs and sessions are mount-local. Persistent recipes
+  belong to Tycho's simplified viewer. Full does not yet imply parity with
+  folder, shell, network, Git or external tool integrations.
 
 ### Reports and snapshots (December 23, 2026)
 

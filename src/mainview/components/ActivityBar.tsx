@@ -11,6 +11,8 @@ import { manageAttention } from "../state/manageAttention";
 import { ManageMenu } from "./ManageMenu";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { ProductIcon } from "./ProductIcon";
+import { fullComparison } from "../state/fileComparisonStore";
+import { compareCraftWorkspace as desktop } from "../state/compareCraftWorkspace";
 import {
   ACTIVITY_BAR_MODULE_META,
   groupActivityBarModules,
@@ -109,6 +111,17 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <div class="activity-bar-section">
+        <Show when={fullComparison()}>
+          <div class="activity-bar-group">
+            <button type="button" class="activity-btn" classList={{ "is-active": desktop.visible() }}
+              aria-label="CompareCraft" aria-pressed={desktop.visible()} aria-controls="workspace-compare"
+              title={desktop.visible() ? "CompareCraft: return to Files" : "Show CompareCraft"}
+              onClick={desktop.toggle}>
+              <ProductIcon icon="git-compare" />
+              <Show when={desktop.dirty()}><span class="activity-btn-attention" aria-label="Unsaved changes" /></Show>
+            </button>
+          </div>
+        </Show>
         <For each={dockGroups()}>
           {(group) => (
             <div

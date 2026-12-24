@@ -241,18 +241,60 @@ only if all tabs fit; each restored tab goes through the regular Rust
 read checks on first activation. Locks protect named entries from
 replacement and deletion, not the original files.
 
+#### Docked CompareCraft desktop
+
+In Full, new docked file comparisons open the desktop tools by default.
+The host lazy-loads the local package's self-contained Solid `App` in a
+sandboxed, opaque-origin document. Only its bundled script is authorized.
+There is no remote code, extension runtime, shared storage or direct
+Tauri import in the desktop bundle. A private `MessageChannel` connects
+the Tycho host to `ComparisonDesktop.tsx`. Its allowlist admits the
+original selection and files chosen through Tycho's native dialogs.
+`compareCraftWorkspace.ts` owns the central Files / CompareCraft selection
+and the Activity Bar toggle. Full starts with Files alone, keeps the listers
+mounted, adds the editor tab on first use and makes the inactive surface
+inert without removing it. The Tycho host enables `tabSingleCloseWindow`
+so the final comparison requests workspace close, not application quit.
+This preserves both layouts, file selection, desktop buffers and undo.
+After `ready`, Tycho sends new comparisons over the same port. Tab IDs
+link the selected desktop comparison to its simplified snapshot. The editor
+reports dirty state even while hidden. No buffers enter the profile.
+Desktop tabs and settings live only for that mount. The profile library
+and detached window remain with the simplified viewer. The kernel of
+the desktop adapter is `src-tauri/src/file_compare/desktop.rs`: typed
+operations, bounded local inputs, serialized compute and 8 MiB responses.
+
+Only the main window can request desktop commands. A loaded text side
+has a version derived from the canonical path, identity, modification
+time and exact bytes. Native save checks that version before and after
+confirmation and immediately before same-directory staged replacement.
+An independent unique adjacent backup must succeed first. New outputs
+use no-clobber persistence. No CompareCraft native save, report delivery,
+shell or synchronization commands are registered. The main window's
+close listener stays active for the mounted editor, including while hidden.
+Switching levels or changing active profiles is blocked during a save or
+while edits are pending. Closing the desktop workspace prompts before
+discarding changes and releases the document, channel and file grants.
+
 #### Reports and snapshots
 
-In the Full preview `ComparisonExport.tsx` passes an existing docked
-result to `@comparecraft/embedded`'s plain-text formatter. No report
-operation rereads its sources. Summary and Details are capped at 512 KiB
+`comparison_desktop_report` accepts file pairs and reviewed layout,
+filter and style options only. Rust rereads both files, supplies them to
+`report::with_files` and calls `report::make` with rules but no buffer
+overrides. Generated HTML uses inline attachments, escaped titles and a
+restrictive content policy. The nested preview cannot execute scripts.
+Desktop Save As uses the same confirmed create-only path as exports.
+
+In the simplified viewer `ComparisonExport.tsx` passes an existing docked
+result to `@comparecraft/embedded`'s plain-text formatter. Snapshot reports
+never reread their sources. Summary and Details are capped at 512 KiB
 of UTF-8; overflow disables output rather than cutting off rows. The
 preview uses a text node. `print_comparison_report` opens Wry's native
 print dialog with print styles isolating that node from the file manager.
 
 `file_compare/exports.rs` admits local `.ccsnap` files through the same
-bounded regular-file and identity checks as the viewer. Only CompareCraft's
-`folders` feature is enabled for snapshot metadata. The inspector validates
+bounded regular-file and identity checks as the viewer. CompareCraft's
+`reports` feature includes snapshot metadata. The inspector validates
 the v1 document, at most 10,000 entries and 1 MiB before and after
 normalization. Paths are inert labels. Keeping the normalized document
 as text across IPC preserves 64-bit sizes, timestamps and CRCs.

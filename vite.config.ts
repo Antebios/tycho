@@ -13,8 +13,8 @@ const viewer = process.env.TYCHO_COMPARECRAFT_UI;
 const entries = viewer ? ["index.html", "compare.html"] : ["index.html"];
 if (viewer) {
   const pkg = JSON.parse(readFileSync(resolve(viewer, "package.json"), "utf8"));
-  if (pkg.name !== "@comparecraft/embedded" || pkg.version !== "0.7.0") {
-    throw new Error("TYCHO_COMPARECRAFT_UI must point to @comparecraft/embedded 0.7.0.");
+  if (pkg.name !== "@comparecraft/embedded" || pkg.version !== "0.9.1") {
+    throw new Error("TYCHO_COMPARECRAFT_UI must point to @comparecraft/embedded 0.9.1.");
   }
 }
 
@@ -43,7 +43,10 @@ export default defineConfig(async ({ mode }) => ({
   plugins: [tailwindcss(), solid()],
   optimizeDeps: { entries, exclude: viewer ? [] : ["@comparecraft/embedded"] },
   resolve: viewer ? {
-    alias: { "@comparecraft/embedded": resolve(viewer, "index.js") },
+    alias: {
+      "@comparecraft/embedded": resolve(viewer, "index.js"),
+      "@comparecraft/desktop": resolve(viewer, "dist"),
+    },
     dedupe: ["solid-js"],
   } : undefined,
 

@@ -1,4 +1,5 @@
 //! Read-only CompareCraft adapter. File access and resource limits belong to Tycho.
+pub(crate) mod desktop;
 pub(crate) mod exports;
 mod pictures;
 

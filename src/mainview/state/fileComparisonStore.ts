@@ -14,6 +14,7 @@ import { workspaceStore } from "./workspaceStore";
 import { effectiveLevel, opensDetached, type ComparisonFamily, type ComparisonSettings, type FilePair } from "../utils/comparisonActions";
 import { toastStore } from "./toastStore";
 import { userManualDialogState } from "./userManualDialogState";
+import { compareCraftWorkspace as desktop } from "./compareCraftWorkspace";
 
 export const availableLevel = import.meta.env.TYCHO_COMPARECRAFT_ENABLED === true ? "standard" : "light";
 export const comparisonLevel = (choice: ComparisonSettings["level"]) =>
@@ -32,6 +33,7 @@ export function defaultComparison() {
 
 export function applyComparisonSettings(next: ComparisonSettings, reset: boolean) {
   const current = settingsStore.state.comparison;
+  if (comparisonLevel(current.level) !== comparisonLevel(next.level) && !desktop.canReset()) return;
   if (reset || current.memory !== next.memory || current.defaultAction !== next.defaultAction) {
     workspaceStore.setSessionComparisonMode(null);
     next = { ...next, lastAction: null };
@@ -76,6 +78,8 @@ const errors: Record<VisualComparisonError, string> = {
 };
 
 interface Tab extends ComparisonRecipe {
+  desktopFirst?: boolean;
+  desktopPreview?: boolean;
   id: string;
   name?: string;
   parent?: string;
@@ -295,7 +299,13 @@ async function load(operation: VisualComparisonRequest["rules"] | "quick") {
             } satisfies VisualComparisonRequest,
           });
       if (active !== comparisonId) return;
-      update({ result });
+      if (current().desktopFirst) {
+        batch(() => {
+          update({ result, desktopFirst: false, desktopPreview: true });
+          setScreen("files");
+          desktop.show({ id, kind: result.kind, paths });
+        });
+      } else update({ result });
     }
     return true;
   } catch (error) {
@@ -305,7 +315,7 @@ async function load(operation: VisualComparisonRequest["rules"] | "quick") {
       : typeof error === "string" && Object.prototype.hasOwnProperty.call(errors, error)
       ? errors[error as VisualComparisonError]
       : `Comparison failed: ${String(error)}`;
-    update({ result: { kind: "error", message, invalidKeys: error === "invalidKeys" } });
+    update({ desktopFirst: false, result: { kind: "error", message, invalidKeys: error === "invalidKeys" } });
   } finally {
     if (active === comparisonId) active = undefined;
     if (current()?.id === id && (detached() || location() === "updating")) {
@@ -332,9 +342,11 @@ function activate(index: number, viewport?: TextViewport | null) {
   });
 }
 
-function append(recipes: ComparisonRecipe[], name?: string, parent?: string, viewport?: TextViewport | null) {
+function append(recipes: ComparisonRecipe[], name?: string, parent?: string, viewport?: TextViewport | null, fresh = false) {
   const added = recipes.map((entry): Tab => ({
     ...entry, id: crypto.randomUUID(), name, parent,
+    desktopFirst: fresh && fullComparison() && settingsStore.state.comparison.desktopFirst && !detached()
+      && (tabs().length > 0 || !opensDetached(settingsStore.state.comparison)),
     paths: entry.paths.length === 1 ? [entry.paths[0]] : [entry.paths[0], entry.paths[1]],
   }));
   return batch(() => {
@@ -359,6 +371,7 @@ function restoreFocus() {
 function returnToFiles() {
   if (busy() || detached()) return;
   park();
+  desktop.hide();
   setScreen("files");
   restoreFocus();
 }
@@ -404,13 +417,42 @@ function captureDetached(id: string) {
 }
 
 function visiblePaths() {
-  return screen() === "viewer" && (location() === "inside" || location() === "opening" || location() === "docking")
+  return screen() === "viewer" && !current()?.desktopFirst && (location() === "inside" || location() === "opening" || location() === "docking")
     ? viewerPaths() : undefined;
+}
+
+function releaseDesktopPreviews() {
+  if (screen() !== "files" || location() !== "inside") return;
+  const live = new Set([...desktop.tabIds(), ...desktop.pending().flatMap(t => t.kind === "home" ? [] : [t.id])]);
+  const retained = tabs().filter(tab => !tab.desktopPreview || live.has(tab.id));
+  if (retained.length === tabs().length) return;
+  const previous = current();
+  batch(() => {
+    setTabs(retained);
+    setSelected(Math.max(0, retained.indexOf(previous)));
+  });
 }
 
 export const fileComparisonStore = {
   paths: viewerPaths, outcome, moving, busy, detached, action, snapshot, visiblePaths,
-  current, selected, workbench, recent, returnToFiles,
+  current, selected, workbench, recent, returnToFiles, releaseDesktopPreviews,
+  openDesktop() {
+    if (!fullComparison() || busy() || detached()) return;
+    const { kind } = outcome();
+    const tab = current();
+    const input = screen() === "viewer" && tab && kind !== "loading" && kind !== "error" && kind !== "quick"
+      ? { id: tab.id, kind, paths: tab.paths } : undefined;
+    park();
+    setScreen("files");
+    desktop.show(input ?? { kind: "home" });
+  },
+  simplified() {
+    if (busy()) return;
+    if (detached()) return fileComparisonStore.windowCommand("show");
+    const index = tabs().findIndex(tab => tab.id === desktop.selected());
+    if (index >= 0) void activate(index);
+    else fileComparisonStore.show();
+  },
   visibleView: () => screen() === "home" ? "home" as const : visiblePaths(),
   canOpen: () => !busy() && (screen() === "files" || detached()),
   show() {
@@ -446,6 +488,7 @@ export const fileComparisonStore = {
     });
   },
   mounted(read: () => TextViewport | null, focus: () => void) {
+    if (current()?.desktopPreview) update({ desktopPreview: false });
     capture = read;
     if (location() === "docking") {
       const id = windowId;
@@ -487,8 +530,15 @@ export const fileComparisonStore = {
     if (!visualCompareEnabled() || !fileComparisonStore.canOpen()) return;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     if (fullComparison()) {
+      if (settingsStore.state.comparison.desktopFirst && !detached()
+        && (tabs().length || !opensDetached(settingsStore.state.comparison))) {
+        if (desktop.tabIds().length >= MAX_COMPARISON_TABS) {
+          throw new Error(`Close a CompareCraft tab first. The desktop holds up to ${MAX_COMPARISON_TABS} tabs.`);
+        }
+        releaseDesktopPreviews();
+      }
       if (tabs().length >= MAX_COMPARISON_TABS) {
-        throw new Error(`Close a comparison first. A workbench holds up to ${MAX_COMPARISON_TABS} tabs.`);
+        throw new Error(`Close a comparison in the simplified viewer first. A workbench holds up to ${MAX_COMPARISON_TABS} tabs.`);
       }
       if (detached() && windowId) {
         if (!await captureDetached(windowId)) return;
@@ -498,7 +548,7 @@ export const fileComparisonStore = {
     return append([{
       paths, mode: requestedMode, align: "complete", rules: "standard",
       table: { delimiter: "auto", header: false, keys: [0] },
-    }], undefined, undefined, position());
+    }], undefined, undefined, position(), true);
   },
   swap() {
     const paths = viewerPaths();

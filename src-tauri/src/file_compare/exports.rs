@@ -166,10 +166,10 @@ fn target(path: &Path, extension: &str) -> Result<PathBuf, &'static str> {
     Ok(path)
 }
 
-fn write_new(path: &Path, content: &str) -> Result<(), &'static str> {
+pub(super) fn write_new(path: &Path, content: &[u8]) -> Result<(), &'static str> {
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("Choose a folder.")?)
         .map_err(|_| "Could not create a file in the chosen folder.")?;
-    file.write_all(content.as_bytes())
+    file.write_all(content)
         .and_then(|()| file.as_file().sync_all())
         .map_err(|_| "Could not finish writing the export.")?;
     file.persist_noclobber(path)
@@ -198,21 +198,42 @@ pub async fn export_comparison(
             Format::Html => ("HTML report", "html"),
             Format::Snapshot => ("Folder snapshot", snapshot::EXTENSION),
         };
-        // Only the trusted native dialog selects a destination; no IPC path is accepted.
-        let Some(file) = window.dialog().file().set_parent(&window)
-            .set_title("Export from CompareCraft")
-            .add_filter(label, &[extension]).set_file_name(format!("comparison.{extension}"))
-            .blocking_save_file() else { return Ok(false) };
-        let path = target(&file.into_path().map_err(|_| "Choose a local file.")?, extension)?;
-        let confirmed = window.dialog().message(format!(
-            "Create a new file with the previewed data?\n\n{}\n\nIt may contain private paths or file contents.",
+        save_export(&window, label, extension, &content)
+    })
+    .await
+    .map_err(|_| "Could not complete the export.")?
+}
+
+pub(super) fn save_export(
+    window: &tauri::WebviewWindow,
+    label: &str,
+    extension: &str,
+    content: &str,
+) -> Result<bool, &'static str> {
+    // Only the trusted native dialog selects a destination; no IPC path is accepted.
+    let Some(file) = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Export from CompareCraft")
+        .add_filter(label, &[extension])
+        .set_file_name(format!("comparison.{extension}"))
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = target(
+        &file.into_path().map_err(|_| "Choose a local file.")?,
+        extension,
+    )?;
+    let confirmed = window.dialog().message(format!(
+            "Create a new file with this export?\n\n{}\n\nIt may contain private paths or file contents.",
             path.display()
         )).title(label).parent(&window).buttons(MessageDialogButtons::OkCancel).blocking_show();
-        if confirmed {
-            write_new(&path, &content)?;
-        }
-        Ok(confirmed)
-    }).await.map_err(|_| "Could not complete the export.")?
+    if confirmed {
+        write_new(&path, content.as_bytes())?;
+    }
+    Ok(confirmed)
 }
 
 #[cfg(test)]
@@ -262,8 +283,8 @@ mod tests {
         assert!(target(&path, "txt").is_err());
         assert!(target(Path::new("../report.html"), "html").is_err());
         let output = target(&path, "html").unwrap();
-        write_new(&output, &html).unwrap();
-        assert!(write_new(&output, "replacement").is_err());
+        write_new(&output, html.as_bytes()).unwrap();
+        assert!(write_new(&output, b"replacement").is_err());
         assert_eq!(std::fs::read_to_string(path).unwrap(), html);
     }
 }

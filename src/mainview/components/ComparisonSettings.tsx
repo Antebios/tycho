@@ -58,13 +58,20 @@ export function ComparisonSettings() {
         ])}
         <p class="settings-dialog-hint">
           {level() === "light" ? "Active: Light. Files are checked byte for byte." : level() === "full"
-            ? "Active: Full. Read-only tabs, named sessions, workspaces and presets. Editing and merge are not included."
+            ? "Active: Full. Open CompareCraft from the Activity Bar or start a comparison. Close its workspace tab with ×. Separate windows use the simplified viewer."
             : "Active: Standard. Compare text, bytes, tables and pictures, or view a patch."}
           {" "}Recommended uses {availableLevel === "light" ? "Light" : "Standard"}. Changing levels closes open comparisons.
           <Show when={draft().level !== "recommended" && draft().level !== level()}>
             {" "}Your preferred level is retained but unavailable in this build.
           </Show>
         </p>
+        <Show when={level() === "full"}>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={draft().desktopFirst}
+              onChange={event => update({ desktopFirst: event.currentTarget.checked })} />
+            Open new docked comparisons in CompareCraft desktop
+          </label>
+        </Show>
         {field("placement", "Open comparisons in", [
           { value: "inside", label: "Inside Tycho" },
           { value: "separate", label: "Separate window" },
@@ -117,8 +124,8 @@ export function ComparisonSettings() {
           }}>Apply</button>
           <button type="button" class="settings-dialog-secondary-button" onClick={restore}>Cancel</button>
           <button type="button" class="settings-dialog-secondary-button" onClick={() => {
-            const { level, placement, lastPlacement } = draft();
-            setDraft({ ...defaultComparisonSettings(), level, placement, lastPlacement });
+            const { level, placement, lastPlacement, desktopFirst } = draft();
+            setDraft({ ...defaultComparisonSettings(), level, placement, lastPlacement, desktopFirst });
             setReset(true);
           }}>Reset controls</button>
         </div>

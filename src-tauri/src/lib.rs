@@ -3103,8 +3103,20 @@ pub fn run() {
             diagnostics::get_diagnostics_info,
             diagnostics::open_logs_folder
         ]))
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // A system Quit can arrive before a window close. Let the main
+            // window review edits; its destruction already closes the child.
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                if let Some(main) = app.get_webview_window(window_geometry::MAIN_WINDOW_LABEL) {
+                    api.prevent_exit();
+                    if let Err(error) = main.close() {
+                        log::error!("Could not request main window close: {error}");
+                    }
+                }
+            }
+        });
 }
 
 #[cfg(test)]

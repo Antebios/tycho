@@ -4,6 +4,7 @@ import { settingsStore } from "../state/settingsStore";
 import { workspaceStore } from "../state/workspaceStore";
 import {
   comparisonActionIds, comparisonActions, defaultComparisonSettings, needsViewer,
+  MAX_TEXT_FILE_KIB, MAX_TEXT_LINES, validTextLimit,
   normalizeComparisonSettings, visibleComparisonActions, type ComparisonAction, type ComparisonSettings as Preferences,
 } from "../utils/comparisonActions";
 import { ProductIcon } from "./ProductIcon";
@@ -19,6 +20,8 @@ export function ComparisonSettings() {
   };
   createEffect(on(workspaceStore.getActiveProfileName, restore, { defer: true }));
   const level = () => comparisonLevel(draft().level);
+  const invalidLimits = () => level() === "full" && (!validTextLimit(draft().textFileKiB, MAX_TEXT_FILE_KIB)
+    || !validTextLimit(draft().textLines, MAX_TEXT_LINES));
   const update = (changes: Partial<Preferences>) => setDraft(value => ({ ...value, ...changes }));
   const field = (
     key: "level" | "placement" | "layout" | "defaultAction" | "memory",
@@ -71,6 +74,22 @@ export function ComparisonSettings() {
               onChange={event => update({ desktopFirst: event.currentTarget.checked })} />
             Open new docked comparisons in CompareCraft desktop
           </label>
+          <div class="settings-dialog-field-grid">
+            <label class="settings-dialog-field">
+              <span>Full text file size (KiB)</span>
+              <input type="number" min="1" max={MAX_TEXT_FILE_KIB} step="1" value={draft().textFileKiB}
+                onInput={event => update({ textFileKiB: event.currentTarget.valueAsNumber })} />
+            </label>
+            <label class="settings-dialog-field">
+              <span>Full text lines per file</span>
+              <input type="number" min="1" max={MAX_TEXT_LINES} step="1" value={draft().textLines}
+                onInput={event => update({ textLines: event.currentTarget.valueAsNumber })} />
+            </label>
+          </div>
+          <p class="settings-dialog-hint" role={invalidLimits() ? "alert" : undefined}>
+            Use whole numbers: 1–8,192 KiB (8 MiB) and 1–100,000 lines per file.
+            Larger limits use more memory. Apply, then retry or reload the comparison.
+          </p>
         </Show>
         {field("placement", "Open comparisons in", [
           { value: "inside", label: "Inside Tycho" },
@@ -118,7 +137,7 @@ export function ComparisonSettings() {
           <ProductIcon icon="chevron-down" />
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="settings-dialog-secondary-button" onClick={() => {
+          <button type="button" class="settings-dialog-secondary-button" disabled={invalidLimits()} onClick={() => {
             applyComparisonSettings(draft(), reset());
             restore();
           }}>Apply</button>

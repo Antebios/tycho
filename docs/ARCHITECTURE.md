@@ -208,7 +208,7 @@ and identity validation. File headers in the result are display strings,
 never paths for another read or write. No patch application is exposed.
 
 All views share one active request and 1 MiB of serialized output.
-Non-picture views allow 128 KiB per input. Text and patches allow 2,000 lines per side,
+Simplified non-picture views allow 128 KiB per input. Text and patches allow 2,000 lines per side,
 8,192 decoded UTF-8 bytes per line and 32,768 highlight spans total.
 Over-budget results are rejected, never truncated.
 `cancel_visual_comparison` targets a `comparisonId`:
@@ -257,12 +257,22 @@ inert without removing it. The Tycho host enables `tabSingleCloseWindow`
 so the final comparison requests workspace close, not application quit.
 This preserves both layouts, file selection, desktop buffers and undo.
 After `ready`, Tycho sends new comparisons over the same port. Tab IDs
-link the selected desktop comparison to its simplified snapshot. The editor
+link the selected desktop comparison to its simplified snapshot. Full does
+not require a simplified result to start. Auto checks verified prefixes
+(at most 128 KiB each) with the same two-sided format resolver. Explicit
+formats go directly to the desktop. The simplified snapshot is computed
+on first request and keeps its own limits. The editor
 reports dirty state even while hidden. No buffers enter the profile.
 Desktop tabs and settings live only for that mount. The profile library
 and detached window remain with the simplified viewer. The kernel of
 the desktop adapter is `src-tauri/src/file_compare/desktop.rs`: typed
-operations, bounded local inputs, serialized compute and 8 MiB responses.
+operations, bounded local inputs and serialized compute. Desktop text
+loads, diffs, merges and disk reports use the profile's limits (2 MiB and
+25,000 lines by default, capped in Rust at 8 MiB and 100,000 lines per
+side). Original text reads use bounded checked reads without the simplified
+viewer's image-only exception. Text file responses allow up to 32 MiB
+after decoding and JSON escaping; computed results remain capped at 8 MiB.
+Saves use the hard limits so lowering a preference cannot strand open edits.
 
 Only the main window can request desktop commands. A loaded text side
 has a version derived from the canonical path, identity, modification
@@ -275,6 +285,16 @@ close listener stays active for the mounted editor, including while hidden.
 Switching levels or changing active profiles is blocked during a save or
 while edits are pending. Closing the desktop workspace prompts before
 discarding changes and releases the document, channel and file grants.
+
+`ComparisonCloseReview.tsx` uses a main-document modal outside the
+potentially hidden editor. Workspace close and native quit share one
+decision at a time. Individual tab close scopes the review to its ID.
+The private port exchanges request IDs, per-tab save IDs and display labels,
+not draft contents. The desktop invokes its existing save actions serially
+and enumerates dirty items again after each save. Failed saves, pending
+drafts and missing review responses do not authorize closing. Only a
+clean review or explicit discard allows teardown. Detached views remain
+read-only; their native × still docks instead of triggering shutdown.
 
 #### Reports and snapshots
 

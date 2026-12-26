@@ -4,7 +4,11 @@ import desktopScript from "@comparecraft/desktop/desktop.js?raw";
 import desktopStyle from "@comparecraft/desktop/desktop.css?raw";
 import { compareCraftWorkspace as desktop } from "../state/compareCraftWorkspace";
 import { appearanceStore } from "../state/appearanceStore";
+import { desktopTextLimits, quickCompare } from "../state/fileComparisonStore";
+import { settingsDialogState } from "../state/settingsDialogState";
 import { isTauriRuntime } from "../utils/tauri";
+import { ComparisonCloseReview } from "./ComparisonCloseReview";
+import type { VisualComparison } from "../../types/tauri.types";
 
 interface DesktopMessage {
   id: number;
@@ -35,6 +39,12 @@ export default function ComparisonDesktop() {
   const channel = new MessageChannel();
   const allowed = new Set<string>();
   const outputs = new Set<string>();
+  let saveError = "";
+  function takeSaveError() {
+    const message = saveError;
+    saveError = "";
+    return message;
+  }
   let frame!: HTMLIFrameElement;
   let disposed = false;
   let unlisten: (() => void) | undefined;
@@ -50,10 +60,25 @@ export default function ComparisonDesktop() {
   // Closed vocabulary: the sandbox can neither invoke arbitrary Tauri methods nor grant itself paths.
   async function dispatch({ command, args }: DesktopMessage): Promise<unknown> {
     const view = (kind: string, parameters: Record<string, unknown>) =>
-      invoke("comparison_desktop_view", { operation: { kind, ...parameters } });
+      invoke("comparison_desktop_view", { operation: { kind, ...parameters }, textLimits: desktopTextLimits() });
     const inputs = () => ({ left: input(args.left), right: input(args.right) });
     switch (command) {
       case "close": return desktop.close();
+      case "comparisonSettings": return settingsDialogState.open("comparison");
+      case "loadPatch": {
+        const patch = await invoke<VisualComparison>("view_patch_file", {
+          comparisonId: crypto.randomUUID(), path: input(args.path),
+        });
+        if (patch.kind !== "patch") throw new Error("Expected a patch preview.");
+        return patch.result.lines;
+      }
+      case "compareDiskBytes": {
+        const { left, right } = inputs();
+        return (await quickCompare([left, right])).message;
+      }
+      case "reviewTab":
+        if (typeof args.tabId !== "string" || !desktop.tabIds().includes(args.tabId)) return false;
+        return desktop.canLeave(args.tabId);
       case "ask":
       case "message": {
         const dialogs = await import("@tauri-apps/plugin-dialog");
@@ -113,7 +138,7 @@ export default function ComparisonDesktop() {
         const pair = { kind: request.kind, left: input(request.left), right: input(request.right),
           view: { rules: "rules" in options ? options.rules : undefined, table: "table" in options ? options.table : undefined } };
         const save = args.target === "file:";
-        const result = await invoke<string | null>("comparison_desktop_report", { pair, spec: args.spec, save });
+        const result = await invoke<string | null>("comparison_desktop_report", { pair, spec: args.spec, save, textLimits: desktopTextLimits() });
         return save ? result === null ? "" : "saved" : result;
       }
       default: throw new Error("That action is not available in Tycho.");
@@ -148,6 +173,7 @@ export default function ComparisonDesktop() {
       }
       channel.port1.onmessage = async ({ data }: MessageEvent<DesktopMessage>) => {
         if (disposed) return;
+        if (data.command === "reviewResult") return;
         if (data.command === "ready") {
           clearTimeout(timeout);
           setReady(true);
@@ -163,7 +189,9 @@ export default function ComparisonDesktop() {
           const result = await dispatch(data);
           if (!disposed) channel.port1.postMessage({ id: data.id, result });
         } catch (cause) {
-          if (!disposed) channel.port1.postMessage({ id: data.id, error: String(cause) });
+          if (disposed) return;
+          if (data.command === "save_text") saveError = String(cause);
+          channel.port1.postMessage({ id: data.id, error: String(cause) });
         }
       };
       frame.onload = () => {
@@ -190,6 +218,7 @@ export default function ComparisonDesktop() {
         <p role="alert">{error()}</p>
       </Show>
       <iframe ref={frame} title="CompareCraft desktop" sandbox="allow-scripts" class="min-h-0 w-full flex-1 border-0" />
+      <Show when={ready()}><ComparisonCloseReview port={channel.port1} takeSaveError={takeSaveError} /></Show>
     </>
   );
 }

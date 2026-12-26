@@ -23,6 +23,11 @@ export const fullComparison = () => comparisonLevel(settingsStore.state.comparis
 export const visualCompareEnabled = () =>
   comparisonLevel(settingsStore.state.comparison.level) !== "light";
 
+export function desktopTextLimits() {
+  const { textFileKiB, textLines } = settingsStore.state.comparison;
+  return { fileKiB: textFileKiB, lines: textLines };
+}
+
 export function defaultComparison() {
   const settings = settingsStore.state.comparison;
   if (settings.defaultAction !== "remember") return settings.defaultAction;
@@ -100,7 +105,7 @@ const position = () => current()?.position ?? null;
 const [location, setLocation] = createSignal<"inside" | "opening" | "separate" | "updating" | "docking" | "capturing">("inside");
 const moving = () => location() !== "inside" && location() !== "separate";
 const detached = () => location() === "separate";
-const busy = () => moving() || (!!current() && outcome().kind === "loading");
+const busy = () => moving() || (!!current() && !current().desktopPreview && outcome().kind === "loading");
 function update(changes: Partial<Tab>) {
   setTabs(list => list.map((tab, index) => index === selected() ? { ...tab, ...changes } : tab));
 }
@@ -281,9 +286,23 @@ async function load(operation: VisualComparisonRequest["rules"] | "quick") {
   if (!paths || active) return;
   const comparisonId = crypto.randomUUID();
   const id = current().id;
-  update({ rules: operation === "quick" ? rules() : operation, position: null, result: loading });
+  update({ rules: operation === "quick" ? rules() : operation, position: null, result: loading, desktopPreview: false });
   try {
-    if (operation === "quick" && paths.length === 2) {
+    if (current().desktopFirst) {
+      const mode = current().mode;
+      const kind = paths.length === 1 ? "patch" : mode !== "auto" ? mode :
+        await invoke<Exclude<ComparisonMode, "auto">>("comparison_desktop_view", {
+          operation: { kind: "detect", left: paths[0], right: paths[1] },
+          textLimits: desktopTextLimits(),
+        });
+      if (current()?.id !== id) return;
+      // Only compute the bounded simplified snapshot if the user asks to see it.
+      batch(() => {
+        update({ result: undefined, desktopFirst: false, desktopPreview: true });
+        setScreen("files");
+        desktop.show({ id, kind, paths });
+      });
+    } else if (operation === "quick" && paths.length === 2) {
       const result = await quickCompare(paths);
       if (current()?.id !== id) return;
       update({ result: { kind: "quick", message: result.message } });
@@ -299,13 +318,7 @@ async function load(operation: VisualComparisonRequest["rules"] | "quick") {
             } satisfies VisualComparisonRequest,
           });
       if (active !== comparisonId) return;
-      if (current().desktopFirst) {
-        batch(() => {
-          update({ result, desktopFirst: false, desktopPreview: true });
-          setScreen("files");
-          desktop.show({ id, kind: result.kind, paths });
-        });
-      } else update({ result });
+      update({ result });
     }
     return true;
   } catch (error) {
@@ -315,7 +328,16 @@ async function load(operation: VisualComparisonRequest["rules"] | "quick") {
       : typeof error === "string" && Object.prototype.hasOwnProperty.call(errors, error)
       ? errors[error as VisualComparisonError]
       : `Comparison failed: ${String(error)}`;
-    update({ desktopFirst: false, result: { kind: "error", message, invalidKeys: error === "invalidKeys" } });
+    if (current().desktopFirst) {
+      batch(() => {
+        setTabs(list => list.filter(tab => tab.id !== id));
+        setSelected(Math.max(0, tabs().length - 1));
+        setScreen("files");
+      });
+      toastStore.show({ message, variant: "error" });
+      return;
+    }
+    update({ result: { kind: "error", message, invalidKeys: error === "invalidKeys" } });
   } finally {
     if (active === comparisonId) active = undefined;
     if (current()?.id === id && (detached() || location() === "updating")) {
@@ -459,7 +481,8 @@ export const fileComparisonStore = {
     if (detached()) return fileComparisonStore.windowCommand("show");
     if (!fullComparison() || busy()) return;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    setScreen(current() ? "viewer" : "home");
+    if (current()) void activate(selected());
+    else setScreen("home");
   },
   home() {
     if (!fullComparison() || busy() || detached()) return;
@@ -488,7 +511,6 @@ export const fileComparisonStore = {
     });
   },
   mounted(read: () => TextViewport | null, focus: () => void) {
-    if (current()?.desktopPreview) update({ desktopPreview: false });
     capture = read;
     if (location() === "docking") {
       const id = windowId;

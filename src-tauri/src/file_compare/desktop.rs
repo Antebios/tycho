@@ -1,5 +1,5 @@
 use super::{
-    decode, exports, fileio, inspect_table, pictures, Source, BASE64, MAX_BYTES, MAX_LINES,
+    decode_bounded, exports, fileio, inspect_table, pictures, Source, BASE64, MAX_BYTES,
     MAX_LINE_BYTES,
 };
 use crate::process_execution::{canonical_directory, local_absolute};
@@ -20,6 +20,65 @@ const LIMIT: &str = "This comparison exceeds Tycho's local file or output limits
 const UNAVAILABLE: &str = "Choose an available local file.";
 static SAVE: Mutex<()> = Mutex::new(());
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextLimits {
+    #[serde(rename = "fileKiB")]
+    file_kib: usize,
+    lines: usize,
+}
+
+impl TextLimits {
+    const MAX: Self = Self {
+        file_kib: 8192,
+        lines: 100_000,
+    };
+
+    fn bytes(self) -> Result<usize, String> {
+        if !(1..=Self::MAX.file_kib).contains(&self.file_kib)
+            || !(1..=Self::MAX.lines).contains(&self.lines)
+        {
+            return Err("Invalid Full text limits.".into());
+        }
+        Ok(self.file_kib * 1024)
+    }
+
+    fn decode(self, bytes: &[u8]) -> Result<super::TextSide, String> {
+        let max = self.bytes()?;
+        if bytes.len() > max {
+            return Err(self.size_error());
+        }
+        decode_bounded(bytes, max, self.lines).map_err(|error| match error {
+            super::CompareError::TooLarge => format!(
+                "Full text limit: {} lines per file and {MAX_LINE_BYTES} decoded bytes per line.",
+                self.lines
+            ),
+            _ => "Not a supported text file. Try Hex or Quick Compare.".into(),
+        })
+    }
+
+    fn size_error(self) -> String {
+        format!("Full text limit: {} KiB per file.", self.file_kib)
+    }
+
+    fn read(self, path: &str) -> Result<(Source, Vec<u8>), String> {
+        let source = Source::open_bounded(path, self.bytes()?).map_err(|error| match error {
+            super::CompareError::TooLarge => self.size_error(),
+            _ => UNAVAILABLE.into(),
+        })?;
+        let bytes = source
+            .read_checked(&AtomicBool::new(false), false)
+            .map_err(|_| STALE)?;
+        source.verify().map_err(|_| STALE)?;
+        Ok((source, bytes))
+    }
+}
+
+fn probe(path: &str) -> Result<(super::ViewMode, u64), String> {
+    let source = Source::open_bounded(path, usize::MAX).map_err(|_| UNAVAILABLE)?;
+    Ok((source.probe().map_err(|_| STALE)?, source.size))
+}
+
 fn read(path: &str, picture: bool) -> Result<(Source, Vec<u8>), String> {
     let limit = if picture {
         pictures::MAX_SOURCE
@@ -37,14 +96,15 @@ fn read(path: &str, picture: bool) -> Result<(Source, Vec<u8>), String> {
     Ok((source, bytes))
 }
 
-fn validate_lines(lines: &[String]) -> Result<(), String> {
-    if lines.len() > MAX_LINES
+fn validate_lines(lines: &[String], limits: TextLimits) -> Result<(), String> {
+    let max = limits.bytes()?;
+    if lines.len() > limits.lines
         || lines
             .iter()
             .any(|s| s.len() > MAX_LINE_BYTES || s.contains('\0'))
-        || lines.iter().map(String::len).sum::<usize>() > MAX_BYTES * 3
+        || lines.iter().map(String::len).sum::<usize>() > max * 3
     {
-        return Err(LIMIT.into());
+        return Err(format!("Full text limit: {} KiB, {} lines per file and {MAX_LINE_BYTES} decoded bytes per line.", limits.file_kib, limits.lines));
     }
     Ok(())
 }
@@ -66,12 +126,25 @@ fn version(source: &Source, bytes: &[u8]) -> String {
 }
 
 fn load_text(path: &str) -> Result<Loaded, String> {
-    let (source, bytes) = read(path, false)?;
-    let decoded = decode(&bytes).map_err(|_| "Not a supported bounded text file.")?;
-    let mut file = fileio::text_from_bytes(path, &bytes);
+    load_with_limits(path, TextLimits::MAX)
+}
+
+fn load_with_limits(path: &str, limits: TextLimits) -> Result<Loaded, String> {
+    let (source, bytes) = limits.read(path)?;
+    let decoded = limits.decode(&bytes)?;
     let meta = fs::metadata(&source.path).map_err(|_| UNAVAILABLE)?;
-    file.modified = fileio::modified_ms(&meta);
-    file.read_only = decoded.lossy || meta.permissions().readonly() || decoded.eol == "Mixed";
+    let file = fileio::TextFile {
+        path: path.into(),
+        lines: decoded.lines,
+        encoding: decoded.encoding,
+        bom: decoded.bom,
+        read_only: decoded.lossy || meta.permissions().readonly() || decoded.eol == "Mixed",
+        eol: decoded.eol,
+        final_newline: decoded.final_newline,
+        binary: false,
+        size: source.size,
+        modified: fileio::modified_ms(&meta),
+    };
     Ok(Loaded {
         file,
         version: version(&source, &bytes),
@@ -118,7 +191,8 @@ fn destination(path: &str) -> Result<PathBuf, String> {
 
 fn save(edit: Edit, confirm: impl FnOnce(String) -> bool) -> Result<Saved, String> {
     let _lock = SAVE.lock().map_err(|_| "The save worker is unavailable.")?;
-    validate_lines(&edit.lines)?;
+    // Lowering the profile's opening limits must not strand already-open edits.
+    validate_lines(&edit.lines, TextLimits::MAX)?;
     let target = destination(&edit.path)?;
     let mut backup = None;
     let (encoding, bom, eol, newline) = if let Some(expected) = &edit.version {
@@ -152,10 +226,10 @@ fn save(edit: Edit, confirm: impl FnOnce(String) -> bool) -> Result<Saved, Strin
     }
     let text = fileio::join_lines(&edit.lines, &eol, newline);
     let bytes = fileio::encode(&text, &encoding, bom);
-    if bytes.len() > MAX_BYTES {
+    if bytes.len() > TextLimits::MAX.bytes()? {
         return Err(LIMIT.into());
     }
-    if fileio::decode(&bytes).0 != text || decode(&bytes).is_err() {
+    if fileio::decode(&bytes).0 != text || TextLimits::MAX.decode(&bytes).is_err() {
         return Err("The text cannot be saved losslessly in this format.".into());
     }
     let question = match &backup {
@@ -170,7 +244,7 @@ fn save(edit: Edit, confirm: impl FnOnce(String) -> bool) -> Result<Saved, Strin
         return Err("Save cancelled. Changes retained.".into());
     }
     if let (Some(path), Some(expected)) = (&backup, &edit.version) {
-        let (source, original) = read(&edit.path, false).map_err(|_| STALE)?;
+        let (source, original) = TextLimits::MAX.read(&edit.path).map_err(|_| STALE)?;
         if version(&source, &original) != *expected || source.path != target || target.is_symlink()
         {
             return Err(STALE.into());
@@ -206,7 +280,7 @@ fn save(edit: Edit, confirm: impl FnOnce(String) -> bool) -> Result<Saved, Strin
     } else {
         exports::write_new(&target, &bytes)?;
     }
-    let (source, written) = read(&edit.path, false)?;
+    let (source, written) = TextLimits::MAX.read(&edit.path)?;
     if written != bytes {
         return Err(STALE.into());
     }
@@ -264,6 +338,10 @@ pub async fn comparison_output_path(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
+    Detect {
+        left: String,
+        right: String,
+    },
     Text {
         path: String,
     },
@@ -368,18 +446,29 @@ fn response(data: &impl Serialize) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(json))
 }
 
-fn compute(op: Operation) -> Result<tauri::ipc::Response, String> {
+fn compute(op: Operation, limits: TextLimits) -> Result<tauri::ipc::Response, String> {
     match op {
-        Operation::Text { path } => response(&load_text(&path)?),
+        Operation::Detect { left, right } => {
+            response(&super::common_mode(probe(&left)?.0, probe(&right)?.0))
+        }
+        Operation::Text { path } => {
+            let file = load_with_limits(&path, limits)?;
+            // A Windows-1252 source can expand threefold in UTF-8, plus JSON escaping.
+            let json = serde_json::to_string(&file).map_err(|_| LIMIT)?;
+            if json.len() > 32 * 1024 * 1024 {
+                return Err("Decoded text exceeds the 32 MiB transfer limit.".into());
+            }
+            Ok(tauri::ipc::Response::new(json))
+        }
         Operation::Info { path } => {
-            let (_, bytes) = read(&path, true)?;
+            let (kind, size) = probe(&path)?;
             response(
-                &serde_json::json!({"path":path,"exists":true,"isDir":false,"size":bytes.len(),"modified":null,"kind":fileio::kind_of(&path,&bytes)}),
+                &serde_json::json!({"path":path,"exists":true,"isDir":false,"size":size,"modified":null,"kind":kind}),
             )
         }
         Operation::Diff { left, right, rules } => {
-            validate_lines(&left)?;
-            validate_lines(&right)?;
+            validate_lines(&left, limits)?;
+            validate_lines(&right, limits)?;
             check_rules(&rules)?;
             response(&diff::diff_lines(&left, &right, &rules)?)
         }
@@ -394,7 +483,7 @@ fn compute(op: Operation) -> Result<tauri::ipc::Response, String> {
             rules,
         } => {
             for lines in [&base, &left, &right] {
-                validate_lines(lines)?;
+                validate_lines(lines, limits)?;
             }
             check_rules(&rules)?;
             response(&merge::merge3(&base, &left, &right, &rules))
@@ -456,12 +545,15 @@ fn compute(op: Operation) -> Result<tauri::ipc::Response, String> {
 static WORKER: Mutex<()> = Mutex::new(());
 
 #[tauri::command]
-pub async fn comparison_desktop_view(operation: Operation) -> Result<tauri::ipc::Response, String> {
+pub async fn comparison_desktop_view(
+    operation: Operation,
+    text_limits: TextLimits,
+) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _worker = WORKER
             .lock()
             .map_err(|_| "Comparison worker unavailable.")?;
-        compute(operation)
+        compute(operation, text_limits)
     })
     .await
     .map_err(|_| "Could not run the comparison.")?
@@ -480,6 +572,7 @@ pub struct PairReport {
 fn render_report(
     mut pair: PairReport,
     spec: report::DialogSpec,
+    limits: TextLimits,
 ) -> Result<(String, &'static str), String> {
     let mut spec = spec.into_spec();
     let html = spec.html();
@@ -522,13 +615,19 @@ fn render_report(
     {
         return Err("Unsupported desktop report options.".into());
     }
-    let picture = pair.kind == "picture";
-    let (l, a) = read(&pair.left, picture)?;
-    let (r, b) = read(&pair.right, picture)?;
+    let input = |path: &str| {
+        if pair.kind == "text" {
+            limits.read(path)
+        } else {
+            read(path, pair.kind == "picture")
+        }
+    };
+    let (l, a) = input(&pair.left)?;
+    let (r, b) = input(&pair.right)?;
     match pair.kind.as_str() {
         "text" => {
             for bytes in [&a, &b] {
-                decode(bytes).map_err(|_| "Cannot report on this text input.")?;
+                limits.decode(bytes)?;
             }
             if let Some(rules) = &pair.view.rules {
                 check_rules(rules)?;
@@ -605,11 +704,12 @@ pub async fn comparison_desktop_report(
     pair: PairReport,
     spec: report::DialogSpec,
     save: bool,
+    text_limits: TextLimits,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (content, ext) = {
             let _worker = WORKER.lock().map_err(|_| "Report worker unavailable.")?;
-            render_report(pair, spec)?
+            render_report(pair, spec, text_limits)?
         };
         if save {
             let saved = exports::save_export(&window, "CompareCraft report", ext, &content)?;
@@ -625,6 +725,128 @@ pub async fn comparison_desktop_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_text_does_not_require_a_simplified_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.txt");
+        let name = path.to_str().unwrap();
+        let data: String = (0..5000)
+            .map(|i| format!("Line {i}: a fairly ordinary comparison record for this test\n"))
+            .collect();
+        fs::write(&path, &data).unwrap();
+        let limits = TextLimits {
+            file_kib: 2048,
+            lines: 25000,
+        };
+        assert!(matches!(
+            Source::open(name),
+            Err(super::super::CompareError::TooLarge)
+        ));
+        assert!(matches!(
+            probe(name).unwrap().0,
+            super::super::ViewMode::Text
+        ));
+        let loaded = load_with_limits(name, limits).unwrap();
+        assert_eq!(loaded.file.lines.len(), 5000);
+        assert!(loaded.file.lines.last().unwrap().starts_with("Line 4999:"));
+        let mut changed = loaded.file.lines.clone();
+        changed[4999] = "Last line changed".into();
+        assert!(compute(
+            Operation::Diff {
+                left: loaded.file.lines,
+                right: changed.clone(),
+                rules: diff::Rules::default()
+            },
+            limits
+        )
+        .is_ok());
+        assert!(load_with_limits(
+            name,
+            TextLimits {
+                lines: 4999,
+                ..limits
+            }
+        )
+        .err()
+        .unwrap()
+        .contains("4999 lines"));
+        assert!(load_with_limits(
+            name,
+            TextLimits {
+                file_kib: 128,
+                ..limits
+            }
+        )
+        .err()
+        .unwrap()
+        .contains("128 KiB"));
+        let edit = Edit {
+            path: name.into(),
+            version: Some(loaded.version),
+            lines: changed,
+            encoding: "UTF-8".into(),
+            bom: false,
+            eol: "LF".into(),
+            final_newline: true,
+        };
+        let saved = save(edit, |_| true).unwrap();
+        assert_eq!(fs::read_to_string(saved.backup.unwrap()).unwrap(), data);
+        assert!(fs::read_to_string(path)
+            .unwrap()
+            .ends_with("Last line changed\n"));
+    }
+
+    #[test]
+    fn desktop_limits_enforce_real_bytes_and_logical_lines_at_the_boundary() {
+        let limits = TextLimits {
+            file_kib: 1,
+            lines: 2,
+        };
+        assert!(limits.decode(&vec![b'a'; 1024]).is_ok());
+        assert!(limits.decode(&vec![b'a'; 1025]).is_err());
+        assert!(limits.decode(b"a\r\nb\r\n").is_ok());
+        assert!(limits.decode(b"a\r\nb\rc").is_err());
+        assert!(TextLimits {
+            file_kib: 8193,
+            ..limits
+        }
+        .bytes()
+        .is_err());
+        assert!(TextLimits {
+            lines: 100001,
+            ..limits
+        }
+        .bytes()
+        .is_err());
+        assert!(TextLimits { lines: 0, ..limits }.bytes().is_err());
+        let max = "a\n".repeat(100_000);
+        assert_eq!(
+            TextLimits::MAX.decode(max.as_bytes()).unwrap().lines.len(),
+            100_000
+        );
+        assert!(TextLimits::MAX
+            .decode(format!("{max}x").as_bytes())
+            .is_err());
+    }
+
+    #[test]
+    fn detection_never_requires_a_full_read_above_the_hard_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("oversized.txt");
+        let name = path.to_str().unwrap();
+        let size = TextLimits::MAX.bytes().unwrap();
+        let mut file = fs::File::create(&path).unwrap();
+        let row = format!("{}\n", "x".repeat(1023));
+        file.write_all(row.repeat(size / 1024).as_bytes()).unwrap();
+        assert_eq!(load_text(name).unwrap().file.size, size as u64);
+        file.write_all(b"x").unwrap();
+        assert!(matches!(
+            probe(name).unwrap().0,
+            super::super::ViewMode::Text
+        ));
+        assert!(load_text(name).err().unwrap().contains("8192 KiB"));
+    }
 
     #[test]
     fn desktop_reports_use_the_real_engine_with_inert_markup_and_unified_patches() {
@@ -648,6 +870,7 @@ mod tests {
                     output_options,
                     css: None,
                 },
+                TextLimits::MAX,
             )
         };
         let (html, ext) = render("side-by-side", vec!["html-color".into()]).unwrap();

@@ -1,18 +1,21 @@
 # Tycho Status
 
 - **[CompareCraft integration](PLANS/COMPARECRAFT-INTEGRATION.md)
-  (December 23, 2026) — in progress:** The owner passed Omarchy's initial
+  (December 25, 2026) — in progress:** The owner passed Omarchy's initial
   regression, read-only text viewer, profile controls, window handoff,
-  hex, CSV/TSV, pictures, patches and the Full workbench. The
+  hex, CSV/TSV, pictures, patches, Full workbench and central tab-close
+  round, plus large text in Full. The
   [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine) now opens the
   [desktop UI](USER-MANUAL.md#desktop-tools) in the center of Tycho.
   Full starts with Files and opens a closable CompareCraft tab on demand.
   Closing the final comparison removes the tab. The Activity Bar can reopen it;
-  Standard stays recommended. The installed Omarchy build passed
-  WebKitGTK dual-lister switching, second comparison, hidden dirty
-  quit cancellation and undo checks. Both typechecks, 147 focused Vitest,
-  105 opt-in and 19 ordinary Tycho browser checks passed.
-  Central workspace, desktop and snapshot owner acceptance, Windows/macOS
+  Standard stays recommended. The installed Omarchy build adds
+  [selective save on close](USER-MANUAL.md#reviewing-unsaved-changes)
+  and [Full text limits](USER-MANUAL.md#large-text-comparisons).
+  WebKitGTK verified the reported 5,000-line pair, desktop reports and
+  in-editor recovery after lowering both limits. Both typechecks,
+  108 focused Vitest, 30 Rust, 66 opt-in Tycho and 123 CompareCraft browser
+  checks passed. Selective save, desktop and snapshot owner acceptance, Windows/macOS
   and UI publication remain open.
 
 - **[Performance and scalability hardening](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md)

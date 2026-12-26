@@ -1171,6 +1171,7 @@ test.describe("Pane Action Bar (R22)", () => {
       bridge.invoke = async (command, args) => {
         if (command === "comparison_desktop_view") {
           const op = args.operation;
+          if (op.kind === "detect") return "text";
           if (op.kind === "text") return { path: op.path, lines: [op.path.endsWith("a.txt") ? "before" : "after"],
             encoding: "UTF-8", eol: "LF", finalNewline: true, size: 6, readOnly: false, version: "abc" };
           if (op.kind === "diff") return { important: 1, unimportant: 0, identical: false, sameLines: 0,
@@ -1181,6 +1182,161 @@ test.describe("Pane Action Bar (R22)", () => {
       };
     });
   }
+
+  test("Full routes large inputs directly to the desktop and can raise a profile limit without leaving it", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page, true);
+    await mockDesktop(page);
+    await page.evaluate(() => {
+      const bridge = (window as typeof window & { __TAURI_INTERNALS__: {
+        invoke: (command: string, args: { operation: { kind: string }; textLimits: { fileKiB: number; lines: number } }) => Promise<unknown>;
+      }}).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      bridge.invoke = async (command, args) => {
+        if (command === "compare_visual_files") {
+          document.body.dataset.simplified = "called";
+          throw "tooLarge";
+        }
+        if (command === "comparison_desktop_view" && args.operation.kind === "text") {
+          if (args.textLimits.lines < 30000) throw "Full text limit: 25000 lines per file.";
+        }
+        return invoke(command, args);
+      };
+    });
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await page.getByRole("button", { name: "Compare Files", exact: true }).click();
+    const frame = page.frameLocator('iframe[title="CompareCraft desktop"]');
+    const warning = frame.getByRole("alert");
+    await expect(warning).toContainText("25000 lines");
+    await expect(page.getByRole("dialog", { name: "Compare Files" })).toHaveCount(0);
+    await warning.getByRole("button", { name: "Quick Compare" }).click();
+    await expect(warning).toContainText("differ in size");
+    await warning.getByRole("button", { name: "Comparison settings" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const size = settings.getByRole("spinbutton", { name: "Full text file size (KiB)" });
+    const lines = settings.getByRole("spinbutton", { name: "Full text lines per file" });
+    const apply = settings.getByRole("button", { name: "Apply", exact: true });
+    await expect(size).toHaveValue("2048");
+    await expect(lines).toHaveValue("25000");
+    await size.fill("8193");
+    await expect(apply).toBeDisabled();
+    await size.fill("4096");
+    await lines.fill("30000");
+    await apply.click();
+    await page.keyboard.press("Escape");
+    await warning.getByRole("button", { name: "Retry" }).click();
+    await expect(frame.locator(".tab-view:visible")).toContainText("after");
+    await expect(warning).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveAttribute("data-simplified", "called");
+    await page.getByRole("button", { name: "Simplified viewer" }).click();
+    await expect(page.getByRole("dialog", { name: "Compare Files" })).toContainText("too large");
+    await page.reload();
+    await page.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Customize Compare…" }).click();
+    await expect(size).toHaveValue("4096");
+    await expect(lines).toHaveValue("30000");
+  });
+
+  test("CompareCraft reviews both sides individually and never discards unchecked files on a partial save", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page, true);
+    await mockDesktop(page);
+    await page.evaluate(() => {
+      const bridge = (window as typeof window & { __TAURI_INTERNALS__: {
+        invoke: (command: string, args: { edit: { path: string } }) => Promise<unknown>;
+      }}).__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      const saves: string[] = [];
+      Object.assign(window, { saves });
+      bridge.invoke = async (command, args) => {
+        if (command !== "save_comparison_text") return invoke(command, args);
+        saves.push(args.edit.path);
+        if (args.edit.path.endsWith("b.txt")) throw "Original changed";
+        return { version: "new" };
+      };
+    });
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await page.getByRole("button", { name: "Compare Files", exact: true }).click();
+    const editor = page.locator('iframe[title="CompareCraft desktop"]');
+    const frame = editor.contentFrame();
+    await expect(frame.locator(".tab-view:visible")).toContainText("before");
+    for (const side of ["left", "right"]) {
+      await frame.getByText(`Edit ${side} as text`, { exact: true }).click();
+      await frame.locator(".edit-all").fill(`edited ${side}`);
+      await frame.getByRole("button", { name: "Apply", exact: true }).click();
+    }
+    const review = page.getByRole("dialog", { name: "Unsaved CompareCraft changes" });
+    const close = page.getByRole("button", { name: "Close CompareCraft workspace" });
+    const a = review.getByRole("checkbox", { name: /a\.txt/ });
+    const b = review.getByRole("checkbox", { name: /b\.txt/ });
+    await frame.locator(".tab-close").click();
+    await expect(a).toBeChecked();
+    await expect(b).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(review).toHaveCount(0);
+    await expect(frame.locator(".tab-view:visible")).toContainText("edited right");
+    await page.getByRole("tab", { name: "Files", exact: true }).click();
+    await close.click();
+    await expect(a).toBeChecked();
+    await b.uncheck();
+    await review.getByRole("button", { name: "Save selected" }).click();
+    await expect(a).toHaveCount(0);
+    await expect(b).toBeVisible();
+    await review.getByRole("button", { name: "Cancel" }).click();
+    await expect(editor).toHaveCount(1);
+    await close.click();
+    await expect(b).toBeChecked();
+    await expect(a).toHaveCount(0);
+    await review.getByRole("button", { name: "Save selected" }).click();
+    await expect(review.getByRole("alert")).toContainText("b.txt");
+    await expect(review.getByRole("alert")).toContainText("Original changed");
+    expect(await page.evaluate(() => (window as typeof window & { saves: string[] }).saves))
+      .toEqual(["/work/project/a.txt", "/work/project/b.txt"]);
+    await review.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("tab", { name: "CompareCraft" }).click();
+    await expect(frame.locator(".tab-dirty")).toHaveCount(1);
+    await close.click();
+    await review.getByRole("button", { name: "Discard all" }).click();
+    await expect(editor).toHaveCount(0);
+  });
+
+  test("CompareCraft keeps tab review scoped and blocks saving an unapplied draft", async ({ page }) => {
+    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
+    await enableFull(page, true);
+    await mockDesktop(page);
+    const editor = page.locator('iframe[title="CompareCraft desktop"]');
+    const frame = editor.contentFrame();
+    const close = page.getByRole("button", { name: "Close CompareCraft workspace" });
+    const review = page.getByRole("dialog", { name: "Unsaved CompareCraft changes" });
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    for (const side of ["left", "right"]) {
+      await page.getByRole("button", { name: "Compare Files", exact: true }).click();
+      const tab = frame.locator(".tab-view:visible");
+      await expect(tab).toContainText("before");
+      await tab.getByText(`Edit ${side} as text`, { exact: true }).click();
+      await frame.locator(".edit-all").fill(`pending ${side}`);
+      if (side === "right") {
+        await close.click();
+        await expect(review.getByRole("alert")).toContainText("Finish or cancel");
+        await expect(review.getByRole("button", { name: "Save selected" })).toHaveCount(0);
+        await review.getByRole("button", { name: "Cancel" }).click();
+        await expect(frame.locator(".edit-all")).toHaveValue("pending right");
+      }
+      await frame.getByRole("button", { name: "Apply", exact: true }).click();
+      if (side === "left") await page.getByRole("tab", { name: "Files", exact: true }).click();
+    }
+    await frame.locator(".tab.active .tab-close").click();
+    await expect(review.getByRole("checkbox")).toHaveCount(1);
+    await expect(review.getByRole("checkbox", { name: /Right/ })).toBeChecked();
+    await review.getByRole("button", { name: "Cancel" }).click();
+    await close.click();
+    await expect(review.getByRole("checkbox")).toHaveCount(2);
+    await review.getByRole("button", { name: "Discard all" }).click();
+    await expect(editor).toHaveCount(0);
+  });
 
   test("Full removes the workspace tab on explicit close or closing the last comparison", async ({ page }) => {
     test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");

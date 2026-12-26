@@ -547,6 +547,12 @@ Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-eng
       menus, **Report…** beside Home, text filters, Find, difference
       navigation, undo and clipboard commands. Try Blend, offset and zoom
       for images. Verify the desktop-first preference in two profiles.
+- [ ] Use Full, desktop-first and Inside Tycho with two 5,000-line text
+      files larger than 128 KiB. Check both sides reach line 5,000 and
+      the desktop report opens. Set the profile line limit to 2,000 or
+      size to 128 KiB. Verify the desktop stays open with a limit message,
+      Quick Compare, Comparison settings and Retry. Reset to defaults,
+      Apply and retry. Check Standard and detached limits are unchanged.
 - [ ] With both listers, Explorer and Details open, toggle Files and
       CompareCraft via the center tabs, arrow keys and left Activity Bar.
       Keep an edit unsaved, compare a second pair and verify both tabs
@@ -563,6 +569,13 @@ Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-eng
       remain, then accept. Verify the adjacent backup, BOM and line endings.
       Change a file externally and verify the stale save fails. Cancel
       closing a dirty tab, leaving the editor and quitting Tycho.
+- [ ] Edit both sides of a text pair and resolve a merge in a second tab.
+      Closing one tab should list only that tab. Cancel, switch to Files
+      and quit Tycho. Verify the review shows three checked rows. Save just
+      one side; confirm its backup and that the remaining rows stay open.
+      Try Cancel, a stale file, a cancelled output picker and a successful
+      retry. Explicitly discard remaining changes in a disposable run.
+      Repeat with a detached read-only viewer and a single-file editor.
 - [ ] Use **Session → Merge Files**, pick a center base, take a side,
       undo, resolve and save to a fresh output. Check all three originals.
 

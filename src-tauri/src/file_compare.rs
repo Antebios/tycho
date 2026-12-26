@@ -151,7 +151,15 @@ struct TextComparison {
 }
 
 fn decode(bytes: &[u8]) -> Result<TextSide, CompareError> {
-    if bytes.len() > MAX_BYTES {
+    decode_bounded(bytes, MAX_BYTES, MAX_LINES)
+}
+
+fn decode_bounded(
+    bytes: &[u8],
+    max_bytes: usize,
+    max_lines: usize,
+) -> Result<TextSide, CompareError> {
+    if bytes.len() > max_bytes {
         return Err(CompareError::TooLarge);
     }
     if fileio::looks_binary(bytes) {
@@ -167,7 +175,7 @@ fn decode(bytes: &[u8]) -> Result<TextSide, CompareError> {
         .split_inclusive(['\r', '\n'])
         .enumerate()
     {
-        if index >= MAX_LINES || line.trim_end_matches(['\r', '\n']).len() > MAX_LINE_BYTES {
+        if index >= max_lines || line.trim_end_matches(['\r', '\n']).len() > MAX_LINE_BYTES {
             return Err(CompareError::TooLarge);
         }
     }
@@ -277,16 +285,7 @@ impl Source {
         mut check_format: bool,
     ) -> Result<Vec<u8>, CompareError> {
         check_cancel(cancel)?;
-        self.verify()?;
-        let file = File::open(&self.path).map_err(|_| CompareError::Unavailable)?;
-        let metadata = file.metadata().map_err(|_| CompareError::Unavailable)?;
-        if !metadata.is_file()
-            || metadata.len() != self.size
-            || metadata.modified().ok() != Some(self.modified)
-        {
-            return Err(CompareError::Changed);
-        }
-        let mut file = file.take(self.size + 1);
+        let mut file = self.verified_file()?.take(self.size + 1);
         let mut bytes = Vec::with_capacity((self.size as usize).min(MAX_BYTES));
         let mut chunk = [0; 16 * 1024];
         loop {
@@ -312,6 +311,29 @@ impl Source {
             return Err(CompareError::Changed);
         }
         Ok(bytes)
+    }
+
+    fn verified_file(&self) -> Result<File, CompareError> {
+        self.verify()?;
+        let file = File::open(&self.path).map_err(|_| CompareError::Unavailable)?;
+        let metadata = file.metadata().map_err(|_| CompareError::Unavailable)?;
+        if !metadata.is_file()
+            || metadata.len() != self.size
+            || metadata.modified().ok() != Some(self.modified)
+        {
+            return Err(CompareError::Changed);
+        }
+        Ok(file)
+    }
+
+    fn probe(&self) -> Result<ViewMode, CompareError> {
+        // Format detection must not require a complete, serializable viewer snapshot.
+        let mut head = vec![0; self.size.min(MAX_BYTES as u64) as usize];
+        self.verified_file()?
+            .read_exact(&mut head)
+            .map_err(|_| CompareError::Changed)?;
+        self.verify()?;
+        Ok(detected_mode(&self.path.to_string_lossy(), &head))
     }
 }
 
@@ -426,6 +448,17 @@ fn detected_mode(name: &str, data: &[u8]) -> ViewMode {
     }
 }
 
+fn common_mode(left: ViewMode, right: ViewMode) -> ViewMode {
+    match (left, right) {
+        (ViewMode::Picture, ViewMode::Picture) => ViewMode::Picture,
+        (ViewMode::Hex | ViewMode::Picture, _) | (_, ViewMode::Hex | ViewMode::Picture) => {
+            ViewMode::Hex
+        }
+        (ViewMode::Table, ViewMode::Table) => ViewMode::Table,
+        _ => ViewMode::Text,
+    }
+}
+
 fn compare_data(
     (left_name, left): (&str, &[u8]),
     (right_name, right): (&str, &[u8]),
@@ -436,17 +469,10 @@ fn compare_data(
 ) -> Result<VisualComparison, CompareError> {
     // Inspect both sides before applying text-only limits, including for mixed pairs.
     let resolved = match mode {
-        ViewMode::Auto => match (
+        ViewMode::Auto => common_mode(
             detected_mode(left_name, left),
             detected_mode(right_name, right),
-        ) {
-            (ViewMode::Picture, ViewMode::Picture) => ViewMode::Picture,
-            (ViewMode::Hex | ViewMode::Picture, _) | (_, ViewMode::Hex | ViewMode::Picture) => {
-                ViewMode::Hex
-            }
-            (ViewMode::Table, ViewMode::Table) => ViewMode::Table,
-            _ => ViewMode::Text,
-        },
+        ),
         explicit => explicit,
     };
     if matches!(resolved, ViewMode::Picture) {

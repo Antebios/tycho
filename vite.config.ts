@@ -13,8 +13,8 @@ const viewer = process.env.TYCHO_COMPARECRAFT_UI;
 const entries = viewer ? ["index.html", "compare.html"] : ["index.html"];
 if (viewer) {
   const pkg = JSON.parse(readFileSync(resolve(viewer, "package.json"), "utf8"));
-  if (pkg.name !== "@comparecraft/embedded" || pkg.version !== "0.9.1") {
-    throw new Error("TYCHO_COMPARECRAFT_UI must point to @comparecraft/embedded 0.9.1.");
+  if (pkg.name !== "@comparecraft/embedded" || pkg.version !== "0.11.0") {
+    throw new Error("TYCHO_COMPARECRAFT_UI must point to @comparecraft/embedded 0.11.0.");
   }
 }
 

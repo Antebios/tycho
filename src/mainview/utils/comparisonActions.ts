@@ -34,8 +34,16 @@ export function needsViewer(action: ComparisonAction) {
 export type ComparisonFamily = "files" | "folders" | "quick";
 type Level = "light" | "standard" | "full";
 export type FilePair = readonly [string, string];
+export const MAX_TEXT_FILE_KIB = 8192;
+export const MAX_TEXT_LINES = 100000;
+export function validTextLimit(value: unknown, max: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max;
+}
+
 export interface ComparisonSettings {
   desktopFirst: boolean;
+  textFileKiB: number;
+  textLines: number;
   level: "recommended" | Level;
   placement: "inside" | "separate" | "remember";
   lastPlacement: "inside" | "separate";
@@ -50,6 +58,7 @@ export interface ComparisonSettings {
 export function defaultComparisonSettings(): ComparisonSettings {
   return {
     level: "recommended", desktopFirst: true, placement: "inside", lastPlacement: "inside",
+    textFileKiB: 2048, textLines: 25000,
     layout: "split", defaultAction: "smart", memory: "session",
     lastAction: null, pins: ["files", "folders", "quick"], labels: true,
   };
@@ -84,10 +93,12 @@ function isFamily(value: unknown): value is ComparisonFamily {
 export function normalizeComparisonSettings(value: unknown): ComparisonSettings {
   const defaults = defaultComparisonSettings();
   if (!value || typeof value !== "object") return defaults;
-  const { level, placement, lastPlacement, layout, defaultAction, memory, lastAction, pins, labels } = value as Partial<ComparisonSettings>;
+  const { level, placement, lastPlacement, layout, defaultAction, memory, lastAction, pins, labels, textFileKiB, textLines } = value as Partial<ComparisonSettings>;
   return {
     level: level === "light" || level === "standard" || level === "full" ? level : "recommended",
     desktopFirst: !("desktopFirst" in value) || value.desktopFirst !== false,
+    textFileKiB: validTextLimit(textFileKiB, MAX_TEXT_FILE_KIB) ? textFileKiB : defaults.textFileKiB,
+    textLines: validTextLimit(textLines, MAX_TEXT_LINES) ? textLines : defaults.textLines,
     placement: placement === "separate" || placement === "remember" ? placement : "inside",
     lastPlacement: lastPlacement === "separate" ? "separate" : "inside",
     layout: layout === "group" ? layout : "split",

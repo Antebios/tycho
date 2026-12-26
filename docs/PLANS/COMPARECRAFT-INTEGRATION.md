@@ -1,6 +1,6 @@
 # CompareCraft inside Tycho
 
-**Status: in progress (December 23, 2026).** This checklist tracks the tasks
+**Status: in progress (December 25, 2026).** This checklist tracks the tasks
 below. Check an item only after its delivery gate passes. An unchecked item
 with evidence in the notes is partially delivered, not yet complete.
 
@@ -32,7 +32,7 @@ with evidence in the notes is partially delivered, not yet complete.
 - [x] T023 Placement settings and Pop Out / Show / Dock Back actions.
 - [x] T024 Dedicated comparison window, permissions and geometry.
 - [x] T025 Transfer the read-only viewer with rollback. Desktop editing stays docked by owner choice.
-- [ ] T026 Native X, read-only shutdown and docked dirty confirmation implemented; consolidated selective save remains.
+- [x] T026 Native X, coordinated shutdown and selective save of unsaved comparison files and merge outputs.
 - [x] T013 Hex comparison.
 - [x] T014 Table comparison.
 - [x] T015 Picture comparison and patch viewer.
@@ -80,12 +80,56 @@ with evidence in the notes is partially delivered, not yet complete.
   app with matching rules. Test search, filters, picture blend and zoom,
   editing, clipboard, save cancellation, stale-file refusal, backup,
   three-way conflicts, quit cancellation and returning to simplified mode.
-- [ ] **Central workspace:** toggle via the tabs and Activity Bar. Compare
-  a second pair while the first has an edit, switch back and undo it.
-  Confirm the file listers, Explorer and Details stay in place. Check
-  the tab's own ×, last comparison close, cancellation and reopening.
+- [x] **Owner, Omarchy, December 25, 2026 — central workspace:** passed
+  the revised tab-close and reopen test round.
+- [ ] **Unsaved changes:** check per-file and merge output choices on
+  close and quit, with the workspace visible and hidden. Verify cancellation,
+  partial saves, stale-file refusal and explicit discard.
+- [x] **Owner, Omarchy, December 25, 2026 — large text in Full:** passed
+  the 5,000-line comparison test round.
 
 ## Implementation evidence
+
+### Direct Full routing and text limits (December 25, 2026)
+
+- **T008/T009 amendment:** the desktop-first path no longer runs the
+  simplified comparison first. Auto detects a common format from bounded
+  prefixes. Simplified snapshots load on request. The desktop text limits
+  are per profile: 2 MiB and 25,000 lines per side by default, 8 MiB and
+  100,000 lines maximum. The [manual](../USER-MANUAL.md#large-text-comparisons)
+  covers the in-editor warning, Retry, settings and explicit byte check.
+- **Installed Omarchy release:** CompareCraft 0.11.0 displayed the reported
+  278,893 and 278,864 byte files through line 5,000 on both sides, showed
+  three difference sections and generated a styled report. Lowering the
+  line and byte limits, checking bytes and retrying in the same tab passed.
+  Input hashes stayed unchanged. The 128 KiB simplified budget is unchanged.
+- **Checks:** 30 focused Rust tests, 108 Vitest, 66 opt-in and five ordinary
+  Tycho browser checks, 123 CompareCraft UI checks and both typechecks
+  passed. Retested the patch reader separately after isolating its budget.
+
+### Selective save on close (December 25, 2026)
+
+- **T026:** the owner chose [individual files and merge outputs](../USER-MANUAL.md#reviewing-unsaved-changes),
+  all checked initially. Closing one tab reviews just that tab. Workspace
+  close and main quit review all dirty tabs, including hidden editors.
+  Selecting a subset saves only those files. Explicit discard or a clean
+  result is required before closing. Unapplied drafts block closing.
+- `@comparecraft/embedded` 0.10.0 uses the existing per-editor save
+  commands. Tycho's modal receives display rows and IDs over the private
+  port, not file contents. Concurrent quit requests cannot start another
+  review. System quit requests with a live main window enter its close path.
+- **Installed Omarchy release:** isolated WebKitGTK with Files visible,
+  three edited tabs and a detached viewer verified quit cancellation kept
+  both windows open. Cancelling a save retained all three edits. Saving
+  one side created its backup. Cancelling the merge picker stopped the
+  sequence; retry saved the merge and single-file edit and closed both
+  windows without a second review.
+- **Automated:** both typechecks, ordinary and opt-in Tycho builds,
+  102 Vitest, 13 Rust, 66 Tycho browser checks and 123 CompareCraft UI
+  checks passed. Owner acceptance for selective save remains open.
+- **Next candidate:** T027 individual tab tear-off, preserving the
+  docked-only editing decision. T019/T020 still await the MVP4 queue
+  and MVP5 provider gates.
 
 ### Persistent central workspace (December 23, 2026)
 
@@ -118,8 +162,8 @@ with evidence in the notes is partially delivered, not yet complete.
   saves and original versions, confirms replacements and requires adjacent
   backups. The native smoke run confirmed a three-way merge to a new file,
   hunk copy, backup, undo, stale-save rejection and cancelling both exit
-  from the editor and main-window quit with unsaved changes. Selective
-  save at shutdown remains open; choose Keep editing to save individually.
+  from the editor and main-window quit with unsaved changes. The December
+  25 selective review supersedes the original discard-only prompt.
 - **Validation:** both typechecks and frontend builds, 47 focused Rust
   tests, 121 Vitest, 85 opt-in and five ordinary Tycho browser checks,
   123 CompareCraft UI checks. Built and installed on Omarchy; verified

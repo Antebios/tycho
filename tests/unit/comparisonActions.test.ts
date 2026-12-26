@@ -11,6 +11,14 @@ const base = {
 };
 
 describe("comparison routing", () => {
+  it("retains valid per-profile desktop limits and rejects invalid imported values", () => {
+    expect(normalizeComparisonSettings({ textFileKiB: 8192, textLines: 100000 }))
+      .toMatchObject({ textFileKiB: 8192, textLines: 100000 });
+    for (const limits of [{ textFileKiB: 8193, textLines: 100001 }, { textFileKiB: 0, textLines: 1.5 }]) {
+      expect(normalizeComparisonSettings(limits)).toMatchObject({ textFileKiB: 2048, textLines: 25000 });
+    }
+  });
+
   it("keeps only bounded local recipes and rejects partial workspaces and remote inputs", () => {
     const options = { mode: "table", align: "fast", rules: "strict", table: { delimiter: "tab", keys: [1], header: true } };
     const recipe = { ...options, paths: ["/left/a", "/right/b"] };

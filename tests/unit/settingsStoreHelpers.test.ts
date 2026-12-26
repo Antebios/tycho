@@ -189,6 +189,7 @@ describe("normalizeSettingsSnapshot", () => {
     expect(comparison).toEqual({
       level: "full", layout: "group", defaultAction: "remember", memory: "session",
       lastAction: null, pins: ["quick", "files"], labels: true, placement: "inside", lastPlacement: "inside", desktopFirst: true,
+      textFileKiB: 2048, textLines: 25000,
     });
     expect(normalizeSettingsSnapshot({
       comparison: { ...comparison, memory: "profile", lastAction: "quick", pins: [] },

@@ -581,6 +581,26 @@ bytes: check the encoding, BOM, line endings and final newline on each side.
 **Swap Sides** reverses only the viewer. **Reload** reads the same pair again.
 If a file cannot be displayed as text, use **Hex** or **Quick Compare**.
 
+### Large text comparisons
+
+With **Full**, **Inside Tycho** and **Open new docked comparisons in
+CompareCraft desktop** enabled, a comparison opens directly in CompareCraft.
+File size never switches it to the simplified viewer.
+
+In **Settings → Comparison**, set **Full text file size (KiB)** and
+**Full text lines per file** for this profile. Each side defaults to
+2,048 KiB (2 MiB) and 25,000 lines. The maximum is 8,192 KiB (8 MiB)
+and 100,000 lines. A single decoded line may use up to 8,192 UTF-8 bytes.
+Large comparisons may take more memory and time.
+
+If an input exceeds a limit, the desktop tab stays open. Choose
+**Comparison settings**, raise the limit, click **Apply**, close Settings
+and click **Retry**. Or choose **Quick Compare** to check exact bytes on
+disk without loading the full text. No partial comparison is shown.
+Standard, the simplified viewer and detached windows still allow 128 KiB
+and 2,000 lines per text file. Opening the simplified viewer for the
+first time reads the pair separately; unsaved desktop edits are not copied.
+
 ### Reading the hex comparison
 
 Each side shows a hexadecimal **offset** (starting at `00000000`), up to
@@ -740,9 +760,25 @@ then use **…** in **Center (base)** to choose the common ancestor. Review
 each conflict, take a side or edit the output section. **Save Output**
 requires a new file the first time. Review any warning about unresolved
 conflict markers before confirming. The three source files are not the
-merge destination. Closing an edited tab, closing CompareCraft or quitting
-Tycho prompts before discarding changes. Choose **Keep editing** to go back
-and save the tabs you want to keep.
+merge destination.
+
+### Reviewing unsaved changes
+
+Closing a comparison reviews just that tab. Closing the CompareCraft
+workspace or quitting Tycho reviews **all** edited tabs, even when Files
+is visible. Left and right files, single-file edits and merge outputs
+are listed separately, with every item checked at first.
+
+- **Save selected** saves the checked items one at a time. Confirm each
+  replacement or choose a new output when prompted. If everything saves,
+  closing continues automatically.
+- Unchecked edits stay open. Select more to save, choose **Discard
+  remaining** to close without saving those edits, or **Cancel** to return.
+- **Discard all** closes without saving any of the listed changes.
+  **Cancel** or `Escape` stops closing. Earlier successful saves stay on disk.
+- If a save fails or you cancel a file prompt, closing stops. The remaining
+  edits stay available. If you have an unfinished line or section editor,
+  apply or cancel that edit before closing.
 
 ### Simplified viewer and saved workspaces
 

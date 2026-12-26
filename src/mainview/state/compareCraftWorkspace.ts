@@ -39,7 +39,7 @@ function reset() {
 
 // Profile actions are synchronous. Never discard an editor behind a profile or settings dialog.
 function canReset() {
-  if (!dirty() && !saving()) return true;
+  if (!dirty() && !saving() && !deciding) return true;
   toastStore.show({
     message: "Save your changes or close the CompareCraft workspace before switching profiles or levels.",
     variant: "warning",
@@ -48,15 +48,15 @@ function canReset() {
 }
 
 let deciding = false;
-async function canLeave() {
+type Review = (scope?: string) => Promise<boolean>;
+let review: Review | undefined;
+
+async function canLeave(scope?: string) {
   if (deciding || saving()) return false;
-  if (!dirty()) return true;
+  if (!review) return !dirty();
   deciding = true;
   try {
-    const { ask } = await import("@tauri-apps/plugin-dialog");
-    return await ask("Discard all unsaved changes in CompareCraft?", {
-      title: "Unsaved comparisons", kind: "warning", okLabel: "Discard", cancelLabel: "Keep editing",
-    });
+    return await review(scope);
   } catch (cause) {
     toastStore.show({ message: `Cannot confirm close: ${String(cause)}`, variant: "error" });
     return false;
@@ -68,6 +68,10 @@ async function canLeave() {
 export const compareCraftWorkspace = {
   started, visible, dirty, saving, pending, selected, tabIds, show, reset, canReset, canLeave,
   async close() { if (await canLeave()) reset(); },
+  registerReview(handler: Review) {
+    review = handler;
+    return () => { if (review === handler) review = undefined; };
+  },
   setDirty, setSaving,
   syncTabs(id: string, ids: string[]) {
     setSelected(id);

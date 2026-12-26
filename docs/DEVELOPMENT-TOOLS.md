@@ -139,9 +139,9 @@ Tycho's thumbnail decoder must still enforce the six formats above
 after sniffing the file, regardless of extension.
 
 Until the UI package is published, the **opt-in viewer** uses a
-local build of `@comparecraft/embedded` 0.9.1 from `feature/vscode-workspaces`.
-Rebuild the package before building Tycho; older builds do not notify
-Tycho to close the workspace after closing the final comparison.
+local build of `@comparecraft/embedded` 0.11.0 from `feature/vscode-workspaces`.
+Rebuild the package before building Tycho; older builds lack the in-editor
+limit warning, Comparison settings, Retry and Quick Compare actions.
 With both repositories' dependencies already installed, run from Tycho:
 
 ```bash

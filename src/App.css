@@ -3403,6 +3403,18 @@ html[data-density="spacious"] {
   background: transparent;
 }
 
+.comparison-close-review {
+  margin: auto;
+  width: min(540px, 92vw);
+  max-height: 90vh;
+  padding: 18px;
+  background: var(--surface-container-highest);
+  color: var(--on-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--dpu-radius);
+  font-size: var(--dpu-font-ui);
+}
+.comparison-close-review::backdrop { background: rgb(0 0 0 / 58%); }
 .settings-dialog-overlay.comparison-preview { z-index: 10011; }
 @media print {
   html:has(.comparison-preview), body:has(.comparison-preview) {

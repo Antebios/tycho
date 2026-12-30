@@ -1,8 +1,8 @@
 # Tycho 13 · Which workspace earns its space?
 
 **Production amendment:** The study preserves the original narrow strip and
-overlays. Tycho now uses a [movable Library tab](../../USER-MANUAL.md#optional-library-panel)
-and [configurable sidebar fitting](../../USER-MANUAL.md#modules-and-docks) instead.
+overlays. Tycho now uses a [movable Library tab](../../manual/03-navigating.md#optional-library-panel)
+and [configurable sidebar fitting](../../manual/02-tour-of-the-interface.md#modules-and-docks) instead.
 
 **Adopted design · December 22, 2026:** A **Folders first** is the default. B is the same workspace with the optional **Library panel** enabled. See the [production implementation plan](../../PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md) for delivery status. The simulated linked terminal is not an available production shell integration.
 

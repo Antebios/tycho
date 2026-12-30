@@ -15,7 +15,14 @@ Tycho currently uses:
 - Build tool: Vite
 - Package manager/scripts: Bun
 - Styling: Tailwind CSS v4 via Vite plugin
-- Icons: `solid-icons`
+- Icons: local SVGs and generated Iconify subsets
+
+### Documentation only
+
+[MkDocs and Material](requirements.txt) publish the [manual](manual/index.md).
+Use an isolated Python environment for [preview and validation](MANUAL-PUBLISHING.md).
+Neither package is part of the app build. Material announces end of support
+on May 5, 2027; review the theme before then. Keep topics portable Markdown.
 
 ## Preferred Toolchain
 
@@ -242,7 +249,7 @@ The matrix below defines default package decisions by category.
 | UI framework | `solid-js` | none | React/Vue/Svelte for main app shell |
 | Styling | `tailwindcss`, `@tailwindcss/vite` | small utility CSS helpers | replacing Tailwind mid-milestone |
 | Component primitives | app-owned Tailwind-styled components | `kobalte`, minimal focused primitives if needed | full alternative component framework stacks |
-| Icons | `solid-icons` | local SVGs and tightly scoped icon subsets | heavy all-in icon bundles |
+| Icons | Generated Iconify subsets | local SVGs | heavy all-in icon bundles |
 
 ### State And Data Flow
 
@@ -309,29 +316,8 @@ Recommended direction:
 - Build Tycho-owned `Button`, `Input`, `Checkbox`, `Dialog`, and `Menu` wrappers in the app
 - Introduce `kobalte` only for accessibility-sensitive primitives where building from scratch would add risk or duplicate effort
 
-This keeps the visual system project-owned while avoiding unnecessary MVP1 dependency weight.
-
-## Current Package Snapshot
-
-From `package.json` (at time of writing):
-
-Dependencies:
-
-- `@tycho/solid-tree` (workspace dependency during local development)
-- `solid-js`
-- `solid-icons`
-- `@tauri-apps/api`
-- `@tauri-apps/plugin-dialog`
-- `@tauri-apps/plugin-opener`
-- `tailwindcss`
-- `@tailwindcss/vite`
-
-Dev dependencies:
-
-- `typescript`
-- `vite`
-- `vite-plugin-solid`
-- `@tauri-apps/cli`
+See [package.json](../package.json) and [Cargo.toml](../src-tauri/Cargo.toml)
+for current dependencies.
 
 ## Review Checklist For New Packages
 
@@ -354,5 +340,3 @@ When reviewing a dependency addition, include:
 ## Ownership
 
 Maintain this document whenever core tools/packages are added, removed, or replaced.
-
-Last updated: April 1, 2026

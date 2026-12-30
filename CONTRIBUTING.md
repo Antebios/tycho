@@ -21,12 +21,12 @@ Under the dual-licensing model:
 2. **Fork and Branch:** Create a feature branch off `main` for your changes.
 3. **Follow Coding Standards:**
    - Adhere to existing code patterns (SolidJS, TypeScript, Rust/Tauri).
-   - Ensure path security and guardrails described in `docs/AGENTS/CODING-GUARDRAILS.md` are respected.
+   - Follow the [guardrails](docs/AGENTS/CODING-GUARDRAILS.md) and [quick start](docs/QUICK-START.md).
+   - Update the [shared manual topics](docs/MANUAL-PUBLISHING.md) for user-visible changes.
 4. **Accept the CLA:** Ensure you have reviewed and accepted [CLA.md](CLA.md) when submitting your Pull Request.
-5. **Run Tests:** Ensure all unit, TypeScript, Rust, and E2E tests pass before opening a PR:
-   ```bash
-   bun test
-   ```
+5. **Validate:** Run `bun run typecheck` and the relevant [checks](docs/SCRIPT-COMMANDS.md).
+   Use `bun run test` for the combined Rust, solid-tree, Vitest and Playwright
+   suites. Report platform-specific checks you could not run.
 6. **Submit a Pull Request:** Provide a concise explanation of what changed, why, and any follow-up items.
 
 ## License Exceptions

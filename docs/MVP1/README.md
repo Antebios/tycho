@@ -17,15 +17,6 @@ split panes, side-panel tabs) have since also landed and been user-confirmed
 on top of this foundation — see [../STATUS.md](../STATUS.md) and
 [../renderings/README.md](../renderings/README.md).
 
-## Timeline
-
-| Stage | Duration | Status |
-| --- | --- | --- |
-| [Stage 1: Shell Foundation](STAGE-1-SHELL-FOUNDATION.md) | 1 sprint | Complete (stabilizing) |
-| [Stage 2: Tree and Navigation](STAGE-2-TREE-NAVIGATION.md) | 1-2 sprints | Complete (April 10, 2026) |
-| [Stage 3: File Management UI](STAGE-3-FILE-UI.md) | 1-2 sprints | Complete |
-| [Stage 4: Persistence](STAGE-4-PERSISTENCE.md) | 1 sprint | Complete (May 7, 2026) |
-
 ## Accomplished So Far
 
 ### Stage 1 (Shell)
@@ -66,26 +57,3 @@ on top of this foundation — see [../STATUS.md](../STATUS.md) and
 - User-facing profile save/load/delete controls are in the app header
 - Restore path is normalized and defensive against malformed persisted data
 - Persistence behavior is covered by unit and E2E tests
-
-## Remaining For MVP1
-
-Current validation status is maintained in [../STATUS.md](../STATUS.md).
-
-**MVP1 is complete — no open items remain in any stage.** The previously
-tracked "replace prompt/confirm-based file-operation UX with app-native
-dialogs" item is done: `FileListView.tsx` implements a full app-native
-`operationDialog` (rename/delete/new-file/new-folder, with proper title,
-description, confirm-label, and aria-label handling) — no `window.confirm`
-or `window.prompt` calls remain anywhere in the view layer.
-
-### Stage 3
-
-No open items.
-
-### Stage 4
-
-No open items.
-
-## Stage 4 Follow-Through
-
-Stage 4 implementation is complete. Ongoing focus is to maintain snapshot/profile behavior and avoid regressions as new feature work (GUI re-skin Phases 1-2 and beyond) proceeds.

@@ -1,6 +1,7 @@
 # MVP3: Lua-First Plugin Platform & Selective VSX Integration
 
-**Status:** 🚧 FOUNDATION IN PROGRESS — TOOLBAR PHASE 3 COMPLETE
+**Status:** Foundation in progress. [Toolbar phases 0-3 and 5](../PLANS/CUSTOM-APPLICATION-TOOLBAR.md)
+are complete. Phase 4 acceptance and the separate macOS release gate remain open.
 **Entry Criteria:** MVP1 and MVP2 complete ✅
 **Selected Direction:** ADR-026; implementation began September 10, 2026
 
@@ -34,7 +35,9 @@ The declarative application toolbar now has its independent Phase 3 executable
 boundary. Rust validates local profile/item approval and canonical context paths,
 expands typed templates, selects an explicit current-platform executable, and
 launches it directly with contained cancellation, timeout, bounded output, and
-typed outcomes. This does not grant process access to Lua or VSIX extensions.
+typed outcomes. Toolbar approvals do not grant plugin process access.
+Personal Lua and explicitly opted-in local packages can request
+`tycho.process.run` only under separate Rust-validated local approval.
 
 `@codingame/monaco-vscode-api` remains a possible frontend adapter for curated
 VS Code web extensions. It is not the authority for native capabilities and
@@ -389,7 +392,7 @@ Same triggers as VS Code:
 - ✅ ADR-027 selects one migrated toolbar plus Rust-owned structured execution and local, non-exportable executable trust.
 - ✅ A standalone test-only process probe preserves argument/cwd boundaries and proves bounded direct-child cancellation without a shell.
 
-### Remaining MVP3 Gates
+### Capability and release gates
 
 - ✅ Versioned capability grants are enforced at the implemented privileged Rust
   boundary. `ProcessRun` requires local exact-set approval, validates correlated
@@ -402,6 +405,8 @@ Same triggers as VS Code:
 - ✅ Personal `init.lua` and packaged plugins share command, toolbar, and
   approved `ProcessRun` behavior with sanitized lifecycle failures.
 - ☐ Compatible VSIX support has a documented, packaged-app-tested matrix.
+- ☐ Finish Windows toolbar Phase 4 checks and track the independent
+  [macOS release gate](../ROADMAP.md#blocking-macos-release-acceptance-adr-027-september-28-2026).
 - ✅ Lua plugin loading is lazy; helper work runs outside the Tauri process and
   blocking native waits are offloaded from IPC dispatch.
 

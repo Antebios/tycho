@@ -8,7 +8,7 @@ import {
 } from "../../src/mainview/utils/keybindings/keymap";
 import { KEYMAP_PRESETS, type KeymapPresetId } from "../../src/mainview/utils/keybindings/presets";
 
-// The approved keymap tables in docs/PLANS/KEYBINDING-SERVICE.md, row by row.
+// The approved keymap tables in docs/manual/19-keyboard-reference.md, row by row.
 
 const LIST = { listFocus: true, paneFocus: "primary" };
 const LIST_SPLIT = { ...LIST, splitView: true };

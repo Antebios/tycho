@@ -1,63 +1,49 @@
-# Tycho Manual Publishing Guide
+# Maintaining the user manual
 
-`USER-MANUAL.md` is the publishable source for Tycho's user documentation. It
-is bundled into the desktop app at build time and must contain only current,
-user-facing behavior.
+Edit [the topic files](manual/index.md) once. Vite bundles them for offline
+Help and MkDocs publishes only `docs/manual/`. The [old entry](USER-MANUAL.md)
+is a pointer, not a second copy. Link to a topic directly; old fragments on
+the single-file URL cannot select a section in another file.
 
-## Writing Conventions
+## Author a topic
 
-- Address the reader as "you". Describe what the app does, not how it is built.
-- Document only behavior available in the current build. Keep planned work in
-  `ROADMAP.md` or an implementation plan.
-- Use the UI's labels verbatim, such as **Toggle Primary Side Bar**.
-- Write shortcuts as `Ctrl+Shift+P`. On macOS, `Ctrl` means `Cmd` unless stated
-  otherwise.
-- Do not leave TODOs, open questions, contributor instructions, or release
-  planning in `USER-MANUAL.md`; track them here or in the applicable plan.
-- Keep level-two headings stable. The in-app Help index derives topic IDs and
-  navigation from them.
+1. Use `NN-topic-title.md` with a unique two-digit position and one first-line
+   `# Topic Title`. Match the lowercase, hyphenated Help ID. Both readers
+   sort by filename. Keep existing names and IDs stable; changing either
+   requires checking inbound links and contextual Help routes.
+2. Use `##` for sections and `###` for subsections. Use ordinary Markdown
+   tables, lists and fenced code, not raw HTML or site-only syntax. Write to
+   "you", use exact UI labels and shortcuts, and describe current behavior.
+   Keep release planning, implementation notes and TODOs outside the manual.
+3. Link between topics with relative `.md` paths and optional fragments.
+   Use meaningful labels: desktop Help renders links as plain text and only
+   opens external references approved in the app's curated catalog.
+4. Link new pages from [the website home](manual/index.md). It is not a
+   desktop Help topic. Update the ordered topic contract in
+   [helpContent.test.ts](../tests/unit/helpContent.test.ts). Verify search,
+   the dock and relevant dialog buttons with `bun run test:ts tests/unit/helpContent.test.ts`
+   and the affected Help workflows.
 
-## Current Publishing Targets
+## Preview the site
 
-1. Bundle the single Markdown source in Tycho's searchable Help dialog.
-2. Reuse the same source in the dockable Help module.
-3. Keep external references in the app-owned curated link catalog rather than
-   embedding arbitrary web navigation in Markdown.
-4. Consider a generated documentation site only after the bundled experience
-   and release process stabilize.
+From the repository root, use a separate Python environment (CI uses 3.12):
 
-## Future Site Navigation
-
-If the manual is later split for a documentation site, preserve this order:
-
-```yaml
-nav:
-  - Home: index.md
-  - Getting Started: manual/getting-started.md
-  - Tour of the Interface: manual/interface.md
-  - Navigating: manual/navigating.md
-  - Tabs and Split Panes: manual/tabs-and-panes.md
-  - Selecting Files: manual/selecting.md
-  - View Modes: manual/view-modes.md
-  - Working with Files: manual/file-operations.md
-  - Drag and Drop: manual/drag-and-drop.md
-  - Finding Things: manual/search.md
-  - Preview and Metadata: manual/preview-and-metadata.md
-  - Terminal: manual/terminal.md
-  - Commands and Menus: manual/commands.md
-  - Customizing the Layout: manual/customizing.md
-  - Appearance and Themes: manual/appearance.md
-  - Extensions: manual/extensions.md
-  - Profiles: manual/profiles.md
-  - Activity History: manual/activity-history.md
-  - Keyboard Reference: manual/keyboard.md
-  - Platform Notes: manual/platform-notes.md
-  - Glossary: manual/glossary.md
+```sh
+python3 -m venv .venv-docs
+source .venv-docs/bin/activate
+python -m pip install -r docs/requirements.txt
+mkdocs build --strict
+mkdocs serve
 ```
 
-## Open Publishing Questions
+On Windows use `py -3.12 -m venv .venv-docs` and
+`.\.venv-docs\Scripts\Activate.ps1` in PowerShell. Follow the local URL
+printed by MkDocs. Check navigation, search, tables, examples and shortcuts
+in both color schemes. Do not commit `site/` or the virtual environment.
+Desktop and web app builds require neither Python nor generated Markdown.
 
-1. Where should a future web manual be hosted?
-2. Does a web manual need versioned documentation for each tagged release?
-3. Should screenshots be added, and what reproducible theme, window size, and
-   sample-directory convention should they use?
+## Publication
+
+See [GitHub Pages](CI_CD_PIPELINE.md#user-manual-on-github-pages) for
+setup, version labeling and triggers. One site serves the last deployment;
+the installed app always carries its own build's manual.

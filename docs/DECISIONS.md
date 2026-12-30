@@ -418,7 +418,7 @@ detached launch to configured items needs a further amendment.
 
 ### Pane Action Bar And Detached Executable Amendment (November 5, 2026)
 
-Adopted with Alpha UX R22 ([Pane Action Bar](PLANS/PANE-ACTION-BAR.md)).
+Adopted with Alpha UX R22 ([Pane Action Bar](manual/04-tabs-and-split-panes.md#pane-action-bar)).
 
 - **Second surface.** In addition to the main toolbar, Tycho may render one
   **pane action bar** between the two file panes while the view is split. It

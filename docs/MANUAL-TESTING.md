@@ -1,9 +1,9 @@
-# Manual Testing: File Lister And Settings
+# Manual testing and platform acceptance
 
-This is the maintained, repeatable manual regression guide for the File Lister
-presentation layouts and the Settings dialog. It is intentionally independent
-of the retired ADR-018 implementation plan: use it after UI changes, before a
-release, or a section at a time when convenient.
+Use relevant sections after changes or before a release. Checkboxes in a
+reusable procedure are not a project backlog. Dated results apply only to
+the named platform and build. See the [handoff](HANDOFF/SESSION-RESUME.md)
+for outstanding gates and use disposable data.
 
 ## Adaptive workspace acceptance
 
@@ -42,7 +42,7 @@ reference's example files and review strip are not part of the app.
 ### Workspace and workflow checks
 
 - **Performance hardening (Omarchy, December 22, 2026):** The owner
-  accepted the installed release and [closed the workstream](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md).
+  accepted the installed release and closed the workstream.
 - [ ] **Performance regression:** Repeat in both panes on Windows, Omarchy,
       another Linux desktop and macOS. Open a 10,000+ entry folder in each
       view. Check deep scrolling, resize, Home/End, type-ahead, nested Tree
@@ -144,8 +144,8 @@ sizes and date format), and R19 (Activity Bar groups and dock tabs). All of
 them passed on Linux and Windows on November 6, 2026 (owner). Their plans were
 retired November 26 (see [HISTORY](HISTORY.md)). Repeat them after changes to
 pane keyboard handling, the path row, folder sizes, dates, or the Activity
-Bar. R15 may change these chords; use the approved keymap tables in
-[Keybinding Service](PLANS/KEYBINDING-SERVICE.md) once they land.
+Bar. Use the current [keyboard reference](manual/19-keyboard-reference.md)
+for the selected preset.
 
 ### B. Setup
 
@@ -301,7 +301,7 @@ On the Windows computer, repeat sections C–E in the desktop build, then:
 
 ### G. Recording results
 
-Record new results in [STATUS](STATUS.md) with the date, platform, and build.
+Record new results here with the date, platform, and build.
 Note anything that fails as a finding in the
 [Alpha UX Review](PLANS/ALPHA-UX-REVIEW.md) tracker.
 
@@ -405,9 +405,9 @@ on Linux and Windows, and tick its **Status** in the tracker.
 
 ## Alpha UX R15: Keybinding Service
 
-These checks cover the [Keybinding Service](PLANS/KEYBINDING-SERVICE.md),
+These checks cover the [Keybinding Service](manual/19-keyboard-reference.md),
 implemented November 26, 2026. The keymap tables are in that plan and in the
-[User Manual](USER-MANUAL.md#keyboard-reference). Pass them on Linux
+[User Manual](manual/19-keyboard-reference.md#keyboard-reference). Pass them on Linux
 (Hyprland, with fcitx5 if installed) and Windows; macOS remains a release
 gate.
 
@@ -480,7 +480,7 @@ Verify **Help → About** shows the locked CompareCraft version and revision.
 - [ ] Select one subfolder in each pane or choose folders with the pickers.
       Verify new tabs, one-level marks, original tabs and direct Exit. Cancel
       the second picker and verify neither pane navigates.
-- [ ] In [CompareCraft](USER-MANUAL.md#comparecraft) Standard, open a long
+- [ ] In [CompareCraft](manual/05-comparecraft.md#comparecraft) Standard, open a long
       pair and enable Strict. Move to a later difference, scroll, then
       **Pop Out**. Check the sides, rule, difference and scroll position.
       The new window must not contain another file manager. Browse in Tycho
@@ -582,9 +582,9 @@ Verify **Help → About** shows the locked CompareCraft version and revision.
 
 ## Alpha UX R22: Pane Action Bar
 
-These checks cover the [Pane Action Bar](PLANS/PANE-ACTION-BAR.md),
+These checks cover the [Pane Action Bar](manual/04-tabs-and-split-panes.md#pane-action-bar),
 implemented November 26, 2026 and described in the
-[User Manual](USER-MANUAL.md#pane-action-bar). Use the
+[User Manual](manual/04-tabs-and-split-panes.md#pane-action-bar). Use the
 [safe test workspace](#safe-test-workspace). Pass them on Windows, then on
 Linux (WebKitGTK on Hyprland); macOS remains a release gate.
 
@@ -738,7 +738,7 @@ items below record Windows acceptance; the separate macOS gate remains open.
 WebKitGTK 2.54.1, the release binary passed 11/11 harness checks: save, open
 into an unsplit Secondary, presentation restore, Add ×2, Replace with
 `Ctrl+Shift+T`, Settings listing, hidden Tab actions, and a real restart. See
-[Linux regression](STATUS.md). The owner's manual export/import
+[Linux harness](../scripts/linux-native-harness/README.md). The owner's manual export/import
 check passed October 30, and Linux is accepted.
 
 ## Startup Splash Screen
@@ -782,7 +782,7 @@ window 27 ms later. WebKitGTK reported `prefers-reduced-motion: reduce` with
 `gtk-enable-animations=0`, and the splash then ran no animation and kept a
 visible static indicator. On October 30, the owner's visual `tauri dev`
 launch and reduced-motion check passed, so Linux is accepted; see
-[Linux regression](STATUS.md).
+[Linux harness](../scripts/linux-native-harness/README.md).
 
 ## Main Window Geometry
 
@@ -808,7 +808,7 @@ app config directory.
 runs without errors. IPC-driven resizes on a silent workspace were not
 restored, but the owner's real-mouse check on October 30 passed: the minimum
 size held, floating size was restored, and tiled windows showed no errors.
-See Finding 5 in [Linux regression](STATUS.md).
+See the [Linux harness](../scripts/linux-native-harness/README.md) for reproduction.
 
 ## Platform Title Bars
 
@@ -954,7 +954,7 @@ checks covering the items through the nested-child check (October 28). The
 owner verified the remaining items manually on October 30, including the
 Trash/library `F5` refresh and the unavailable-directory case. The owner
 closed the workstream without separate Windows or macOS native smoke runs.
-See [Linux regression](STATUS.md).
+See [Linux harness](../scripts/linux-native-harness/README.md).
 
 ### 2.1 Windows Native Context Menu
 
@@ -1352,7 +1352,7 @@ argv/cwd through the helper's output file, not its toast.
       spaces, Unicode, empty arguments, quotes, trailing backslashes,
       individually expanded selected paths, canonical cwd, non-zero exit,
       timeout, cancellation, and Job Object descendant cleanup.
-- [ ] On Linux, repeat the release-app matrix with a native helper and verify
+- [x] On Linux, repeat the release-app matrix with a native helper and verify
       process-group descendant cleanup. Record OS, app/helper build, and results.
 - [ ] Confirm direct executable launch without shell parsing or implicit
       `PATH` lookup using runner tests. Toolbar actions inherit the app
@@ -1367,7 +1367,7 @@ refuses to run; Unicode canonical cwd; exact empty, spaced, quoted,
 trailing-backslash, and Unicode argv; two selected paths as separate
 arguments; a non-zero exit; 4 MiB of discarded output in 1.0 s; cancellation
 with process-group descendant termination; and a 30 s timeout with reap. The
-12 production-runner and 2 spike tests also passed. See [Linux regression](STATUS.md).
+12 production-runner and 2 spike tests also passed. See [Linux harness](../scripts/linux-native-harness/README.md).
 
 Real-Mac native helper/process-group and VoiceOver results are a separate
 **blocking MVP3 macOS release gate**. Record them on a real Mac before an MVP3
@@ -1537,12 +1537,12 @@ can be checked without touching source files.
 
 ### Platform evidence
 
-- [ ] Linux: record direct argument fidelity, canonical paths, cwd, timeout,
+- [x] Linux: record direct argument fidelity, canonical paths, cwd, timeout,
       cancellation, descendant containment, minimal environment, and bounded
       output using the packaged application or release-equivalent helper.
       **Automated evidence (October 28, 2026):** the release binary on
       Omarchy/Hyprland passed 21/21 harness checks. Missing-executable and
-      invalid-cwd results were fixed to be typed failures; see [Linux regression](STATUS.md).
+      invalid-cwd results were fixed to be typed failures; see [Linux harness](../scripts/linux-native-harness/README.md).
 - [ ] Windows: repeat the same matrix, including verbatim-path normalization,
       Job Object descendant containment, and packaged application behavior.
 - [ ] macOS: repeat the same matrix with spaces and Unicode paths, descendant
@@ -1565,6 +1565,6 @@ responsive, and theme-contrast problems.
 | Appearance style                 |        |                     |
 | Keyboard/accessibility           |        |                     |
 | Persistence/profiles             |        |                     |
-| Custom application toolbar       | Partial | Windows Narrator and partial release-app observations; argv/cwd/list and Linux native run open; Mac release gate blocked |
-| Lua contributions/process access |        |                     |
+| Custom application toolbar       | Partial | Linux and Windows Narrator passed; Windows release-app and layout checks open; Mac release gate separate |
+| Lua contributions/process access | Partial | Linux passed; Windows and macOS open |
 | Windows Edge baselines           |        |                     |

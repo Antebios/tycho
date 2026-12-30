@@ -1,13 +1,26 @@
-# Tauri + Solid + Typescript
+# Tycho
 
-This template should help get you started developing with Tauri, Solid and Typescript in Vite.
+Tycho is a keyboard-first desktop file manager for Windows, Linux and macOS.
+Browse in tabs or split panes, gather files in Libraries without moving them,
+and compare local files with the built-in CompareCraft tools.
 
-## Recommended IDE Setup
+[User manual](docs/manual/index.md) · [Keyboard shortcuts](docs/manual/19-keyboard-reference.md) · [Platform notes](docs/manual/20-platform-notes.md) · [Project status](docs/STATUS.md)
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+Tycho is under active development. Open **Help → User Manual** for offline
+instructions matching your build. GitHub Actions artifacts are test builds,
+not signed releases.
 
+## Run from source
 
-https://github.com/CodinGame/monaco-vscode-api
+Follow the [quick start](docs/QUICK-START.md) for prerequisites, then run:
+
+```sh
+bun install --frozen-lockfile
+bun run dev:tauri
+```
+
+See [documentation](docs/README.md) for contributor guides, testing and
+the roadmap.
 
 ## Building with CompareCraft
 

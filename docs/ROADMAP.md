@@ -1,200 +1,27 @@
 # Tycho Roadmap – MVP1 through MVP5
 
-## Current Status (October 2026)
+## Current scope
 
-**MVP1 and MVP2 are complete.** See `docs/STATUS.md` for the authoritative
-day-to-day status. The standalone post-MVP2 **Saved Tab Groups** enhancement is
-implemented: named profile-scoped groups can be saved from and restored into
-either pane, with Add/Replace modes and session-only reopen history. Its
-contract is ADR-025 in `docs/DECISIONS.md`. This does not start the planned
-executable MVP3 plugin platform.
+[MVP1](MVP1/README.md) and [MVP2](MVP2/README.md) are completed milestones.
+Do not reopen ADR-018 for new lister work. Saved tab groups (ADR-025),
+the adaptive workspace (ADR-031) and [CompareCraft](PLANS/COMPARECRAFT-INTEGRATION.md)
+are separate workstreams, not evidence that later milestones are complete.
+See [status](STATUS.md) for delivered features and [handoff](HANDOFF/SESSION-RESUME.md)
+for outstanding validation. The sections below describe target scope, not
+an inventory of available APIs.
 
-## MVP1: Shell Foundation + File Manager Baseline ✅
-
-**Status:** COMPLETE (July 2026)  
-**Duration:** ~12 weeks total  
-**Release Date:** Delivered
-
-### Planned Scope
-
-#### Stage 1: Shell Architecture (Complete)
-- VS Code-style dockable layout with CSS Grid
-- Activity bar for view switching
-- Left/right/center/top/bottom/status regions
-- Drag-to-resize and dock-relocation menus
-- Persistent layout with localStorage
-
-**Acceptance Criteria:**
-- 📋 All six panel regions render correctly
-- 📋 Resize handles work smoothly
-- 📋 Dock menus display and execute commands
-- 📋 Layout persists across app restart
-- 📋 No layout regressions on 3+ monitor configurations
-
-#### Stage 2: File Tree & Navigation (Complete)
-- @tycho/solid-tree library with 148 passing tests
-- Virtualized rendering for 50K+ nodes at 60 fps
-- Full WAI-ARIA keyboard navigation (arrows, Home/End, Enter, Space, Delete, F2, type-ahead)
-- File icon resolution by extension
-- Drag-and-drop with multi-select
-- Git status badges (unstaged, staged, ignored)
-
-**Acceptance Criteria:**
-- 📋 148/148 unit tests pass
-- 📋 0 TypeScript errors
-- 📋 Tree renders 50K+ files smoothly
-- 📋 All WAI-ARIA tree behaviors work
-- ✅ Drag-drop moves/copies files correctly within and across split panes
-
-#### Stage 3: File Management UI (Complete)
-- Stage 3.1 complete: sectioned explorer information architecture and location selection flow
-- Stage 3.2 complete: file list details surface in center workspace
-- Stage 3.3 substantially complete:
-  - directory tabs (open, switch, close)
-  - active-tab path updates in place during navigation
-  - tab reordering (pointer/mouse implementation for Tauri webview reliability)
-  - breadcrumb navigation with clickable path segments
-  - global tab shortcuts (close, cycle, open new tab from current directory)
-- Stage 3.4 partial:
-  - context menu entry point in tree for opening a directory in a new tab
-  - context menu entry point in file list for opening a directory in a new tab
-  - Ctrl/Cmd + left-click on file-list directory row opens in a new tab
-- Delivered in Stage 3 baseline:
-  - details columns (Name, Type, Modified, Size)
-  - sortable headers
-  - regex filtering/search-in-folder
-  - loading/empty/error states
-  - compact row density
-  - draggable column width resizing
-- Remaining for Stage 3:
-  - deep-path truncation/tooltip accessibility polish
-  - rapid tab-switch consistency hardening
-  - file operations (rename, delete, copy, cut, paste, new file, new folder)
-  - saved tab groups for multi-directory workflows (completed September 2026)
-
-**Acceptance Criteria:**
-- 📋 Navigation between tabs is instant
-- 📋 Breadcrumbs reflect current directory
-- 📋 Context menu operations work (copy, move, delete)
-- 📋 Multiple tabs can be open simultaneously
-- 📋 Tab order persists
-- ✅ File list reflects explorer/tree selected directory
-- ✅ Details columns are visible and sortable
-- ✅ Loading, empty, and error states are distinct
-
-#### Stage 4: Persistence & Workspace State (Complete)
-- Workspace state schema (panels, tabs, active location, view modes)
-- localStorage-based persistence
-- Safe restore on app boot with fallbacks for corrupted data
-- Workspace profiles (named layouts that can be saved/loaded)
-
-**Acceptance Criteria:**
-- 📋 Close app with custom layout → reopen → layout restored
-- 📋 Corrupted localStorage doesn't crash app
-- 📋 Can save a named workspace and restore it later
-- 📋 Workspace contains all shell settings (panels, tabs, theme)
-
-### Known Limitations (MVP1) — addressed in MVP2
-
-- No plugin system yet (planned for MVP3)
-- No integrated terminal (planned for MVP2 — see below)
-- No functional File/Edit/Selection/View/Go menu bar (planned for MVP2 — see below)
-- No advanced git integration (planned for MVP3)
-- No dual-pane layouts (planned for MVP4)
-- No file operation queue (planned for MVP4)
-- No network/remote file system support (planned for MVP5)
-- No advanced search or filtering beyond the current Advanced Search side panel (further work planned for MVP4)
-
-### Testing Evidence
-
-| Component | Tests | Coverage | Status |
-|-----------|-------|----------|--------|
-| @tycho/solid-tree | 148 | 100% | ✅ Pass |
-| panelStore (panelStoreHelpers) | 30 | 100% | ✅ Pass |
-| workspaceStore | 18 | 100% | ✅ Pass |
-| UIComponents | 12+ | >80% | ✅ Pass |
-| **Total** | **200+** | **>85%** | **✅ PASS** |
-
----
-
-## MVP2: Base File Manager Hardening ✅
-
-**Status:** COMPLETE (all 11 phases; see `docs/MVP2/README.md`)\
-**Duration:** ~8 weeks (est.)  
-**Release Date:** Delivered
-
-### Goals
-- Turn the MVP1 shell into a genuinely usable, polished daily-driver file manager before investing in the MVP3 plugin platform.
-- Close functional gaps that MVP1 left as decorative/stub UI (menu bar, terminal panel).
-- Raise the baseline UX quality (confirmations, alerts, settings, metadata, side-panel navigation) to match expectations set by mature file managers (Explorer, Finder, Nautilus, Directory Opus).
-
-See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture deltas, and risks.
-
-### Scope (summary)
-- Functional File/Edit/Selection/View/Go menu bar with real commands
-- Real integrated terminal panel (pty-backed, not a placeholder)
-- Consistent, non-blocking UX for copy/move/delete/rename operations (progress, undo, conflict resolution)
-- Activity history/notification center with configurable retention and undo-from-history
-- Customizable activity bar (left gutter): hide/unhide, reorder, change icon
-- Main toolbar with common actions, user-configurable via Settings
-- Workspace profile management UX improvements, VS Code-style (create/rename/duplicate/delete/export/import profiles, clearer switcher)
-- Basic per-profile user settings framework (theme, density, shortcuts — foundation for MVP3 Settings UI)
-- File/folder metadata/properties panel
-- Explorer side panel sections (Home, Favorites/Bookmarks, directory tree, recent locations)
-- Richer, configurable status bar/footer (selection summary, disk space, sort/view indicators, background activity, minimal git branch info)
-- Fix file tree expand/collapse reliability bug
-- General UI/UX polish pass (accessibility, empty/error states, iconography, keyboard shortcuts)
-- Soft-delete (move to OS trash/recycle bin) instead of permanent delete by default
-- Command palette for discoverability of actions/shortcuts
-
-**Acceptance Criteria:**
-- 📋 File/Edit/Selection/View/Go menus open real dropdowns with working commands
-- 📋 Terminal panel opens a real shell session scoped to the current directory
-- 📋 Destructive actions (delete, overwrite) get non-blocking confirmations with clear undo where possible
-- 📋 Long-running file operations show progress and don't freeze the UI
-- 📋 Every file activity is recorded in a persistent, user-configurable-retention history list, with undo available directly from history entries
-- 📋 Activity bar entries can be hidden/unhidden, reordered, and given a different icon, persisted per profile
-- 📋 A main toolbar exists with common actions and is user-configurable
-- 📋 Users can create, rename, duplicate, delete, export, and import workspace profiles from the UI
-- 📋 A settings panel exists and persists preferences per profile
-- 📋 Selecting a file/folder can show a metadata/properties panel (size, dates, permissions, item counts)
-- 📋 Explorer side panel has distinct, working Home/Favorites/Tree/Recent sections
-- 📋 Status bar shows richer, configurable information (selection summary, disk space, sort/view, background activity, minimal git info)
-- 📋 File tree expand/collapse works reliably with regression test coverage
-- 📋 Deleted files go to OS trash by default; permanent delete requires explicit action
-- 📋 A command palette (keyboard-driven) can find and run available commands
-
-### Known Risks
-- Terminal/pty integration is new territory for the Rust/Tauri side — needs a pty crate and process lifecycle management (spawn, resize, kill on tab/panel close).
-- Settings framework must be designed to not require rework when the MVP3 Settings UI (plugin-aware) lands.
-- The file tree expand/collapse bug is not yet root-caused; scope is unknown until investigated.
-- Scope creep — this milestone touches almost every part of the shell UI; needs firm prioritization to stay near 8 weeks.
-
-### Deferral
-- Plugin-aware settings (JSON-schema per-plugin config) — deferred to MVP3
-- Advanced git integration in metadata/side panels — deferred to MVP4
-- Archive (zip/7z) browsing and editing — deferred to Post-MVP5 backlog
-- Settings module UX redesign — active follow-up after MVP2 Phase 11. The
-  first shell slice groups category navigation, adds category search, and
-  collapses the desktop sidebar into a horizontal rail at narrow window sizes
-  without changing profile-owned settings. Follow with information-density and
-  workflow improvements for Appearance and Extensions, then apply the model to
-  the remaining categories and complete targeted regression coverage.
-- Native startup splash screen — **implemented** and accepted on Windows and
-  Linux (macOS open; see `docs/PLANS/STARTUP-SPLASH-SCREEN.md`). Original
-  scope: show a small branded native window while the main webview and critical workspace
-  state initialize, then reveal the main window and close the splash through a
-  defined readiness handoff. It must remain accessible, never wait on
-  non-critical work such as extension discovery, and have a timeout/failure
-  path that still exposes the main window rather than trapping users at launch.
-
----
+The Settings shell now has grouped categories, setting-level search and a
+narrow rail. Further density and workflow improvements to Appearance,
+Extensions and remaining categories need their own regression coverage.
 
 ## MVP3: Lua-First Plugin Platform & Selective VSX Integration
 
 **Status:** FOUNDATION IN PROGRESS (selected September 10, 2026)
-**Estimated Duration:** 8 weeks
-**Target Release:** Q2 2026 (June)
+
+[Toolbar and Lua](PLANS/CUSTOM-APPLICATION-TOOLBAR.md): phases 0-3 and 5
+are implemented, including isolated local plugins and approved process runs.
+Phase 4 awaits Windows evidence. Do not infer support for general filesystem,
+network or executable VSIX access.
 
 ### Goals
 - Enable native customization through a versioned Lua 5.4 API
@@ -248,7 +75,7 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 - Per-plugin configuration (if plugin exposes settings)
 - Theme/appearance settings
 - Keyboard shortcuts customization: delivered early as Alpha UX R15
-  ([Keybinding Service](PLANS/KEYBINDING-SERVICE.md); ADR-030), implemented
+  ([Keybinding Service](manual/19-keyboard-reference.md); ADR-030), implemented
   November 26, 2026 with the VS Code and Commander keymaps and per-profile
   rebinding. Windows and Linux acceptance passed December 21, 2026.
 - Extensions as an Activity Bar module (Alpha UX R16, deferred here
@@ -271,7 +98,8 @@ See `docs/MVP2/README.md` for full scope, acceptance criteria, architecture delt
 ### Dependencies
 - Ability to load ES modules dynamically
 - Plugin window context (access to PluginHost API)
-- File system events (chokidar integration already in place)
+- Plugin filesystem events require a separate grant; the app's Rust `notify`
+  watcher is not a plugin API.
 
 ### Blocking macOS Release Acceptance (ADR-027, September 28, 2026)
 
@@ -307,9 +135,7 @@ Keep this release gate open until they are recorded and pass.
 
 ## MVP4: Advanced Workflows & Power User Features
 
-**Status:** PLANNED  
-**Estimated Duration:** 10 weeks  
-**Target Release:** Q3/Q4 2026 (September)
+**Status:** PLANNED
 
 ### Goals
 - Support dual-pane and dual-tab workflows (like Total Commander, Directory Opus)
@@ -325,6 +151,9 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 ### Scope
 
 #### Multi-Pane Layout
+
+Already delivered; preserve this baseline as the queue and other workflows evolve:
+
 - Split view: horizontal or vertical divider
 - Each pane has its own tab set and file list
 - Cross-pane drag-and-drop (copy/move between panes)
@@ -446,7 +275,7 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 #### Folder Compare, Duplicate Finder, Checksums, and Flat View
 - Folder compare/synchronize between panes with per-difference sync actions.
   A one-level Compare Folders, Compare Files, and Copy newer arrived early
-  with the Alpha UX R22 [Pane Action Bar](PLANS/PANE-ACTION-BAR.md)
+  with the Alpha UX R22 [Pane Action Bar](manual/04-tabs-and-split-panes.md#pane-action-bar)
   (November 26, 2026; accepted on Windows and Linux December 21). Recursion and Synchronize wait
   for the File Operation Queue.
 - Content-hash-based duplicate file finder with bulk resolution actions
@@ -474,9 +303,7 @@ See `docs/MVP4/README.md` for full detail on all scope items below.
 
 ## MVP5: Remote & Device Support
 
-**Status:** PLANNED  
-**Estimated Duration:** 8 weeks  
-**Target Release:** 2026+ (Q4 or later)
+**Status:** PLANNED
 
 ### Goals
 - Support local USB devices, network shares, and cloud storage
@@ -549,16 +376,6 @@ interface FSProvider {
 
 ---
 
-## Effort Estimation & Milestones
-
-| MVP | Duration | FTE | Deliverables | Status |
-|-----|----------|-----|--------------|--------|
-| MVP1 | 12 weeks | 1-2 | Shell + tree + persistence | ✅ Complete |
-| MVP2 | 8 weeks | 1-2 | Menu bar, terminal, settings, metadata, side panel, polish | ✅ Complete |
-| MVP3 | 8 weeks | 1-2 | Lua-first plugin host + selective VSX adapter | 🚧 Foundation |
-| MVP4 | 10 weeks | 1-2 | Dual-pane + ops queue + search | 📋 Planned |
-| MVP5 | 8 weeks | 1-2 | Devices + remote FS | 📋 Planned |
-
 ## Deferral Items (Post-MVP5)
 
 - Plugin marketplace (publish/discover extensions)
@@ -578,21 +395,3 @@ interface FSProvider {
   colors for specific Tycho file-manager elements on top of the selected theme,
   with per-profile persistence, reset controls, contrast safeguards, and no
   arbitrary CSS or executable extension surface.
-- [Configurable Application Toolbar](PLANS/CUSTOM-APPLICATION-TOOLBAR.md):
-  selected MVP3 proving surface for declarative configuration plus dynamic Lua
-  contributions. Phase 0 has a validated isolated runtime, lazy supervisor, and
-  typed capability/contribution and recursive toolbar-schema foundation;
-  ADR-027 also settles single-toolbar migration, structured process ownership,
-  and executable trust. Enforcement, broker, packaging, editor, rendering, and
-  production process execution remain.
-
----
-
-**Next Steps:**
-1. Begin toolbar Phase 1 with pure schema normalization, legacy migration, and immutable tree edits
-2. MVP4 workflow interviews with power users → requirements refinement
-3. Community feedback loop → prioritize MVP5 vs deferral items
-
-**Last Updated:** September 11, 2026
-
-**Roadmap Maintainer:** Richard

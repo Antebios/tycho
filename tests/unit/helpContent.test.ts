@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assembleManual,
   findHelpTopic,
   parseHelpTopics,
   searchHelpTopics,
@@ -75,9 +76,37 @@ Profiles preserve workspace settings.
 
   it("indexes the publishable manual source imported by Vite", () => {
     expect(USER_MANUAL_MARKDOWN).not.toContain("> **TODO:**");
-    expect(USER_MANUAL_TOPICS.length).toBeGreaterThan(10);
+    expect(USER_MANUAL_TOPICS.map(({ id }) => id)).toEqual([
+      "getting-started", "tour-of-the-interface", "navigating",
+      "tabs-and-split-panes", "comparecraft", "selecting-files", "view-modes",
+      "working-with-files", "drag-and-drop", "finding-things",
+      "preview-and-metadata", "terminal", "commands-and-menus",
+      "customizing-the-layout", "appearance-and-themes", "extensions",
+      "profiles", "activity-history", "keyboard-reference", "platform-notes",
+      "glossary",
+    ]);
     expect(findHelpTopic(USER_MANUAL_TOPICS, "commands-and-menus")?.markdown)
       .toContain("### Main toolbar");
+  });
+
+  it("orders pages by filename and preserves headings inside fenced examples", () => {
+    const manual = assembleManual({
+      "02-second.md": "# Second\n## Detail",
+      "01-first.md": "# First\r\n```md\r\n# Example\r\n## Example\r\n```",
+    });
+    const topics = parseHelpTopics(manual);
+    expect(topics.map(topic => topic.id)).toEqual(["first", "second"]);
+    expect(topics[0].markdown).toContain("```md\n# Example\n## Example\n```");
+    expect(topics[1].markdown).toContain("### Detail");
+  });
+
+  it("rejects missing, ambiguous or misnamed Help topics", () => {
+    expect(() => assembleManual({})).toThrow(/empty/i);
+    expect(() => assembleManual({ "01-one.md": "No title" })).toThrow(/01-one/);
+    expect(() => assembleManual({ "01-one.md": "# One\n# Two" })).toThrow(/01-one/);
+    expect(() => assembleManual({ "01-one.md": "# Changed" })).toThrow(/01-one/);
+    expect(() => assembleManual({ "01-one.md": "# One", "01-two.md": "# Two" })).toThrow(/01-two/);
+    expect(() => assembleManual({ "01-one.md": "# One", "02-one.md": "# One" })).toThrow(/02-one/);
   });
 
   it("finds placement and close behavior in the dedicated CompareCraft topic", () => {

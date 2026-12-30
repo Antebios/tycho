@@ -576,8 +576,10 @@ App.tsx
 - Manages focus and installs the keybinding service
 
 #### In-App Help
-- `docs/USER-MANUAL.md` is both the publishable manual and the raw Vite-bundled
-  source for in-app Help; maintainer-only publishing guidance lives separately.
+- Vite imports the ordered [manual topics](manual/index.md) as raw Markdown
+  and shifts page headings down one level outside code fences. MkDocs reads
+  the same files directly. Only the website uses `index.md`. See the
+  [authoring contract](MANUAL-PUBLISHING.md).
 - The pure Help model divides the document at level-two headings, assigns
   stable topic IDs, and provides deterministic all-term search without DOM or
   native dependencies.
@@ -690,7 +692,7 @@ App.tsx
   List, Icon, Grid and Thumbnail rows use the section's starting index plus
   the local index, not a new filter and sort per row. Collapsing a section
   does not renumber entries; synthetic headers never become operation targets.
-- [Performance hardening](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md):
+- [Performance hardening](MANUAL-TESTING.md#workspace-and-workflow-checks):
   both panes window List sections, flattened Tree rows and tile sections
   over 128 entries. Table spacers use the active density. Tile windows measure
   whole rows and track resize, gaps and thumbnail size. Keyboard jumps and
@@ -1248,6 +1250,5 @@ expose only the granted subset. Plugins can:
 
 ---
 
-**Last reviewed:** July 29, 2026. MVP2 is the active milestone; use
-[STATUS.md](STATUS.md) for current delivery state and [MVP2/README.md](MVP2/README.md)
+See [status](STATUS.md) for current delivery and the [roadmap](ROADMAP.md)
 for remaining scope.

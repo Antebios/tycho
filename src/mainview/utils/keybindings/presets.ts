@@ -1,5 +1,5 @@
 // Built-in keymaps (ADR-030 decision 4; Alpha UX R15). Presets are data;
-// KEYBINDING-SERVICE.md holds the owner-approved tables they encode.
+// docs/manual/19-keyboard-reference.md documents both presets.
 
 import type { KeyBinding } from "./keymap";
 

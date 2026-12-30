@@ -7,7 +7,7 @@ import { ProductIcon } from "./ProductIcon";
 
 /**
  * Context fields Lua command callbacks actually receive today (see
- * `personalLuaStore.ts` predicateContext / `docs/USER-MANUAL.md`). Lua is
+ * `personalLuaStore.ts` predicateContext / `docs/manual/13-commands-and-menus.md`). Lua is
  * deliberately path-free, so unlike executable-action `${var}` templates,
  * "inserting a variable" here means inserting the Lua expression that reads
  * it off the `context` table argument.

@@ -1,55 +1,33 @@
-# Tycho Documentation
+# Tycho documentation
 
-Tycho is a cross-platform, keyboard-first file manager for power users. It
-uses Tauri 2 and Rust for native services, with SolidJS, TypeScript, Vite, Bun,
-and Tailwind CSS for the desktop UI.
+**Using Tycho:** [User manual](manual/index.md) · [Shortcuts](manual/19-keyboard-reference.md) · [Platform support](manual/20-platform-notes.md)
 
-**Current milestone state:** MVP1 and MVP2 are complete. Select the next work
-from [ROADMAP.md](ROADMAP.md); do not treat completed MVP2 delivery ledgers as
-active plans.
+## Development
 
-## Start Here
+- [Run from source](QUICK-START.md) · [Scripts](SCRIPT-COMMANDS.md) · [Tool choices](DEVELOPMENT-TOOLS.md)
+- [Architecture](ARCHITECTURE.md) · [Decisions](DECISIONS.md) · [Theming](THEMING.md)
+- [Manual regression](MANUAL-TESTING.md) · [Writing and publishing the manual](MANUAL-PUBLISHING.md)
+- [CI and artifacts](CI_CD_PIPELINE.md) · [GitLab runners](GITLAB_SETUP.md)
+- [Contributing](../CONTRIBUTING.md) · [Licensing](LICENSING.md) · [Agent task index](AGENTS/README.md)
 
-- [STATUS.md](STATUS.md) — authoritative, dated implementation status
-- [QUICK-START.md](QUICK-START.md) — local development setup
-- [ARCHITECTURE.md](ARCHITECTURE.md) — system ownership and IPC boundaries
-- [DECISIONS.md](DECISIONS.md) — architecture decision records
-- [DEVELOPMENT-TOOLS.md](DEVELOPMENT-TOOLS.md) — approved tools and dependency
-  choices
-- [SCRIPT-COMMANDS.md](SCRIPT-COMMANDS.md) — scripts and validation commands
+## Delivery and scope
 
-## Current References And Handoff
+[Current status](STATUS.md) summarizes what ships. [Handoff](HANDOFF/SESSION-RESUME.md)
+lists open checks. [Roadmap](ROADMAP.md) sets boundaries, not promises.
 
-- [HANDOFF/SESSION-RESUME.md](HANDOFF/SESSION-RESUME.md) — current session
-  briefing and carried-forward constraints
-- [MANUAL-TESTING.md](MANUAL-TESTING.md) — maintained, checkbox-driven manual
-  regression guide for File Lister presentation and Settings
-- [MANUAL-PUBLISHING.md](MANUAL-PUBLISHING.md) — user-manual authoring and
-  future publishing policy
-- [THEMING.md](THEMING.md) — current appearance and extension-theme contract
-- [USER-MANUAL.md](USER-MANUAL.md) — end-user behavior reference
+| Tracker | State |
+| --- | --- |
+| [CompareCraft](PLANS/COMPARECRAFT-INTEGRATION.md) | In progress; owner and hosted-build checks outstanding |
+| [Adaptive workspace](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md) | Awaiting native and accessibility checks; terminal pairing gated |
+| [Toolbar and Lua](PLANS/CUSTOM-APPLICATION-TOOLBAR.md) | Phase 4 open; Phase 5 complete |
+| [Context actions](PLANS/ACTION-PROVIDERS.md) | macOS Services and later phases to do |
+| [Startup splash](PLANS/STARTUP-SPLASH-SCREEN.md) | Awaiting macOS acceptance |
+| [Alpha UX](PLANS/ALPHA-UX-REVIEW.md) | R16 and R18 deferred; other recommendations complete |
 
-## Agent Guidance
+Completed: [MVP1](MVP1/README.md), [MVP2](MVP2/README.md).
+In progress: [MVP3](MVP3/README.md). Planned:
+[MVP4](MVP4/README.md), [MVP5](MVP5/README.md).
 
-- [AGENTS/README.md](AGENTS/README.md) — shared agent context index
-- [AGENTS/CODING-GUARDRAILS.md](AGENTS/CODING-GUARDRAILS.md) — implementation
-  and test constraints
-- [AGENTS/WORKFLOW.md](AGENTS/WORKFLOW.md) — expected development workflow
-
-## Planning And Reference
-
-- [ROADMAP.md](ROADMAP.md) — MVP2 through MVP5 boundaries and deferrals
-- [CompareCraft integration](PLANS/COMPARECRAFT-INTEGRATION.md) — shared comparison engine, workbench and Tycho controls
-- [MVP1/README.md](MVP1/README.md) — completed foundation milestone
-- [MVP2/README.md](MVP2/README.md) — completed base-file-manager milestone
-- [MVP3/README.md](MVP3/README.md), [MVP4/README.md](MVP4/README.md), and
-  [MVP5/README.md](MVP5/README.md) — planned milestones
-- [renderings/README.md](renderings/README.md) — retained visual references
-- [HISTORY.md](HISTORY.md) — retired-document policy
-
-## Documentation Ownership
-
-Use [STATUS.md](STATUS.md) for current delivery state. Update the relevant
-milestone, architecture, decision, or user-facing document with behavioral
-changes. Historical session logs and stale planning reports belong in Git
-history, not the active documentation tree.
+Use the [readiness template](HANDOFF/IMPLEMENTATION-READY-CHECKLIST.md)
+for new milestones. [Renderings](renderings/README.md) are design references,
+not app documentation. See [history](HISTORY.md) for retired work.

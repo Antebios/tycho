@@ -4,7 +4,7 @@
 two panes — transfers with a visible direction, comparison, and tools such as
 Beyond Compare — without crowding the main toolbar. Proposed as
 [R22](../../../PLANS/ALPHA-UX-REVIEW.md); see the
-[plan](../../../PLANS/PANE-ACTION-BAR.md).
+[plan](../../../manual/04-tabs-and-split-panes.md#pane-action-bar).
 
 ## Layout
 

@@ -6,6 +6,11 @@
 2. Keep frontend state predictable with Solid signals and stores.
 3. Prefer small composable UI components.
 4. Favor incremental, reviewable changes over broad rewrites.
+5. Put shared pane keyboard and path-row behavior in
+   `src/mainview/components/views/pane/`, not either pane view.
+6. Keep theme extensions data-only. Preserve archive, path, SVG, size,
+   registry, redirect and TLS checks. Lua is separate: use ADR-026/027's
+   Rust-owned grants and broker; no incidental `tycho.*` APIs or raw IPC.
 
 ## Rust And Tauri
 
@@ -24,7 +29,7 @@
 - Keep reactive ownership local and explicit
 - Use strict TypeScript types at UI and IPC boundaries
 - Use Tailwind CSS as the default styling system
-- Avoid introducing a large component framework during MVP1
+- Avoid introducing a large component framework
 - If reusable primitives become necessary, prefer `kobalte` plus Tycho-owned wrappers
 
 ## Testing
@@ -55,7 +60,7 @@
 ## Documentation
 
 - When behavior changes, update the corresponding markdown in `docs/`
-- Update [../USER-MANUAL.md](../USER-MANUAL.md) for user-visible workflow
+- Update the relevant [manual topic](../manual/index.md) for user-visible workflow
   changes, and [../MANUAL-TESTING.md](../MANUAL-TESTING.md) when manual
   acceptance remains necessary.
 - When code and docs diverge, resolve the mismatch rather than silently relying on one side

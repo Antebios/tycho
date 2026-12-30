@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 07 - matte workbench</title>
+  <desc id="desc">A matte application workbench tile with an active file pane.</desc>
+  <defs>
+    <linearGradient id="bg" x1="36" y1="20" x2="220" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a3037" />
+      <stop offset="0.58" stop-color="#171b21" />
+      <stop offset="1" stop-color="#090a0c" />
+    </linearGradient>
+    <linearGradient id="pane" x1="86" y1="76" x2="190" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#216fb3" />
+      <stop offset="1" stop-color="#4ea1ff" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <rect x="45" y="60" width="166" height="136" rx="14" fill="#11151b" stroke="#3b444f" stroke-width="6" />
+  <rect x="45" y="60" width="166" height="26" rx="14" fill="#1d222a" />
+  <path d="M45 86h166" stroke="#3b444f" stroke-width="5" />
+  <rect x="62" y="104" width="40" height="74" rx="8" fill="#202832" />
+  <rect x="116" y="104" width="73" height="74" rx="8" fill="url(#pane)" />
+  <path d="M129 124h44" stroke="#dfefff" stroke-width="7" stroke-linecap="round" opacity="0.8" />
+  <path d="M129 146h31" stroke="#dfefff" stroke-width="7" stroke-linecap="round" opacity="0.8" />
+  <circle cx="64" cy="73" r="5" fill="#d66c75" />
+  <circle cx="82" cy="73" r="5" fill="#d49a27" />
+  <circle cx="100" cy="73" r="5" fill="#69b58c" />
+</svg>

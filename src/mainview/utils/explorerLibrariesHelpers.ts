@@ -61,16 +61,25 @@ export function normalizeLibraryLabel(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function normalizeMembers(value: unknown): string[] {
+/** Preserve POSIX case and literal backslashes; fold drive and UNC aliases only. */
+export function libraryPathKey(path: string): string {
+  const normalized = /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path)
+    ? path.replace(/\\/g, "/").toLowerCase()
+    : path;
+  return normalized.replace(/\/+$/, "") || "/";
+}
+
+export function normalizeMembers(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const result: string[] = [];
   for (const entry of value) {
     if (typeof entry !== "string") continue;
-    const trimmed = entry.trim();
-    if (trimmed.length === 0 || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    result.push(trimmed);
+    const path = entry.trimStart();
+    const key = libraryPathKey(path);
+    if (!path || seen.has(key)) continue;
+    seen.add(key);
+    result.push(path);
   }
   return result;
 }
@@ -192,9 +201,9 @@ export function addLibraryMembers(
     const label = seed ? normalizeLibraryLabel(seed.label) : null;
     if (!label) return { libraries, added: 0 };
     const seeded = normalizeMembers(seed?.members ?? []);
-    const existing = new Set(seeded);
+    const existing = new Set(seeded.map(libraryPathKey));
     const additions = normalizeMembers(paths).filter(
-      (path) => !existing.has(path),
+      (path) => !existing.has(libraryPathKey(path)),
     );
     if (additions.length === 0) return { libraries, added: 0 };
     return {
@@ -206,9 +215,9 @@ export function addLibraryMembers(
     };
   }
 
-  const existing = new Set(target.members);
+  const existing = new Set(target.members.map(libraryPathKey));
   const additions = normalizeMembers(paths).filter(
-    (path) => !existing.has(path),
+    (path) => !existing.has(libraryPathKey(path)),
   );
   if (additions.length === 0) return { libraries, added: 0 };
 
@@ -231,7 +240,7 @@ export function removeLibraryMember(
     library.id === id
       ? {
           ...library,
-          members: library.members.filter((member) => member !== path),
+          members: library.members.filter((member) => libraryPathKey(member) !== libraryPathKey(path)),
         }
       : library,
   );
@@ -313,7 +322,7 @@ export function mergeLibrarySection(
     });
 
   const custom: LibraryItem[] = libraries
-    .filter((library) => !platformIds.has(library.id))
+    .filter((library) => !platformIds.has(library.id) && !hidden.has(library.id))
     .sort((a, b) => a.label.localeCompare(b.label))
     .map((library) => ({
       id: library.id,

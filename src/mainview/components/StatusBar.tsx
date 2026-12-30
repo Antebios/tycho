@@ -6,8 +6,19 @@ import {
 import { paneStore } from "../state/paneStore";
 import { directoryTabsStore } from "../state/directoryTabsStore";
 import { settingsStore } from "../state/settingsStore";
-import { toastStore } from "../state/toastStore";
 import { typeAheadState } from "../state/typeAheadState";
+import { workspaceStore } from "../state/workspaceStore";
+import { activityHistoryStore } from "../state/activityHistoryStore";
+import { commandPaletteState } from "../state/commandPaletteState";
+import { commandRegistry } from "../state/commandRegistry";
+import { panelStore } from "../state/panelStore";
+import { keybindingService } from "../state/keybindingService";
+import { folderComparisonStore } from "../state/folderComparisonStore";
+import { settingsDialogState } from "../state/settingsDialogState";
+import {
+  describeFileOperations,
+  fileOperationActivity,
+} from "../state/fileOperationActivity";
 import {
   computeSelectionSummary,
   formatSortLabel,
@@ -23,12 +34,11 @@ function isSecondaryFocused(): boolean {
 }
 
 /**
- * Segmented status bar (§13). Each segment reflects the currently focused
- * pane (primary or secondary/split) and is individually toggleable via
- * Settings > Status Bar. Disk free/used space and git branch info are not
- * yet implemented — both need a new Rust command/dependency not yet added
- * to this project — so those segments are intentionally omitted for now
- * (tracked as follow-up scope, see docs/MVP2/README.md §13).
+ * Segmented status bar (§13), global by default as in Alpha UX render 02:
+ * profile and file operations on the left; the Go to Anything hint and the
+ * notifications bell on the right. The focused-pane selection and sort/view
+ * segments are optional because each pane footer shows its own counts and
+ * free space (Alpha UX R9). Git status awaits the MVP3 Git plugin.
  */
 export function StatusBar(): JSX.Element {
   const focusedListState = () =>
@@ -54,9 +64,10 @@ export function StatusBar(): JSX.Element {
     return mode.charAt(0).toUpperCase() + mode.slice(1);
   });
 
-  const activeToastCount = () => toastStore.toasts().length;
-
   const segments = () => settingsStore.state.statusBarSegments;
+  const operationsRunning = () => fileOperationActivity.running().length > 0;
+  const goToShortcut = () => commandRegistry.get("go.toAnything")?.keybinding;
+  const unread = () => activityHistoryStore.unreadCount();
 
   return (
     <footer class="status-bar">
@@ -109,15 +120,76 @@ export function StatusBar(): JSX.Element {
         </div>
       </Show>
 
-      <Show when={segments().activity}>
-        <div class="status-item">
-          <ProductIcon icon="bell" class="status-item-icon" />
+      <Show when={segments().profile}>
+        <div class="status-item" title="Active workspace profile">
+          <ProductIcon icon="account" class="status-item-icon" />
           <span class="status-item-value">
-            {activeToastCount() > 0
-              ? `${activeToastCount()} active`
-              : "Idle"}
+            {workspaceStore.getActiveProfileName() ?? "Default profile"}
           </span>
         </div>
+      </Show>
+
+      <Show when={!operationsRunning() && fileOperationActivity.transferHint()}>
+        {(hint) => <span role="status" class="status-item status-transfer-hint" title={hint()}>{hint()}</span>}
+      </Show>
+      <Show when={segments().operations && (operationsRunning() || !fileOperationActivity.transferHint())}>
+        <div
+          class="status-item status-item-operations"
+          classList={{ "is-running": operationsRunning() }}
+          role="status"
+        >
+          <ProductIcon
+            icon={operationsRunning() ? "sync" : "check"}
+            class="status-item-icon"
+          />
+          <span class="status-item-value">
+            {describeFileOperations(fileOperationActivity.running())}
+          </span>
+        </div>
+      </Show>
+
+      <Show when={folderComparisonStore.result()}>
+        {(result) => {
+          const differ = () => {
+            const counts = folderComparisonStore.counts();
+            return counts.different + counts.leftOnly + counts.rightOnly;
+          };
+          return (
+            <button
+              type="button"
+              class="status-item status-item-button"
+              title="Show the Compare Folders results"
+              onClick={() => folderComparisonStore.setSummaryOpen(true)}
+            >
+              <ProductIcon icon="check" class="status-item-icon" />
+              <span class="status-item-value">
+                Compared {result().entries.length} items · {differ()} differ
+              </span>
+            </button>
+          );
+        }}
+      </Show>
+
+      <Show when={folderComparisonStore.result() && !folderComparisonStore.summaryOpen()}>
+        <button
+          type="button"
+          class="status-item status-item-button"
+          onClick={() => commandRegistry.execute("panes.exitComparison")}
+        >
+          Exit comparison
+        </button>
+      </Show>
+
+      <Show when={segments().keymap && settingsStore.state.keymap !== "vscode"}>
+        <button
+          type="button"
+          class="status-item status-item-button"
+          title="Keymap: change it in Settings → Keyboard"
+          onClick={() => settingsDialogState.open("keyboard")}
+        >
+          <ProductIcon icon="key" class="status-item-icon" />
+          <span class="status-item-value">{keybindingService.preset().label} keymap</span>
+        </button>
       </Show>
 
       <Show when={segments().git}>
@@ -126,6 +198,37 @@ export function StatusBar(): JSX.Element {
           <span class="status-item-value">—</span>
         </div>
       </Show>
+
+      <div class="status-bar-end">
+        <Show when={segments().goTo}>
+          <button
+            type="button"
+            class="status-item status-item-button"
+            title="Go to Anything"
+            onClick={() => commandPaletteState.open()}
+          >
+            <ProductIcon icon="search" class="status-item-icon" />
+            <span class="status-item-value">
+              {goToShortcut() ? `${goToShortcut()} Go to…` : "Go to…"}
+            </span>
+          </button>
+        </Show>
+
+        <Show when={segments().activity}>
+          <button
+            type="button"
+            class="status-item status-item-button"
+            title={unread() > 0 ? `${unread()} unread in Activity History` : "Activity History"}
+            aria-label={unread() > 0 ? `Activity History, ${unread()} unread` : "Activity History"}
+            onClick={() => panelStore.toggleModule("history")}
+          >
+            <ProductIcon icon="bell" class="status-item-icon" />
+            <Show when={unread() > 0}>
+              <span class="status-item-value">{Math.min(unread(), 99)}</span>
+            </Show>
+          </button>
+        </Show>
+      </div>
     </footer>
   );
 }

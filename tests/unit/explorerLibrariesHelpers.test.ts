@@ -98,6 +98,22 @@ describe("renameLibrary", () => {
 });
 
 describe("library membership", () => {
+  it("compares full paths with drive and UNC equivalents but retains distinct POSIX names", () => {
+    const docs = createLibrary([], "Docs", ["C:\\A\\x", "\\\\pc\\share\\x", "/a/x"]);
+    const result = addLibraryMembers(docs.libraries, "docs", [
+      "c:/a/X", "//PC/SHARE/x", "/a/x", "/b/x", "/a/X", "/a/x ", "C:\\B\\x",
+    ]);
+    expect(result.added).toBe(4);
+    expect(result.libraries[0].members).toEqual([
+      "C:\\A\\x", "\\\\pc\\share\\x", "/a/x", "/b/x", "/a/X", "/a/x ", "C:\\B\\x",
+    ]);
+    expect(removeLibraryMember(result.libraries, "docs", "c:/a/x")[0].members).not.toContain("C:\\A\\x");
+  });
+
+  it("keeps hidden adopted libraries hidden when the platform catalog is absent", () => {
+    expect(mergeLibrarySection([], [{ id: "library:Work", label: "Work", members: ["/a"] }], ["library:Work"])).toEqual([]);
+  });
+
   const base: LibraryEntry[] = [
     { id: "work", label: "Work", members: ["C:/a"] },
   ];

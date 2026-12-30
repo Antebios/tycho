@@ -2,30 +2,29 @@
 
 ## Purpose
 
-Tycho is hosted on a **private, self-hosted GitLab instance**
-(`gitlab.cosmiklab.com`) running in the user's home lab — not gitlab.com.
-This doc covers registering the GitLab Runners the pipeline in
+This optional setup is for the self-hosted GitLab instance, not GitHub
+Actions or Pages. It covers registering the GitLab Runners the pipeline in
 [`.gitlab-ci.yml`](../.gitlab-ci.yml) needs. See
 [`docs/CI_CD_PIPELINE.md`](CI_CD_PIPELINE.md) for what the pipeline actually
 does.
 
-## Existing: Docker-capable Linux runner (tag `docker`)
+## Linux runner for container jobs
 
-A Docker-capable Linux runner is already registered and tagged `docker` —
-used by the `test:frontend` and `build:linux` jobs (which run the
-`oven/bun:1` and `archlinux:latest` images respectively). No action needed
-unless the tag on that runner ever changes; if it does, update the `tags:`
-list in `.gitlab-ci.yml` to match.
+Use a container-capable runner that accepts untagged jobs. `test:frontend`
+and `build:linux` use `node:22` and `archlinux:latest` respectively.
+Neither job currently requires a `docker` tag.
 
 To confirm the runner and its tags from the GitLab UI:
 **Project → Settings → CI/CD → Runners**, or instance-wide at
 **Admin Area → CI/CD → Runners** if you have admin access.
 
-## Not yet created: Windows 11 runner (tag `windows`)
+## Windows 11 runner (tag `windows`)
 
-The `build:windows` job in `.gitlab-ci.yml` assumes a runner tagged `windows`
-that doesn't exist yet. Steps to create it on a Windows 11 machine in your
-home lab:
+The `build:windows` job requires a runner tagged `windows`. If one isn't
+already available, register it on a Windows 11 machine.
+
+Install Node.js 22.12+ for the frontend toolchain and ensure the runner
+service can find it on `PATH`.
 
 ### 1. Install GitLab Runner on the Windows 11 machine
 
@@ -86,8 +85,8 @@ After pre-installing these, the job's `before_script` checks
 
 Back on `gitlab.cosmiklab.com`: **Project → Settings → CI/CD → Runners**
 should now show the new runner (green/online dot) with the `windows` tag.
-Once visible, the `build:windows` manual job in a pipeline run will become
-available to trigger.
+Once visible, the `build:windows` job will run automatically in pipelines after
+`test:frontend` and the GitVersion job succeed.
 
 ## Triggering a pipeline run
 
@@ -96,8 +95,8 @@ automatically. To start a pipeline explicitly from the GitLab UI:
 
 1. **CI/CD → Pipelines → Run pipeline** (choose the branch to build).
 2. Wait for `test:frontend` to pass.
-3. `build:linux` starts automatically. Click the "▶" play icon next to
-   `build:windows` when its runner is available and a Windows build is wanted.
+3. Both builds start automatically once their prerequisites pass and
+   matching runners are available.
 4. Once a build job finishes, download its artifacts from the job's page
    (top-right "Download" button) or from the pipeline's artifacts list. The
    installer and artifact archive names include the generated GitVersion

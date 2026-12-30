@@ -66,3 +66,11 @@ export function buildCopyPathText(
     })
     .join("\n");
 }
+
+/** Drops trailing separators, keeping a root such as `/` or `C:\` intact. */
+export function trimTrailingSeparator(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  if (trimmed === "") return path.slice(0, 1);
+  if (/^[A-Za-z]:$/.test(trimmed)) return path.slice(0, 3);
+  return trimmed;
+}

@@ -20,7 +20,10 @@ export default defineConfig({
       name: "edge",
       use: {
         ...devices["Desktop Edge"],
-        channel: "msedge",
+        channel: process.env.PLAYWRIGHT_EXECUTABLE_PATH ? undefined : "msedge",
+        launchOptions: {
+          executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH,
+        },
       },
     },
   ],

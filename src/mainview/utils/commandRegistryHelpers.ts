@@ -2,11 +2,17 @@ export interface Command {
   id: string;
   label: string;
   category: string;
-  handler: () => void;
-  /** Human-readable default keybinding, e.g. "Mod+Shift+P". Display-only for now. */
+  handler: (context?: CommandInvocationContext) => void;
+  /** Effective shortcut label, e.g. "Mod+Shift+P"; set by the keybinding service. */
   keybinding?: string;
   /** Optional enablement predicate; a command with `when` returning false is filtered from menus/palette but can still be looked up. */
   when?: () => boolean;
+  /** Main-toolbar buttons for this command are hidden, not greyed, while this returns false. */
+  visible?: () => boolean;
+}
+
+export interface CommandInvocationContext {
+  modifierKeys: Array<"control" | "alt" | "shift" | "meta">;
 }
 
 export function upsertCommandList(

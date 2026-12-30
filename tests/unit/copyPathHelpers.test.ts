@@ -2,8 +2,23 @@ import { describe, expect, it } from "vitest";
 import {
   buildCopyPathText,
   toRelativePath,
+  trimTrailingSeparator,
   type CopyPathEntry,
 } from "../../src/mainview/utils/copyPathHelpers";
+
+describe("trimTrailingSeparator", () => {
+  it("drops trailing separators from folder paths", () => {
+    expect(trimTrailingSeparator("C:\\Users\\")).toBe("C:\\Users");
+    expect(trimTrailingSeparator("/home/user/")).toBe("/home/user");
+    expect(trimTrailingSeparator("/home/user")).toBe("/home/user");
+  });
+
+  it("keeps POSIX and drive roots intact", () => {
+    expect(trimTrailingSeparator("/")).toBe("/");
+    expect(trimTrailingSeparator("C:\\")).toBe("C:\\");
+    expect(trimTrailingSeparator("D:/")).toBe("D:/");
+  });
+});
 
 describe("toRelativePath", () => {
   it("strips the root prefix for a nested path", () => {

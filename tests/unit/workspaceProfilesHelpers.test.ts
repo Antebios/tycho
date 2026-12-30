@@ -35,6 +35,20 @@ describe("normalizeProfileName", () => {
 });
 
 describe("normalizeWorkspaceProfilesState", () => {
+  it("keeps named comparison inputs local to the original profile through rename and save", () => {
+    const recipe = { paths: ["/private/a", "/private/b"], mode: "text", align: "complete",
+      rules: "strict", table: { delimiter: "auto", header: false, keys: [0] } };
+    const comparisonLibrary = [{ kind: "session", name: "Audit", locked: true, tabs: [recipe] }];
+    const start = normalizeWorkspaceProfilesState({ profiles: { Work: { comparisonLibrary } }, activeProfileName: "Work" });
+    const renamed = renameWorkspaceProfile(start, "Work", "Archive");
+    const saved = upsertWorkspaceProfile(renamed, "Archive", renamed.profiles.Archive.snapshot, "2026-12-23");
+    expect(saved.profiles.Archive.comparisonLibrary).toEqual(comparisonLibrary);
+    expect(serializeProfileForExport(saved.profiles.Archive)).not.toContain("/private/");
+    const copy = duplicateWorkspaceProfile(saved, "Archive", "Copy", "2026-12-23");
+    expect(copy.profiles.Copy.comparisonLibrary ?? []).toEqual([]);
+    expect(JSON.stringify(removeWorkspaceProfile(copy, "Archive"))).not.toContain("/private/");
+  });
+
   it("falls back to an empty profile collection for invalid input", () => {
     expect(normalizeWorkspaceProfilesState(null)).toEqual(
       createDefaultWorkspaceProfilesState(),
@@ -128,6 +142,7 @@ describe("normalizeWorkspaceProfilesState", () => {
     expect(settings?.listerControlLayout).toBe("clean");
     expect(settings?.listerControlVisibility).toBe("standard");
     expect(settings?.newTabItemSeparation).toBe("sections");
+    expect(settings?.explorerSectionConfig).toEqual({ order: [], hidden: [] });
   });
 });
 
@@ -242,6 +257,7 @@ const SNAPSHOT = {
       id: "tab-1",
       path: "/docs",
       presentation: createDefaultListerPresentationState(),
+      explorerSourceId: null,
     },
   ],
   activeTabId: "tab-1",
@@ -250,10 +266,27 @@ const SNAPSHOT = {
   recentLocations: [],
   libraries: [],
   hiddenLibraryIds: [],
+  libraryPanel: { enabled: false, selectedId: null },
   split: null,
+  tabGroups: [],
 };
 
 describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, export/import", () => {
+  it("round trips the panel choice with its profile, independent of other profiles", () => {
+    const snapshot = {
+      ...SNAPSHOT,
+      libraries: [{ id: "docs", label: "Docs", members: ["/a/file.txt"] }],
+      libraryPanel: { enabled: true, selectedId: "docs" },
+    };
+    const state = normalizeWorkspaceProfilesState({
+      profiles: { Work: { snapshot }, Other: { snapshot: { version: 8 } } },
+    });
+    expect(state.profiles.Other.snapshot.libraryPanel.enabled).toBe(false);
+    const imported = parseImportedProfile(serializeProfileForExport(state.profiles.Work));
+    expect(imported?.snapshot.libraryPanel).toEqual(snapshot.libraryPanel);
+    expect(imported?.snapshot.libraries).toEqual(snapshot.libraries);
+  });
+
   it("setActiveProfileName only accepts an existing profile name or null", () => {
     const withProfile = upsertWorkspaceProfile(
       createDefaultWorkspaceProfilesState(),
@@ -435,6 +468,80 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     ).toBe("mixed");
   });
 
+  it("keeps toolbar settings isolated when switching between persisted profiles", () => {
+    const workSettings = createDefaultSettingsSnapshot();
+    workSettings.mainToolbarConfig = {
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconAndLabel",
+      items: [{
+        kind: "button",
+        id: "work.refresh",
+        label: "Refresh work",
+        icon: "refresh",
+        enabled: true,
+        action: { kind: "tychoCommand", commandId: "file.refresh" },
+      }],
+    };
+    workSettings.goToAnythingSources = {
+      favorites: false,
+      libraries: true,
+      tabGroups: false,
+    };
+    const personalSettings = createDefaultSettingsSnapshot();
+    personalSettings.goToAnythingSources = {
+      favorites: true,
+      libraries: false,
+      tabGroups: true,
+    };
+    personalSettings.mainToolbarConfig = {
+      schemaVersion: 1,
+      enabled: false,
+      displayMode: "iconOnly",
+      items: [{
+        kind: "button",
+        id: "personal.plugin",
+        label: "Personal plugin",
+        icon: "tools",
+        enabled: true,
+        action: { kind: "pluginCommand", commandId: "example.personal" },
+      }],
+    };
+    const profiles = setActiveProfileName(
+      upsertWorkspaceProfile(
+        upsertWorkspaceProfile(
+          createDefaultWorkspaceProfilesState(),
+          "Work",
+          SNAPSHOT,
+          "2026-09-12T00:00:00.000Z",
+          undefined,
+          workSettings,
+        ),
+        "Personal",
+        SNAPSHOT,
+        "2026-09-12T00:00:00.000Z",
+        undefined,
+        personalSettings,
+      ),
+      "Work",
+    );
+
+    const personal = setActiveProfileName(profiles, "Personal");
+    const restored = setActiveProfileName(personal, "Work");
+
+    expect(personal.profiles.Personal?.settingsSnapshot.mainToolbarConfig).toEqual(
+      personalSettings.mainToolbarConfig,
+    );
+    expect(restored.profiles.Work?.settingsSnapshot.mainToolbarConfig).toEqual(
+      workSettings.mainToolbarConfig,
+    );
+    expect(personal.profiles.Personal?.settingsSnapshot.goToAnythingSources)
+      .toEqual(personalSettings.goToAnythingSources);
+    expect(restored.profiles.Work?.settingsSnapshot.goToAnythingSources).toEqual(
+      workSettings.goToAnythingSources,
+    );
+  });
+
   it("duplicateWorkspaceProfile fails if the source is missing or target already exists", () => {
     const created = upsertWorkspaceProfile(
       createDefaultWorkspaceProfilesState(),
@@ -466,6 +573,40 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     settings.listerControlLayout = "section-focus";
     settings.listerControlVisibility = "expanded";
     settings.newTabItemSeparation = "folders-first";
+    settings.explorerSectionConfig = {
+      order: ["trash", "places", "recent"],
+      hidden: ["recent"],
+    };
+    settings.goToAnythingSources = {
+      favorites: false,
+      libraries: true,
+      tabGroups: false,
+    };
+    settings.mainToolbarConfig = {
+      schemaVersion: 1,
+      enabled: true,
+      displayMode: "iconAndLabel",
+      items: [{
+        kind: "menu",
+        id: "custom.tools",
+        label: "Tools",
+        icon: "tools",
+        enabled: true,
+        children: [{
+          kind: "button",
+          id: "custom.tools.open",
+          label: "Open",
+          icon: "go-to-file",
+          enabled: true,
+          action: {
+            kind: "executable",
+            executables: { windows: "C:\\Tools\\open.exe" },
+            arguments: ["${activePath}"],
+            workingDirectory: "${sourcePath}",
+          },
+        }],
+      }],
+    };
     const created = setProfileSettings(withAppearance, "Docs Focus", settings);
 
     const exported = serializeProfileForExport(created.profiles["Docs Focus"]!);
@@ -478,6 +619,58 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
     expect(parsed?.settingsSnapshot).toEqual(
       created.profiles["Docs Focus"]?.settingsSnapshot,
     );
+    expect(parsed?.settingsSnapshot.explorerSectionConfig).toEqual({
+      order: ["trash", "places", "recent"],
+      hidden: ["recent"],
+    });
+    expect(parsed?.settingsSnapshot.mainToolbarConfig).toEqual(
+      settings.mainToolbarConfig,
+    );
+    expect(parsed?.settingsSnapshot.goToAnythingSources).toEqual(
+      settings.goToAnythingSources,
+    );
+  });
+
+  it("normalizes imported toolbar data without retaining untrusted approval fields", () => {
+    const parsed = parseImportedProfile(JSON.stringify({
+      name: "Imported toolbar",
+      snapshot: SNAPSHOT,
+      settingsSnapshot: {
+        ...createDefaultSettingsSnapshot(),
+        mainToolbarConfig: {
+          schemaVersion: 1,
+          enabled: true,
+          displayMode: "iconOnly",
+          approval: { executable: "/usr/bin/untrusted" },
+          items: [{
+            kind: "button",
+            id: "portable.tool",
+            label: "Portable tool",
+            icon: "tools",
+            enabled: true,
+            action: {
+              kind: "executable",
+              executables: { windows: "C:\\Tools\\tool.exe", linux: "/usr/bin/tool" },
+              arguments: [],
+              workingDirectory: null,
+              approval: true,
+            },
+          }],
+        },
+      },
+    }));
+
+    const toolbar = parsed?.settingsSnapshot.mainToolbarConfig;
+    expect(toolbar).toMatchObject({
+      schemaVersion: 1,
+      items: [{
+        id: "portable.tool",
+        action: {
+          executables: { windows: "C:\\Tools\\tool.exe", linux: "/usr/bin/tool" },
+        },
+      }],
+    });
+    expect(JSON.stringify(toolbar)).not.toContain("approval");
   });
 
   it("migrates an imported legacy profile into tab-owned presentation", () => {

@@ -1,7 +1,6 @@
 # MVP4: Advanced Workflows & Power User Features
 
 **Status:** 📋 PLANNED  
-**Estimated Timeline:** 10 weeks (Q3/Q4 2026)  
 **Entry Criteria:** MVP3 complete; not met yet
 
 ## Goals
@@ -19,6 +18,9 @@
 ## Scope
 
 ### Multi-Pane Layout
+
+**Delivered early.** Keep these as regression criteria for later workflows:
+
 - Horizontal or vertical split with draggable divider
 - Each pane has independent tab set and file list
 - Cross-pane drag-and-drop (copy/move between panes)

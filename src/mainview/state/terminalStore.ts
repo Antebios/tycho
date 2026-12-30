@@ -1,6 +1,14 @@
 import { createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
+import type { TerminalDirectoryStatus } from "../../types/tauri.types";
+import { terminalDirectoryEndpoint } from "../components/views/pane/paneNavigation";
 import { isTauriRuntime } from "../utils/tauri";
+import { explorerStore, fileListNavigation } from "./explorerStore";
+import { fileListStore } from "./fileListStore";
+import { paneStore } from "./paneStore";
+import type { PaneId } from "./tabDragState";
+import { createTerminalPairing } from "./terminalPairing";
+import { workspaceStore } from "./workspaceStore";
 import {
   addTerminalTab,
   nextTerminalTitle,
@@ -33,6 +41,29 @@ interface TerminalSpawnOptions {
 const [tabs, setTabs] = createSignal<TerminalTab[]>([]);
 const [activeTabId, setActiveTabId] = createSignal<string | null>(null);
 
+function directory(pane: PaneId, id?: string) {
+  if (pane === "secondary" && paneStore.state.orientation === "single") return;
+  return terminalDirectoryEndpoint(
+    pane,
+    paneStore.getTabsForPane(pane),
+    pane === "primary" ? fileListStore : paneStore.getSecondaryController().state,
+    pane === "primary" ? explorerStore.state.selectedPath : paneStore.state.secondaryPath,
+    id,
+  );
+}
+
+const terminal = (id: string) => tabs().find((tab) => tab.id === id);
+const pairing = createTerminalPairing({
+  profile: workspaceStore.getActiveProfileName,
+  terminal,
+  directory,
+  navigate(tab, path) {
+    if (!directory(tab.pane, tab.id)?.active) return;
+    if (tab.pane === "primary") fileListNavigation.navigate(path);
+    else paneStore.navigateSecondary(path);
+  },
+}, null); // No platform currently has a verified bidirectional adapter.
+
 async function spawnSession(
   cwd: string | null,
   options: TerminalSpawnOptions,
@@ -49,6 +80,19 @@ async function spawnSession(
 export const terminalStore = {
   tabs,
   activeTabId,
+  terminal,
+  directory,
+  pairing,
+
+  recordDirectoryStatus(id: string, status?: TerminalDirectoryStatus): void {
+    const tab = terminal(id);
+    if (!tab || tab.directory?.state === "exited") return;
+    const directory: TerminalDirectoryStatus = status?.id === id
+      ? status
+      : { id, state: "unsupported" };
+    setTabs((list) => list.map((item) => item.id === id ? { ...item, directory } : item));
+    if (directory.state !== "verified" && pairing.pair()?.terminalId === id) pairing.unlink();
+  },
 
   async openTab(cwd: string | null, options: TerminalSpawnOptions): Promise<void> {
     if (!isTauriRuntime()) {
@@ -65,6 +109,7 @@ export const terminalStore = {
   },
 
   async closeTab(id: string): Promise<void> {
+    if (pairing.pair()?.terminalId === id) pairing.unlink();
     if (isTauriRuntime()) {
       await invoke("terminal_close", { id }).catch(() => undefined);
     }

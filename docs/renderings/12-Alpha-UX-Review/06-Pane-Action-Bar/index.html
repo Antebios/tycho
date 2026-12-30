@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho — Alpha UX Review — 06 Pane Action Bar</title>
+    <link rel="stylesheet" href="../concepts.css" />
+    <style>
+      .split-zone.vertical.with-bar {
+        grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
+      }
+      .split-zone.horizontal.with-bar {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) 32px minmax(0, 1fr);
+      }
+      .pane-bar {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 4px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        color: var(--muted);
+        cursor: col-resize;
+      }
+      .pane-bar.vertical {
+        flex-direction: column;
+        border-top: none;
+        border-bottom: none;
+      }
+      .pane-bar.horizontal {
+        flex-direction: row;
+        justify-content: center;
+        border-left: none;
+        border-right: none;
+        cursor: row-resize;
+      }
+      .pane-bar .pb-btn {
+        display: inline-flex;
+        position: relative;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 4px;
+        color: var(--text);
+        cursor: default;
+      }
+      .pane-bar .pb-btn.on,
+      .pane-bar .pb-btn:hover {
+        background: var(--accent-muted);
+      }
+      .pane-bar .pb-btn.dim {
+        color: var(--faint);
+      }
+      .pane-bar .pb-btn .badge {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        font: 700 7.5px/1 var(--font-mono);
+        color: var(--accent-hover);
+      }
+      .pane-bar .pb-sep {
+        flex: 0 0 auto;
+        background: var(--border);
+      }
+      .pane-bar.vertical .pb-sep {
+        width: 16px;
+        height: 1px;
+        margin: 4px 0;
+      }
+      .pane-bar.horizontal .pb-sep {
+        width: 1px;
+        height: 16px;
+        margin: 0 4px;
+      }
+      .pane-bar .pb-spacer {
+        flex: 1;
+      }
+      .pane-bar.horizontal .rot svg {
+        transform: rotate(90deg);
+      }
+      .pane-bar .flip svg {
+        transform: scaleX(-1);
+      }
+      .pane-bar.horizontal .flip svg {
+        transform: rotate(-90deg);
+      }
+      .pane-bar .bc {
+        font: 700 9px/1 var(--font-mono);
+        letter-spacing: -0.02em;
+        color: #f0b44c;
+      }
+      .tip {
+        position: absolute;
+        z-index: 45;
+        padding: 6px 9px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        background: var(--panel);
+        color: var(--text);
+        font-size: 11px;
+        white-space: nowrap;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+      }
+      .tip .k {
+        margin-left: 8px;
+        color: var(--faint);
+        font-family: var(--font-mono);
+      }
+      .compare-pop {
+        width: 300px;
+      }
+      .legend-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 6px;
+        border-radius: 2px;
+      }
+      .settings-pane {
+        left: 50%;
+        top: 74px;
+        width: 860px;
+        height: 700px;
+        transform: translateX(-50%);
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        grid-template-rows: 40px 1fr;
+        overflow: hidden;
+      }
+      .settings-pane .s-head {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 600;
+      }
+      .settings-pane .s-nav {
+        padding: 10px 8px;
+        border-right: 1px solid var(--border);
+        background: var(--panel);
+        font-size: 12px;
+      }
+      .settings-pane .s-nav div {
+        padding: 5px 8px;
+        border-radius: 4px;
+        color: var(--muted);
+      }
+      .settings-pane .s-nav .on {
+        background: var(--accent-muted);
+        color: var(--text);
+      }
+      .settings-pane .s-nav .grp {
+        margin-top: 8px;
+        color: var(--faint);
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .settings-pane .s-body {
+        padding: 14px 18px;
+        overflow: hidden;
+        font-size: 12px;
+      }
+      .s-body h3 {
+        margin: 0 0 6px;
+        font-size: 12.5px;
+      }
+      .s-body .hint {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      .s-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 26px;
+      }
+      .s-section {
+        padding: 10px 0;
+        border-top: 1px solid var(--border-soft);
+      }
+      .s-list {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--panel);
+      }
+      .s-item {
+        display: grid;
+        grid-template-columns: 18px 22px 1fr 150px 64px;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        padding: 0 10px;
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .s-item:last-child {
+        border-bottom: none;
+      }
+      .s-item.sel {
+        background: var(--accent-muted);
+      }
+      .s-item .kind {
+        color: var(--faint);
+        font-size: 11px;
+      }
+      .s-item .moves {
+        color: var(--faint);
+        text-align: right;
+        letter-spacing: 6px;
+      }
+      .s-item.sepline {
+        color: var(--faint);
+        font-size: 11px;
+      }
+      .s-editor {
+        display: grid;
+        grid-template-columns: 120px 1fr;
+        gap: 6px 10px;
+        align-items: center;
+        margin-top: 10px;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--panel);
+      }
+      .s-editor .lbl {
+        color: var(--muted);
+      }
+      .s-editor .val {
+        padding: 4px 7px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: var(--table);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .s-editor .var {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: var(--accent-muted);
+        color: var(--accent-hover);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+      }
+      .s-buttons {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="demo"></div>
+    <script src="../concepts.js"></script>
+    <script>
+      const { icon, fixtures, PLATFORMS, st, entries } = TychoAlpha;
+
+      const svg = (body, size = 16) =>
+        `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+      const LOCAL = {
+        compareFolders: svg(
+          '<path d="M1.5 4a1 1 0 0 1 1-1h2.6l1 1.2h1.4"/><path d="M1.5 4v8.5h5"/><path d="M14.5 4a1 1 0 0 0-1-1h-2.6l-1 1.2H8.5"/><path d="M14.5 4v8.5h-5"/><path d="M8 2v12" stroke-dasharray="1.4 1.4"/>',
+        ),
+        compareFiles: svg(
+          '<path d="M2 1.5h4.5l2 2v6H2z"/><path d="M7.5 6.5h4.5l2 2v6H7.5z"/><path d="M4 6h2.5M10 11h2.5"/>',
+        ),
+        sync: svg('<path d="M13 6a5 5 0 0 0-9-1.5"/><path d="M3 10a5 5 0 0 0 9 1.5"/><path d="M4 2v2.6h2.6M12 14v-2.6H9.4"/>'),
+        selectSame: svg('<rect x="1.5" y="3.5" width="5" height="9" rx="1"/><rect x="9.5" y="3.5" width="5" height="9" rx="1"/><path d="M3 6h2M3 8h2M11 6h2M11 8h2" stroke-width="1.6"/>'),
+        link: svg('<path d="M6.5 9.5l3-3"/><path d="M7 4.5l1.3-1.3a2.5 2.5 0 0 1 3.5 3.5L10.5 8"/><path d="M9 11.5l-1.3 1.3a2.5 2.5 0 0 1-3.5-3.5L5.5 8"/>'),
+      };
+
+      const btn = (inner, title, cls = "", badge = "") =>
+        `<span class="pb-btn ${cls}" title="${title}">${inner}${badge ? `<span class="badge">${badge}</span>` : ""}</span>`;
+      const sep = '<span class="pb-sep"></span>';
+
+      function paneBar(orientation, options = {}) {
+        const on = options.on || "";
+        const items = [
+          btn(icon("copy-to", 16), "Copy to other pane →  (F5 in Commander keymap)", `rot${on === "copy" ? " on" : ""}`),
+          btn(icon("copy-to", 16), "Copy to this pane ←", "flip"),
+          btn(icon("move-to", 16), "Move to other pane →  (F6)", "rot"),
+          btn(icon("move-to", 16), "Move to this pane ←", "flip"),
+          sep,
+          btn(icon("swap", 16), "Swap Panes", orientation === "horizontal" ? "rot" : ""),
+          btn(icon("mirror", 16), "Mirror Folder →", "rot"),
+          sep,
+          btn(LOCAL.compareFolders, "Compare Folders", on === "compare" ? "on" : ""),
+          btn(LOCAL.compareFiles, "Compare Files (one selected per pane)"),
+          btn(LOCAL.selectSame, "Select Same Names in Other Pane"),
+          btn(LOCAL.sync, "Synchronize… (MVP4 queue)", "dim"),
+          sep,
+          btn('<span class="bc">BC</span>', "Beyond Compare: these two folders (custom executable)", on === "bc" ? "on" : ""),
+          btn('<span class="bc">BC</span>', "Beyond Compare: selected files (custom executable)", "", "f"),
+          '<span class="pb-spacer"></span>',
+          btn(icon("ellipsis", 14), "More pane actions… / Customize"),
+        ];
+        return `<div class="pane-bar ${orientation}" role="toolbar" aria-label="Pane actions">${items.join("")}</div>`;
+      }
+
+      function withBar(html, orientation, options) {
+        const bar = paneBar(orientation, options);
+        return html
+          .replace('<div class="split-zone vertical">', `<div class="split-zone ${orientation} with-bar">`)
+          .replace('<div class="splitter"></div>', bar);
+      }
+
+      const OTHER_CHECKOUT = entries(
+        ["views"],
+        fixtures.COMPONENTS.filter((entry) => !entry.isDirectory)
+          .map((entry) => entry.name)
+          .filter((name) => !["ManageProfilesView.tsx", "WorkspaceDisplayToolbar.tsx"].includes(name))
+          .concat(["PaneActionBar.tsx", "TransferToDialog.tsx"])
+          .sort((left, right) => left.localeCompare(right)),
+      );
+      const ONLY_LEFT = ["ManageProfilesView.tsx", "WorkspaceDisplayToolbar.tsx"];
+      const CHANGED = ["MainToolbar.tsx", "SettingsDialog.tsx", "StatusBar.tsx"];
+      const ONLY_RIGHT = ["PaneActionBar.tsx", "TransferToDialog.tsx"];
+
+      function comparePopover() {
+        return `<div class="popover compare-pop" style="left:calc(260px + 48px + 50% - 520px);top:250px"><p class="pop-title">Compare Folders</p><div class="pop-group" style="border-top:none;padding-top:0"><div class="pop-row"><span class="legend-dot" style="background:#f0b44c"></span>Different (size or date)<span style="margin-left:auto">3</span></div><div class="pop-row"><span class="legend-dot" style="background:var(--accent)"></span>Only on the left<span style="margin-left:auto">2</span></div><div class="pop-row"><span class="legend-dot" style="background:#5fc28c"></span>Only on the right<span style="margin-left:auto">2</span></div><div class="pop-row" style="color:var(--faint)">Identical<span style="margin-left:auto">33</span></div></div><div class="pop-group"><div class="pop-row"><span class="check on">${icon("check", 10)}</span>Compare by name, size, and date</div><div class="pop-row"><span class="check"></span>Also compare content (slower)</div><div class="pop-row"><span class="check on">${icon("check", 10)}</span>Hide identical items</div></div><div class="pop-group"><div class="pop-row">${icon("copy-to", 14)}Copy newer →<span class="ws-select" style="margin-left:auto;min-width:0">Select differences</span></div><p class="note" style="margin:6px 0 0">Results are marks in both panes; nothing is copied until you act. Synchronize waits for the MVP4 File Operation Queue.</p></div></div>`;
+      }
+
+      function settingsOverlay() {
+        const item = (on, iconHtml, label, kind, extra = "") =>
+          `<div class="s-item${extra}"><span class="check${on ? " on" : ""}">${on ? icon("check", 10) : ""}</span>${iconHtml}<span>${label}</span><span class="kind">${kind}</span><span class="moves">↑↓✕</span></div>`;
+        const sepItem = '<div class="s-item sepline"><span></span><span></span><span>— Separator —</span><span></span><span class="moves">↑↓✕</span></div>';
+        return `<div class="backdrop"></div><div class="dialog settings-pane" role="dialog" aria-label="Settings"><div class="s-head">${icon("gear", 15)}Settings<span style="flex:1"></span>${icon("close", 14)}</div><nav class="s-nav"><div class="grp">Workspace</div><div>General</div><div>Tab Groups</div><div>Terminal</div><div>File Operations</div><div class="grp">Interface</div><div>Appearance</div><div>Activity Bar</div><div>Explorer</div><div>Main Toolbar</div><div class="on">Pane Action Bar</div><div>Status Bar</div><div>File List Columns</div><div>File Lister</div><div>Context Menu</div><div class="grp">Advanced</div><div>Extensions</div><div>Diagnostics</div></nav><div class="s-body"><h3>Pane Action Bar</h3><p class="hint">A toolbar between the two panes while the view is split. It turns vertical or horizontal with the split. Arrow buttons act in the arrow's direction, whichever pane has focus.</p><div class="s-row"><span class="check on">${icon("check", 10)}</span>Show the pane action bar in split view</div><div class="s-row"><span class="check"></span>Show labels next to icons (horizontal split only)</div><div class="s-section"><h3>Buttons</h3><div class="s-list">${item(true, icon("copy-to", 14), "Copy →", "Tycho command")}${item(true, icon("copy-to", 14), "Copy ←", "Tycho command")}${item(true, icon("move-to", 14), "Move →", "Tycho command")}${item(true, icon("move-to", 14), "Move ←", "Tycho command")}${sepItem}${item(true, icon("swap", 14), "Swap Panes", "Tycho command")}${item(true, LOCAL.compareFolders, "Compare Folders", "Tycho command")}${item(false, LOCAL.sync, "Synchronize…", "Tycho command (MVP4)")}${sepItem}${item(true, '<span class="bc" style="font:700 9px var(--font-mono);color:#f0b44c">BC</span>', "Beyond Compare: Folders", "Executable · approved", " sel")}</div><div class="s-buttons"><span class="btn">${icon("plus", 12)} Add Command</span><span class="btn">${icon("plus", 12)} Add Executable…</span><span class="btn">Add Separator</span><span style="flex:1"></span><span class="btn">Reset to Defaults</span></div><div class="s-editor"><span class="lbl">Label</span><span class="val">Beyond Compare: Folders</span><span class="lbl">Windows</span><span class="val">C:\\Program Files\\Beyond Compare 5\\BCompare.exe</span><span class="lbl">Linux</span><span class="val">/usr/bin/bcompare</span><span class="lbl">Arguments</span><span class="val">\${leftPath}&nbsp;&nbsp;\${rightPath}</span><span class="lbl">Insert</span><span><span class="var">\${leftPath}</span><span class="var">\${rightPath}</span><span class="var">\${sourcePath}</span><span class="var">\${targetPath}</span><span class="var">\${otherSelectedPath}</span><span class="var">\${leftSelectedPaths}</span><span class="var">\${rightSelectedPaths}</span></span><span class="lbl">Launch</span><span><span class="chip">Wait for exit</span> <span class="chip on">Open and keep running</span></span><span class="lbl">Approval</span><span style="color:#5fc28c">${icon("shield", 13)} Approved for this profile on this device</span></div></div></div></div>`;
+      }
+
+      TychoAlpha.mount({
+        title: "06 · Pane Action Bar",
+        note: "Proposed toolbar between split panes (R22) — design only.",
+        platforms: true,
+        states: [
+          { id: "vertical", label: "Vertical split" },
+          { id: "horizontal", label: "Horizontal split" },
+          { id: "compare", label: "Compare folders" },
+          { id: "settings", label: "Settings" },
+        ],
+        render: (context) => {
+          const platform = PLATFORMS[context.platform];
+          const base = {
+            split: "vertical",
+            chips: true,
+            secondaryPane: {
+              crumbs: platform.crumbs.scratch,
+              tabs: [{ label: "ui-review", on: true }],
+              listing: fixtures.SCRATCH,
+            },
+            primary: { selected: ["CommandPalette.tsx", "Header.tsx"], cursor: "Header.tsx" },
+          };
+          if (context.state === "compare") {
+            const otherCrumbs = platform.crumbs.components.map((crumb) =>
+              crumb === "tycho-tauri" ? "tycho-review" : crumb,
+            );
+            const html = TychoAlpha.compactShell(context, {
+              ...base,
+              primary: { selected: [], marked: [...CHANGED, ...ONLY_LEFT], cursor: "MainToolbar.tsx" },
+              secondaryPane: {
+                crumbs: otherCrumbs,
+                tabs: [{ label: "components", on: true }],
+                listing: OTHER_CHECKOUT,
+                marked: [...CHANGED, ...ONLY_RIGHT],
+              },
+              statusExtra: [st("check", "Compared 42 items · 7 differ")],
+              overlay: comparePopover(),
+            });
+            return withBar(html, "vertical", { on: "compare" });
+          }
+          if (context.state === "settings") {
+            return withBar(TychoAlpha.compactShell(context, { ...base, overlay: settingsOverlay() }), "vertical", {});
+          }
+          const orientation = context.state === "horizontal" ? "horizontal" : "vertical";
+          const tip =
+            orientation === "vertical"
+              ? '<div class="tip" style="left:calc(48px + 260px + (100% - 48px - 260px) / 2 + 22px);top:118px">Copy 2 items to ui-review →<span class="k">F5</span></div>'
+              : "";
+          return withBar(
+            TychoAlpha.compactShell(context, { ...base, overlay: tip }),
+            orientation,
+            { on: orientation === "vertical" ? "copy" : "" },
+          );
+        },
+      });
+    </script>
+  </body>
+</html>

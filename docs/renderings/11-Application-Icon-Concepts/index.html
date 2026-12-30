@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho Application Icon Concepts</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --shell: #0d1015;
+        --panel: #14171c;
+        --raised: #1b1f26;
+        --border: #303640;
+        --border-soft: #252a32;
+        --text: #e1e6ee;
+        --muted: #98a3b3;
+        --faint: #697484;
+        --accent: #4ea1ff;
+        --folder: #d49a27;
+        --file: #73a9d8;
+        --success: #69b58c;
+        font: 13px/1.45 "Segoe UI", "Noto Sans", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-width: 100%;
+        min-height: 100%;
+        margin: 0;
+      }
+
+      body {
+        background:
+          linear-gradient(135deg, rgba(78, 161, 255, 0.09), transparent 32%),
+          radial-gradient(circle at 70% 0%, rgba(212, 154, 39, 0.12), transparent 28%),
+          #090b0f;
+        color: var(--text);
+      }
+
+      main {
+        width: min(1320px, calc(100vw - 32px));
+        margin: 0 auto;
+        padding: 28px 0 40px;
+      }
+
+      header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 24px;
+        align-items: end;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border-soft);
+      }
+
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: clamp(26px, 4vw, 44px);
+        line-height: 1.05;
+        letter-spacing: 0;
+      }
+
+      .lede {
+        max-width: 720px;
+        margin-top: 10px;
+        color: var(--muted);
+      }
+
+      .badge {
+        display: inline-grid;
+        min-height: 30px;
+        align-items: center;
+        padding: 0 10px;
+        border: 1px solid #3d4654;
+        border-radius: 4px;
+        background: rgba(20, 23, 28, 0.82);
+        color: #b7c3d5;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 16px;
+        margin-top: 22px;
+      }
+
+      article {
+        display: grid;
+        gap: 14px;
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: rgba(20, 23, 28, 0.92);
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3);
+      }
+
+      .concept-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      h2 {
+        font-size: 15px;
+        letter-spacing: 0;
+      }
+
+      .file-link {
+        color: #91c5ff;
+        font-size: 12px;
+        text-decoration: none;
+      }
+
+      .file-link:hover {
+        text-decoration: underline;
+      }
+
+      .hero-preview {
+        display: grid;
+        grid-template-columns: 144px minmax(0, 1fr);
+        gap: 14px;
+        align-items: center;
+      }
+
+      .hero-preview img {
+        width: 144px;
+        height: 144px;
+      }
+
+      .notes {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .sizes {
+        display: flex;
+        align-items: end;
+        gap: 10px;
+        min-height: 82px;
+        padding: 10px;
+        border: 1px solid var(--border-soft);
+        background: #0f1217;
+        overflow-x: auto;
+      }
+
+      .sample {
+        display: grid;
+        gap: 6px;
+        justify-items: center;
+        color: var(--faint);
+        font-size: 10px;
+        white-space: nowrap;
+      }
+
+      .sample img {
+        width: var(--size);
+        height: var(--size);
+      }
+
+      .swatches {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .swatch {
+        display: grid;
+        min-height: 84px;
+        place-items: center;
+        border: 1px solid var(--border-soft);
+      }
+
+      .swatch.dark {
+        background: #0d1015;
+      }
+
+      .swatch.light {
+        background: #e9edf4;
+      }
+
+      .swatch img {
+        width: 56px;
+        height: 56px;
+      }
+
+      .matrix {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+        margin-top: 20px;
+      }
+
+      .use-case {
+        min-height: 82px;
+        padding: 12px;
+        border: 1px solid var(--border-soft);
+        background: rgba(15, 18, 23, 0.82);
+      }
+
+      .use-case strong {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+
+      .use-case span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      @media (max-width: 760px) {
+        header,
+        .hero-preview {
+          grid-template-columns: 1fr;
+        }
+
+        .hero-preview img {
+          width: 120px;
+          height: 120px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Tycho Application Icon Concepts</h1>
+          <p class="lede">
+            Eight SVG candidates for the desktop bundle icon, web favicon, and splash mark. Each concept is shown at small and large sizes to check silhouette, contrast, and file-browser identity before selecting one for generated platform assets.
+          </p>
+        </div>
+        <span class="badge">Review set</span>
+      </header>
+
+      <section class="grid" aria-label="Icon concepts">
+        <article>
+          <div class="concept-head"><h2>01 Folded Pane</h2><a class="file-link" href="01-folded-pane.svg">SVG</a></div>
+          <div class="hero-preview"><img src="01-folded-pane.svg" alt="Folded Pane icon concept" /><p class="notes">A compact folder-tab silhouette with a file pane and blue focus line. Best candidate for legibility at 16-32 px.</p></div>
+          <div class="sizes" aria-label="Folded Pane size samples"><span class="sample"><img src="01-folded-pane.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="01-folded-pane.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="01-folded-pane.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="01-folded-pane.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="01-folded-pane.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="01-folded-pane.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="01-folded-pane.svg" alt="" /></div><div class="swatch light"><img src="01-folded-pane.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>02 Dual Rail</h2><a class="file-link" href="02-dual-rail.svg">SVG</a></div>
+          <div class="hero-preview"><img src="02-dual-rail.svg" alt="Dual Rail icon concept" /><p class="notes">A reduced Tycho shell: activity rail, split content panes, and selected-row accent. Strongly file-manager specific.</p></div>
+          <div class="sizes" aria-label="Dual Rail size samples"><span class="sample"><img src="02-dual-rail.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="02-dual-rail.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="02-dual-rail.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="02-dual-rail.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="02-dual-rail.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="02-dual-rail.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="02-dual-rail.svg" alt="" /></div><div class="swatch light"><img src="02-dual-rail.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>03 Command Capsule</h2><a class="file-link" href="03-command-capsule.svg">SVG</a></div>
+          <div class="hero-preview"><img src="03-command-capsule.svg" alt="Command Capsule icon concept" /><p class="notes">Draws from the selected clean lister controls: a command capsule over dense directory rows.</p></div>
+          <div class="sizes" aria-label="Command Capsule size samples"><span class="sample"><img src="03-command-capsule.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="03-command-capsule.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="03-command-capsule.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="03-command-capsule.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="03-command-capsule.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="03-command-capsule.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="03-command-capsule.svg" alt="" /></div><div class="swatch light"><img src="03-command-capsule.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>04 Compass Folder</h2><a class="file-link" href="04-compass-folder.svg">SVG</a></div>
+          <div class="hero-preview"><img src="04-compass-folder.svg" alt="Compass Folder icon concept" /><p class="notes">Keeps the current splash diamond language, but makes it a navigable folder mark instead of a generic badge.</p></div>
+          <div class="sizes" aria-label="Compass Folder size samples"><span class="sample"><img src="04-compass-folder.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="04-compass-folder.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="04-compass-folder.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="04-compass-folder.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="04-compass-folder.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="04-compass-folder.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="04-compass-folder.svg" alt="" /></div><div class="swatch light"><img src="04-compass-folder.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>05 Terminal Grid</h2><a class="file-link" href="05-terminal-grid.svg">SVG</a></div>
+          <div class="hero-preview"><img src="05-terminal-grid.svg" alt="Terminal Grid icon concept" /><p class="notes">A file-grid mark with a terminal cursor accent, aimed at Tycho's power-user workflow without becoming a terminal app icon.</p></div>
+          <div class="sizes" aria-label="Terminal Grid size samples"><span class="sample"><img src="05-terminal-grid.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="05-terminal-grid.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="05-terminal-grid.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="05-terminal-grid.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="05-terminal-grid.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="05-terminal-grid.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="05-terminal-grid.svg" alt="" /></div><div class="swatch light"><img src="05-terminal-grid.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>06 Stack Chevron</h2><a class="file-link" href="06-stack-chevron.svg">SVG</a></div>
+          <div class="hero-preview"><img src="06-stack-chevron.svg" alt="Stack Chevron icon concept" /><p class="notes">Layered folders and a forward chevron for fast navigation, with a blocky silhouette that survives small sizes.</p></div>
+          <div class="sizes" aria-label="Stack Chevron size samples"><span class="sample"><img src="06-stack-chevron.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="06-stack-chevron.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="06-stack-chevron.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="06-stack-chevron.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="06-stack-chevron.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="06-stack-chevron.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="06-stack-chevron.svg" alt="" /></div><div class="swatch light"><img src="06-stack-chevron.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>07 Matte Workbench</h2><a class="file-link" href="07-matte-workbench.svg">SVG</a></div>
+          <div class="hero-preview"><img src="07-matte-workbench.svg" alt="Matte Workbench icon concept" /><p class="notes">A calmer dock/taskbar tile using the shell workbench silhouette, with a restrained blue active pane.</p></div>
+          <div class="sizes" aria-label="Matte Workbench size samples"><span class="sample"><img src="07-matte-workbench.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="07-matte-workbench.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="07-matte-workbench.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="07-matte-workbench.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="07-matte-workbench.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="07-matte-workbench.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="07-matte-workbench.svg" alt="" /></div><div class="swatch light"><img src="07-matte-workbench.svg" alt="" /></div></div>
+        </article>
+
+        <article>
+          <div class="concept-head"><h2>08 Light System</h2><a class="file-link" href="08-light-system.svg">SVG</a></div>
+          <div class="hero-preview"><img src="08-light-system.svg" alt="Light System icon concept" /><p class="notes">A lighter system-neutral candidate to test whether Tycho can keep its identity outside the dark Dense Power User theme.</p></div>
+          <div class="sizes" aria-label="Light System size samples"><span class="sample"><img src="08-light-system.svg" style="--size:16px" alt="" />16</span><span class="sample"><img src="08-light-system.svg" style="--size:24px" alt="" />24</span><span class="sample"><img src="08-light-system.svg" style="--size:32px" alt="" />32</span><span class="sample"><img src="08-light-system.svg" style="--size:48px" alt="" />48</span><span class="sample"><img src="08-light-system.svg" style="--size:128px" alt="" />128</span><span class="sample"><img src="08-light-system.svg" style="--size:256px" alt="" />256</span></div>
+          <div class="swatches"><div class="swatch dark"><img src="08-light-system.svg" alt="" /></div><div class="swatch light"><img src="08-light-system.svg" alt="" /></div></div>
+        </article>
+      </section>
+
+      <section class="matrix" aria-label="Target icon use cases">
+        <div class="use-case"><strong>Desktop bundle</strong><span>Generated PNG, ICO, and ICNS assets under src-tauri/icons.</span></div>
+        <div class="use-case"><strong>Windows tiles</strong><span>Square logo and Store logo PNG outputs from the selected source.</span></div>
+        <div class="use-case"><strong>Web favicon</strong><span>Replace the scaffold src/assets/logo.svg reference.</span></div>
+        <div class="use-case"><strong>Startup splash</strong><span>Inline the selected mark language while preserving offline startup.</span></div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
   untrack,
@@ -18,7 +19,6 @@ import {
   presentedFileListEntries,
   treeFileListEntries,
   filteredAndSortedEntries,
-  getNextSelectionIndex,
   resolveTypeAheadMatch,
   formatSize,
   formatModified,
@@ -32,31 +32,45 @@ import {
   VIRTUAL_TRASH_PATH,
   parseLibraryVirtualPath,
 } from "../../utils/virtualLocations";
-import {
-  findLibraryById,
-  libraryMenuTargets,
-  mergeLibrarySection,
-  type LibraryMenuTarget,
-} from "../../utils/explorerLibrariesHelpers";
+import { libraryPanel } from "../../state/libraryPanel";
+import { AddToLibraryMenu } from "./LibraryActions";
+import { PaneEntryName } from "./pane/PaneEntryName";
+import { isPathFavorited } from "../../utils/explorerFavoritesHelpers";
 import { FileIcon } from "../FileIcon";
+import {
+  ThumbnailPreview,
+  ThumbnailSizeControl,
+  thumbnailCanvasStyle,
+} from "./ThumbnailView";
 import { ProductIcon } from "../ProductIcon";
+import { ContextualHelpButton } from "../ContextualHelpButton";
 import { ActionMenu } from "../ActionMenu";
 import { ListerChrome } from "../ListerChrome";
+import { createPathEditor } from "./pane/pathEditor";
+import { createPaneTreeKeyboard, type PaneTreeRow } from "./pane/paneTreeKeyboard";
+import { createPaneKeyHandler } from "./pane/paneKeyHandler";
+import { PanePathRow } from "./pane/PanePathRow";
+import { PaneFooter } from "./PaneFooter";
 import { ListerSectionHeader } from "../ListerSectionHeader";
 import { ListerTableSectionHeader } from "../ListerTableSectionHeader";
+import { ListSectionRows, TableRows, listRowIndex, scrollPaneRowIntoView } from "./pane/ListSectionRows";
+import { createPaneTreeRows } from "./pane/paneTreeRows";
+import { TileSection } from "./pane/TileSection";
 import { workspaceStore } from "../../state/workspaceStore";
 import { directoryTabsStore } from "../../state/directoryTabsStore";
 import { paneStore } from "../../state/paneStore";
+import { tabGroupUiState } from "../../state/tabGroupUiState";
+import { TabActionsButton } from "../TabGroupUi";
 import { tabDragState, resolveTabDropPreview } from "../../state/tabDragState";
 import { fileDragState, type FileDropTarget } from "../../state/fileDragState";
 import { typeAheadState } from "../../state/typeAheadState";
 import { SplitPaneView } from "./SplitPaneView";
 import {
   settingsStore,
-  type DensityPreset,
   type ViewMode,
 } from "../../state/settingsStore";
-import { fileOperationCommands, restoreFromTrash } from "../../state/fileOperationCommands";
+import { executeFileOperation, fileOperationCommands, prepareTransfers, restoreFromTrash } from "../../state/fileOperationCommands";
+import { TransferConflictDialog } from "../TransferConflictDialog";
 import {
   cancelArchiveOperation,
   createArchiveRequestId,
@@ -73,10 +87,32 @@ import {
 import { activityHistoryStore } from "../../state/activityHistoryStore";
 import { toastStore } from "../../state/toastStore";
 import { paneCommandHandlers } from "../../state/paneCommandHandlers";
+import { keybindingService } from "../../state/keybindingService";
+import { paneKeyActions } from "../../state/paneKeyActions";
+import { selectionReview, type SelectionCapture } from "../../state/selectionReview";
+import { folderComparisonStore } from "../../state/folderComparisonStore";
+import { PaneActionBar } from "../PaneActionBar";
+import { CompareSummary } from "../CompareSummary";
 import { panelStore } from "../../state/panelStore";
+import {
+  getVisibleDirectoryWatchPaths,
+  listenToDirectoryChanges,
+  syncVisibleDirectoryWatches,
+} from "../../state/directoryWatcherStore";
+import {
+  beginDirectoryLoad,
+  invalidateDirectoryLoad,
+  isCurrentDirectoryLoad,
+} from "../../state/directoryLoadCoordinator";
 import { isTauriRuntime } from "../../utils/tauri";
 import {
+  consumeMarqueeClick,
+  isFileDragStart,
+  startMarqueeSelection,
+} from "../../utils/marqueeSelection";
+import {
   buildChildPath,
+  getParentPath,
   validateLeafName,
   buildErrorFeedbackMessage as buildErrorFeedbackMessagePure,
   buildPasteSuccessMessage,
@@ -84,11 +120,18 @@ import {
   inferFileType,
   suppressMiddleClickAutoscroll,
 } from "../../utils/fileListViewHelpers";
-import { sortEntries } from "../../utils/fileListStoreHelpers";
+import { measurePageStep } from "../../utils/paneKeyboard";
+import { paneNavigationHandlers } from "../../state/paneNavigationHandlers";
+import { createPaneNavigation } from "./pane/paneNavigation";
+import { folderSizeStore } from "../../state/folderSizeStore";
+import { focusedSelectedEntries } from "../../state/focusedPaneSelection";
 import {
-  createListerTreeItems,
+  invertSelection,
+  selectByPattern,
+  selectSameExtension,
+} from "../../utils/selectionTools";
+import {
   type ListerItemSeparation,
-  type ListerTreeItem,
 } from "../../utils/listerPresentationHelpers";
 import {
   createColumnLayoutController,
@@ -97,11 +140,21 @@ import {
 } from "../../utils/columnLayoutController";
 import {
   buildCopyPathText,
+  trimTrailingSeparator,
   type CopyPathVariant,
 } from "../../utils/copyPathHelpers";
 import {
+  copyPathSuccessMessage,
+  copyTextWithToast,
+} from "../../utils/pathClipboard";
+import {
+  PathRowContextMenu,
+  type PathRowMenuTarget,
+} from "./PathRowContextMenu";
+import {
   createBatchRenamePlan,
   DEFAULT_BATCH_RENAME_OPTIONS,
+  getBatchRenameChangedParts,
   type BatchRenameOptions,
   type BatchRenamePreviewItem,
 } from "../../utils/batchRenamePlanner";
@@ -143,9 +196,14 @@ import type {
   FileEntry,
   FileOperationRequest,
   FileOperationResponse,
-  ConflictPolicy,
   OpenWithOptions,
 } from "../../../types/tauri.types";
+import {
+  archiveDecisions,
+  type ConflictReview,
+  type PairDecision,
+  type TransferConflictChoice,
+} from "../../utils/transferDialogHelpers";
 import "./FileListView.css";
 
 
@@ -186,24 +244,16 @@ function getFileExtension(name: string): string | null {
 }
 
 type FileOperationRunOptions = {
+  selection?: SelectionCapture | null;
   optimisticApply?: () => (() => void) | null;
   successMessage?: string | ((response: FileOperationResponse) => string);
 };
 
-/**
- * Pre-flight conflict resolution for bulk paste (copy/cut) into the
- * currently displayed directory (MVP2 Phase 4, §3). "Keep Both" reuses the
- * existing silent auto-rename behavior with an explicit label.
- */
-type ConflictChoice = "overwrite" | "autoRename" | "skip" | "cancel";
-
-type ConflictDialogState = {
-  kind: "copy" | "cut" | "extract";
-  conflictNames: string[];
-};
-
 export function FileListView(): JSX.Element {
   const columnLayout = createColumnLayoutController({
+    activeTab: () => directoryTabsStore.state.tabs.find(
+      (tab) => tab.id === directoryTabsStore.state.activeTabId,
+    ),
     initialOrder: activeFileListPresentation().columns,
     onOrderChange: (columns) => {
       const activeTabId = directoryTabsStore.state.activeTabId;
@@ -231,10 +281,13 @@ export function FileListView(): JSX.Element {
     setColumnOrder([...activeFileListPresentation().columns]);
   });
 
-  const [isPathEditMode, setIsPathEditMode] = createSignal(false);
-  const [pathDraft, setPathDraft] = createSignal("");
-  const [copyState, setCopyState] = createSignal<"idle" | "copied" | "error">(
-    "idle",
+  const pathEditor = createPathEditor({
+    currentPath: () => currentPath(),
+    navigateTo: (path) => navigation.navigateTo(path),
+  });
+  let breadcrumbTrail: { openCurrentFolderList: () => void } | undefined;
+  const [pathRowMenu, setPathRowMenu] = createSignal<PathRowMenuTarget | null>(
+    null,
   );
 
   /**
@@ -267,7 +320,7 @@ export function FileListView(): JSX.Element {
   const [operationFeedback, setOperationFeedback] =
     createSignal<OperationFeedback | null>(null);
   const [operationDialog, setOperationDialog] =
-    createSignal<OperationDialogState | null>(null);
+    createSignal<(OperationDialogState & { selection?: SelectionCapture | null }) | null>(null);
   const [openWithDialog, setOpenWithDialog] =
     createSignal<OpenWithDialogState | null>(null);
   const [selectedOpenWithApplicationId, setSelectedOpenWithApplicationId] =
@@ -277,48 +330,54 @@ export function FileListView(): JSX.Element {
   const [batchRenameOptions, setBatchRenameOptions] =
     createSignal<BatchRenameOptions>({
       ...DEFAULT_BATCH_RENAME_OPTIONS,
+      insertion: { ...DEFAULT_BATCH_RENAME_OPTIONS.insertion },
       numbering: { ...DEFAULT_BATCH_RENAME_OPTIONS.numbering },
     });
   const [isOperationDialogSubmitting, setIsOperationDialogSubmitting] =
     createSignal(false);
-  const [conflictDialog, setConflictDialog] =
-    createSignal<ConflictDialogState | null>(null);
-  let conflictResolve: ((choice: ConflictChoice) => void) | null = null;
+  const [conflictDialog, setConflictDialog] = createSignal<ConflictReview | null>(null);
+  let conflictResolve: ((decisions: PairDecision[] | null) => void) | undefined;
 
-  let copyStateTimeout: number | undefined;
   let operationFeedbackTimeout: number | undefined;
+  let disposeDirectoryChanges: (() => void) | null = null;
+  let directoryWatcherDisposed = false;
+  let directoryWatcherWarningVisible = false;
 
   onCleanup(() => {
+    conflictResolve?.(null);
     cancelProviderRequest?.();
     columnLayout.dispose();
-    if (copyStateTimeout !== undefined) {
-      window.clearTimeout(copyStateTimeout);
-    }
     if (operationFeedbackTimeout !== undefined) {
       window.clearTimeout(operationFeedbackTimeout);
     }
+    directoryWatcherDisposed = true;
+    disposeDirectoryChanges?.();
+    void syncVisibleDirectoryWatches([]).catch(() => undefined);
   });
 
 
   let containerRef!: HTMLDivElement;
-  let tbodyRef!: HTMLTableSectionElement;
   let splitZoneRef: HTMLDivElement | undefined;
-  let breadcrumbInputRef: HTMLInputElement | undefined;
   let operationDialogRef: HTMLDivElement | undefined;
   let openWithDialogRef: HTMLDivElement | undefined;
-  let conflictDialogRef: HTMLDivElement | undefined;
   let operationDialogInputRef: HTMLInputElement | undefined;
+  let batchReplaceInputRef: HTMLInputElement | undefined;
   let operationDialogConfirmRef: HTMLButtonElement | undefined;
+  const [selectionMarquee, setSelectionMarquee] = createSignal<{
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+  } | null>(null);
 
-  const scrollRowIntoView = (index: number) => {
-    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-index="${index}"]`,
-    );
-    row?.scrollIntoView({ block: "nearest" });
-  };
+  const primaryPaneElement = () =>
+    containerRef?.querySelector<HTMLElement>('[data-pane="primary"]') ?? undefined;
+
+  const scrollRowIntoView = (index: number) =>
+    scrollPaneRowIntoView(primaryPaneElement(), index, tree.position(index));
 
   const handleRowClick = (e: MouseEvent, index: number, entry: FileEntry) => {
-    if (fileDragState.consumeClick("primary")) return;
+    if (fileDragState.consumeClick("primary") || consumeMarqueeClick()) return;
     if ((e.ctrlKey || e.metaKey) && entry.isDirectory) {
       e.preventDefault();
       const newTab = directoryTabsStore.openTab(entry.path);
@@ -343,6 +402,9 @@ export function FileListView(): JSX.Element {
     entry: FileEntry,
     index: number,
   ) => {
+    if (!isFileDragStart(event.target, settingsStore.state.fileDragFromWholeRow)) {
+      return;
+    }
     const selected = isRowSelected(index) ? getSelectedEntries() : [entry];
     // Every drag starts as an in-app drag so the ghost is always visible.
     // `fileDragState` promotes it to a native OS drag when the pointer leaves
@@ -365,16 +427,63 @@ export function FileListView(): JSX.Element {
     false;
 
   /** True when `index` is part of the current (possibly multi-row) selection. */
-  const isRowSelected = (index: number) =>
-    fileListStore.selectedIndices.includes(index);
+  const selectedRows = createMemo(() => new Set(fileListStore.selectedIndices));
+  const isRowSelected = (index: number) => selectedRows().has(index);
+  const cursorAttr = (index: number) =>
+    fileListStore.selectedIndex === index ? "true" : undefined;
 
-  const selectionCountLabel = () => {
-    const count = fileListStore.selectedIndices.length;
-    return count > 0 ? ` · ${count} selected` : "";
+  const handleMarqueePointerDown = (event: PointerEvent) => {
+    const target = event.target as Element;
+    if (
+      event.button !== 0 ||
+      target.closest("button, input, .file-list-resize-handle") ||
+      isFileDragStart(target, settingsStore.state.fileDragFromWholeRow)
+    ) {
+      return;
+    }
+
+    const startedOnRow = target.closest("[data-file-entry]") !== null;
+    if (!startedOnRow) {
+      event.preventDefault();
+      // preventDefault suppresses mousedown, so take focus here instead.
+      paneStore.setFocusedPane("primary");
+      typeAheadState.reset();
+      containerRef?.focus({ preventScroll: true });
+    }
+    window.getSelection()?.removeAllRanges();
+    startMarqueeSelection({
+      event,
+      container: event.currentTarget as HTMLElement,
+      baseline: fileListStore.selectedIndices,
+      gapIndex: activeViewMode() === "tree" ? tree.selectionIndex : undefined,
+      onRect: setSelectionMarquee,
+      onSelect: fileListActions.selectEntries,
+      onStationaryRelease: () => {
+        if (!startedOnRow) fileListActions.clearSelection();
+      },
+    });
   };
+
+  const renderPrimaryFooter = (children?: JSX.Element) => (
+    <PaneFooter
+      listing={fileListStore.entries}
+      columns={activeViewMode() === "list" || activeViewMode() === "tree" ? columnLayout : undefined}
+      entries={
+        activeViewMode() === "tree" ? treeFileListEntries() : filteredAndSortedEntries()
+      }
+      selectedIndices={fileListStore.selectedIndices}
+      path={explorerStore.state.selectedPath ?? ""}
+    >
+      {children}
+    </PaneFooter>
+  );
 
   /** All currently selected entries, in visible list order. */
   const getSelectedEntries = (): FileEntry[] => {
+    if (activeViewMode() === "tree" && treeHighlightedPath()) {
+      const highlighted = tree.entryAt(treeHighlightedPath());
+      return highlighted ? [highlighted] : [];
+    }
     const entries =
       activeViewMode() === "tree"
         ? treeFileListEntries()
@@ -443,6 +552,8 @@ export function FileListView(): JSX.Element {
   const [treeHighlightedPath, setTreeHighlightedPath] = createSignal<
     string | null
   >(null);
+  // Tree view keyboard cursor after Ctrl+Arrow; null means it follows the selection.
+  const [treeCursorPath, setTreeCursorPath] = createSignal<string | null>(null);
   const [treeAnnouncement, setTreeAnnouncement] = createSignal("");
 
   // Collapse/reset all tree state whenever the displayed directory changes —
@@ -455,6 +566,7 @@ export function FileListView(): JSX.Element {
     setTreeChildrenCache({});
     setTreeLoadingPaths(new Set<string>());
     setTreeHighlightedPath(null);
+    setTreeCursorPath(null);
     setTreeAnnouncement("");
   });
 
@@ -500,81 +612,37 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  type TreeRow =
-    | (Extract<ListerTreeItem, { type: "group" }> & {
-        depth: number;
-      })
-    | (Extract<ListerTreeItem, { type: "entry" }> & {
-        depth: number;
-        /** Index into `filteredAndSortedEntries()` for top-level rows, or -1 for nested rows. */
-        topLevelIndex: number;
-      });
+  type TreeRow = PaneTreeRow;
 
-  const treeRows = (): TreeRow[] => {
-    const rows: TreeRow[] = [];
-    const expanded = treeExpandedPaths();
-    const cache = treeChildrenCache();
-
-    const walk = (
-      parentPath: string,
-      entries: FileEntry[],
-      depth: number,
-      isTopLevel: boolean,
-    ) => {
-      createListerTreeItems(parentPath, entries).forEach((item) => {
-        if (item.type === "group") {
-          rows.push({ ...item, depth });
-          return;
-        }
-
-        const entryIndex = entries.indexOf(item.entry);
-        rows.push({
-          ...item,
-          depth: depth + 1,
-          topLevelIndex: isTopLevel ? entryIndex : -1,
-        });
-        const { entry } = item;
-        if (entry.isDirectory && expanded.has(entry.path)) {
-          const children = cache[entry.path];
-          if (children) {
-            walk(
-              entry.path,
-              sortEntries(
-                children,
-                activeFileListPresentation().sortBy,
-                activeFileListPresentation().sortAsc,
-              ),
-              depth + 2,
-              false,
-            );
-          }
-        }
-      });
-    };
-    walk(
-      explorerStore.state.selectedPath ?? "",
-      treeFileListEntries(),
-      0,
-      true,
-    );
-    return rows;
-  };
+  const tree = createPaneTreeRows(
+    () => explorerStore.state.selectedPath ?? "", treeFileListEntries,
+    activeFileListPresentation, treeExpandedPaths, treeChildrenCache,
+  );
+  const treeRows = tree.rows;
 
   const isTreeRowSelected = (row: TreeRow) =>
     row.type === "entry" && row.topLevelIndex >= 0
       ? isRowSelected(row.topLevelIndex)
       : row.type === "entry" && treeHighlightedPath() === row.entry.path;
 
+  const treeCursorAttr = (row: Extract<TreeRow, { type: "entry" }>) => {
+    const cursorPath = treeCursorPath();
+    if (cursorPath === null) return cursorAttr(row.topLevelIndex);
+    return cursorPath === row.entry.path ? "true" : undefined;
+  };
+
   const handleTreeRowClick = (
     e: MouseEvent,
     row: TreeRow,
   ) => {
     if (row.type === "group") return;
+    setTreeCursorPath(null);
     if (row.topLevelIndex >= 0) {
       setTreeHighlightedPath(null);
       handleRowClick(e, row.topLevelIndex, row.entry);
       return;
     }
+    if (consumeMarqueeClick()) return;
     // Nested row: no multi-select/shift-range support yet (see note above) —
     // clear the top-level selection so Details/Preview/bulk actions don't
     // keep referencing a stale top-level row while a nested row looks
@@ -687,125 +755,176 @@ export function FileListView(): JSX.Element {
             {isLoading() ? "…" : isExpanded() ? "▾" : "▸"}
           </button>
         </Show>
-        <FileIcon
-          name={row.entry.name}
-          isDirectory={row.entry.isDirectory}
-          size={14}
-          class="file-list-icon"
-        />
-        <span class="file-list-name">{row.entry.name}</span>
+        <PaneEntryName entry={row.entry} />
       </td>
     );
   };
 
-  /** Scrolls a tree row into view by its entry path (works for nested rows
-   * too, unlike `scrollRowIntoView`, which keys off `data-row-index` — a
-   * value that's `-1` and thus ambiguous for every nested row). */
-  const scrollTreeRowIntoView = (path: string) => {
-    if (typeof CSS === "undefined" || !CSS.escape) return;
-    const row = tbodyRef?.querySelector<HTMLTableRowElement>(
-      `tr[data-row-path="${CSS.escape(path)}"]`,
-    );
-    row?.scrollIntoView({ block: "nearest" });
-  };
+  const treeKeyboard = createPaneTreeKeyboard({
+    viewMode: () => activeViewMode(),
+    rows: treeRows,
+    position: tree.position,
+    selectedIndex: () => fileListStore.selectedIndex,
+    selection: {
+      selectEntry: (index) => fileListActions.selectEntry(index),
+      clearSelection: () => fileListActions.clearSelection(),
+      moveCursor: (index) => fileListActions.moveCursor(index),
+      toggleCursorSelection: () => fileListActions.toggleCursorSelection(),
+    },
+    cursorPath: treeCursorPath,
+    setCursorPath: setTreeCursorPath,
+    highlightedPath: treeHighlightedPath,
+    setHighlightedPath: setTreeHighlightedPath,
+    isExpanded: (path) => treeExpandedPaths().has(path),
+    toggleExpand: (entry) => void toggleTreeExpand(entry),
+    openEntry: (entry) => handleRowDblClick(entry),
+    scrollRowIntoView: (path) => scrollPaneRowIntoView(primaryPaneElement(), -1, tree.position(path)),
+    announce: setTreeAnnouncement,
+    isolateEvents: false,
+    cursorOnly: () => keybindingService.preset().cursorModel === "mark",
+  });
 
-  /** Index of the currently active row within `rows` (Tree view's flattened
-   * row list), derived from whichever selection concept is currently active:
-   * `treeHighlightedPath` for a nested row, or `fileListStore.selectedIndex`
-   * for a top-level row. Returns null when nothing is selected/highlighted
-   * or it's no longer present in `rows` (e.g. its parent got collapsed). */
-  const treeActiveRowIndex = (rows: TreeRow[]): number | null => {
-    const highlighted = treeHighlightedPath();
-    if (highlighted !== null) {
-      const idx = rows.findIndex(
-        (row) => row.type === "entry" && row.entry.path === highlighted,
-      );
-      return idx >= 0 ? idx : null;
-    }
-    const selected = fileListStore.selectedIndex;
-    if (selected === null) return null;
-    const idx = rows.findIndex(
-      (row) => row.type === "entry" && row.topLevelIndex === selected,
-    );
-    return idx >= 0 ? idx : null;
-  };
-
-  const findTreeEntryRowIndex = (
-    rows: TreeRow[],
-    startIndex: number,
-    direction: 1 | -1,
-  ): number | null => {
-    for (
-      let index = startIndex;
-      index >= 0 && index < rows.length;
-      index += direction
-    ) {
-      if (rows[index]?.type === "entry") return index;
-    }
-    return null;
-  };
-
-  /** Selects/highlights the row at `idx` in Tree view's flattened row list,
-   * using the same top-level-vs-nested split as click handling. */
-  const selectTreeRowAt = (rows: TreeRow[], idx: number) => {
-    const row = rows[idx];
-    if (!row || row.type === "group") return;
-    if (row.topLevelIndex >= 0) {
-      setTreeHighlightedPath(null);
-      fileListActions.selectEntry(row.topLevelIndex);
-    } else {
-      fileListActions.clearSelection();
-      setTreeHighlightedPath(row.entry.path);
-    }
-    scrollTreeRowIntoView(row.entry.path);
-    setTreeAnnouncement(`Selected ${row.entry.name}`);
-  };
-
-  const loadDirectoryEntries = (path: string) => {
+  const loadDirectoryEntries = (
+    path: string,
+    mode: "foreground" | "background" = "foreground",
+    refresh?: symbol,
+  ) => {
+    const generation = beginDirectoryLoad(fileListActions);
     if (!isTauriRuntime()) {
       fileListActions.setEntries([]);
       return Promise.resolve();
     }
 
-    fileListActions.setLoading(true);
-
-    // A library has no directory behind it: it is an explicit list of paths,
-    // which `list_paths` stats individually (skipping ones that have since
-    // been moved or deleted).
-    const libraryId = parseLibraryVirtualPath(path);
-    if (libraryId) {
-      const library = findLibraryById(workspaceStore.state.libraries, libraryId);
-      return invoke<DirectoryListing>("list_paths", {
-        paths: library?.members ?? [],
-      })
-        .then((result) => fileListActions.setEntries(result.entries))
-        .catch((err) => fileListActions.setError(String(err)));
+    if (mode === "foreground") {
+      fileListActions.setLoading(true);
     }
 
-    const command = path === VIRTUAL_TRASH_PATH ? "list_trash" : "list_directory";
-    const args = path === VIRTUAL_TRASH_PATH ? undefined : { path };
-    return invoke<DirectoryListing>(command, args)
-      .then((result) => fileListActions.setEntries(result.entries))
-      .catch((err) => fileListActions.setError(String(err)));
+    return libraryPanel.listDirectory(path, refresh)
+      .then((result) => {
+        if (
+          isCurrentDirectoryLoad(fileListActions, generation) &&
+          explorerStore.state.selectedPath === path
+        ) {
+          if (mode === "foreground") {
+            fileListActions.setEntries(result.entries);
+          } else {
+            fileListActions.reconcileEntries(result.entries);
+          }
+        }
+      })
+      .catch((err) => {
+        if (
+          isCurrentDirectoryLoad(fileListActions, generation) &&
+          explorerStore.state.selectedPath === path
+        ) {
+          fileListActions.setError(String(err));
+        }
+      });
+  };
+
+  const loadSecondaryDirectoryEntries = (
+    path: string,
+    mode: "foreground" | "background" = "foreground",
+    refresh?: symbol,
+  ) => {
+    const secondary = paneStore.getSecondaryController();
+    const generation = beginDirectoryLoad(secondary.actions);
+    if (mode === "foreground") {
+      secondary.actions.setLoading(true);
+    }
+    return libraryPanel.listDirectory(path, refresh)
+      .then((result) => {
+        if (
+          isCurrentDirectoryLoad(secondary.actions, generation) &&
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.secondaryPath === path
+        ) {
+          if (mode === "foreground") {
+            secondary.actions.setEntries(result.entries);
+          } else {
+            secondary.actions.reconcileEntries(result.entries);
+          }
+        }
+      })
+      .catch((error) => {
+        if (
+          isCurrentDirectoryLoad(secondary.actions, generation) &&
+          paneStore.state.orientation !== "single" &&
+          paneStore.state.secondaryPath === path
+        ) {
+          secondary.actions.setError(String(error));
+        }
+      });
   };
 
   const refreshActiveDirectory = () => {
+    const refresh = Symbol();
     const requests: Promise<unknown>[] = [];
     const primaryPath = explorerStore.state.selectedPath;
-    if (primaryPath) requests.push(loadDirectoryEntries(primaryPath));
+    if (primaryPath) {
+      requests.push(loadDirectoryEntries(primaryPath, "background", refresh));
+    }
 
     const secondaryPath = paneStore.state.secondaryPath;
     if (paneStore.state.orientation !== "single" && secondaryPath) {
-      const secondary = paneStore.getSecondaryController();
-      secondary.actions.setLoading(true);
-      requests.push(
-        invoke<DirectoryListing>("list_directory", { path: secondaryPath })
-          .then((result) => secondary.actions.setEntries(result.entries))
-          .catch((error) => secondary.actions.setError(String(error))),
-      );
+      requests.push(loadSecondaryDirectoryEntries(secondaryPath, "background", refresh));
     }
     return Promise.all(requests).then(() => undefined);
   };
+
+  const showDirectoryWatcherWarning = () => {
+    if (directoryWatcherWarningVisible) return;
+    directoryWatcherWarningVisible = true;
+    toastStore.show({
+      message:
+        "Automatic folder refresh is unavailable. Use Refresh to update the file list.",
+      variant: "error",
+    });
+  };
+
+  onMount(() => {
+    void listenToDirectoryChanges(({ paths }) => {
+      const refresh = Symbol();
+      const primaryPath = explorerStore.state.selectedPath;
+      if (primaryPath && paths.includes(primaryPath)) {
+        void loadDirectoryEntries(primaryPath, "background", refresh);
+      }
+
+      const secondaryPath = paneStore.state.secondaryPath;
+      if (
+        paneStore.state.orientation !== "single" &&
+        secondaryPath &&
+        paths.includes(secondaryPath)
+      ) {
+        void loadSecondaryDirectoryEntries(secondaryPath, "background", refresh);
+      }
+    })
+      .then((dispose) => {
+        if (directoryWatcherDisposed) {
+          dispose();
+        } else {
+          disposeDirectoryChanges = dispose;
+        }
+      })
+      .catch(showDirectoryWatcherWarning);
+  });
+
+  createEffect(() => {
+    const paths = getVisibleDirectoryWatchPaths({
+      primaryPath: explorerStore.state.selectedPath,
+      secondaryPath: paneStore.state.secondaryPath,
+      splitVisible: paneStore.state.orientation !== "single",
+    });
+    void syncVisibleDirectoryWatches(paths)
+      .then((result) => {
+        if (result.unavailablePaths.length > 0) {
+          showDirectoryWatcherWarning();
+        } else {
+          directoryWatcherWarningVisible = false;
+        }
+      })
+      .catch(showDirectoryWatcherWarning);
+  });
 
   const restoreTrashEntry = async (entry: FileEntry) => {
     if (!entry.isTrashed || !entry.trashId) return;
@@ -924,8 +1043,8 @@ export function FileListView(): JSX.Element {
         };
       }
       case "copy": {
-        const targetPath = response.targetPath;
-        if (!targetPath || response.skipped) return {};
+        if (!response.targetPath || response.skipped) return {};
+        let targetPath = response.targetPath;
         return {
           undo: async () => {
             const result = await fileOperationCommands.permanentDelete(targetPath);
@@ -937,31 +1056,31 @@ export function FileListView(): JSX.Element {
               operation.sourcePath,
               operation.targetDirectory,
             );
-            if (!result.success) throw new Error(result.error ?? "Copy redo failed");
+            if (!result.success || !result.targetPath) throw new Error(result.error ?? "Copy redo failed");
+            targetPath = result.targetPath;
             await refreshActiveDirectory();
           },
         };
       }
       case "cut": {
-        const targetPath = response.targetPath;
-        if (!targetPath || response.skipped) return {};
-        const originalSourcePath = operation.sourcePath;
-        const originalSourceDir = originalSourcePath
-          .split(/[/\\]/)
-          .slice(0, -1)
-          .join("/");
+        if (!response.targetPath || response.skipped) return {};
+        let targetPath = response.targetPath;
+        let sourcePath = operation.sourcePath;
+        const originalSourceDir = getParentPath(sourcePath);
         return {
           undo: async () => {
             const result = await fileOperationCommands.cut(targetPath, originalSourceDir);
-            if (!result.success) throw new Error(result.error ?? "Move undo failed");
+            if (!result.success || !result.targetPath) throw new Error(result.error ?? "Move undo failed");
+            sourcePath = result.targetPath;
             await refreshActiveDirectory();
           },
           redo: async () => {
             const result = await fileOperationCommands.cut(
-              originalSourcePath,
+              sourcePath,
               operation.targetDirectory,
             );
-            if (!result.success) throw new Error(result.error ?? "Move redo failed");
+            if (!result.success || !result.targetPath) throw new Error(result.error ?? "Move redo failed");
+            targetPath = result.targetPath;
             await refreshActiveDirectory();
           },
         };
@@ -1048,9 +1167,10 @@ export function FileListView(): JSX.Element {
   };
 
   const runFileOperation = async (
-    operation: FileOperationRequest,
+    operation: Exclude<FileOperationRequest, { kind: "copy" | "cut" }>,
     options?: FileOperationRunOptions,
   ): Promise<FileOperationResponse> => {
+    const snapshot = await selectionReview.prepare(options?.selection);
     const rollback = options?.optimisticApply?.() ?? null;
 
     let response;
@@ -1074,18 +1194,6 @@ export function FileListView(): JSX.Element {
         response = await fileOperationCommands.newFolder(
           operation.directory,
           operation.name,
-        );
-        break;
-      case "copy":
-        response = await fileOperationCommands.copy(
-          operation.sourcePath,
-          operation.targetDirectory,
-        );
-        break;
-      case "cut":
-        response = await fileOperationCommands.cut(
-          operation.sourcePath,
-          operation.targetDirectory,
         );
         break;
       default:
@@ -1115,6 +1223,9 @@ export function FileListView(): JSX.Element {
       return response;
     }
 
+    if (operation.kind === "rename" && !response.skipped && response.targetPath) {
+      selectionReview.commit(snapshot, new Map([[operation.path, response.targetPath]]));
+    }
     await refreshActiveDirectory();
     selectEntryByPath(response.targetPath ?? response.sourcePath);
     const successMessage =
@@ -1152,9 +1263,11 @@ export function FileListView(): JSX.Element {
   const runBulkDelete = async (
     entries: FileEntry[],
     permanent = false,
+    selection?: SelectionCapture | null,
   ): Promise<void> => {
     if (entries.length === 0) return;
 
+    const snapshot = await selectionReview.prepare(selection);
     const rollback = applyOptimisticDelete(entries);
     const command = permanent
       ? fileOperationCommands.permanentDelete
@@ -1209,6 +1322,7 @@ export function FileListView(): JSX.Element {
     const succeeded = processedEntries.filter(
       (_entry, index) => results[index]?.success,
     );
+    if (results.some((result) => result.success && !result.skipped)) selectionReview.commit(snapshot);
 
     if (failures.length > 0 || cancelled) {
       rollback();
@@ -1295,14 +1409,17 @@ export function FileListView(): JSX.Element {
     createSignal<BackgroundContextMenuState>(null);
   const [tabStripContextMenu, setTabStripContextMenu] =
     createSignal<TabStripContextMenuState>(null);
-  /** Whether the inline "Add to Library" group in the file menu is expanded. */
-  const [addToLibraryOpen, setAddToLibraryOpen] = createSignal(false);
   type ClipboardOperation = {
     kind: "copy" | "cut";
     sourcePaths: string[];
+    selection: SelectionCapture | null;
   };
   const [clipboardOperation, setClipboardOperation] =
     createSignal<ClipboardOperation | null>(null);
+
+  const quickAccessLabel = (): string =>
+    explorerStore.state.sections.find((section) => section.id === "favorites")
+      ?.label ?? "Favorites";
 
   const restorePrimaryPaneFocus = () => {
     paneStore.setFocusedPane("primary");
@@ -1363,6 +1480,11 @@ export function FileListView(): JSX.Element {
             fileListStore.entries.map((candidate) => candidate.name),
           ),
           canCompress: selected.length > 0 && !selected.some((candidate) => candidate.isTrashed),
+          quickAccessLabel: quickAccessLabel(),
+          isInQuickAccess: isPathFavorited(
+            workspaceStore.state.favorites,
+            entry.path,
+          ),
         }),
       );
       void getWindowsShellNativeMenuAction(
@@ -1473,46 +1595,11 @@ export function FileListView(): JSX.Element {
     setFileContextMenu(null);
     setBackgroundContextMenu(null);
     setTabStripContextMenu(null);
-    setAddToLibraryOpen(false);
   };
 
   /** Library currently being browsed, when the active path is a library. */
   const activeLibraryId = (): string | null =>
     parseLibraryVirtualPath(explorerStore.state.selectedPath ?? "");
-
-  /**
-   * Every library the selection can be added to, platform-discovered ones
-   * included — adding to one of those adopts it into user-editable state.
-   */
-  const libraryTargets = (): LibraryMenuTarget[] =>
-    libraryMenuTargets(
-      mergeLibrarySection(
-        explorerStore.state.platformLibraries,
-        workspaceStore.state.libraries,
-        workspaceStore.state.hiddenLibraryIds,
-      ),
-    );
-
-  const addSelectionToLibrary = (target: LibraryMenuTarget) => {
-    const current = fileContextMenu();
-    if (!current) return;
-    const selected = getSelectedEntries();
-    const entries = selected.length > 0 ? selected : [current.entry];
-    const added = workspaceStore.addToLibrary(
-      target.id,
-      entries.map((entry) => entry.path),
-      target.seed,
-    );
-    dismissContextMenus();
-    toastStore.show({
-      variant: added > 0 ? "success" : "info",
-      message:
-        added > 0
-          ? `Added ${added} item${added === 1 ? "" : "s"} to ${target.label}.`
-          : `Already in ${target.label}.`,
-      durationMs: 3000,
-    });
-  };
 
   const removeSelectionFromLibrary = (libraryId: string) => {
     const current = fileContextMenu();
@@ -1542,7 +1629,7 @@ export function FileListView(): JSX.Element {
   };
 
   const openRenameDialog = (entry: FileEntry) => {
-    setOperationDialog({ kind: "rename", entry });
+    setOperationDialog({ kind: "rename", entry, selection: selectionReview.capture(undefined, [entry.path]) });
     setOperationDialogName(entry.name);
   };
 
@@ -1639,20 +1726,60 @@ export function FileListView(): JSX.Element {
     if (entries.length < 2) return;
     setBatchRenameOptions({
       ...DEFAULT_BATCH_RENAME_OPTIONS,
+      insertion: { ...DEFAULT_BATCH_RENAME_OPTIONS.insertion },
       numbering: { ...DEFAULT_BATCH_RENAME_OPTIONS.numbering },
     });
-    setOperationDialog({ kind: "batchRename", entries });
+    setOperationDialog({
+      kind: "batchRename", entries,
+      selection: selectionReview.capture(undefined, entries.map((entry) => entry.path)),
+    });
+  };
+
+  const batchRenameInsertionExample = () => {
+    const dialog = operationDialog();
+    if (dialog?.kind !== "batchRename" || dialog.entries.length === 0) {
+      return "";
+    }
+    const entry = dialog.entries[0];
+    const options = batchRenameOptions();
+    const example = createBatchRenamePlan([entry], [entry], {
+      ...DEFAULT_BATCH_RENAME_OPTIONS,
+      insertion: {
+        text: options.insertion.text || "_text",
+        position: options.insertion.position,
+      },
+      numbering: { ...DEFAULT_BATCH_RENAME_OPTIONS.numbering },
+    }).items[0];
+    return example ? `${entry.name} → ${example.nextName}` : "";
+  };
+
+  const insertBatchRenameReplacementToken = (token: string) => {
+    const current = batchRenameOptions().replace;
+    const selectionStart = batchReplaceInputRef?.selectionStart ?? current.length;
+    const selectionEnd = batchReplaceInputRef?.selectionEnd ?? selectionStart;
+    const next = `${current.slice(0, selectionStart)}${token}${current.slice(selectionEnd)}`;
+    const nextCaret = selectionStart + token.length;
+    setBatchRenameOptions((options) => ({ ...options, replace: next }));
+    queueMicrotask(() => {
+      batchReplaceInputRef?.focus();
+      batchReplaceInputRef?.setSelectionRange(nextCaret, nextCaret);
+    });
   };
 
   const openDeleteDialog = (entries: FileEntry[], permanent = false) => {
     if (entries.length === 0) return;
-    setOperationDialog({ kind: "delete", entries, permanent });
+    setOperationDialog({
+      kind: "delete", entries, permanent,
+      selection: selectionReview.capture(undefined, entries.map((entry) => entry.path)),
+    });
     setOperationDialogName(entries[0].name);
   };
 
   const runBatchRename = async (
     items: readonly BatchRenamePreviewItem[],
+    selection?: SelectionCapture | null,
   ): Promise<void> => {
+    const snapshot = await selectionReview.prepare(selection);
     const changedItems = items.filter(
       (item) => item.nextName !== item.entry.name,
     );
@@ -1661,6 +1788,7 @@ export function FileListView(): JSX.Element {
       targetPath: string;
     }> = [];
 
+    const renamed = new Map<string, string>();
     for (const item of changedItems) {
       const response = await fileOperationCommands.rename(
         item.entry.path,
@@ -1668,11 +1796,13 @@ export function FileListView(): JSX.Element {
       );
       if (!response.success || !response.targetPath) {
         for (const successful of [...completed].reverse()) {
-          await fileOperationCommands.rename(
+          const rollback = await fileOperationCommands.rename(
             successful.targetPath,
             successful.item.entry.name,
           );
+          if (rollback.success && !rollback.skipped) renamed.delete(successful.item.entry.path);
         }
+        if (renamed.size) selectionReview.commit(snapshot, renamed);
         await refreshActiveDirectory();
         const message = response.error ?? "Batch rename failed.";
         setTimedOperationFeedback({ kind: "error", message });
@@ -1680,8 +1810,10 @@ export function FileListView(): JSX.Element {
         return;
       }
       completed.push({ item, targetPath: response.targetPath });
+      renamed.set(item.entry.path, response.targetPath);
     }
 
+    if (renamed.size) selectionReview.commit(snapshot, renamed);
     await refreshActiveDirectory();
     const message = `Renamed ${completed.length} item${completed.length === 1 ? "" : "s"}.`;
     setTimedOperationFeedback({ kind: "success", message });
@@ -1739,7 +1871,7 @@ export function FileListView(): JSX.Element {
       if (dialog.kind === "batchRename") {
         const plan = batchRenamePlan();
         if (!plan || plan.errors.length > 0 || !plan.hasChanges) return;
-        await runBatchRename(plan.items);
+        await runBatchRename(plan.items, dialog.selection);
         closeOperationDialog(true);
         return;
       }
@@ -1762,6 +1894,7 @@ export function FileListView(): JSX.Element {
             newName: nextName,
           },
           {
+            selection: dialog.selection,
             successMessage: `Renamed to ${nextName}`,
           },
         );
@@ -1770,7 +1903,7 @@ export function FileListView(): JSX.Element {
       }
 
       if (dialog.kind === "delete") {
-        await runBulkDelete(dialog.entries, dialog.permanent ?? false);
+        await runBulkDelete(dialog.entries, dialog.permanent ?? false, dialog.selection);
         closeOperationDialog(true);
         return;
       }
@@ -1959,14 +2092,6 @@ export function FileListView(): JSX.Element {
     openRowInNewTab(path);
   };
 
-  const getSelectedEntry = () => {
-    const current = fileListStore.selectedIndex;
-    const entries = filteredAndSortedEntries();
-    if (current === null || !entries[current]) {
-      return null;
-    }
-    return entries[current];
-  };
 
   const renameEntry = (entry: FileEntry) => {
     openRenameDialog(entry);
@@ -2029,9 +2154,11 @@ export function FileListView(): JSX.Element {
     entries: FileEntry[],
   ) => {
     if (entries.length === 0) return;
+    const sourcePaths = entries.map((entry) => entry.path);
     setClipboardOperation({
       kind,
-      sourcePaths: entries.map((entry) => entry.path),
+      sourcePaths,
+      selection: selectionReview.capture(undefined, sourcePaths),
     });
     setTimedOperationFeedback({
       kind: "info",
@@ -2042,27 +2169,32 @@ export function FileListView(): JSX.Element {
     });
   };
 
-  const resolveConflicts = (
-    kind: ConflictDialogState["kind"],
-    conflictNames: string[],
-  ): Promise<ConflictChoice> => {
+  const resolveConflicts = (review: ConflictReview): Promise<PairDecision[] | null> => {
+    if (conflictResolve || directoryWatcherDisposed) return Promise.resolve(null);
+    const opener = document.activeElement;
     return new Promise((resolve) => {
-      conflictResolve = resolve;
-      setConflictDialog({ kind, conflictNames });
+      conflictResolve = (decisions) => {
+        conflictResolve = undefined;
+        setConflictDialog(null);
+        if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+          opener.focus();
+        } else {
+          focusPane(paneStore.state.focusedPane);
+        }
+        resolve(decisions);
+      };
+      setConflictDialog(review);
     });
-  };
-
-  const chooseConflictResolution = (choice: ConflictChoice) => {
-    setConflictDialog(null);
-    conflictResolve?.(choice);
-    conflictResolve = null;
   };
 
   const transferIntoDirectory = async (
     kind: "copy" | "cut",
     sourcePaths: string[],
     targetDirectory: string,
-    targetPane: "primary" | "secondary" = "primary",
+    selection: SelectionCapture | null,
+    choice: TransferConflictChoice = "ask",
+    clipboard?: ClipboardOperation,
+    source?: "library",
   ) => {
     if (sourcePaths.length === 0) return;
 
@@ -2084,142 +2216,92 @@ export function FileListView(): JSX.Element {
       return;
     }
 
-    // Use whichever pane owns the destination when its displayed directory
-    // is the target. Folder-row targets retain the backend's safe auto-rename
-    // fallback because their children are not necessarily loaded.
-    let conflictPolicy: ConflictPolicy | undefined;
-    const displayedTarget =
-      targetPane === "primary"
-        ? explorerStore.state.selectedPath
-        : paneStore.state.secondaryPath;
-    if (normalizedTarget === normalize(displayedTarget ?? "")) {
-      const targetEntries =
-        targetPane === "primary"
-          ? fileListStore.entries
-          : paneStore.getSecondaryController().state.entries;
-      const existingNames = new Set(targetEntries.map((e) => e.name));
-      const conflictNames = sourcePaths
-        .map((sourcePath) => sourcePath.split(/[/\\]/).pop() ?? sourcePath)
-        .filter((name) => existingNames.has(name));
-      if (conflictNames.length > 0) {
-        const choice = await resolveConflicts(kind, conflictNames);
-        if (choice === "cancel") return;
-        conflictPolicy = choice;
-      }
-    }
-
     dismissContextMenus();
-
-    // Bulk paste runs the same single-path copy/cut command handlers used
-    // by the single-item flow, once per selected source path.
-    const command =
-      kind === "copy" ? fileOperationCommands.copy : fileOperationCommands.cut;
-    // Run a batch in order. Besides making results deterministic, this lets
-    // each Keep Both operation observe the filename allocated by the prior
-    // item (`name`, `name (1)`, `name (2)`, …) instead of racing multiple
-    // filesystem checks for the same available suffix.
+    let plan;
+    try {
+      plan = await prepareTransfers(kind, sourcePaths, targetDirectory, choice, resolveConflicts);
+    } catch (error) {
+      setTimedOperationFeedback({ kind: "error", message: `Couldn't inspect transfer: ${String(error)}` });
+      return;
+    }
+    if (!plan || directoryWatcherDisposed) return;
+    const snapshot = await selectionReview.prepare(selection);
+    // Serial execution lets every Keep Both see names allocated by previous items.
     const results: FileOperationResponse[] = [];
-    for (const sourcePath of sourcePaths) {
-      results.push(await command(sourcePath, targetDirectory, conflictPolicy));
-    }
-    const failures = results.filter((r) => !r.success);
-
-    await refreshActiveDirectory();
-
-    let successMessage: string | null = null;
-    if (failures.length > 0) {
-      setTimedOperationFeedback({
-        kind: "error",
-        message:
-          failures.length === results.length
-            ? `Failed to ${kind === "copy" ? "copy" : "move"}: ${failures[0].error ?? "unknown error"}`
-            : `${kind === "copy" ? "Copied" : "Moved"} ${results.length - failures.length} of ${results.length} items — ${failures.length} failed.`,
-      });
-    } else if (results.length === 1) {
-      successMessage = buildPasteSuccessMessage(
-        kind,
-        sourcePaths[0],
-        results[0].targetPath,
-      );
-      setTimedOperationFeedback({
-        kind: "success",
-        message: successMessage,
-      });
-      selectEntryByPath(results[0].targetPath ?? results[0].sourcePath);
-    } else {
-      successMessage = `${kind === "copy" ? "Copied" : "Moved"} ${results.length} items`;
-      setTimedOperationFeedback({
-        kind: "success",
-        message: successMessage,
-      });
-    }
-
-    // Additively record a combined activity-history entry for the whole
-    // batch (undo/redo built from the same per-item logic as
-    // `buildOperationUndoRedo`, applied across every successful,
-    // non-skipped item in the batch).
-    if (successMessage) {
-      const successfulOps = sourcePaths
-        .map((sourcePath, index) => ({
-          request:
-            kind === "copy"
-              ? ({
-                  kind: "copy" as const,
-                  sourcePath,
-                  targetDirectory,
-                  conflictPolicy,
-                } satisfies FileOperationRequest)
-              : ({
-                  kind: "cut" as const,
-                  sourcePath,
-                  targetDirectory,
-                  conflictPolicy,
-                } satisfies FileOperationRequest),
-          response: results[index],
-        }))
-        .filter(({ response }) => response.success && !response.skipped);
-
-      if (successfulOps.length > 0) {
-        const perItem = successfulOps.map(({ request, response }) =>
-          buildOperationUndoRedo(request, response),
-        );
-        activityHistoryStore.record({
-          message: successMessage,
-          variant: "success",
-          undo: async () => {
-            const outcomes = await Promise.allSettled(
-              perItem.map((item) => item.undo?.() ?? Promise.resolve()),
-            );
-            const anyFailed = outcomes.some((o) => o.status === "rejected");
-            if (anyFailed) {
-              throw new Error("One or more pasted items could not be undone");
-            }
-          },
-          redo: async () => {
-            await Promise.all(
-              perItem.map((item) => item.redo?.() ?? Promise.resolve()),
-            );
-          },
+    for (const { request, error } of plan) {
+      try {
+        if (error !== undefined) throw new Error(error);
+        results.push(await executeFileOperation(request));
+      } catch (reason) {
+        results.push({
+          success: false, skipped: false, operation: kind,
+          sourcePath: request.sourcePath, targetPath: null, error: String(reason),
         });
       }
     }
+    const failures = results.filter((r) => !r.success);
+    const successfulOps = plan
+      .map(({ request }, index) => ({ request, response: results[index] }))
+      .filter(({ response }) => response.success && !response.skipped);
+    const changed = successfulOps.length;
+    const skipped = results.length - changed - failures.length;
+    if (changed) selectionReview.commit(snapshot);
 
-    if (kind === "cut" && failures.length < results.length) {
-      setClipboardOperation(null);
+    await refreshActiveDirectory();
+
+    const verb = kind === "copy" ? "Copied" : "Moved";
+    let message = `${verb} ${changed} items`;
+    if (failures.length === results.length) {
+      message = `Failed to ${kind === "copy" ? "copy" : "move"}: ${failures[0].error ?? "unknown error"}`;
+    } else if (failures.length || skipped) {
+      message = `${verb} ${changed} of ${results.length} items — ${skipped} skipped, ${failures.length} failed.`;
+    } else if (results.length === 1) {
+      message = buildPasteSuccessMessage(kind, sourcePaths[0], results[0].targetPath);
+      if (source !== "library") {
+        selectEntryByPath(results[0].targetPath ?? results[0].sourcePath);
+      }
+    }
+    setTimedOperationFeedback({ kind: failures.length ? "error" : changed ? "success" : "info", message });
+
+    if (changed) {
+      const perItem = successfulOps.map(({ request, response }) =>
+        buildOperationUndoRedo(request, response),
+      );
+      activityHistoryStore.record({
+        message,
+        variant: failures.length ? "error" : "success",
+        undo: async () => {
+          const outcomes = await Promise.allSettled(
+            perItem.map((item) => item.undo?.() ?? Promise.resolve()),
+          );
+          if (outcomes.some((o) => o.status === "rejected")) {
+            throw new Error("One or more pasted items could not be undone");
+          }
+        },
+        redo: async () => {
+          await Promise.all(perItem.map((item) => item.redo?.() ?? Promise.resolve()));
+        },
+      });
+    } else if (failures.length) {
+      activityHistoryStore.record({ message, variant: "error" });
+    }
+
+    if (kind === "cut" && changed && clipboard && clipboardOperation() === clipboard) {
+      const remaining = sourcePaths.filter((_, index) => !results[index].success || results[index].skipped);
+      setClipboardOperation(remaining.length ? { ...clipboard, sourcePaths: remaining } : null);
     }
   };
 
-  const pasteIntoDirectory = async (
-    targetDirectory: string,
-    targetPane: "primary" | "secondary" = paneStore.state.focusedPane,
-  ) => {
+  const pasteIntoDirectory = async (targetDirectory: string) => {
     const op = clipboardOperation();
     if (!op) return;
     await transferIntoDirectory(
       op.kind,
       op.sourcePaths,
       targetDirectory,
-      targetPane,
+      op.selection,
+      "ask",
+      op,
     );
   };
 
@@ -2233,7 +2315,7 @@ export function FileListView(): JSX.Element {
         drag.operation === "copy" ? "copy" : "cut",
         drag.entries.map((entry) => entry.path),
         target.directory,
-        target.pane,
+        selectionReview.capture(drag.sourcePane, drag.entries.map((entry) => entry.path)),
       );
     },
   );
@@ -2248,12 +2330,9 @@ export function FileListView(): JSX.Element {
     "primary",
     (directory) => {
       if (activeViewMode() === "tree") {
-        const row = treeRows().find(
-          (candidate) =>
-            candidate.type === "entry" && candidate.entry.path === directory,
-        );
-        if (row?.type === "entry" && !treeExpandedPaths().has(directory)) {
-          void toggleTreeExpand(row.entry);
+        const entry = tree.entryAt(directory);
+        if (entry && !treeExpandedPaths().has(directory)) {
+          void toggleTreeExpand(entry);
         }
         return;
       }
@@ -2340,7 +2419,7 @@ export function FileListView(): JSX.Element {
             "copy",
             payload.paths,
             target.directory,
-            target.pane,
+            null,
           );
         })
         .then((unlisten) => {
@@ -2443,16 +2522,13 @@ export function FileListView(): JSX.Element {
    * Ctrl+A and friends act on the split pane when it has focus, rather than
    * silently mutating the primary pane behind the user's back.
    */
-  const focusedPaneSelection = (): FileEntry[] => {
-    if (paneStore.state.focusedPane !== "secondary") {
-      return getSelectedEntries();
-    }
-    const secondary = paneStore.getSecondaryController();
-    const entries = secondary.filteredAndSortedEntries();
-    return secondary.state.selectedIndices
-      .map((index) => entries[index])
-      .filter((entry): entry is FileEntry => Boolean(entry));
-  };
+  // Each pane registers its selection (Tree view highlights and the
+  // Commander cursor fallback included); before mount, read stores directly.
+  const focusedPaneSelection = (): FileEntry[] =>
+    paneKeyActions.focused()?.selectedEntries() ??
+    (paneStore.state.focusedPane !== "secondary"
+      ? getSelectedEntries()
+      : focusedSelectedEntries());
 
   const focusedPaneDirectory = (): string | null =>
     paneStore.state.focusedPane === "secondary"
@@ -2491,6 +2567,7 @@ export function FileListView(): JSX.Element {
     operation: import("../../../types/tauri.types").ArchiveOperationRequest,
     progressLabel: string,
     successMessage: (result: import("../../../types/tauri.types").ArchiveOperationResponse) => string,
+    selection: SelectionCapture | null,
   ) => {
     const requestId = createArchiveRequestId();
     let progressToastId: string | null = null;
@@ -2522,6 +2599,7 @@ export function FileListView(): JSX.Element {
         showProgress(`${progressLabel} ${entryProgress}${byteProgress}...`);
       });
       showProgress(`${progressLabel}...`);
+      const snapshot = await selectionReview.prepare(selection);
       const result = await executeArchiveOperation(operation, requestId);
       if (progressToastId) {
         toastStore.dismiss(progressToastId);
@@ -2534,10 +2612,12 @@ export function FileListView(): JSX.Element {
         });
         return;
       }
+      const changed = result.changed ?? result.entryCount > 0;
+      if (changed) selectionReview.commit(snapshot);
       await refreshActiveDirectory();
       toastStore.show({
-        message: successMessage(result),
-        variant: "success",
+        message: changed ? successMessage(result) : "No items extracted.",
+        variant: changed ? "success" : "info",
       });
     } catch (error) {
       toastStore.show({
@@ -2564,12 +2644,14 @@ export function FileListView(): JSX.Element {
     ) {
       return;
     }
+    const selection = selectionReview.capture(undefined, [archive.path]);
     try {
       if (target === "generated") {
         await runArchiveOperation(
           { kind: "extractToFolder", archivePath: archive.path },
           `Extracting ${archive.name}`,
           () => `Extracted ${archive.name}`,
+          selection,
         );
         return;
       }
@@ -2586,40 +2668,22 @@ export function FileListView(): JSX.Element {
         archive.path,
         destinationDirectory,
       );
-      let conflictPolicy: import("../../../types/tauri.types").ArchiveConflictPolicy =
-        "keepBoth";
-      if (inspection.conflictNames.length > 0) {
-        const choice = await resolveConflicts("extract", inspection.conflictNames);
-        if (choice === "cancel") return;
-        conflictPolicy =
-          choice === "autoRename"
-            ? "keepBoth"
-            : choice === "overwrite"
-              ? "replace"
-              : "skip";
-      }
+      const pairs = inspection.conflicts;
+      const choices = pairs.length ? await resolveConflicts({ kind: "extract", pairs }) : [];
+      if (!choices || directoryWatcherDisposed) return;
+      const options = {
+        archivePath: archive.path,
+        conflictPolicy: "keepBoth" as const,
+        inspectionId: inspection.inspectionId,
+        decisions: archiveDecisions(choices),
+      };
       await runArchiveOperation(
         destinationDirectory
-          ? {
-              kind: "extractToDirectory",
-              archivePath: archive.path,
-              destinationDirectory,
-              conflictPolicy,
-            }
-          : {
-              kind: "extractHere",
-              archivePath: archive.path,
-              conflictPolicy,
-            },
+          ? { kind: "extractToDirectory", ...options, destinationDirectory }
+          : { kind: "extractHere", ...options },
         `Extracting ${archive.name}`,
-        () =>
-          inspection.conflictNames.length === 0
-            ? `Extracted ${archive.name}`
-            : conflictPolicy === "keepBoth"
-              ? `Extracted ${archive.name}; kept both copies`
-              : conflictPolicy === "replace"
-                ? `Extracted ${archive.name}; replaced conflicting items`
-                : `Extracted ${archive.name}; skipped conflicting items`,
+        () => `Extracted ${archive.name}`,
+        selection,
       );
     } catch (error) {
       toastStore.show({
@@ -2649,6 +2713,7 @@ export function FileListView(): JSX.Element {
       "Compressing selection",
       (result) =>
         `Created ${result.targetPath.split(/[\\/]/).pop() ?? "ZIP archive"}`,
+      selectionReview.capture(undefined, selected.map((entry) => entry.path)),
     );
   };
 
@@ -2669,9 +2734,8 @@ export function FileListView(): JSX.Element {
   };
 
   const pasteCommand = () => {
-    const targetPane = paneStore.state.focusedPane;
     const directory = focusedPaneDirectory();
-    if (directory) void pasteIntoDirectory(directory, targetPane);
+    if (directory) void pasteIntoDirectory(directory);
   };
 
   const selectAllCommand = () => {
@@ -2689,6 +2753,66 @@ export function FileListView(): JSX.Element {
       return;
     }
     fileListActions.clearSelection();
+  };
+
+  /** Visible entries, selection, and setter of the focused pane, in selection-index order. */
+  const focusedSelectionTarget = () => {
+    if (
+      paneStore.state.orientation !== "single" &&
+      paneStore.state.focusedPane === "secondary"
+    ) {
+      const secondary = paneStore.getSecondaryController();
+      const tree = paneStore.getSecondaryTabs().getActiveViewMode() === "tree";
+      return {
+        entries: tree ? secondary.treeEntries() : secondary.filteredAndSortedEntries(),
+        selected: secondary.state.selectedIndices,
+        select: secondary.actions.selectEntries,
+      };
+    }
+    return {
+      entries:
+        activeViewMode() === "tree" ? treeFileListEntries() : filteredAndSortedEntries(),
+      selected: fileListStore.selectedIndices,
+      select: fileListActions.selectEntries,
+    };
+  };
+
+  const restoreSelection = (paths: ReadonlySet<string>, cursor: string | null) => {
+    const pane = paneStore.state.focusedPane;
+    const actions = pane === "secondary" ? paneStore.getSecondaryController().actions : fileListActions;
+    const presentation = pane === "secondary"
+      ? paneStore.getSecondaryController().activePresentation()
+      : activeFileListPresentation();
+    const nested = paneKeyActions.focused()?.restoreNestedSelection(paths, cursor);
+    const count = actions.restoreSelection(focusedSelectionTarget().entries, paths, cursor, (entry) => {
+      if (presentation.viewMode !== "tree" && presentation.itemSeparation === "sections" &&
+        presentation.collapsedSections[entry.isDirectory ? "directories" : "files"]) return false;
+      return !folderComparisonStore.hideIdentical() ||
+        folderComparisonStore.statusFor(pane, entry.path, entry.name) !== "identical";
+    });
+    return nested ? count + 1 : count;
+  };
+
+  const invertSelectionCommand = () => {
+    const target = focusedSelectionTarget();
+    target.select(invertSelection(target.entries.length, target.selected));
+  };
+
+  const selectSameExtensionCommand = () => {
+    const target = focusedSelectionTarget();
+    target.select(selectSameExtension(target.entries, target.selected));
+  };
+
+  const selectByPatternCommand = (pattern: string, addToSelection: boolean) => {
+    const target = focusedSelectionTarget();
+    const matches = selectByPattern(target.entries, pattern, []);
+    if (matches === null) return null;
+    // Leave the selection untouched when nothing matches so the dialog can report it.
+    if (matches.length === 0) return 0;
+    target.select(
+      addToSelection ? selectByPattern(target.entries, pattern, target.selected) ?? matches : matches,
+    );
+    return matches.length;
   };
 
   const setFocusedPaneViewMode = (mode: ViewMode) => {
@@ -2735,6 +2859,139 @@ export function FileListView(): JSX.Element {
     fileListActions.toggleShowHidden();
   };
 
+  const isSplitLayout = () => paneStore.state.orientation !== "single";
+  const focusedIsSecondary = () =>
+    isSplitLayout() && paneStore.state.focusedPane === "secondary";
+
+  const transferDestination = (): string | null => {
+    if (!isSplitLayout()) return currentDirectory();
+    return focusedIsSecondary() ? currentDirectory() : paneStore.state.secondaryPath;
+  };
+
+  const transferTo = async (
+    kind: "copy" | "cut",
+    sourcePaths: string[],
+    destination: string,
+    conflictChoice: TransferConflictChoice = "ask",
+    selection = selectionReview.capture(undefined, sourcePaths),
+    source?: "library",
+  ) => {
+    await transferIntoDirectory(kind, sourcePaths, destination, selection, conflictChoice, undefined, source);
+  };
+
+  const swapPanes = () => {
+    const primary = currentDirectory();
+    const secondary = paneStore.state.secondaryPath;
+    if (!isSplitLayout() || !primary || !secondary || primary === secondary) return;
+    fileListActions.setFilterText("");
+    fileListNavigation.navigate(secondary);
+    paneStore.getSecondaryController().actions.setFilterText("");
+    paneStore.navigateSecondary(primary);
+  };
+
+  const mirrorToOtherPane = () => {
+    const directory = focusedPaneDirectory();
+    if (!isSplitLayout() || !directory) return;
+    if (focusedIsSecondary()) {
+      fileListActions.setFilterText("");
+      fileListNavigation.navigate(directory);
+    } else {
+      paneStore.getSecondaryController().actions.setFilterText("");
+      paneStore.navigateSecondary(directory);
+    }
+  };
+
+  const focusPane = (pane: "primary" | "secondary") => {
+    if (pane === "secondary" && !isSplitLayout()) return;
+    paneStore.setFocusedPane(pane);
+    const target =
+      pane === "secondary"
+        ? containerRef?.querySelector<HTMLElement>('[data-pane="secondary"]')
+        : containerRef;
+    target?.focus();
+  };
+
+  const focusOtherPane = () => {
+    if (!isSplitLayout()) return;
+    focusPane(focusedIsSecondary() ? "primary" : "secondary");
+  };
+
+  const paneDirectory = (pane: "primary" | "secondary"): string | null =>
+    pane === "primary" ? currentDirectory() : isSplitLayout() ? paneStore.state.secondaryPath : null;
+
+  const transferBetweenPanes = (
+    kind: "copy" | "cut",
+    direction: "forward" | "back",
+    names?: string[],
+  ) => {
+    if (!isSplitLayout()) return;
+    const source = direction === "forward" ? "primary" : "secondary";
+    const target = direction === "forward" ? "secondary" : "primary";
+    const sourceFolder = paneDirectory(source);
+    const destination = paneDirectory(target);
+    if (!sourceFolder || !destination) return;
+    const separator = sourceFolder.includes("\\") ? "\\" : "/";
+    const paths = names
+      ? names.map((name) => `${sourceFolder.replace(/[\\/]+$/, "")}${separator}${name}`)
+      : (paneKeyActions.forPane(source)?.selectedEntries() ?? []).map((entry) => entry.path);
+    if (paths.length > 0) {
+      void transferIntoDirectory(kind, paths, destination, selectionReview.capture(source, paths));
+    }
+  };
+
+  const selectNamesInPanes = (left: string[], right: string[]) => {
+    const indicesOf = (entries: FileEntry[], names: string[]) => {
+      const wanted = new Set(names);
+      return entries.flatMap((entry, index) => (wanted.has(entry.name) ? [index] : []));
+    };
+    fileListActions.selectEntries(indicesOf(filteredAndSortedEntries(), left));
+    if (isSplitLayout()) {
+      const secondary = paneStore.getSecondaryController();
+      secondary.actions.selectEntries(indicesOf(secondary.filteredAndSortedEntries(), right));
+    }
+  };
+
+  const selectSameNames = () => {
+    if (!isSplitLayout()) return;
+    const right = new Set(
+      paneStore.getSecondaryController().filteredAndSortedEntries().map((entry) => entry.name),
+    );
+    const common = filteredAndSortedEntries()
+      .map((entry) => entry.name)
+      .filter((name) => right.has(name));
+    selectNamesInPanes(common, common);
+  };
+
+  // Compare Folders results describe two folders; they clear as soon as
+  // either pane shows another folder or the split closes.
+  createEffect(() =>
+    folderComparisonStore.keepIfCurrent(
+      currentDirectory(),
+      isSplitLayout() ? paneStore.state.secondaryPath : null,
+    ),
+  );
+  // A reload of either folder (Copy newer, another file operation, or an
+  // external change) re-runs the comparison, so marks never describe old files.
+  createEffect(
+    on(
+      () => [
+        fileListStore.entries,
+        isSplitLayout() ? paneStore.getSecondaryController().state.entries : null,
+      ],
+      () => folderComparisonStore.listingsChanged(),
+      { defer: true },
+    ),
+  );
+
+  const calculateFolderSizesCommand = () => {
+    const selected = focusedPaneSelection().filter((entry) => entry.isDirectory);
+    const folders =
+      selected.length > 0
+        ? selected
+        : focusedSelectionTarget().entries.filter((entry) => entry.isDirectory);
+    folderSizeStore.calculate(folders.map((entry) => entry.path));
+  };
+
   onMount(() => {
     const commands = {
       newFile: newFileCommand,
@@ -2755,6 +3012,12 @@ export function FileListView(): JSX.Element {
       refresh: () => void refreshActiveDirectory(),
       selectAll: selectAllCommand,
       clearSelection: clearSelectionCommand,
+      restoreSelection,
+      hasEntries: () => focusedSelectionTarget().entries.length > 0,
+      invertSelection: invertSelectionCommand,
+      selectSameExtension: selectSameExtensionCommand,
+      calculateFolderSizes: calculateFolderSizesCommand,
+      selectByPattern: selectByPatternCommand,
       copyPath: (variant: "absolute" | "relative" | "name") =>
         void copySelectedEntriesPath(variant),
       setViewMode: setFocusedPaneViewMode,
@@ -2762,6 +3025,19 @@ export function FileListView(): JSX.Element {
       toggleSortDir: toggleFocusedPaneSortDirection,
       setItemSeparation: setFocusedPaneItemSeparation,
       toggleShowHidden: toggleFocusedPaneShowHidden,
+      isSplit: isSplitLayout,
+      focusedDirectory: focusedPaneDirectory,
+      selectedPaths: () => focusedPaneSelection().map((entry) => entry.path),
+      transferDestination,
+      transferTo,
+      swapPanes,
+      mirrorToOtherPane,
+      focusOtherPane,
+      focusPane,
+      paneDirectory,
+      transferBetweenPanes,
+      selectNamesInPanes,
+      selectSameNames,
     };
     paneCommandHandlers.register(commands);
     onCleanup(() => paneCommandHandlers.unregister(commands));
@@ -2776,227 +3052,23 @@ export function FileListView(): JSX.Element {
     window.removeEventListener("contextmenu", dismissContextMenus, true);
   });
 
-  const handleContainerKeyDown = (e: KeyboardEvent) => {
-    // Ctrl+L: focus breadcrumb / enter path edit mode (local to file list)
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
-      e.preventDefault();
-      if (isPathEditMode() && breadcrumbInputRef) {
-        breadcrumbInputRef.focus();
-        breadcrumbInputRef.select();
-        return;
-      }
-      enterPathEditMode();
-      return;
-    }
-
+  const paneKeys = createPaneKeyHandler({
+    isolateEvents: false,
     // Keep keyboard routing inside the modal while an operation dialog is open.
-    if (operationDialog()) {
-      return;
-    }
-
-    // Don't intercept when focus is inside the search input
-    if ((e.target as HTMLElement).tagName === "INPUT") return;
-
-    const entries = filteredAndSortedEntries();
-    const current = fileListStore.selectedIndex;
-
-    // Tree view: Up/Down move the active row within the flattened
-    // (expanded-aware) tree row list; Right/Left expand/collapse the
-    // active directory node (no-op on files, or if already
-    // expanded/collapsed respectively). Handled separately from the
-    // generic ArrowUp/ArrowDown case below, since that one only knows
-    // about the flat top-level `entries` array, not nested tree rows.
-    if (
-      activeViewMode() === "tree" &&
-      (e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowLeft" ||
-        e.key === "ArrowRight")
-    ) {
-      const rows = treeRows();
-      if (rows.length === 0) return;
-      e.preventDefault();
-      const activeIdx = treeActiveRowIndex(rows);
-
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const direction = e.key === "ArrowDown" ? 1 : -1;
-        let startIndex: number;
-        if (activeIdx === null) {
-          startIndex = direction === 1 ? 0 : rows.length - 1;
-        } else {
-          startIndex = activeIdx + direction;
-        }
-        const nextIdx = findTreeEntryRowIndex(rows, startIndex, direction);
-        if (nextIdx !== null) selectTreeRowAt(rows, nextIdx);
-        return;
-      }
-
-      // ArrowRight / ArrowLeft: expand/collapse the active directory node.
-      if (activeIdx !== null) {
-        const row = rows[activeIdx];
-        if (row?.type === "entry" && row.entry.isDirectory) {
-          const isExpanded = treeExpandedPaths().has(row.entry.path);
-          if (e.key === "ArrowRight" && !isExpanded) {
-            void toggleTreeExpand(row.entry);
-          } else if (e.key === "ArrowLeft" && isExpanded) {
-            void toggleTreeExpand(row.entry);
-          }
-        }
-      }
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
-      const selected = getSelectedEntries();
-      if (selected.length > 0) {
-        e.preventDefault();
-        setClipboardOperation({
-          kind: "copy",
-          sourcePaths: selected.map((entry) => entry.path),
-        });
-        setTimedOperationFeedback({
-          kind: "info",
-          message:
-            selected.length === 1
-              ? `Copied ${selected[0].name}`
-              : `Copied ${selected.length} items`,
-        });
-        dismissContextMenus();
-      }
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "x" || e.key === "X")) {
-      const selected = getSelectedEntries();
-      if (selected.length > 0) {
-        e.preventDefault();
-        setClipboardOperation({
-          kind: "cut",
-          sourcePaths: selected.map((entry) => entry.path),
-        });
-        setTimedOperationFeedback({
-          kind: "info",
-          message:
-            selected.length === 1
-              ? `Cut ${selected[0].name}`
-              : `Cut ${selected.length} items`,
-        });
-        dismissContextMenus();
-      }
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "v" || e.key === "V")) {
-      const directory = currentPath();
-      if (directory && canPaste()) {
-        e.preventDefault();
-        void pasteIntoDirectory(directory, "primary");
-      }
-      return;
-    }
-
-    if (e.key === "F2") {
-      // Rename is a single-item action — no-op when multiple rows are selected.
-      if (fileListStore.selectedIndices.length > 1) return;
-      const selected = getSelectedEntry();
-      if (selected) {
-        e.preventDefault();
-        renameEntry(selected);
-      }
-      return;
-    }
-
-    if (e.key === "Delete") {
-      const selected = getSelectedEntries();
-      if (selected.length > 0) {
-        e.preventDefault();
-        deleteEntries(selected);
-      }
-      return;
-    }
-
-    if (entries.length === 0) return;
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) {
-      e.preventDefault();
-      fileListActions.selectAll(entries.length);
-      return;
-    }
-
-    switch (e.key) {
-      case "ArrowDown": {
-        e.preventDefault();
-        const next = getNextSelectionIndex(
-          current,
-          entries.length,
-          "ArrowDown",
-        );
-        if (next !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(next);
-          } else {
-            fileListActions.selectEntry(next);
-          }
-          scrollRowIntoView(next);
-        }
-        break;
-      }
-      case "ArrowUp": {
-        e.preventDefault();
-        const prev = getNextSelectionIndex(current, entries.length, "ArrowUp");
-        if (prev !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(prev);
-          } else {
-            fileListActions.selectEntry(prev);
-          }
-          scrollRowIntoView(prev);
-        }
-        break;
-      }
-      case "Home": {
-        e.preventDefault();
-        const home = getNextSelectionIndex(current, entries.length, "Home");
-        if (home !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(home);
-          } else {
-            fileListActions.selectEntry(home);
-          }
-          scrollRowIntoView(home);
-        }
-        break;
-      }
-      case "End": {
-        e.preventDefault();
-        const end = getNextSelectionIndex(current, entries.length, "End");
-        if (end !== null) {
-          if (e.shiftKey) {
-            fileListActions.selectRange(end);
-          } else {
-            fileListActions.selectEntry(end);
-          }
-          scrollRowIntoView(end);
-        }
-        break;
-      }
-      case "Enter": {
-        if (current !== null) {
-          e.preventDefault();
-          const entry = entries[current];
-          if (entry?.isDirectory) {
-            fileListActions.setFilterText("");
-            fileListNavigation.navigate(entry.path);
-          }
-        }
-        break;
-      }
-      case "Escape": {
-        fileListActions.clearSelection();
-        break;
-      }
-    }
-  };
+    isModalOpen: () => Boolean(operationDialog() || conflictDialog()),
+    openCurrentFolderList: () => breadcrumbTrail?.openCurrentFolderList(),
+    tree: treeKeyboard,
+    entries: filteredAndSortedEntries,
+    selectedIndex: () => fileListStore.selectedIndex,
+    selection: fileListActions,
+    getSelectedEntries,
+    openEntry: (entry) => handleRowDblClick(entry),
+    pageStep: () => measurePageStep(primaryPaneElement()),
+    scrollRowIntoView,
+    cursorModel: () => keybindingService.preset().cursorModel,
+  });
+  const handleContainerKeyDown = paneKeys.onKeyDown;
+  onMount(() => onCleanup(paneKeyActions.register("primary", paneKeys.actions)));
 
   // Hover type-ahead find: react to new characters buffered while this
   // pane is the hovered one (see typeAheadState.ts), select the first
@@ -3043,6 +3115,7 @@ export function FileListView(): JSX.Element {
   createEffect(() => {
     const path = explorerStore.state.selectedPath;
     if (!path || !isTauriRuntime()) {
+      invalidateDirectoryLoad(fileListActions);
       fileListActions.setEntries([]);
       return;
     }
@@ -3057,21 +3130,39 @@ export function FileListView(): JSX.Element {
   // which calls directoryTabsStore.ensureTab whenever a path is selected.
   // There is intentionally no reactive createEffect here to avoid feedback loops.
 
+  const [isSorting, setIsSorting] = createSignal(false);
+
+  const scheduleSort = async (sort: () => void) => {
+    if (isSorting()) {
+      return;
+    }
+    setIsSorting(true);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    sort();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    setIsSorting(false);
+  };
+
+  const setSortBy = (sortBy: SortBy) => {
+    void scheduleSort(() => fileListActions.setSortBy(sortBy));
+  };
+
+  const toggleSortDirection = () => {
+    void scheduleSort(() => fileListActions.toggleSortDir());
+  };
+
   const handleSort = (column: SortBy) => {
     if (consumeSortClickSuppression()) {
       return;
     }
-    if (activeFileListPresentation().sortBy === column) {
-      fileListActions.toggleSortDir();
-    } else {
-      fileListActions.setSortBy(column);
-    }
+    void scheduleSort(() => {
+      if (activeFileListPresentation().sortBy === column) {
+        fileListActions.toggleSortDir();
+      } else {
+        fileListActions.setSortBy(column);
+      }
+    });
   };
-
-  const sectionRowIndex = (sectionIndex: number, entryIndex: number) =>
-    presentedFileListEntries()
-      .sections.slice(0, sectionIndex)
-      .reduce((total, section) => total + section.entries.length, 0) + entryIndex;
 
   const isSectionCollapsed = (kind: "directories" | "files" | "items") =>
     kind !== "items" &&
@@ -3099,13 +3190,7 @@ export function FileListView(): JSX.Element {
       case "name":
         return (
           <td class="file-list-cell file-list-cell-name">
-            <FileIcon
-              name={entry.name}
-              isDirectory={entry.isDirectory}
-              size={14}
-              class="file-list-icon"
-            />
-            <span class="file-list-name">{entry.name}</span>
+            <PaneEntryName entry={entry} />
           </td>
         );
       case "type":
@@ -3123,7 +3208,7 @@ export function FileListView(): JSX.Element {
       case "size":
         return (
           <td class="file-list-cell file-list-cell-size">
-            {entry.isDirectory ? "—" : formatSize(entry.size)}
+            {entry.isDirectory ? folderSizeStore.label(entry.path) : formatSize(entry.size)}
           </td>
         );
       case "created":
@@ -3160,19 +3245,37 @@ export function FileListView(): JSX.Element {
     fileListNavigation.navigate(path);
   };
 
-  /** Back/forward/reload — see directoryTabsStore for the per-tab history model. */
-  const canGoBack = () => directoryTabsStore.canGoBack();
-  const canGoForward = () => directoryTabsStore.canGoForward();
-
-  const goBack = () => {
-    const path = directoryTabsStore.goBack();
-    if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
-  };
-
-  const goForward = () => {
-    const path = directoryTabsStore.goForward();
-    if (path !== null) fileListNavigation.navigate(path, { recordHistory: false });
-  };
+  /** Back/forward/up — see directoryTabsStore for the per-tab history model. */
+  const navigation = createPaneNavigation({
+    history: {
+      canGoBack: () => directoryTabsStore.canGoBack(),
+      canGoForward: () => directoryTabsStore.canGoForward(),
+      goBack: () => directoryTabsStore.goBack(),
+      goForward: () => directoryTabsStore.goForward(),
+    },
+    currentPath,
+    navigate: (path, options) => fileListNavigation.navigate(path, options),
+    setFilterText: (text) => fileListActions.setFilterText(text),
+    entries: filteredAndSortedEntries,
+    selectEntry: (index) => fileListActions.selectEntry(index),
+    scrollRowIntoView: (index) => scrollRowIntoView(index),
+  });
+  const { canGoBack, canGoForward, canGoUp, goBack, goForward, goUp } = navigation;
+  onCleanup(
+    paneNavigationHandlers.register("primary", {
+      canGoBack,
+      canGoForward,
+      canGoUp,
+      back: goBack,
+      forward: goForward,
+      up: goUp,
+      editPath: () => {
+        paneStore.setFocusedPane("primary");
+        enterPathEditMode();
+      },
+      navigate: (path) => navigation.navigateTo(path),
+    }),
+  );
 
   const reload = () => {
     void refreshActiveDirectory();
@@ -3205,33 +3308,7 @@ export function FileListView(): JSX.Element {
 
   const handleTabClose = (tabId: string, event: MouseEvent) => {
     event.stopPropagation();
-
-    // Closing the last remaining primary tab while a split is active
-    // discards the tab and promotes the secondary pane's tabs into
-    // primary, closing the split entirely.
-    if (
-      directoryTabsStore.state.tabs.length === 1 &&
-      paneStore.state.orientation !== "single"
-    ) {
-      paneStore.closeLastPrimaryTab(tabId);
-      return;
-    }
-
-    const wasActive = directoryTabsStore.state.activeTabId === tabId;
-    directoryTabsStore.closeTab(tabId);
-
-    // After close, sync explorer selection to new active tab if tab was active
-    if (wasActive) {
-      const nextActiveTab = directoryTabsStore.state.tabs.find(
-        (tab) => tab.id === directoryTabsStore.state.activeTabId,
-      );
-      if (
-        nextActiveTab &&
-        nextActiveTab.path !== explorerStore.state.selectedPath
-      ) {
-        fileListNavigation.navigate(nextActiveTab.path);
-      }
-    }
+    paneStore.closeTab("primary", tabId);
   };
 
   let dragStartX = 0;
@@ -3315,42 +3392,8 @@ export function FileListView(): JSX.Element {
     document.addEventListener("mouseup", handleMouseUp);
   };
 
-  const setCopyFeedback = (state: "idle" | "copied" | "error") => {
-    setCopyState(state);
-    if (copyStateTimeout !== undefined) {
-      window.clearTimeout(copyStateTimeout);
-    }
-    if (state !== "idle") {
-      copyStateTimeout = window.setTimeout(() => setCopyState("idle"), 1400);
-    }
-  };
-
-  const writeTextToClipboard = async (text: string) => {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return;
-    }
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    document.execCommand("copy");
-    document.body.removeChild(textarea);
-  };
-
-  const copyPathToClipboard = async () => {
-    const path = currentPath();
-    if (!path) return;
-
-    try {
-      await writeTextToClipboard(path);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
-  };
+  const copyTextToClipboard = (text: string) =>
+    void copyTextWithToast(text, copyPathSuccessMessage(text));
 
   // Copy Path / Copy Relative Path / Copy as Name for the current row
   // context-menu selection (§16). Multi-selection joins one path per line.
@@ -3363,13 +3406,7 @@ export function FileListView(): JSX.Element {
 
     const text = buildCopyPathText(entries, variant, currentPath());
     if (!text) return;
-
-    try {
-      await writeTextToClipboard(text);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
+    copyTextToClipboard(text);
   };
 
   // Same as above, but driven by the current file-list selection rather
@@ -3377,22 +3414,20 @@ export function FileListView(): JSX.Element {
   const copySelectedEntriesPath = async (variant: CopyPathVariant) => {
     const isSecondary = paneStore.state.focusedPane === "secondary";
     const entries = focusedPaneSelection();
-    if (entries.length === 0) return;
 
     // Relative paths are relative to the pane's own directory, so the base
     // has to follow the focused pane too.
     const base = isSecondary
       ? (paneStore.state.secondaryPath ?? "")
       : currentPath();
+    if (entries.length === 0) {
+      // With nothing selected, Copy Path copies the focused pane's folder.
+      if (variant === "absolute" && base) copyTextToClipboard(base);
+      return;
+    }
     const text = buildCopyPathText(entries, variant, base);
     if (!text) return;
-
-    try {
-      await writeTextToClipboard(text);
-      setCopyFeedback("copied");
-    } catch {
-      setCopyFeedback("error");
-    }
+    copyTextToClipboard(text);
   };
 
   const rowMenuActions = (): ActionDescriptor[] => {
@@ -3415,6 +3450,11 @@ export function FileListView(): JSX.Element {
           fileListStore.entries.map((entry) => entry.name),
         ),
         canCompress: selected.length > 0 && !selected.some((entry) => entry.isTrashed),
+        quickAccessLabel: quickAccessLabel(),
+        isInQuickAccess: isPathFavorited(
+          workspaceStore.state.favorites,
+          current.entry.path,
+        ),
       }),
       providerResults: providerResults(),
     });
@@ -3580,6 +3620,11 @@ export function FileListView(): JSX.Element {
       case "tycho.open-in-new-tab":
         openRowInNewTab(current.entry.path);
         break;
+      case "tycho.add-to-quick-access":
+      case "tycho.remove-from-quick-access":
+        workspaceStore.toggleFavorite(current.entry.path, current.entry.name);
+        dismissContextMenus();
+        break;
       case "tycho.extract-here":
         void extractSelectedArchiveCommand("here");
         break;
@@ -3601,6 +3646,14 @@ export function FileListView(): JSX.Element {
       case "tycho.paste-into-folder":
         void pasteIntoDirectory(current.entry.path);
         break;
+      case "tycho.calculate-size": {
+        dismissContextMenus();
+        const folders = getSelectedEntries().filter((entry) => entry.isDirectory);
+        folderSizeStore.calculate(
+          (folders.length > 0 ? folders : [current.entry]).map((entry) => entry.path),
+        );
+        break;
+      }
       case "tycho.rename":
         renameEntryFromContext();
         break;
@@ -3625,45 +3678,31 @@ export function FileListView(): JSX.Element {
     }
   };
 
-  const enterPathEditMode = () => {
-    const path = currentPath();
-    if (!path) return;
-    setPathDraft(path);
-    setIsPathEditMode(true);
-  };
+  const enterPathEditMode = pathEditor.enter;
 
-  const exitPathEditMode = () => {
-    setIsPathEditMode(false);
-  };
-
-  const applyPathDraft = () => {
-    const nextPath = pathDraft().trim();
-    setIsPathEditMode(false);
-    if (!nextPath || nextPath === currentPath()) return;
-    fileListActions.setFilterText("");
-    fileListNavigation.navigate(nextPath);
-  };
-
-  const handleBreadcrumbAreaClick: JSX.EventHandler<HTMLElement, MouseEvent> = (
+  const handleBreadcrumbContextMenu: JSX.EventHandler<HTMLElement, MouseEvent> = (
     event,
   ) => {
     const target = event.target as HTMLElement;
-    if (
-      target.closest(".file-list-breadcrumb-segment") ||
-      target.closest(".file-list-breadcrumb-action") ||
-      target.closest(".file-list-breadcrumb-input")
-    ) {
-      return;
-    }
-    enterPathEditMode();
+    // The edit field keeps the native text menu for cut/paste.
+    if (target.closest(".file-list-breadcrumb-input, .breadcrumb-folder-menu")) return;
+    const segments = breadcrumbSegments();
+    const crumb = target.closest<HTMLElement>("[data-crumb-index]");
+    const segment =
+      segments[crumb ? Number(crumb.dataset.crumbIndex) : segments.length - 1];
+    if (!segment) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissContextMenus();
+    paneStore.setFocusedPane("primary");
+    setPathRowMenu({
+      x: event.clientX,
+      y: event.clientY,
+      path: crumb ? trimTrailingSeparator(segment.path) : currentPath(),
+      name: segment.label,
+    });
   };
 
-  createEffect(() => {
-    if (isPathEditMode() && breadcrumbInputRef) {
-      breadcrumbInputRef.focus();
-      breadcrumbInputRef.select();
-    }
-  });
 
   createEffect(() => {
     const dialog = operationDialog();
@@ -3682,6 +3721,9 @@ export function FileListView(): JSX.Element {
     });
   });
 
+  /** Alpha UX R22: the bar replaces the splitter and stays the resize handle. */
+  const paneActionBarShown = () => settingsStore.state.paneActionBarConfig.enabled;
+
   const handleSplitterMouseDown = (event: MouseEvent) => {
     if (!splitZoneRef) return;
     event.preventDefault();
@@ -3689,6 +3731,7 @@ export function FileListView(): JSX.Element {
     const orientation = paneStore.state.orientation;
     const rect = splitZoneRef.getBoundingClientRect();
     const isVertical = orientation === "vertical";
+    const initialRatio = paneStore.state.splitRatio;
 
     document.body.style.cursor = isVertical ? "col-resize" : "row-resize";
     document.body.style.userSelect = "none";
@@ -3705,16 +3748,23 @@ export function FileListView(): JSX.Element {
       document.body.style.userSelect = "";
       window.removeEventListener("mousemove", handlePointerMove);
       window.removeEventListener("mouseup", handlePointerUp);
+      window.removeEventListener("blur", handlePointerUp);
+      if (paneStore.state.splitRatio !== initialRatio) paneStore.finishSplitResize();
     };
 
     window.addEventListener("mousemove", handlePointerMove);
     window.addEventListener("mouseup", handlePointerUp);
+    window.addEventListener("blur", handlePointerUp);
   };
 
   return (
     <div
       ref={containerRef}
       class="file-list-container"
+      classList={{
+        "is-loading": fileListStore.isLoading,
+        "is-sorting": isSorting(),
+      }}
       tabIndex={0}
       onKeyDown={handleContainerKeyDown}
       style={{
@@ -3762,37 +3812,11 @@ export function FileListView(): JSX.Element {
                 </li>
               )}
             </Show>
-            <li
-              role="menuitem"
-              aria-haspopup="true"
-              aria-expanded={addToLibraryOpen()}
-              class="tree-context-menu-item tree-context-menu-item--expandable"
-              onClick={(event) => {
-                event.stopPropagation();
-                setAddToLibraryOpen((open) => !open);
-              }}
-            >
-              Add to Library
-              <span aria-hidden="true">{addToLibraryOpen() ? "▾" : "▸"}</span>
-            </li>
-            <Show when={addToLibraryOpen()}>
-              <For each={libraryTargets()}>
-                {(target) => (
-                  <li
-                    role="menuitem"
-                    class="tree-context-menu-item tree-context-menu-item--nested"
-                    onClick={() => addSelectionToLibrary(target)}
-                  >
-                    {target.label}
-                  </li>
-                )}
-              </For>
-              <Show when={libraryTargets().length === 0}>
-                <li class="tree-context-menu-item tree-context-menu-item--nested tree-context-menu-item--hint">
-                  No libraries yet — create one in the Explorer.
-                </li>
-              </Show>
-            </Show>
+            <AddToLibraryMenu
+              path={fileContextMenu()!.entry.path}
+              selectedPaths={getSelectedEntries().map((entry) => entry.path)}
+              onDismiss={dismissContextMenus}
+            />
             <li class="tree-context-menu-separator" role="separator" />
             <li
               role="menuitem"
@@ -3820,10 +3844,7 @@ export function FileListView(): JSX.Element {
       </Show>
 
       <Show
-        when={
-          tabStripContextMenu() !== null &&
-          paneStore.state.orientation !== "single"
-        }
+        when={tabStripContextMenu() !== null}
       >
         <ul
           class="tree-context-menu"
@@ -3838,10 +3859,42 @@ export function FileListView(): JSX.Element {
           <li
             role="menuitem"
             class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeTab("primary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeOtherTabs("primary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close Others
+          </li>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
+            onClick={() => {
+              paneStore.closeTabsToRight("primary", tabStripContextMenu()!.tabId);
+              setTabStripContextMenu(null);
+            }}
+          >
+            Close to the Right
+          </li>
+          <Show when={paneStore.state.orientation !== "single"}>
+          <li
+            role="menuitem"
+            class="tree-context-menu-item"
             onClick={() => moveTabToSecondaryPane(tabStripContextMenu()!.tabId)}
           >
             Move to Secondary Pane
           </li>
+          </Show>
         </ul>
       </Show>
 
@@ -3873,87 +3926,23 @@ export function FileListView(): JSX.Element {
       </Show>
 
       <div
-        class="global-toolbar"
-        role="toolbar"
-        aria-label="Workspace display controls"
-      >
-        <div class="density-selector" role="group" aria-label="Row density">
-          <For
-            each={
-              [
-                { value: "compact", label: "Compact", short: "Cp" },
-                { value: "comfortable", label: "Comfortable", short: "Cf" },
-                { value: "spacious", label: "Spacious", short: "Sp" },
-              ] as { value: DensityPreset; label: string; short: string }[]
-            }
-          >
-            {(preset) => (
-              <button
-                type="button"
-                class="density-btn"
-                classList={{
-                  "is-active": settingsStore.state.density === preset.value,
-                }}
-                aria-pressed={settingsStore.state.density === preset.value}
-                title={`${preset.label} density`}
-                onClick={() => settingsStore.setDensity(preset.value)}
-              >
-                {preset.short}
-              </button>
-            )}
-          </For>
-        </div>
-        <div class="split-selector" role="group" aria-label="Split view">
-          <button
-            type="button"
-            class="split-btn"
-            classList={{
-              "is-active": paneStore.state.orientation === "vertical",
-            }}
-            aria-pressed={paneStore.state.orientation === "vertical"}
-            title="Split vertically"
-            onClick={() =>
-              paneStore.state.orientation === "vertical"
-                ? paneStore.closeSplit()
-                : paneStore.splitVertical(explorerStore.state.selectedPath)
-            }
-          >
-            ⬓
-          </button>
-          <button
-            type="button"
-            class="split-btn"
-            classList={{
-              "is-active": paneStore.state.orientation === "horizontal",
-            }}
-            aria-pressed={paneStore.state.orientation === "horizontal"}
-            title="Split horizontally"
-            onClick={() =>
-              paneStore.state.orientation === "horizontal"
-                ? paneStore.closeSplit()
-                : paneStore.splitHorizontal(explorerStore.state.selectedPath)
-            }
-          >
-            ▤
-          </button>
-        </div>
-      </div>
-
-      <div
         ref={splitZoneRef}
         class="split-zone"
         classList={{
           vertical: paneStore.state.orientation === "vertical",
           horizontal: paneStore.state.orientation === "horizontal",
         }}
+        data-hide-identical={
+          folderComparisonStore.hideIdentical() && folderComparisonStore.result() ? "true" : undefined
+        }
         style={
           paneStore.state.orientation === "vertical"
             ? {
-                "grid-template-columns": `minmax(0, ${paneStore.state.splitRatio}fr) 6px minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
+                "grid-template-columns": `minmax(0, ${paneStore.state.splitRatio}fr) ${paneActionBarShown() ? "34px" : "6px"} minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
               }
             : paneStore.state.orientation === "horizontal"
               ? {
-                  "grid-template-rows": `minmax(0, ${paneStore.state.splitRatio}fr) 6px minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
+                  "grid-template-rows": `minmax(0, ${paneStore.state.splitRatio}fr) ${paneActionBarShown() ? "32px" : "6px"} minmax(0, ${1 - paneStore.state.splitRatio}fr)`,
                 }
               : undefined
         }
@@ -4034,14 +4023,21 @@ export function FileListView(): JSX.Element {
           <Show when={operationDialog() !== null}>
             <div
               class="file-list-operation-dialog-overlay"
+              classList={{
+                "file-list-operation-dialog-overlay-batch-rename":
+                  operationDialog()?.kind === "batchRename",
+              }}
               role="presentation"
-              onClick={() => closeOperationDialog()}
             >
               <div
                 ref={(el) => {
                   operationDialogRef = el;
                 }}
                 class="file-list-operation-dialog"
+                classList={{
+                  "file-list-operation-dialog-batch-rename":
+                    operationDialog()?.kind === "batchRename",
+                }}
                 role="dialog"
                 aria-modal="true"
                 aria-label={operationDialogAriaLabel()}
@@ -4063,7 +4059,7 @@ export function FileListView(): JSX.Element {
                   if (e.key === "Tab" && operationDialogRef) {
                     const focusable = Array.from(
                       operationDialogRef.querySelectorAll<HTMLElement>(
-                        "button:not([disabled]), input:not([disabled])",
+                        "button:not([disabled]), input:not([disabled]), select:not([disabled])",
                       ),
                     );
                     if (focusable.length === 0) return;
@@ -4087,8 +4083,14 @@ export function FileListView(): JSX.Element {
                   }
                 }}
               >
-                <div class="file-list-operation-dialog-title">
-                  {operationDialogTitle()}
+                <div class="file-list-operation-dialog-heading">
+                  <div class="file-list-operation-dialog-title">
+                    {operationDialogTitle()}
+                  </div>
+                  <ContextualHelpButton
+                    topicId="working-with-files"
+                    label={`Open ${operationDialogTitle()} help`}
+                  />
                 </div>
 
                 <p
@@ -4106,53 +4108,145 @@ export function FileListView(): JSX.Element {
 
                 <Show when={operationDialog()!.kind === "batchRename"}>
                   <div class="file-list-batch-rename-controls">
-                    <label
-                      class="file-list-operation-dialog-label"
-                      for="batch-find-input"
-                    >
-                      Find
-                    </label>
-                    <input
-                      id="batch-find-input"
-                      class="file-list-operation-dialog-input"
-                      value={batchRenameOptions().find}
-                      onInput={(event) =>
-                        setBatchRenameOptions((current) => ({
-                          ...current,
-                          find: event.currentTarget.value,
-                        }))
-                      }
-                    />
-                    <label
-                      class="file-list-operation-dialog-label"
-                      for="batch-replace-input"
-                    >
-                      Replace with
-                    </label>
-                    <input
-                      id="batch-replace-input"
-                      class="file-list-operation-dialog-input"
-                      value={batchRenameOptions().replace}
-                      onInput={(event) =>
-                        setBatchRenameOptions((current) => ({
-                          ...current,
-                          replace: event.currentTarget.value,
-                        }))
-                      }
-                    />
-                    <label class="file-list-batch-rename-check">
+                    <fieldset class="file-list-batch-rename-section">
+                      <legend>Insert text</legend>
                       <input
-                        type="checkbox"
-                        checked={batchRenameOptions().useRegex}
-                        onChange={(event) =>
+                        ref={(el) => {
+                          operationDialogInputRef = el;
+                        }}
+                        id="batch-insert-input"
+                        class="file-list-operation-dialog-input"
+                        value={batchRenameOptions().insertion.text}
+                        placeholder="_processed"
+                        aria-label="Text to insert"
+                        onInput={(event) =>
                           setBatchRenameOptions((current) => ({
                             ...current,
-                            useRegex: event.currentTarget.checked,
+                            insertion: {
+                              ...current.insertion,
+                              text: event.currentTarget.value,
+                            },
                           }))
                         }
                       />
-                      Use regular expression
-                    </label>
+                      <div
+                        class="file-list-batch-rename-position"
+                        role="radiogroup"
+                        aria-label="Insert position"
+                      >
+                        <For
+                          each={[
+                            ["prefix", "Beginning"],
+                            ["beforeExtension", "Before extension"],
+                            ["suffix", "End"],
+                          ] as const}
+                        >
+                          {([position, label]) => (
+                            <label>
+                              <input
+                                type="radio"
+                                name="batch-insert-position"
+                                value={position}
+                                checked={
+                                  batchRenameOptions().insertion.position ===
+                                  position
+                                }
+                                onChange={() =>
+                                  setBatchRenameOptions((current) => ({
+                                    ...current,
+                                    insertion: {
+                                      ...current.insertion,
+                                      position,
+                                    },
+                                  }))
+                                }
+                              />
+                              <span>{label}</span>
+                            </label>
+                          )}
+                        </For>
+                      </div>
+                      <div class="file-list-batch-rename-example">
+                        Example: {batchRenameInsertionExample()}
+                      </div>
+                    </fieldset>
+
+                    <fieldset class="file-list-batch-rename-section">
+                      <legend>Find and replace</legend>
+                      <label
+                        class="file-list-operation-dialog-label"
+                        for="batch-find-input"
+                      >
+                        Find
+                      </label>
+                      <input
+                        id="batch-find-input"
+                        class="file-list-operation-dialog-input"
+                        value={batchRenameOptions().find}
+                        onInput={(event) =>
+                          setBatchRenameOptions((current) => ({
+                            ...current,
+                            find: event.currentTarget.value,
+                          }))
+                        }
+                      />
+                      <label
+                        class="file-list-operation-dialog-label"
+                        for="batch-replace-input"
+                      >
+                        Replace with
+                      </label>
+                      <input
+                        ref={(el) => {
+                          batchReplaceInputRef = el;
+                        }}
+                        id="batch-replace-input"
+                        class="file-list-operation-dialog-input"
+                        value={batchRenameOptions().replace}
+                        onInput={(event) =>
+                          setBatchRenameOptions((current) => ({
+                            ...current,
+                            replace: event.currentTarget.value,
+                          }))
+                        }
+                      />
+                      <label class="file-list-batch-rename-check">
+                        <input
+                          type="checkbox"
+                          checked={batchRenameOptions().useRegex}
+                          onChange={(event) =>
+                            setBatchRenameOptions((current) => ({
+                              ...current,
+                              useRegex: event.currentTarget.checked,
+                            }))
+                          }
+                        />
+                        Use regular expression
+                      </label>
+                      <Show when={batchRenameOptions().useRegex}>
+                        <div class="file-list-batch-rename-regex-help">
+                          <span>
+                            Parentheses capture text. Insert a capture in the
+                            replacement:
+                          </span>
+                          <div class="file-list-batch-rename-tokens">
+                            <For each={["$1", "$2"]}>
+                              {(token) => (
+                                <button
+                                  type="button"
+                                  title={`Insert ${token} at the replacement cursor`}
+                                  onClick={() =>
+                                    insertBatchRenameReplacementToken(token)
+                                  }
+                                >
+                                  {token}
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </div>
+                      </Show>
+                    </fieldset>
                     <label
                       class="file-list-operation-dialog-label"
                       for="batch-case-select"
@@ -4278,13 +4372,28 @@ export function FileListView(): JSX.Element {
                       aria-label="Rename preview"
                     >
                       <For each={batchRenamePlan()?.items ?? []}>
-                        {(item) => (
-                          <div>
-                            <span>{item.entry.name}</span>
-                            <span aria-hidden="true">→</span>
-                            <strong>{item.nextName}</strong>
-                          </div>
-                        )}
+                        {(item) => {
+                          const parts = () =>
+                            getBatchRenameChangedParts(
+                              item.entry.name,
+                              item.nextName,
+                            );
+                          return (
+                            <div>
+                              <span title={item.entry.name}>
+                                {item.entry.name}
+                              </span>
+                              <span aria-hidden="true">→</span>
+                              <strong title={item.nextName}>
+                                {parts().prefix}
+                                <Show when={parts().changed}>
+                                  <mark>{parts().changed}</mark>
+                                </Show>
+                                {parts().suffix}
+                              </strong>
+                            </div>
+                          );
+                        }}
                       </For>
                     </div>
                   </div>
@@ -4359,7 +4468,6 @@ export function FileListView(): JSX.Element {
             <div
               class="file-list-operation-dialog-overlay"
               role="presentation"
-              onClick={() => setOpenWithDialog(null)}
             >
               <div
                 ref={(element) => {
@@ -4379,7 +4487,13 @@ export function FileListView(): JSX.Element {
                   trapModalFocus(event, openWithDialogRef);
                 }}
               >
-                <div class="file-list-operation-dialog-title">Open With</div>
+                <div class="file-list-operation-dialog-heading">
+                  <div class="file-list-operation-dialog-title">Open With</div>
+                  <ContextualHelpButton
+                    topicId="working-with-files"
+                    label="Open Open With help"
+                  />
+                </div>
                 <p class="file-list-operation-dialog-description">
                   Choose an application for this file. Remembered choices apply
                   only within this Tycho profile.
@@ -4444,84 +4558,16 @@ export function FileListView(): JSX.Element {
             </div>
           </Show>
 
-          <Show when={conflictDialog() !== null}>
-            <div
-              class="file-list-operation-dialog-overlay"
-              role="presentation"
-              onClick={() => chooseConflictResolution("cancel")}
-            >
-              <div
-                ref={(element) => {
-                  conflictDialogRef = element;
-                }}
-                class="file-list-operation-dialog"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Resolve name conflicts"
-                aria-describedby="conflict-dialog-description"
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    chooseConflictResolution("cancel");
-                    return;
-                  }
-                  trapModalFocus(e, conflictDialogRef);
-                }}
-              >
-                <div class="file-list-operation-dialog-title">
-                  {conflictDialog()!.conflictNames.length === 1
-                    ? "Name conflict"
-                    : `${conflictDialog()!.conflictNames.length} name conflicts`}
-                </div>
-                <p
-                  id="conflict-dialog-description"
-                  class="file-list-operation-dialog-description"
-                >
-                  {conflictDialog()!.conflictNames.length === 1
-                    ? `"${conflictDialog()!.conflictNames[0]}" already exists in this folder.`
-                    : `${conflictDialog()!.conflictNames.length} items already exist in this folder: ${conflictDialog()!.conflictNames.slice(0, 3).join(", ")}${conflictDialog()!.conflictNames.length > 3 ? ", …" : ""}`}{" "}
-                  What should happen to{" "}
-                  {conflictDialog()!.conflictNames.length === 1 ? "it" : "them"}
-                  ?
-                </p>
-                <div class="file-list-operation-dialog-actions">
-                  <button
-                    type="button"
-                    class="file-list-op-dialog-cancel"
-                    onClick={() => chooseConflictResolution("cancel")}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    class="file-list-op-dialog-cancel"
-                    onClick={() => chooseConflictResolution("skip")}
-                  >
-                    Skip
-                  </button>
-                  <button
-                    type="button"
-                    class="file-list-op-dialog-cancel"
-                    onClick={() => chooseConflictResolution("autoRename")}
-                  >
-                    Keep Both
-                  </button>
-                  <button
-                    type="button"
-                    class="file-list-op-dialog-confirm danger"
-                    onClick={() => chooseConflictResolution("overwrite")}
-                  >
-                    {conflictDialog()!.kind === "extract" ? "Replace" : "Overwrite"}
-                  </button>
-                </div>
-              </div>
-            </div>
+          <Show when={conflictDialog()} keyed>
+            {(review) => (
+              <TransferConflictDialog review={review} finish={(choices) => conflictResolve?.(choices)} />
+            )}
           </Show>
 
           <Show when={settingsStore.state.listerControlLayout === "inspector"}>
             <ListerChrome
               surface="rail"
+              columnLayout={columnLayout}
               activeMode={activeViewMode()}
               activeSort={activeFileListPresentation().sortBy}
               sortAscending={activeFileListPresentation().sortAsc}
@@ -4534,8 +4580,8 @@ export function FileListView(): JSX.Element {
               visibility={settingsStore.state.listerControlVisibility}
               onActivate={() => paneStore.setFocusedPane("primary")}
               onModeChange={setActiveViewMode}
-              onSortChange={fileListActions.setSortBy}
-              onToggleSortDirection={fileListActions.toggleSortDir}
+              onSortChange={setSortBy}
+              onToggleSortDirection={toggleSortDirection}
               onItemSeparationChange={fileListActions.setItemSeparation}
               onToggleShowHidden={fileListActions.toggleShowHidden}
               onFilterChange={fileListActions.setFilterText}
@@ -4560,6 +4606,11 @@ export function FileListView(): JSX.Element {
               }}
               role="tablist"
               aria-label="Open directories"
+              onContextMenu={(event) => {
+                if ((event.target as HTMLElement).closest(".file-list-tab")) return;
+                event.preventDefault();
+                tabGroupUiState.openMenu("primary", event.clientX, event.clientY);
+              }}
             >
               <For each={directoryTabsStore.state.tabs}>
                 {(tab) => {
@@ -4621,6 +4672,9 @@ export function FileListView(): JSX.Element {
               >
                 +
               </button>
+              <Show when={settingsStore.state.showTabActionsButton}>
+                <TabActionsButton pane="primary" />
+              </Show>
             </div>
           </Show>
 
@@ -4628,110 +4682,32 @@ export function FileListView(): JSX.Element {
             <nav
               class="file-list-breadcrumb"
               aria-label="Current directory path"
-              onClick={handleBreadcrumbAreaClick}
+              onClick={pathEditor.handleAreaClick}
+              onContextMenu={handleBreadcrumbContextMenu}
             >
-              <div
-                class="pane-nav-buttons"
-                role="group"
-                aria-label="Navigation history"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  disabled={!canGoBack()}
-                  title="Back"
-                  aria-label="Back"
-                  onClick={goBack}
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  disabled={!canGoForward()}
-                  title="Forward"
-                  aria-label="Forward"
-                  onClick={goForward}
-                >
-                  ›
-                </button>
-                <button
-                  type="button"
-                  class="pane-nav-btn"
-                  title="Reload"
-                  aria-label="Reload"
-                  onClick={reload}
-                >
-                  ⟳
-                </button>
-              </div>
-
-              <Show
-                when={!isPathEditMode()}
-                fallback={
-                  <input
-                    ref={(el) => {
-                      breadcrumbInputRef = el;
-                    }}
-                    type="text"
-                    class="file-list-breadcrumb-input"
-                    value={pathDraft()}
-                    onInput={(e) =>
-                      setPathDraft((e.target as HTMLInputElement).value)
-                    }
-                    onFocus={(e) => e.currentTarget.select()}
-                    onBlur={exitPathEditMode}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        applyPathDraft();
-                      }
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        exitPathEditMode();
-                      }
-                    }}
-                    aria-label="Edit current path"
-                  />
-                }
-              >
-                <div class="file-list-breadcrumb-trail">
-                  <For each={breadcrumbSegments()}>
-                    {(segment, index) => {
-                      const isLast = () =>
-                        index() === breadcrumbSegments().length - 1;
-                      return (
-                        <>
-                          <button
-                            type="button"
-                            class={`file-list-breadcrumb-segment${isLast() ? " is-current" : ""}`}
-                            disabled={isLast()}
-                            onClick={() => handleBreadcrumbClick(segment.path)}
-                            title={segment.path}
-                            aria-label={`Navigate to ${segment.path}`}
-                          >
-                            {segment.label}
-                          </button>
-                          <Show when={!isLast()}>
-                            <span
-                              class="file-list-breadcrumb-sep"
-                              aria-hidden="true"
-                            >
-                              /
-                            </span>
-                          </Show>
-                        </>
-                      );
-                    }}
-                  </For>
-                </div>
-              </Show>
+              <PanePathRow
+                navigation={navigation}
+                tabId={directoryTabsStore.state.activeTabId}
+                filterText={activeFileListPresentation().filterText}
+                onFilterChange={fileListActions.setFilterText}
+                onActivate={() => paneStore.setFocusedPane("primary")}
+                expandedFilter={settingsStore.state.listerControlLayout === "balanced" &&
+                  settingsStore.state.listerControlVisibility === "expanded"}
+                onRefresh={reload}
+                pathEditor={pathEditor}
+                segments={breadcrumbSegments()}
+                onNavigate={handleBreadcrumbClick}
+                onCopy={() => copyTextToClipboard(currentPath())}
+                onReady={(api) => {
+                  breadcrumbTrail = api;
+                }}
+              />
 
               <Show
                 when={settingsStore.state.listerControlLayout !== "inspector"}
               >
                 <ListerChrome
+                  columnLayout={columnLayout}
                   activeMode={activeViewMode()}
                   activeSort={activeFileListPresentation().sortBy}
                   sortAscending={activeFileListPresentation().sortAsc}
@@ -4744,8 +4720,8 @@ export function FileListView(): JSX.Element {
                   visibility={settingsStore.state.listerControlVisibility}
                   onActivate={() => paneStore.setFocusedPane("primary")}
                   onModeChange={setActiveViewMode}
-                  onSortChange={fileListActions.setSortBy}
-                  onToggleSortDirection={fileListActions.toggleSortDir}
+                  onSortChange={setSortBy}
+                  onToggleSortDirection={toggleSortDirection}
                   onItemSeparationChange={fileListActions.setItemSeparation}
                   onToggleShowHidden={fileListActions.toggleShowHidden}
                   onFilterChange={fileListActions.setFilterText}
@@ -4760,31 +4736,25 @@ export function FileListView(): JSX.Element {
                 />
               </Show>
 
-              <Show when={settingsStore.state.showPathActionButtons}>
-                <div class="file-list-breadcrumb-actions">
-                  <button
-                    type="button"
-                    class="file-list-breadcrumb-action"
-                    onClick={() => void copyPathToClipboard()}
-                    title="Copy full path"
-                  >
-                    {copyState() === "copied"
-                      ? "Copied"
-                      : copyState() === "error"
-                        ? "Copy failed"
-                        : "Copy Path"}
-                  </button>
-                  <button
-                    type="button"
-                    class="file-list-breadcrumb-action"
-                    onClick={enterPathEditMode}
-                    title="Edit full path"
-                  >
-                    Edit Path
-                  </button>
-                </div>
-              </Show>
             </nav>
+          </Show>
+          <Show when={pathRowMenu()}>
+            {(target) => (
+              <PathRowContextMenu
+                target={target()}
+                quickAccessLabel={quickAccessLabel()}
+                isFavorited={isPathFavorited(
+                  workspaceStore.state.favorites,
+                  target().path,
+                )}
+                onCopy={copyTextToClipboard}
+                onEditPath={(path) => enterPathEditMode(path)}
+                onToggleFavorite={(path, name) =>
+                  workspaceStore.toggleFavorite(path, name)
+                }
+                onDismiss={() => setPathRowMenu(null)}
+              />
+            )}
           </Show>
           <Show when={activeViewMode() === "icon"}>
             <Show when={fileListStore.isLoading}>
@@ -4856,9 +4826,10 @@ export function FileListView(): JSX.Element {
               <div
                 class="icon-canvas-wrap"
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
                 <For each={presentedFileListEntries().sections}>
-                  {(section, sectionIndex) => (
+                  {(section) => (
                     <section class="lister-section-content">
                       <Show
                         when={
@@ -4873,18 +4844,19 @@ export function FileListView(): JSX.Element {
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>
-                        <div class="icon-canvas">
-                          <For each={section.entries}>
+                        <TileSection class="icon-canvas" section={section}>
                             {({ entry }, entryIndex) => {
-                              const index = () =>
-                                sectionRowIndex(sectionIndex(), entryIndex());
+                              const index = () => section.startIndex + entryIndex();
                               return (
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
+                                  data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}
+                                  data-cursor={cursorAttr(index())}
                                   class={`icon-item${
                                     isRowSelected(index()) ? " selected" : ""
                                   }${entry.isDirectory ? " is-directory" : ""}`}
@@ -4917,28 +4889,23 @@ export function FileListView(): JSX.Element {
                                     />
                                   </div>
                                   <div class="item-name" title={entry.name}>
-                                    {entry.name}
+                                    <PaneEntryName entry={entry} tile />
                                   </div>
                                   <div class="item-meta">
                                     {entry.isDirectory
-                                      ? "—"
+                                      ? folderSizeStore.label(entry.path)
                                       : formatSize(entry.size)}
                                   </div>
                                 </div>
                               );
                             }}
-                          </For>
-                        </div>
+                        </TileSection>
                       </Show>
                     </section>
                   )}
                 </For>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 
@@ -5008,9 +4975,10 @@ export function FileListView(): JSX.Element {
               <div
                 class="grid-canvas-wrap"
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
                 <For each={presentedFileListEntries().sections}>
-                  {(section, sectionIndex) => (
+                  {(section) => (
                     <section class="lister-section-content">
                       <Show
                         when={
@@ -5025,18 +4993,19 @@ export function FileListView(): JSX.Element {
                         />
                       </Show>
                       <Show when={!isSectionCollapsed(section.kind)}>
-                        <div class="grid-canvas">
-                          <For each={section.entries}>
+                        <TileSection class="grid-canvas" section={section}>
                             {({ entry }, entryIndex) => {
-                              const index = () =>
-                                sectionRowIndex(sectionIndex(), entryIndex());
+                              const index = () => section.startIndex + entryIndex();
                               return (
                                 <div
                                   data-row-index={index()}
                                   data-file-entry
+                                  data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
+                                  data-file-drag-handle
                                   data-file-path={entry.path}
                                   data-file-directory={entry.isDirectory}
                                   aria-selected={isRowSelected(index())}
+                                  data-cursor={cursorAttr(index())}
                                   class={`grid-card${
                                     isRowSelected(index()) ? " selected" : ""
                                   }${entry.isDirectory ? " is-directory" : ""}`}
@@ -5078,7 +5047,7 @@ export function FileListView(): JSX.Element {
                                     class="grid-card-title"
                                     title={entry.name}
                                   >
-                                    {entry.name}
+                                    <PaneEntryName entry={entry} tile />
                                   </div>
                                   <div class="grid-card-meta">
                                     <div>
@@ -5093,18 +5062,153 @@ export function FileListView(): JSX.Element {
                                 </div>
                               );
                             }}
-                          </For>
-                        </div>
+                        </TileSection>
                       </Show>
                     </section>
                   )}
                 </For>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
+              {renderPrimaryFooter()}
+            </Show>
+          </Show>
+
+          <Show when={activeViewMode() === "thumbnail"}>
+            <Show when={fileListStore.isLoading}>
+              <div class="file-list-loading" role="status">
+                <div class="file-list-spinner" />
+                <div class="file-list-loading-text">Loading...</div>
               </div>
+            </Show>
+
+            <Show when={fileListStore.loadError}>
+              <div class="file-list-error" role="alert">
+                <ProductIcon
+                  icon="warning"
+                  size={40}
+                  class="file-list-error-icon"
+                />
+                <div class="file-list-error-title">
+                  Failed to load directory
+                </div>
+                <div class="file-list-error-message">
+                  {fileListStore.loadError}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length === 0
+              }
+            >
+              <div class="file-list-empty" role="status">
+                <ProductIcon
+                  icon={
+                    fileListStore.entries.length === 0 ? "folder" : "search"
+                  }
+                  size={48}
+                  class="file-list-empty-icon"
+                />
+                <div class="file-list-empty-title">
+                  {fileListStore.entries.length === 0
+                    ? "No files"
+                    : "No matches"}
+                </div>
+                <div class="file-list-empty-hint">
+                  {fileListStore.entries.length === 0
+                    ? explorerStore.state.selectedPath
+                      ? isTauriRuntime()
+                        ? "This directory is empty"
+                        : "File listing only available in Tauri desktop app"
+                      : "Select a directory to view files"
+                    : `No files match the filter pattern "${activeFileListPresentation().filterText}"`}
+                </div>
+              </div>
+            </Show>
+
+            <Show
+              when={
+                !fileListStore.isLoading &&
+                !fileListStore.loadError &&
+                filteredAndSortedEntries().length > 0
+              }
+            >
+              <div
+                class="thumbnail-canvas-wrap"
+                style={thumbnailCanvasStyle()}
+                onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
+              >
+                <For each={presentedFileListEntries().sections}>
+                  {(section) => (
+                    <section class="lister-section-content">
+                      <Show
+                        when={
+                          activeFileListPresentation().itemSeparation ===
+                          "sections"
+                        }
+                      >
+                        <ListerSectionHeader
+                          section={section}
+                          collapsed={isSectionCollapsed(section.kind)}
+                          onToggle={() => toggleSectionCollapsed(section.kind)}
+                        />
+                      </Show>
+                      <Show when={!isSectionCollapsed(section.kind)}>
+                        <TileSection class="thumbnail-canvas" section={section}>
+                            {({ entry }, entryIndex) => {
+                              const index = () => section.startIndex + entryIndex();
+                              return (
+                                <div
+                                  data-row-index={index()}
+                                  data-file-entry
+                                  data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
+                                  data-file-drag-handle
+                                  data-file-path={entry.path}
+                                  data-file-directory={entry.isDirectory}
+                                  aria-selected={isRowSelected(index())}
+                                  data-cursor={cursorAttr(index())}
+                                  class={`thumbnail-card${
+                                    isRowSelected(index()) ? " selected" : ""
+                                  }${entry.isDirectory ? " is-directory" : ""}`}
+                                  classList={{
+                                    "is-file-drop-target": isFileDropTarget(
+                                      entry.path,
+                                    ),
+                                    "is-file-dragging": isDraggedFile(
+                                      entry.path,
+                                    ),
+                                  }}
+                                  onPointerDown={(e) =>
+                                    beginFileDrag(e, entry, index())
+                                  }
+                                  onClick={(e) =>
+                                    handleRowClick(e, index(), entry)
+                                  }
+                                  onDblClick={() => handleRowDblClick(entry)}
+                                  onContextMenu={(e) =>
+                                    handleRowContextMenu(e, entry, index())
+                                  }
+                                >
+                                  <ThumbnailPreview entry={entry} />
+                                  <div
+                                    class="thumbnail-card-title"
+                                    title={entry.name}
+                                  >
+                                    <PaneEntryName entry={entry} tile />
+                                  </div>
+                                </div>
+                              );
+                            }}
+                        </TileSection>
+                      </Show>
+                    </section>
+                  )}
+                </For>
+              </div>
+              {renderPrimaryFooter(<ThumbnailSizeControl />)}
             </Show>
           </Show>
 
@@ -5173,9 +5277,13 @@ export function FileListView(): JSX.Element {
             >
               <div
                 class="file-list-table-wrap content-tree-wrap"
+                ref={columnLayout.observeViewport}
+                tabIndex={columnLayout.overflows() ? 0 : undefined}
+                onKeyDown={columnLayout.scrollColumns}
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
-                <table class="file-list-table" aria-label="File tree">
+                <table class="file-list-table" aria-label="File tree" aria-rowcount={treeRows().length + 1} style={{ width: columnLayout.tableWidth() }}>
                   <colgroup>
                     <For each={columnOrder()}>
                       {(column) => (
@@ -5226,11 +5334,12 @@ export function FileListView(): JSX.Element {
                       </For>
                     </tr>
                   </thead>
-                  <tbody ref={tbodyRef}>
-                    <For each={treeRows()}>
-                      {(row) =>
+                  <tbody>
+                    <TableRows items={treeRows()} columnCount={columnOrder().length}>
+                      {(row, position) =>
                         row.type === "group" ? (
                           <tr
+                            aria-rowindex={position() + 2}
                             class="content-tree-group-row"
                             role="row"
                             data-tree-group={row.group}
@@ -5244,10 +5353,13 @@ export function FileListView(): JSX.Element {
                           </tr>
                         ) : (
                           <tr
+                            data-tree-position={position()}
+                            aria-rowindex={position() + 2}
                             data-row-index={row.topLevelIndex}
                             data-row-path={row.entry.path}
                             data-tree-depth={row.depth}
                             data-file-entry
+                            data-compare={folderComparisonStore.statusFor("primary", row.entry.path, row.entry.name)}
                             data-file-path={row.entry.path}
                             data-file-directory={row.entry.isDirectory}
                             aria-level={row.depth + 1}
@@ -5257,6 +5369,7 @@ export function FileListView(): JSX.Element {
                                 : undefined
                             }
                             aria-selected={isTreeRowSelected(row)}
+                            data-cursor={treeCursorAttr(row)}
                             class={`file-list-row content-tree-row${
                               isTreeRowSelected(row) ? " selected" : ""
                             }${row.entry.isDirectory ? " is-directory" : ""}`}
@@ -5285,15 +5398,11 @@ export function FileListView(): JSX.Element {
                           </tr>
                         )
                       }
-                    </For>
+                    </TableRows>
                   </tbody>
                 </table>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 
@@ -5387,9 +5496,14 @@ export function FileListView(): JSX.Element {
             >
               <div
                 class="file-list-table-wrap"
+                ref={columnLayout.observeViewport}
+                tabIndex={columnLayout.overflows() ? 0 : undefined}
+                onKeyDown={columnLayout.scrollColumns}
                 onContextMenu={handleBackgroundContextMenu}
+                onPointerDown={handleMarqueePointerDown}
               >
-                <table class="file-list-table">
+                <table class="file-list-table" style={{ width: columnLayout.tableWidth() }}
+                  aria-rowcount={filteredAndSortedEntries().length + (activeFileListPresentation().itemSeparation === "sections" ? 3 : 1)}>
                   <colgroup>
                     <For each={columnOrder()}>
                       {(column) => (
@@ -5440,9 +5554,9 @@ export function FileListView(): JSX.Element {
                       </For>
                     </tr>
                   </thead>
-                  <tbody ref={tbodyRef}>
+                  <tbody>
                     <For each={presentedFileListEntries().sections}>
-                      {(section, sectionIndex) => (
+                      {(section) => (
                         <>
                           <Show
                             when={
@@ -5469,23 +5583,22 @@ export function FileListView(): JSX.Element {
                               onToggle={() =>
                                 toggleSectionCollapsed(section.kind)
                               }
-                              onToggleSortDirection={
-                                fileListActions.toggleSortDir
-                              }
+                              onToggleSortDirection={toggleSortDirection}
                             />
                           </Show>
                           <Show when={!isSectionCollapsed(section.kind)}>
-                            <For each={section.entries}>
-                              {({ entry }, entryIndex) => {
-                                const index = () =>
-                                  sectionRowIndex(sectionIndex(), entryIndex());
+                            <ListSectionRows section={section} columnCount={columnOrder().length}>
+                              {({ entry }, index) => {
                                 return (
                                   <tr
                                     data-row-index={index()}
+                                    aria-rowindex={listRowIndex(section, index())}
                                     data-file-entry
+                                    data-compare={folderComparisonStore.statusFor("primary", entry.path, entry.name)}
                                     data-file-path={entry.path}
                                     data-file-directory={entry.isDirectory}
                                     aria-selected={isRowSelected(index())}
+                                    data-cursor={cursorAttr(index())}
                                     class={`file-list-row${
                                       isRowSelected(index()) ? " selected" : ""
                                     }${entry.isDirectory ? " is-directory" : ""}`}
@@ -5516,7 +5629,7 @@ export function FileListView(): JSX.Element {
                                   </tr>
                                 );
                               }}
-                            </For>
+                            </ListSectionRows>
                           </Show>
                         </>
                       )}
@@ -5524,11 +5637,7 @@ export function FileListView(): JSX.Element {
                   </tbody>
                 </table>
               </div>
-              <div class="file-list-footer">
-                {filteredAndSortedEntries().length} item
-                {filteredAndSortedEntries().length !== 1 ? "s" : ""}
-                {selectionCountLabel()}
-              </div>
+              {renderPrimaryFooter()}
             </Show>
           </Show>
 
@@ -5548,21 +5657,55 @@ export function FileListView(): JSX.Element {
                 : `${fileDragState.current()!.entries.length} items`}
             </div>
           </Show>
+          <Show when={selectionMarquee()}>
+            {(marquee) => (
+              <div
+                class="file-list-selection-marquee"
+                aria-hidden="true"
+                style={{
+                  left: `${Math.min(marquee().startX, marquee().endX)}px`,
+                  top: `${Math.min(marquee().startY, marquee().endY)}px`,
+                  width: `${Math.abs(marquee().endX - marquee().startX)}px`,
+                  height: `${Math.abs(marquee().endY - marquee().startY)}px`,
+                }}
+              />
+            )}
+          </Show>
         </section>
 
         <Show when={paneStore.state.orientation !== "single"}>
-          <div
-            class="splitter"
-            classList={{
-              vertical: paneStore.state.orientation === "vertical",
-              horizontal: paneStore.state.orientation === "horizontal",
-            }}
-            onMouseDown={handleSplitterMouseDown}
-          />
+          <Show
+            when={paneActionBarShown()}
+            fallback={
+              <div
+                class="splitter"
+                classList={{
+                  vertical: paneStore.state.orientation === "vertical",
+                  horizontal: paneStore.state.orientation === "horizontal",
+                }}
+                onMouseDown={handleSplitterMouseDown}
+              />
+            }
+          >
+            <PaneActionBar
+              orientation={paneStore.state.orientation === "horizontal" ? "horizontal" : "vertical"}
+              onResizeStart={handleSplitterMouseDown}
+            />
+          </Show>
+          <Show when={folderComparisonStore.summaryOpen()}>
+            <CompareSummary
+              orientation={paneStore.state.orientation === "horizontal" ? "horizontal" : "vertical"}
+              anchor={() =>
+                splitZoneRef?.querySelector<HTMLElement>('[data-command="panes.compareFolders"]') ??
+                splitZoneRef?.querySelector<HTMLElement>('[data-pane="secondary"]') ??
+                undefined
+              }
+            />
+          </Show>
           <SplitPaneView
             onQueueClipboard={queueClipboardEntries}
             onPaste={(targetDirectory) =>
-              void pasteIntoDirectory(targetDirectory, "secondary")
+              void pasteIntoDirectory(targetDirectory)
             }
             canPaste={canPaste}
           />

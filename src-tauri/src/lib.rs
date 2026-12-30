@@ -5,23 +5,49 @@ use std::{
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 use tauri::{Emitter, Manager};
 
-mod external_drag;
 mod archive;
-mod platform_theme;
-mod sidebar_locations;
-mod terminal;
-mod vsix;
+mod compare_window;
+pub mod contribution_broker;
+mod developer_tools;
+mod diagnostics;
+mod directory_watcher;
 mod extensions;
-mod openvsx;
-mod open_with;
-mod shell_host;
+mod external_drag;
+mod file_compare;
+mod folder_compare;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod kde_service;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code, unused_imports))]
 mod linux_actions;
+mod lua_capability_approvals;
+pub mod lua_host;
+pub mod lua_plugins;
+mod open_with;
+mod openvsx;
+pub mod personal_lua;
+mod platform_theme;
+pub mod plugin_contracts;
+mod process_execution;
+mod selection;
+mod shell_host;
+mod sidebar_locations;
+mod terminal;
+mod thumbnails;
+pub mod toolbar_contracts;
+mod toolbar_execution;
+mod transfer;
+mod vsix;
+mod volume_space;
+mod window_geometry;
+mod window_platform;
+use directory_watcher::DirectoryWatcherState;
 use platform_theme::PlatformThemeWatcherState;
 use terminal::{
     terminal_close, terminal_resize, terminal_snapshot, terminal_spawn, terminal_write,
@@ -32,6 +58,11 @@ use terminal::{
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+#[tauri::command]
+fn get_window_platform_info() -> window_platform::WindowPlatformInfo {
+    window_platform::current_window_platform_info()
 }
 
 /// Starts a native OS file drag from the current Tauri process. The command
@@ -202,11 +233,42 @@ fn display_attributes(metadata: &fs::Metadata) -> String {
     }
 }
 
-/// How to resolve a copy/cut target that already exists. Defaults to
-/// `AutoRename` (the original, silent "Keep Both" behavior) when omitted, so
-/// existing callers are unaffected. `Overwrite`/`Skip` back the MVP2 §3
-/// conflict-resolution dialog (frontend decides per-batch, this just
-/// executes the chosen policy for a single item).
+/// Stable across renames and aliases. Keep file numbers out of JS numbers,
+/// and include birth time where available to distinguish recycled IDs.
+pub(crate) fn file_identity(path: &Path) -> Result<String, String> {
+    let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    let id = {
+        use std::os::unix::fs::MetadataExt;
+        format!("{}:{}", metadata.dev(), metadata.ino())
+    };
+    #[cfg(windows)]
+    let id = {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows::Win32::{
+            Foundation::HANDLE,
+            Storage::FileSystem::{
+                GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+            },
+        };
+        let file = fs::File::options()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: `file` owns this live handle and `info` is writable.
+        unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
+            .map_err(|e| e.to_string())?;
+        format!(
+            "{}:{}:{}",
+            info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
+        )
+    };
+    Ok(format!("{id}:{:?}", metadata.created().ok()))
+}
+
+/// The default remains Keep Both. Overwrite requires the inspected pair.
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 enum ConflictPolicy {
@@ -250,6 +312,7 @@ enum FileOperationRequest {
         target_directory: String,
         #[serde(rename = "conflictPolicy", default)]
         conflict_policy: ConflictPolicy,
+        expected: Option<transfer::ExpectedTransfer>,
     },
     Cut {
         #[serde(rename = "sourcePath")]
@@ -258,6 +321,7 @@ enum FileOperationRequest {
         target_directory: String,
         #[serde(rename = "conflictPolicy", default)]
         conflict_policy: ConflictPolicy,
+        expected: Option<transfer::ExpectedTransfer>,
     },
 }
 
@@ -293,18 +357,28 @@ fn validate_leaf_name(name: &str) -> Result<String, String> {
 
 fn copy_path_recursive(source: &Path, target: &Path) -> Result<(), String> {
     if source.is_file() {
-        fs::copy(source, target)
-            .map(|_| ())
+        // Do not truncate a file created between name allocation and open.
+        let copy = || -> std::io::Result<()> {
+            let mut input = fs::File::open(source)?;
+            let mut output = fs::File::create_new(target)?;
+            std::io::copy(&mut input, &mut output)?;
+            output.set_permissions(input.metadata()?.permissions())
+        };
+        copy()
             .map_err(|e| format!("Failed to copy file {}: {e}", source.display()))
     } else if source.is_dir() {
-        fs::create_dir_all(target)
+        fs::create_dir(target)
             .map_err(|e| format!("Failed to create directory {}: {e}", target.display()))?;
 
         for entry in fs::read_dir(source)
             .map_err(|e| format!("Failed to read directory {}: {e}", source.display()))?
         {
-            let entry = entry
-                .map_err(|e| format!("Failed to read directory entry in {}: {e}", source.display()))?;
+            let entry = entry.map_err(|e| {
+                format!(
+                    "Failed to read directory entry in {}: {e}",
+                    source.display()
+                )
+            })?;
             let src_path = entry.path();
             let dst_path = target.join(entry.file_name());
             copy_path_recursive(&src_path, &dst_path)?;
@@ -312,7 +386,10 @@ fn copy_path_recursive(source: &Path, target: &Path) -> Result<(), String> {
 
         Ok(())
     } else {
-        Err(format!("Source path is not a regular file or directory: {}", source.display()))
+        Err(format!(
+            "Source path is not a regular file or directory: {}",
+            source.display()
+        ))
     }
 }
 
@@ -321,8 +398,7 @@ fn remove_path(path: &Path) -> Result<(), String> {
         fs::remove_dir_all(path)
             .map_err(|e| format!("Failed to remove directory {}: {e}", path.display()))
     } else {
-        fs::remove_file(path)
-            .map_err(|e| format!("Failed to remove file {}: {e}", path.display()))
+        fs::remove_file(path).map_err(|e| format!("Failed to remove file {}: {e}", path.display()))
     }
 }
 
@@ -385,57 +461,30 @@ fn resolve_unique_target_path(target_dir: &Path, source: &Path) -> Result<PathBu
     let (base_name, mut counter) = split_conflict_counter(&numbered_base_name);
 
     let mut candidate = target_dir.join(&original_name);
-    if !candidate.exists() {
+    if !transfer::occupied(&candidate)? {
         return Ok(candidate);
     }
 
     loop {
         let candidate_name = format!("{base_name} ({counter}){extension}");
         candidate = target_dir.join(candidate_name);
-        if !candidate.exists() {
+        if !transfer::occupied(&candidate)? {
             return Ok(candidate);
         }
-        counter += 1;
+        counter = counter.checked_add(1).ok_or("No unique name available")?;
     }
 }
 
-/// Resolves the copy/cut target path for a given conflict policy.
-/// Returns `(target_path, skipped)` — `skipped` is `true` only for
-/// `ConflictPolicy::Skip` when the exact-name target already exists (the
-/// caller should then treat the operation as a deliberate no-op, not an
-/// error). For `Overwrite`, the existing target (if any) is removed first
-/// so the copy/move lands at the exact requested name.
-fn resolve_conflict_target(
-    target_dir: &Path,
-    source: &Path,
-    policy: ConflictPolicy,
-) -> Result<(PathBuf, bool), String> {
-    let file_name = source
-        .file_name()
-        .ok_or_else(|| "Unable to determine source file name".to_string())?;
-    let exact_target = target_dir.join(file_name);
-
-    match policy {
-        ConflictPolicy::AutoRename => {
-            Ok((resolve_unique_target_path(target_dir, source)?, false))
-        }
-        ConflictPolicy::Skip => {
-            if exact_target.exists() {
-                Ok((exact_target, true))
-            } else {
-                Ok((exact_target, false))
-            }
-        }
-        ConflictPolicy::Overwrite => {
-            if exact_target == source {
-                return Err("Cannot overwrite an item with itself".to_string());
-            }
-            if exact_target.exists() {
-                remove_path(&exact_target)?;
-            }
-            Ok((exact_target, false))
-        }
-    }
+#[tauri::command]
+async fn inspect_file_transfers(
+    source_paths: Vec<String>,
+    target_directory: String,
+) -> Result<Vec<transfer::Inspection>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        transfer::inspect(&source_paths, &target_directory)
+    })
+    .await
+    .map_err(|e| format!("Transfer inspection failed: {e}"))
 }
 
 fn validate_transfer_paths(
@@ -456,7 +505,9 @@ fn validate_transfer_paths(
         ));
     }
     if source.is_dir() && target_dir.starts_with(&source) {
-        return Err("Cannot copy or move a folder into itself or one of its descendants".to_string());
+        return Err(
+            "Cannot copy or move a folder into itself or one of its descendants".to_string(),
+        );
     }
     Ok((source, target_dir))
 }
@@ -591,132 +642,29 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
             source_path,
             target_directory,
             conflict_policy,
+            expected,
         } => {
-            // Target-name discovery and filesystem mutation must be one
-            // process-local critical section. Otherwise simultaneous IPC
-            // requests can both observe `name (1)` as available.
-            let _transfer_guard = file_transfer_lock()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let (source, target_dir) = match validate_transfer_paths(
-                &source_path,
-                &target_directory,
-            ) {
-                Ok(paths) => paths,
-                Err(err) => {
-                    return FileOperationResponse {
-                        success: false,
-                        skipped: false,
-                        operation: "copy".to_string(),
-                        source_path: Some(source_path),
-                        target_path: Some(target_directory),
-                        error: Some(err),
-                    }
-                }
-            };
-            let (target, was_skipped) = match resolve_conflict_target(
-                &target_dir,
-                &source,
+            return transfer::execute(
+                false,
+                source_path,
+                target_directory,
                 conflict_policy,
-            ) {
-                Ok(resolved) => resolved,
-                Err(err) => {
-                    return FileOperationResponse {
-                        success: false,
-                        skipped: false,
-                        operation: "copy".to_string(),
-                        source_path: Some(source_path),
-                        target_path: Some(target_directory),
-                        error: Some(err),
-                    }
-                }
-            };
-            if was_skipped {
-                (
-                    Ok(()),
-                    "copy".to_string(),
-                    Some(source.display().to_string()),
-                    None,
-                    true,
-                )
-            } else {
-                (
-                    copy_path_recursive(&source, &target),
-                    "copy".to_string(),
-                    Some(source.display().to_string()),
-                    Some(target.display().to_string()),
-                    false,
-                )
-            }
+                expected,
+            )
         }
         FileOperationRequest::Cut {
             source_path,
             target_directory,
             conflict_policy,
+            expected,
         } => {
-            let _transfer_guard = file_transfer_lock()
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let (source, target_dir) = match validate_transfer_paths(
-                &source_path,
-                &target_directory,
-            ) {
-                Ok(paths) => paths,
-                Err(err) => {
-                    return FileOperationResponse {
-                        success: false,
-                        skipped: false,
-                        operation: "cut".to_string(),
-                        source_path: Some(source_path),
-                        target_path: Some(target_directory),
-                        error: Some(err),
-                    }
-                }
-            };
-            if source.parent() == Some(target_dir.as_path()) {
-                return FileOperationResponse {
-                    success: true,
-                    skipped: true,
-                    operation: "cut".to_string(),
-                    source_path: Some(source.display().to_string()),
-                    target_path: None,
-                    error: None,
-                };
-            }
-            let (target, was_skipped) = match resolve_conflict_target(
-                &target_dir,
-                &source,
+            return transfer::execute(
+                true,
+                source_path,
+                target_directory,
                 conflict_policy,
-            ) {
-                Ok(resolved) => resolved,
-                Err(err) => {
-                    return FileOperationResponse {
-                        success: false,
-                        skipped: false,
-                        operation: "cut".to_string(),
-                        source_path: Some(source_path),
-                        target_path: Some(target_directory),
-                        error: Some(err),
-                    }
-                }
-            };
-            if was_skipped {
-                (
-                    Ok(()),
-                    "cut".to_string(),
-                    Some(source.display().to_string()),
-                    None,
-                    true,
-                )
-            } else {
-                (
-                    move_path(&source, &target),
-                    "cut".to_string(),
-                    Some(source.display().to_string()),
-                    Some(target.display().to_string()),
-                    false,
-                )
-            }
+                expected,
+            )
         }
     };
 
@@ -746,8 +694,7 @@ fn execute_file_operation_impl(operation: FileOperationRequest) -> FileOperation
 // stall other in-flight IPC calls or freeze the UI.
 #[tauri::command]
 async fn execute_file_operation(operation: FileOperationRequest) -> FileOperationResponse {
-    match tauri::async_runtime::spawn_blocking(move || execute_file_operation_impl(operation))
-        .await
+    match tauri::async_runtime::spawn_blocking(move || execute_file_operation_impl(operation)).await
     {
         Ok(response) => response,
         Err(join_error) => FileOperationResponse {
@@ -772,8 +719,8 @@ async fn execute_archive_operation(
             let _ = app.emit("archive-operation-progress", progress);
         })
     })
-        .await
-        .map_err(|error| format!("Archive operation task failed: {error}"))?
+    .await
+    .map_err(|error| format!("Archive operation task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -784,8 +731,8 @@ async fn inspect_archive_conflicts(
     tauri::async_runtime::spawn_blocking(move || {
         archive::inspect_conflicts(&archive_path, destination_directory.as_deref())
     })
-        .await
-        .map_err(|error| format!("Archive inspection task failed: {error}"))?
+    .await
+    .map_err(|error| format!("Archive inspection task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -806,7 +753,12 @@ fn restore_from_trash_impl(original_path: String) -> Result<(), String> {
 
 #[cfg(any(
     target_os = "windows",
-    all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
 ))]
 mod trash_path {
     use std::path::{Path, PathBuf};
@@ -875,12 +827,17 @@ mod trash_path {
 
 #[cfg(any(
     target_os = "windows",
-    all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
 ))]
 fn restore_from_trash_platform(original_path: String) -> Result<(), String> {
     let target = trash_path::normalize(Path::new(&original_path));
-    let items = trash::os_limited::list()
-        .map_err(|e| format!("Failed to read trash contents: {e}"))?;
+    let items =
+        trash::os_limited::list().map_err(|e| format!("Failed to read trash contents: {e}"))?;
 
     // Multiple deletes of the same path can exist in the trash; restore the
     // most recently deleted match for `original_path`.
@@ -933,7 +890,12 @@ fn restore_trash_item_platform(_trash_id: String) -> Result<(), String> {
 
 #[cfg(not(any(
     target_os = "windows",
-    all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
+    all(
+        unix,
+        not(target_os = "macos"),
+        not(target_os = "ios"),
+        not(target_os = "android")
+    )
 )))]
 fn restore_from_trash_platform(_original_path: String) -> Result<(), String> {
     Err("Restoring from trash is not supported on this platform".to_string())
@@ -941,8 +903,7 @@ fn restore_from_trash_platform(_original_path: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn restore_from_trash(original_path: String) -> Result<(), String> {
-    match tauri::async_runtime::spawn_blocking(move || restore_from_trash_impl(original_path))
-        .await
+    match tauri::async_runtime::spawn_blocking(move || restore_from_trash_impl(original_path)).await
     {
         Ok(result) => result,
         Err(join_error) => Err(format!("Restore task failed: {join_error}")),
@@ -977,36 +938,17 @@ fn build_tree(path: &PathBuf, depth: u8) -> Result<DirTreeNode, String> {
         return Ok(node);
     }
 
-    let mut children: Vec<PathBuf> = fs::read_dir(path)
+    let children = fs::read_dir(path)
         .map_err(|e| format!("Failed to read directory {}: {e}", path.display()))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .collect();
-
-    // Keep folders first for explorer-style browsing, then sort by name.
-    children.sort_by(|a, b| {
-        let a_is_dir = a.is_dir();
-        let b_is_dir = b.is_dir();
-        if a_is_dir != b_is_dir {
-            return b_is_dir.cmp(&a_is_dir);
-        }
-
-        let a_name = a
-            .file_name()
-            .map(|v| v.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        let b_name = b
-            .file_name()
-            .map(|v| v.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-
-        a_name.cmp(&b_name)
-    });
+        .filter_map(|entry| entry.ok().map(|e| e.path()));
 
     for child_path in children {
         if let Ok(child) = build_tree(&child_path, depth - 1) {
             node.children.push(child);
         }
     }
+    node.children
+        .sort_by_cached_key(|child| (!child.is_directory, child.name.to_lowercase()));
 
     Ok(node)
 }
@@ -1062,43 +1004,29 @@ fn list_directory_impl(path: String) -> Result<DirectoryListing, String> {
     let mut entries: Vec<FileEntry> = fs::read_dir(&dir_path)
         .map_err(|e| format!("Failed to read directory {}: {e}", path))?
         .filter_map(|entry| {
-            entry
-                .ok()
-                .and_then(|e| {
-                    let metadata = e.metadata().ok()?;
+            entry.ok().and_then(|e| {
+                let metadata = e.metadata().ok()?;
 
-                    Some(FileEntry {
-                        name: e
-                            .file_name()
-                            .to_string_lossy()
-                            .to_string(),
-                        path: e.path().display().to_string(),
-                        is_directory: metadata.is_dir(),
-                        hidden: is_hidden_path(&e.path()),
-                        size: metadata.len(),
-                        modified: to_secs(metadata.modified()),
-                        created: to_secs(metadata.created()),
-                        accessed: to_secs(metadata.accessed()),
-                        readonly: metadata.permissions().readonly(),
-                        attributes: display_attributes(&metadata),
-                        original_path: None,
-                        trash_id: None,
-                        is_trashed: false,
-                    })
+                Some(FileEntry {
+                    name: e.file_name().to_string_lossy().to_string(),
+                    path: e.path().display().to_string(),
+                    is_directory: metadata.is_dir(),
+                    hidden: is_hidden_path(&e.path()),
+                    size: metadata.len(),
+                    modified: to_secs(metadata.modified()),
+                    created: to_secs(metadata.created()),
+                    accessed: to_secs(metadata.accessed()),
+                    readonly: metadata.permissions().readonly(),
+                    attributes: display_attributes(&metadata),
+                    original_path: None,
+                    trash_id: None,
+                    is_trashed: false,
                 })
+            })
         })
         .collect();
 
-    // Sort: folders first, then by name
-    entries.sort_by(|a, b| {
-        if a.is_directory != b.is_directory {
-            return b.is_directory.cmp(&a.is_directory);
-        }
-
-        a.name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-    });
+    sort_listing(&mut entries);
 
     Ok(DirectoryListing {
         path: dir_path.display().to_string(),
@@ -1223,18 +1151,17 @@ fn file_entry_for_path(path: &Path) -> Option<FileEntry> {
     })
 }
 
+fn sort_listing(entries: &mut [FileEntry]) {
+    entries.sort_by_cached_key(|entry| (!entry.is_directory, entry.name.to_lowercase()));
+}
+
 fn list_paths_impl(paths: Vec<String>) -> DirectoryListing {
     let mut entries: Vec<FileEntry> = paths
         .iter()
         .filter_map(|path| file_entry_for_path(Path::new(path)))
         .collect();
 
-    entries.sort_by(|a, b| {
-        if a.is_directory != b.is_directory {
-            return b.is_directory.cmp(&a.is_directory);
-        }
-        a.name.to_lowercase().cmp(&b.name.to_lowercase())
-    });
+    sort_listing(&mut entries);
 
     DirectoryListing {
         path: String::new(),
@@ -1261,10 +1188,13 @@ async fn list_paths(paths: Vec<String>) -> Result<DirectoryListing, String> {
 // abandon a slow walk on a huge tree without blocking anything else.
 // -----------------------------------------------------------------------
 
-fn cancellation_registry() -> &'static std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>
-{
+fn cancellation_registry() -> &'static std::sync::Mutex<
+    std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+> {
     static REGISTRY: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
+        std::sync::Mutex<
+            std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+        >,
     > = std::sync::OnceLock::new();
     REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
@@ -1437,11 +1367,25 @@ fn looks_like_text(bytes: &[u8]) -> bool {
 
 fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
     let file_path = Path::new(&path);
-    let metadata = fs::metadata(file_path).map_err(|e| e.to_string())?;
+    if !file_path.is_absolute() || path.contains('\0') {
+        return Err("Preview requires an absolute file path.".into());
+    }
+    let metadata = fs::metadata(file_path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "File is missing.".to_string()
+        } else {
+            e.to_string()
+        }
+    })?;
 
     if metadata.is_dir() {
         return Ok(FilePreview::Unsupported {
             reason: "Directories don't have a preview.".to_string(),
+        });
+    }
+    if !metadata.is_file() {
+        return Ok(FilePreview::Unsupported {
+            reason: "Only regular files can be previewed.".to_string(),
         });
     }
 
@@ -1451,13 +1395,23 @@ fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
         .unwrap_or("")
         .to_string();
 
+    // Also bound the actual read in case the file grows after metadata().
+    let read_bounded = |limit: u64| -> Result<Option<Vec<u8>>, String> {
+        if metadata.len() > limit {
+            return Ok(None);
+        }
+        let mut bytes = Vec::with_capacity(metadata.len() as usize);
+        fs::File::open(file_path)
+            .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
+            .map_err(|e| e.to_string())?;
+        Ok((bytes.len() as u64 <= limit).then_some(bytes))
+    };
     if let Some(mime) = guess_image_mime(&ext) {
-        if metadata.len() > PREVIEW_IMAGE_MAX_BYTES {
+        let Some(bytes) = read_bounded(PREVIEW_IMAGE_MAX_BYTES)? else {
             return Ok(FilePreview::Unsupported {
                 reason: "Image is too large to preview.".to_string(),
             });
-        }
-        let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+        };
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(FilePreview::Image {
             data_url: format!("data:{};base64,{}", mime, encoded),
@@ -1465,12 +1419,11 @@ fn read_file_preview_impl(path: String) -> Result<FilePreview, String> {
     }
 
     if let Some((mime, media_kind)) = guess_media_mime(&ext) {
-        if metadata.len() > PREVIEW_MEDIA_MAX_BYTES {
+        let Some(bytes) = read_bounded(PREVIEW_MEDIA_MAX_BYTES)? else {
             return Ok(FilePreview::Unsupported {
                 reason: "Media file is too large to preview.".to_string(),
             });
-        }
-        let bytes = fs::read(file_path).map_err(|e| e.to_string())?;
+        };
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(FilePreview::Media {
             data_url: format!("data:{};base64,{}", mime, encoded),
@@ -1517,6 +1470,17 @@ async fn read_file_preview(path: String) -> Result<FilePreview, String> {
     tauri::async_runtime::spawn_blocking(move || read_file_preview_impl(path))
         .await
         .map_err(|e| format!("File preview task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn get_thumbnail(
+    state: tauri::State<'_, thumbnails::ThumbnailState>,
+    path: String,
+) -> Result<thumbnails::ThumbnailResult, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.get_or_generate(&path))
+        .await
+        .map_err(|e| format!("Thumbnail task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1769,7 +1733,11 @@ impl SearchFilters {
     }
 }
 
-struct SearchAccumulator {
+#[derive(Default)]
+struct WorkspaceSearchState(Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>);
+
+struct SearchAccumulator<'a> {
+    cancelled: &'a AtomicBool,
     name_matches: Vec<SearchNameMatch>,
     content_matches: Vec<SearchContentMatch>,
     visited: usize,
@@ -1777,7 +1745,7 @@ struct SearchAccumulator {
     truncated: bool,
 }
 
-impl SearchAccumulator {
+impl SearchAccumulator<'_> {
     fn total(&self) -> usize {
         self.name_matches.len() + self.content_matches.len()
     }
@@ -1785,17 +1753,24 @@ impl SearchAccumulator {
     fn is_full(&self) -> bool {
         self.total() >= self.max_results
     }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
 }
 
 /// Scans a single file's lines for regex matches, appending up to
 /// `SEARCH_MAX_MATCHES_PER_FILE` content matches. Skips files that are too
 /// large or that look binary (reusing the same heuristic as file preview).
 fn search_file_contents(path: &Path, regex: &Regex, acc: &mut SearchAccumulator) {
+    if acc.cancelled() {
+        return;
+    }
     let metadata = match fs::metadata(path) {
         Ok(m) => m,
         Err(_) => return,
     };
-    if metadata.len() > SEARCH_CONTENT_MAX_BYTES {
+    if metadata.len() > SEARCH_CONTENT_MAX_BYTES || acc.cancelled() {
         return;
     }
 
@@ -1815,7 +1790,7 @@ fn search_file_contents(path: &Path, regex: &Regex, acc: &mut SearchAccumulator)
 
     let mut matches_in_file = 0;
     for (idx, line) in text.lines().enumerate() {
-        if matches_in_file >= SEARCH_MAX_MATCHES_PER_FILE || acc.is_full() {
+        if acc.cancelled() || matches_in_file >= SEARCH_MAX_MATCHES_PER_FILE || acc.is_full() {
             break;
         }
         if let Some(m) = regex.find(line) {
@@ -1847,12 +1822,18 @@ fn search_directory(
     filters: &SearchFilters,
     acc: &mut SearchAccumulator,
 ) {
+    if acc.cancelled() {
+        return;
+    }
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(_) => return,
     };
 
     for entry in entries.filter_map(|e| e.ok()) {
+        if acc.cancelled() {
+            return;
+        }
         if acc.is_full() || acc.visited >= SEARCH_MAX_VISITED_ENTRIES {
             acc.truncated = true;
             return;
@@ -1863,16 +1844,18 @@ fn search_directory(
         let name = entry.file_name().to_string_lossy().to_string();
         let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
 
-        // Name-mode matches always need metadata for the size/modified
-        // display fields; other modes only pay for the extra stat() when a
-        // metadata filter actually requires it.
-        let metadata = if filters.has_metadata_constraints() || mode == SearchMode::Name {
-            entry.metadata().ok()
-        } else {
-            None
-        };
+        // Reject non-matches before stat, but still descend into unmatched directories.
+        let candidate = filters.matches_entry_type(is_dir)
+            && (mode == SearchMode::Name || !is_dir)
+            && name_regex.map(|re| re.is_match(&name)).unwrap_or(true);
+        let metadata =
+            if candidate && (filters.has_metadata_constraints() || mode == SearchMode::Name) {
+                entry.metadata().ok()
+            } else {
+                None
+            };
 
-        let qualifies = filters.matches_entry_type(is_dir)
+        let qualifies = candidate
             && (!filters.has_metadata_constraints()
                 || metadata
                     .as_ref()
@@ -1882,49 +1865,48 @@ fn search_directory(
         if qualifies {
             match mode {
                 SearchMode::Name => {
-                    if name_regex.map(|re| re.is_match(&name)).unwrap_or(false) {
-                        acc.name_matches.push(SearchNameMatch {
-                            name: name.clone(),
-                            path: path.display().to_string(),
-                            is_directory: is_dir,
-                            size: metadata.as_ref().map(|m| m.len()).unwrap_or(0),
-                            modified: metadata
-                                .as_ref()
-                                .and_then(|m| file_time_secs(m.modified()))
-                                .unwrap_or(0),
-                        });
-                    }
+                    acc.name_matches.push(SearchNameMatch {
+                        name,
+                        path: path.display().to_string(),
+                        is_directory: is_dir,
+                        size: metadata.as_ref().map(|m| m.len()).unwrap_or(0),
+                        modified: metadata
+                            .as_ref()
+                            .and_then(|m| file_time_secs(m.modified()))
+                            .unwrap_or(0),
+                    });
                 }
-                SearchMode::Content => {
-                    if !is_dir && !acc.is_full() {
-                        if let Some(re) = content_regex {
-                            search_file_contents(&path, re, acc);
-                        }
-                    }
-                }
-                SearchMode::Combined => {
-                    // Filename narrows candidates first; only files that
-                    // pass it get their content searched.
-                    if !is_dir && !acc.is_full() {
-                        let name_ok =
-                            name_regex.map(|re| re.is_match(&name)).unwrap_or(true);
-                        if name_ok {
-                            if let Some(re) = content_regex {
-                                search_file_contents(&path, re, acc);
-                            }
-                        }
+                SearchMode::Content | SearchMode::Combined => {
+                    if let Some(re) = content_regex {
+                        search_file_contents(&path, re, acc);
                     }
                 }
             }
         }
 
         if is_dir && recurse && !acc.is_full() {
-            search_directory(&path, mode, name_regex, content_regex, recurse, filters, acc);
+            search_directory(
+                &path,
+                mode,
+                name_regex,
+                content_regex,
+                recurse,
+                filters,
+                acc,
+            );
         }
     }
 }
 
+#[cfg(test)]
 fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, String> {
+    search_workspace_cancellable(request, &AtomicBool::new(false))
+}
+
+fn search_workspace_cancellable(
+    request: SearchRequest,
+    cancelled: &AtomicBool,
+) -> Result<SearchResponse, String> {
     let root = PathBuf::from(&request.root_path);
     if !root.is_dir() {
         return Err(format!("Path is not a directory: {}", request.root_path));
@@ -2012,6 +1994,7 @@ fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, Strin
     };
 
     let mut acc = SearchAccumulator {
+        cancelled,
         name_matches: Vec::new(),
         content_matches: Vec::new(),
         visited: 0,
@@ -2029,6 +2012,9 @@ fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, Strin
         &mut acc,
     );
 
+    if acc.cancelled() {
+        return Err("Search cancelled.".to_string());
+    }
     Ok(SearchResponse {
         name_matches: acc.name_matches,
         content_matches: acc.content_matches,
@@ -2040,15 +2026,49 @@ fn search_workspace_impl(request: SearchRequest) -> Result<SearchResponse, Strin
 // rationale as `read_dir_tree`/`list_directory` — so this is offloaded to
 // `spawn_blocking` to avoid stalling the IPC thread pool.
 #[tauri::command]
-async fn search_workspace(request: SearchRequest) -> Result<SearchResponse, String> {
-    tauri::async_runtime::spawn_blocking(move || search_workspace_impl(request))
-        .await
-        .map_err(|e| format!("Search task failed: {e}"))?
+async fn search_workspace(
+    state: tauri::State<'_, WorkspaceSearchState>,
+    request_id: String,
+    request: SearchRequest,
+) -> Result<SearchResponse, String> {
+    if request_id.is_empty() || request_id.len() > 128 {
+        return Err("Invalid search request ID.".to_string());
+    }
+    let cancelled = Arc::new(AtomicBool::new(false));
+    {
+        let mut active = state.0.lock().map_err(|_| "Search state unavailable.")?;
+        if active.contains_key(&request_id) {
+            return Err("Search ID is already in use.".to_string());
+        }
+        active.insert(request_id.clone(), cancelled.clone());
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        search_workspace_cancellable(request, &cancelled)
+    })
+    .await;
+    state
+        .0
+        .lock()
+        .map_err(|_| "Search state unavailable.")?
+        .remove(&request_id);
+    result.map_err(|e| format!("Search task failed: {e}"))?
 }
 
 #[tauri::command]
-async fn get_platform_theme_sources(
-) -> Result<Vec<platform_theme::PlatformThemeSummary>, String> {
+fn cancel_workspace_search(
+    state: tauri::State<'_, WorkspaceSearchState>,
+    request_id: String,
+) -> Result<bool, String> {
+    let active = state.0.lock().map_err(|_| "Search state unavailable.")?;
+    if let Some(cancelled) = active.get(&request_id) {
+        cancelled.store(true, Ordering::Relaxed);
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[tauri::command]
+async fn get_platform_theme_sources() -> Result<Vec<platform_theme::PlatformThemeSummary>, String> {
     tauri::async_runtime::spawn_blocking(platform_theme::get_platform_theme_sources)
         .await
         .map_err(|error| format!("Platform theme detection task failed: {error}"))
@@ -2058,11 +2078,9 @@ async fn get_platform_theme_sources(
 async fn read_platform_theme(
     source: String,
 ) -> Result<platform_theme::PlatformThemeResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        platform_theme::read_platform_theme(&source)
-    })
-    .await
-    .map_err(|error| format!("Platform theme read task failed: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || platform_theme::read_platform_theme(&source))
+        .await
+        .map_err(|error| format!("Platform theme read task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -2079,6 +2097,439 @@ fn stop_platform_theme_watcher(
     state: tauri::State<'_, PlatformThemeWatcherState>,
 ) -> Result<(), String> {
     platform_theme::stop_platform_theme_watcher(&state)
+}
+
+#[tauri::command]
+fn sync_directory_watches(
+    paths: Vec<String>,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, DirectoryWatcherState>,
+) -> Result<directory_watcher::DirectoryWatchSyncResult, String> {
+    directory_watcher::sync_directory_watches(&state, app, paths)
+}
+
+#[tauri::command]
+fn get_personal_lua_status(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.status(&config_dir)
+}
+
+#[tauri::command]
+fn approve_personal_lua_capabilities(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.approve_capabilities(&config_dir)
+}
+
+#[tauri::command]
+fn revoke_personal_lua_capabilities(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.revoke_capabilities(&config_dir, &broker)
+}
+
+#[tauri::command]
+fn refresh_personal_lua_health(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.refresh_health(&config_dir, &host, &broker)
+}
+
+#[tauri::command]
+fn read_personal_lua_script(app: tauri::AppHandle) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::read_script(&config_dir)
+}
+
+#[tauri::command]
+fn write_personal_lua_script(app: tauri::AppHandle, script: String) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::write_script(&config_dir, &script)
+}
+
+#[tauri::command]
+fn read_toolbar_lua_action(app: tauri::AppHandle, item_id: String) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::read_toolbar_action_script(&config_dir, &item_id)
+}
+
+#[tauri::command]
+fn write_toolbar_lua_action(
+    app: tauri::AppHandle,
+    item_id: String,
+    script: String,
+) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    personal_lua::write_toolbar_action_script(&config_dir, &item_id, &script)
+}
+
+#[tauri::command]
+async fn reload_personal_lua(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result =
+        tauri::async_runtime::spawn_blocking(move || state.reload(&config_dir, &host, &broker))
+            .await
+            .map_err(|_| "Personal Lua reload task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::PersonalLuaLoadFailure,
+        );
+    }
+    result
+}
+
+#[tauri::command]
+fn get_packaged_lua_plugin_status(
+    plugin_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+) -> Result<lua_plugins::PackagedLuaPluginStatus, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.status(&config_dir, &plugin_id)
+}
+
+#[tauri::command]
+fn approve_packaged_lua_plugin_capabilities(
+    plugin_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+) -> Result<lua_plugins::PackagedLuaPluginStatus, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.approve_capabilities(&config_dir, &plugin_id)
+}
+
+#[tauri::command]
+fn revoke_packaged_lua_plugin_capabilities(
+    plugin_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<lua_plugins::PackagedLuaPluginStatus, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.revoke_capabilities(&config_dir, &plugin_id, &broker)
+}
+
+#[tauri::command]
+fn list_packaged_lua_plugins(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginStatus>, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.list(&config_dir)
+}
+
+#[tauri::command]
+fn refresh_packaged_lua_plugin_health(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginStatus>, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    state.refresh_health(&config_dir, &host, &broker)
+}
+
+#[tauri::command]
+async fn restore_enabled_packaged_lua_plugins(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginStatus>, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.restore_enabled(&config_dir, &host, &broker))
+        .await
+        .map_err(|_| "Lua plugin restoration task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn install_packaged_lua_plugin(
+    source_path: String,
+    app: tauri::AppHandle,
+) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        lua_plugins::install_plugin_from_folder(&config_dir, Path::new(&source_path))
+            .map(|plugin_id| plugin_id.as_str().to_string())
+    })
+    .await
+    .map_err(|_| "Lua plugin installation task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn remove_packaged_lua_plugin(
+    plugin_id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<(), String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.remove(&config_dir, &plugin_id, &broker))
+        .await
+        .map_err(|_| "Lua plugin removal task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn set_packaged_lua_plugin_enabled(
+    plugin_id: String,
+    enabled: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<lua_plugins::PackagedLuaPluginStatus, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.set_enabled(&config_dir, plugin_id, enabled, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin lifecycle task failed.".to_string())?
+}
+
+#[tauri::command]
+fn list_packaged_lua_plugin_commands(
+    plugin_id: String,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<contribution_broker::CommandContributionDescriptor>, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    Ok(state.commands(&plugin_id, &broker))
+}
+
+#[tauri::command]
+async fn invoke_packaged_lua_plugin_command(
+    invocation_id: String,
+    plugin_id: String,
+    contribution_id: String,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<(), String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.invoke(&invocation_id, &plugin_id, &contribution_id, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin invocation task failed.".to_string())
+    .map(|_| ())
+}
+
+#[tauri::command]
+async fn evaluate_packaged_lua_plugin_command_predicates(
+    plugin_id: String,
+    context: plugin_contracts::PredicateContext,
+    contribution_ids: Vec<String>,
+    state: tauri::State<'_, lua_plugins::PackagedLuaPluginState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<lua_plugins::PackagedLuaPluginPredicateState>, String> {
+    let plugin_id = plugin_contracts::PluginId::parse(plugin_id)
+        .map_err(|_| "Lua plugin ID is invalid.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.evaluate_predicates(&plugin_id, context, &contribution_ids, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Lua plugin predicate task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn set_personal_lua_enabled(
+    enabled: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<personal_lua::PersonalLuaStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "App configuration directory is unavailable.".to_string())?;
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.set_enabled(&config_dir, enabled, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua lifecycle task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::PersonalLuaLoadFailure,
+        );
+    }
+    result
+}
+
+#[tauri::command]
+fn list_personal_lua_commands(
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<contribution_broker::CommandContributionDescriptor>, String> {
+    state.commands(&broker)
+}
+
+#[tauri::command]
+async fn invoke_personal_lua_command(
+    invocation_id: String,
+    contribution_id: String,
+    context: plugin_contracts::PredicateContext,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.invoke(&invocation_id, &contribution_id, context, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua invocation task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::PersonalLuaInvocationFailure,
+        );
+    }
+    let notifications = result?;
+    for notification in notifications {
+        app.emit("personal-lua-notification", notification)
+            .map_err(|_| "Personal Lua notification could not be delivered.".to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_lua_process_invocation(
+    invocation_id: String,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+) -> Result<bool, String> {
+    host.cancel_invocation(&invocation_id)
+        .map_err(|_| "Lua process invocation could not be cancelled.".to_string())
+}
+
+#[tauri::command]
+async fn evaluate_personal_lua_command_predicates(
+    context: plugin_contracts::PredicateContext,
+    contribution_ids: Vec<String>,
+    state: tauri::State<'_, personal_lua::PersonalLuaState>,
+    host: tauri::State<'_, lua_host::LuaHostState>,
+    broker: tauri::State<'_, contribution_broker::ContributionBrokerState>,
+) -> Result<Vec<personal_lua::PersonalLuaPredicateState>, String> {
+    let state = state.inner().clone();
+    let host = host.inner().clone();
+    let broker = broker.inner().clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        state.evaluate_predicates(context, &contribution_ids, &host, &broker)
+    })
+    .await
+    .map_err(|_| "Personal Lua predicate task failed.".to_string())?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::PersonalLuaInvocationFailure,
+        );
+    }
+    result
 }
 
 #[tauri::command]
@@ -2148,8 +2599,8 @@ async fn install_extension_from_vsix(
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(content_base64.as_bytes())
             .map_err(|error| format!("The extension upload was not valid base64: {error}"))?;
-        let temp_path = std::env::temp_dir()
-            .join(format!("tycho-vsix-{}.vsix", uuid::Uuid::new_v4()));
+        let temp_path =
+            std::env::temp_dir().join(format!("tycho-vsix-{}.vsix", uuid::Uuid::new_v4()));
         std::fs::write(&temp_path, &bytes)
             .map_err(|error| format!("Could not stage the extension upload: {error}"))?;
         let result = extensions::install_extension_from_vsix(&config_dir, &temp_path);
@@ -2199,11 +2650,9 @@ async fn remove_extension(app: tauri::AppHandle, id: String) -> Result<(), Strin
         .path()
         .app_config_dir()
         .map_err(|error| format!("App configuration directory is unavailable: {error}"))?;
-    tauri::async_runtime::spawn_blocking(move || {
-        extensions::remove_extension(&config_dir, &id)
-    })
-    .await
-    .map_err(|error| format!("Extension removal task failed: {error}"))?
+    tauri::async_runtime::spawn_blocking(move || extensions::remove_extension(&config_dir, &id))
+        .await
+        .map_err(|error| format!("Extension removal task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -2267,7 +2716,8 @@ async fn open_with_application(path: String, application_id: Option<String>) -> 
 }
 
 #[tauri::command]
-async fn get_gnome_gio_provider_status() -> Result<linux_actions::LinuxActionProviderStatus, String> {
+async fn get_gnome_gio_provider_status() -> Result<linux_actions::LinuxActionProviderStatus, String>
+{
     Ok(linux_actions::gnome_gio_status())
 }
 
@@ -2299,12 +2749,14 @@ async fn invoke_gnome_gio_action(
 }
 
 #[tauri::command]
-async fn get_kde_service_provider_status() -> Result<linux_actions::LinuxActionProviderStatus, String> {
+async fn get_kde_service_provider_status(
+) -> Result<linux_actions::LinuxActionProviderStatus, String> {
     Ok(linux_actions::kde_service_status())
 }
 
 #[tauri::command]
-async fn get_kde_service_menu_inventory() -> Result<linux_actions::KdeServiceMenuInventory, String> {
+async fn get_kde_service_menu_inventory() -> Result<linux_actions::KdeServiceMenuInventory, String>
+{
     tauri::async_runtime::spawn_blocking(linux_actions::kde_service_inventory)
         .await
         .map_err(|error| format!("KDE service inventory task failed: {error}"))
@@ -2342,9 +2794,16 @@ async fn get_windows_shell_provider_status(
     shell_host: tauri::State<'_, shell_host::ShellHostState>,
 ) -> Result<shell_host::ShellHostStatus, String> {
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || shell_host.probe())
+    let status = tauri::async_runtime::spawn_blocking(move || shell_host.probe())
         .await
-        .map_err(|error| format!("Windows Shell host check failed: {error}"))
+        .map_err(|error| format!("Windows Shell host check failed: {error}"))?;
+    #[cfg(windows)]
+    if !status.available {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellProbeFailure,
+        );
+    }
+    Ok(status)
 }
 
 fn physical_client_coordinate(client_coordinate: i32, scale_factor: f64) -> Result<i32, String> {
@@ -2394,7 +2853,7 @@ async fn show_windows_shell_menu(
         );
     }
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         shell_host.show_menu(
             paths,
             x,
@@ -2405,7 +2864,13 @@ async fn show_windows_shell_menu(
         )
     })
     .await
-    .map_err(|error| format!("Windows Shell menu task failed: {error}"))?
+    .map_err(|error| format!("Windows Shell menu task failed: {error}"))?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellMenuFailure,
+        );
+    }
+    result
 }
 
 #[tauri::command]
@@ -2417,11 +2882,17 @@ async fn describe_windows_shell_menu(
 ) -> Result<shell_host::ShellMenuDescription, String> {
     let trace_id = shell_host::validate_trace_id(trace_id)?;
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         shell_host.describe_menu(paths, extended, trace_id)
     })
     .await
-    .map_err(|error| format!("Windows Shell menu description task failed: {error}"))?
+    .map_err(|error| format!("Windows Shell menu description task failed: {error}"))?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellDescriptionFailure,
+        );
+    }
+    result
 }
 
 #[tauri::command]
@@ -2433,11 +2904,17 @@ async fn invoke_windows_shell_menu_action(
 ) -> Result<shell_host::ShellMenuResult, String> {
     let trace_id = shell_host::validate_trace_id(trace_id)?;
     let shell_host = (*shell_host).clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         shell_host.invoke_described_menu_item(invocation_token, paths, trace_id)
     })
     .await
-    .map_err(|error| format!("Windows Shell action task failed: {error}"))?
+    .map_err(|error| format!("Windows Shell action task failed: {error}"))?;
+    if result.is_err() {
+        diagnostics::report_native_warning(
+            diagnostics::NativeDiagnosticEvent::WindowsShellActionFailure,
+        );
+    }
+    result
 }
 
 /// Reveals the application after the renderer has committed its first frame.
@@ -2452,6 +2929,7 @@ fn finish_startup_splash(app: tauri::AppHandle) -> Result<(), String> {
     main_window
         .show()
         .map_err(|error| format!("Could not show the main application window: {error}"))?;
+    window_geometry::apply_pending_maximize(&main_window.as_ref().window());
 
     if let Some(splash_window) = app.get_webview_window("splashscreen") {
         splash_window
@@ -2469,6 +2947,11 @@ fn schedule_startup_splash_failsafe(app: tauri::AppHandle) {
         std::thread::sleep(std::time::Duration::from_secs(8));
         let callback_app = app.clone();
         let _ = app.run_on_main_thread(move || {
+            if callback_app.get_webview_window("splashscreen").is_some() {
+                diagnostics::report_native_warning(
+                    diagnostics::NativeDiagnosticEvent::StartupSplashFailsafe,
+                );
+            }
             let _ = finish_startup_splash(callback_app);
         });
     });
@@ -2477,32 +2960,60 @@ fn schedule_startup_splash_failsafe(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(diagnostics::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(TerminalState::default())
         .manage(PlatformThemeWatcherState::default())
+        .manage(DirectoryWatcherState::default())
+        .manage(WorkspaceSearchState::default())
         .manage(shell_host::ShellHostState::default())
+        .manage(lua_host::LuaHostState::default())
+        .manage(contribution_broker::ContributionBrokerState::default())
+        .manage(personal_lua::PersonalLuaState::default())
+        .manage(lua_plugins::PackagedLuaPluginState::default())
+        .manage(toolbar_execution::ToolbarExecutionState::default())
+        .manage(folder_compare::FolderCompareState::default())
+        .manage(file_compare::VisualCompareState::default())
         .manage(linux_actions::LinuxActionState::default())
+        .manage(thumbnails::ThumbnailState::default())
+        .manage(window_geometry::WindowGeometryState::default())
+        .manage(compare_window::CompareWindowState::default())
+        .on_window_event(compare_window::handle_window_event)
         .setup(|app| {
+            diagnostics::install_panic_hook();
+            if let Some(main_window) = app.get_webview_window(window_geometry::MAIN_WINDOW_LABEL) {
+                window_geometry::restore(&main_window.as_ref().window());
+            }
             sidebar_locations::initialize_observer(app.handle());
             schedule_startup_splash_failsafe(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(compare_window::restrict(tauri::generate_handler![
+            compare_window::present_comparison_window,
+            compare_window::control_comparison_window,
+            compare_window::comparison_window_snapshot,
+            compare_window::comparison_window_action,
             greet,
             read_dir_tree,
             list_directory,
             list_paths,
+            selection::selection_identities,
             list_trash,
             get_home_directory,
+            get_window_platform_info,
+            volume_space::get_volume_space,
             execute_file_operation,
+            inspect_file_transfers,
             execute_archive_operation,
             inspect_archive_conflicts,
             cancel_archive_operation,
             restore_from_trash,
             restore_trash_item,
             read_file_preview,
+            get_thumbnail,
             search_workspace,
+            cancel_workspace_search,
             compute_path_metadata,
             cancel_path_metadata,
             terminal_spawn,
@@ -2514,6 +3025,33 @@ pub fn run() {
             read_platform_theme,
             start_platform_theme_watcher,
             stop_platform_theme_watcher,
+            sync_directory_watches,
+            get_personal_lua_status,
+            approve_personal_lua_capabilities,
+            revoke_personal_lua_capabilities,
+            refresh_personal_lua_health,
+            reload_personal_lua,
+            read_personal_lua_script,
+            write_personal_lua_script,
+            read_toolbar_lua_action,
+            write_toolbar_lua_action,
+            get_packaged_lua_plugin_status,
+            approve_packaged_lua_plugin_capabilities,
+            revoke_packaged_lua_plugin_capabilities,
+            list_packaged_lua_plugins,
+            refresh_packaged_lua_plugin_health,
+            restore_enabled_packaged_lua_plugins,
+            install_packaged_lua_plugin,
+            remove_packaged_lua_plugin,
+            set_personal_lua_enabled,
+            set_packaged_lua_plugin_enabled,
+            list_personal_lua_commands,
+            list_packaged_lua_plugin_commands,
+            invoke_personal_lua_command,
+            invoke_packaged_lua_plugin_command,
+            cancel_lua_process_invocation,
+            evaluate_packaged_lua_plugin_command_predicates,
+            evaluate_personal_lua_command_predicates,
             list_theme_packs,
             install_theme_pack,
             remove_theme_pack,
@@ -2539,10 +3077,46 @@ pub fn run() {
             describe_windows_shell_menu,
             invoke_windows_shell_menu_action,
             start_external_file_drag,
-            finish_startup_splash
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+            toolbar_execution::approve_toolbar_executable,
+            toolbar_execution::revoke_toolbar_executable_approvals,
+            toolbar_execution::invoke_toolbar_executable,
+            toolbar_execution::cancel_toolbar_executable,
+            developer_tools::vscode_status,
+            developer_tools::open_in_vscode,
+            folder_compare::compare_directories,
+            folder_compare::cancel_directory_comparison,
+            folder_compare::compare_files,
+            folder_compare::find_comparison_counterpart,
+            folder_compare::prepare_comparison_folders,
+            file_compare::compare_visual_files,
+            file_compare::view_patch_file,
+            file_compare::exports::inspect_comparison_snapshot,
+            file_compare::exports::print_comparison_report,
+            file_compare::desktop::comparison_desktop_view,
+            file_compare::desktop::comparison_desktop_report,
+            file_compare::desktop::comparison_output_path,
+            file_compare::desktop::save_comparison_text,
+            file_compare::exports::export_comparison,
+            file_compare::cancel_visual_comparison,
+            finish_startup_splash,
+            diagnostics::report_frontend_diagnostic,
+            diagnostics::get_diagnostics_info,
+            diagnostics::open_logs_folder
+        ]))
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // A system Quit can arrive before a window close. Let the main
+            // window review edits; its destruction already closes the child.
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                if let Some(main) = app.get_webview_window(window_geometry::MAIN_WINDOW_LABEL) {
+                    api.prevent_exit();
+                    if let Err(error) = main.close() {
+                        log::error!("Could not request main window close: {error}");
+                    }
+                }
+            }
+        });
 }
 
 #[cfg(test)]
@@ -2564,7 +3138,21 @@ mod tests {
 
     impl TempDirGuard {
         fn new(prefix: &str) -> Self {
-            let mut path = std::env::temp_dir();
+            let path = std::env::temp_dir();
+            Self::create(path, prefix)
+        }
+
+        // Windows services commonly map TEMP to SystemTemp, where shell
+        // deletes are not reliably visible to the Recycle Bin enumerator.
+        // Keep the restore round-trip fixture on a normal filesystem path.
+        #[cfg(windows)]
+        fn new_for_trash(prefix: &str) -> Self {
+            let path =
+                std::env::current_dir().expect("failed to determine the test working directory");
+            Self::create(path, prefix)
+        }
+
+        fn create(mut path: PathBuf, prefix: &str) -> Self {
             let millis = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_millis())
@@ -2640,9 +3228,11 @@ mod tests {
         let source = source_dir.join("report.txt");
         fs::write(&source, "source").expect("failed to create source file");
 
-        let target =
-            resolve_unique_target_path(&target_dir, &source).expect("resolution failed");
-        assert_eq!(target.file_name().and_then(|v| v.to_str()), Some("report.txt"));
+        let target = resolve_unique_target_path(&target_dir, &source).expect("resolution failed");
+        assert_eq!(
+            target.file_name().and_then(|v| v.to_str()),
+            Some("report.txt")
+        );
     }
 
     #[test]
@@ -2671,8 +3261,7 @@ mod tests {
 
         let source = source_dir.join("report (1).txt");
         fs::write(&source, "source").expect("failed to create source file");
-        fs::write(target_dir.join("report (1).txt"), "existing")
-            .expect("failed to seed conflict");
+        fs::write(target_dir.join("report (1).txt"), "existing").expect("failed to seed conflict");
 
         let target = resolve_unique_target_path(&target_dir, &source).expect("resolution failed");
         assert_eq!(
@@ -2714,9 +3303,14 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
-        assert!(response.success, "copy should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "copy should succeed: {:?}",
+            response.error
+        );
         let target_path = response
             .target_path
             .expect("copy response should include target path");
@@ -2742,6 +3336,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(response.success, "cut should succeed: {:?}", response.error);
@@ -2749,7 +3344,10 @@ mod tests {
             .target_path
             .expect("cut response should include target path");
         assert!(target_path.ends_with("notes (1).txt"));
-        assert!(!source_file.exists(), "source should be moved away after cut");
+        assert!(
+            !source_file.exists(),
+            "source should be moved away after cut"
+        );
     }
 
     #[test]
@@ -2762,6 +3360,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: temp.path().display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(response.success);
@@ -2780,6 +3379,7 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: temp.path().display().to_string(),
             conflict_policy: ConflictPolicy::Overwrite,
+            expected: None,
         });
 
         assert!(!response.success);
@@ -2798,6 +3398,7 @@ mod tests {
             source_path: source_dir.display().to_string(),
             target_directory: child_dir.display().to_string(),
             conflict_policy: ConflictPolicy::AutoRename,
+            expected: None,
         });
 
         assert!(!response.success);
@@ -2816,9 +3417,16 @@ mod tests {
             new_name: "new.txt".to_string(),
         });
 
-        assert!(response.success, "rename should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "rename should succeed: {:?}",
+            response.error
+        );
         assert!(!source.exists(), "old path should no longer exist");
-        assert!(temp.path().join("new.txt").exists(), "new path should exist");
+        assert!(
+            temp.path().join("new.txt").exists(),
+            "new path should exist"
+        );
     }
 
     // UT-RUST-010
@@ -2836,7 +3444,10 @@ mod tests {
         assert!(!response.success, "rename with path separator should fail");
         assert!(response.error.is_some());
         // Original file must be untouched
-        assert!(source.exists(), "source must not be modified after failed rename");
+        assert!(
+            source.exists(),
+            "source must not be modified after failed rename"
+        );
     }
 
     // UT-RUST-011
@@ -2850,7 +3461,11 @@ mod tests {
             path: file.display().to_string(),
         });
 
-        assert!(response.success, "delete should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "delete should succeed: {:?}",
+            response.error
+        );
         assert!(!file.exists(), "file should no longer exist after delete");
     }
 
@@ -2866,13 +3481,23 @@ mod tests {
             path: dir.display().to_string(),
         });
 
-        assert!(response.success, "delete dir should succeed: {:?}", response.error);
-        assert!(!dir.exists(), "directory should no longer exist after delete");
+        assert!(
+            response.success,
+            "delete dir should succeed: {:?}",
+            response.error
+        );
+        assert!(
+            !dir.exists(),
+            "directory should no longer exist after delete"
+        );
     }
 
     // MVP2 Phase 4: delete moves to trash and can be restored.
     #[test]
     fn execute_delete_can_be_restored_from_trash() {
+        #[cfg(windows)]
+        let temp = TempDirGuard::new_for_trash("execute-delete-restore");
+        #[cfg(not(windows))]
         let temp = TempDirGuard::new("execute-delete-restore");
         let file = temp.path().join("restorable.txt");
         fs::write(&file, "keep-me").expect("failed to create file");
@@ -2880,12 +3505,48 @@ mod tests {
         let delete_response = execute_file_operation_impl(FileOperationRequest::Delete {
             path: file.display().to_string(),
         });
-        assert!(delete_response.success, "delete should succeed: {:?}", delete_response.error);
-        assert!(!file.exists(), "file should be gone from its original path after delete");
+        assert!(
+            delete_response.success,
+            "delete should succeed: {:?}",
+            delete_response.error
+        );
+        assert!(
+            !file.exists(),
+            "file should be gone from its original path after delete"
+        );
+
+        // Windows Recycle Bin contents belong to the interactive account. A
+        // GitLab shell runner commonly runs as LocalSystem, whose shell delete
+        // can succeed without exposing an item through the user's Recycle Bin
+        // enumeration. Do not turn that host limitation into a product-test
+        // failure; interactive Windows runs still exercise the full round trip.
+        #[cfg(windows)]
+        if !trash::os_limited::list()
+            .expect("failed to inspect the Windows Recycle Bin")
+            .iter()
+            .any(|item| {
+                trash_path::matches(
+                    &trash_path::normalize(&item.original_path()),
+                    &trash_path::normalize(&file),
+                )
+            })
+        {
+            eprintln!(
+                "skipping Windows trash restore assertion: Recycle Bin item is not visible to the runner account"
+            );
+            return;
+        }
 
         let restore_result = restore_from_trash_impl(file.display().to_string());
-        assert!(restore_result.is_ok(), "restore should succeed: {:?}", restore_result.err());
-        assert!(file.exists(), "file should be back at its original path after restore");
+        assert!(
+            restore_result.is_ok(),
+            "restore should succeed: {:?}",
+            restore_result.err()
+        );
+        assert!(
+            file.exists(),
+            "file should be back at its original path after restore"
+        );
         assert_eq!(fs::read_to_string(&file).unwrap(), "keep-me");
     }
 
@@ -2900,11 +3561,18 @@ mod tests {
             path: file.display().to_string(),
         });
 
-        assert!(response.success, "permanent delete should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "permanent delete should succeed: {:?}",
+            response.error
+        );
         assert!(!file.exists());
         // Not recoverable from trash — restoring the same original path must fail.
         let restore_result = restore_from_trash_impl(file.display().to_string());
-        assert!(restore_result.is_err(), "permanently deleted file must not be restorable");
+        assert!(
+            restore_result.is_err(),
+            "permanently deleted file must not be restorable"
+        );
     }
 
     // MVP2 Phase 4: conflict resolution — overwrite policy.
@@ -2924,13 +3592,123 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::Overwrite,
+            expected: Some(review_transfer(&source_file, &target_dir)),
         });
 
-        assert!(response.success, "overwrite copy should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "overwrite copy should succeed: {:?}",
+            response.error
+        );
         assert!(!response.skipped);
         let target_path = response.target_path.expect("should include target path");
         assert!(target_path.ends_with("notes.txt") && !target_path.contains("(1)"));
-        assert_eq!(fs::read_to_string(PathBuf::from(target_path)).unwrap(), "fresh");
+        assert_eq!(
+            fs::read_to_string(PathBuf::from(target_path)).unwrap(),
+            "fresh"
+        );
+    }
+
+    fn review_transfer(source: &Path, directory: &Path) -> transfer::ExpectedTransfer {
+        let mut items = transfer::inspect(&[source.display().to_string()], &directory.to_string_lossy());
+        match items.remove(0) {
+            transfer::Inspection::Ready { expected, .. } => expected,
+            transfer::Inspection::Failed { error } => panic!("Inspection failed: {error}"),
+        }
+    }
+
+    #[test]
+    fn transfer_reviews_two_incoming_items_with_the_same_name_before_writing() {
+        let temp = TempDirGuard::new("transfer-equal-leaves");
+        let directory = temp.path().join("target");
+        fs::create_dir(&directory).unwrap();
+        let sources = ["one", "two"].map(|name| {
+            let folder = temp.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            let source = folder.join("notes.txt");
+            fs::write(&source, name).unwrap();
+            source.display().to_string()
+        });
+        let items = transfer::inspect(&sources, &directory.to_string_lossy());
+        let json = serde_json::to_value(items).unwrap();
+        assert!(json[0]["conflict"].is_null());
+        assert_eq!(json[1]["conflict"]["overwriteBlocked"], true);
+        assert!(json[1]["conflict"]["otherSourcePath"].is_string());
+        assert!(!directory.join("notes.txt").exists());
+    }
+
+    #[test]
+    fn transfer_overwrite_rejects_missing_review_and_changed_or_new_targets() {
+        let temp = TempDirGuard::new("transfer-changed");
+        let directory = temp.path().join("target");
+        let source = temp.path().join("item");
+        let target = directory.join("item");
+        fs::create_dir(&directory).unwrap();
+        fs::write(&source, "new").unwrap();
+        let overwrite = |expected| {
+            execute_file_operation_impl(FileOperationRequest::Cut {
+                source_path: source.display().to_string(),
+                target_directory: directory.display().to_string(),
+                conflict_policy: ConflictPolicy::Overwrite,
+                expected,
+            })
+        };
+        let initially_free = review_transfer(&source, &directory);
+        fs::write(&target, "original").unwrap();
+        assert!(!overwrite(None).success);
+        assert!(!overwrite(Some(initially_free)).success);
+        let reviewed = review_transfer(&source, &directory);
+        fs::write(&target, "revised").unwrap();
+        assert!(!overwrite(Some(reviewed)).success);
+        let reviewed = review_transfer(&source, &directory);
+        fs::rename(&target, directory.join("old")).unwrap();
+        fs::write(&target, "another").unwrap();
+        assert!(!overwrite(Some(reviewed)).success);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "another");
+        assert_eq!(fs::read_to_string(&source).unwrap(), "new");
+    }
+
+    #[test]
+    fn transfer_identifies_hard_links_and_rejects_same_file_overwrite() {
+        let temp = TempDirGuard::new("transfer-link");
+        let directory = temp.path().join("target");
+        let source = temp.path().join("item");
+        let target = directory.join("item");
+        fs::create_dir(&directory).unwrap();
+        fs::write(&source, "keep").unwrap();
+        fs::hard_link(&source, &target).unwrap();
+        let inspection = transfer::inspect(&[source.display().to_string()], &directory.to_string_lossy())
+            .remove(0);
+        let json = serde_json::to_value(inspection).unwrap();
+        assert_eq!(json["conflict"]["sameFile"], true);
+        let request = serde_json::from_value(serde_json::json!({
+            "kind": "copy", "sourcePath": source, "targetDirectory": directory,
+            "conflictPolicy": "overwrite", "expected": json["expected"]
+        })).unwrap();
+        assert!(!execute_file_operation_impl(request).success);
+        assert_eq!(file_identity(&source).unwrap(), file_identity(&target).unwrap());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep");
+    }
+
+    #[test]
+    fn transfer_folder_review_detects_edits_inside_destination() {
+        let temp = TempDirGuard::new("transfer-nested");
+        let directory = temp.path().join("target");
+        let source = temp.path().join("folder");
+        let existing = directory.join("folder").join("child");
+        fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        fs::create_dir(&source).unwrap();
+        fs::write(&existing, "before").unwrap();
+        let reviewed = review_transfer(&source, &directory);
+        fs::write(&existing, "after").unwrap();
+        let response = execute_file_operation_impl(FileOperationRequest::Copy {
+            source_path: source.display().to_string(),
+            target_directory: directory.display().to_string(),
+            conflict_policy: ConflictPolicy::Overwrite,
+            expected: Some(reviewed),
+        });
+        assert!(!response.success);
+        assert_eq!(fs::read_to_string(existing).unwrap(), "after");
     }
 
     // MVP2 Phase 4: conflict resolution — skip policy.
@@ -2950,9 +3728,13 @@ mod tests {
             source_path: source_file.display().to_string(),
             target_directory: target_dir.display().to_string(),
             conflict_policy: ConflictPolicy::Skip,
+            expected: None,
         });
 
-        assert!(response.success, "skip should report success (deliberate no-op)");
+        assert!(
+            response.success,
+            "skip should report success (deliberate no-op)"
+        );
         assert!(response.skipped, "skip should be flagged in the response");
         assert_eq!(
             fs::read_to_string(target_dir.join("notes.txt")).unwrap(),
@@ -2971,10 +3753,18 @@ mod tests {
             name: "created.txt".to_string(),
         });
 
-        assert!(response.success, "newFile should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "newFile should succeed: {:?}",
+            response.error
+        );
         let target = temp.path().join("created.txt");
         assert!(target.exists(), "file should exist after newFile");
-        assert_eq!(fs::metadata(&target).unwrap().len(), 0, "new file should be empty");
+        assert_eq!(
+            fs::metadata(&target).unwrap().len(),
+            0,
+            "new file should be empty"
+        );
     }
 
     // UT-RUST-014
@@ -2987,9 +3777,16 @@ mod tests {
             name: "newdir".to_string(),
         });
 
-        assert!(response.success, "newFolder should succeed: {:?}", response.error);
+        assert!(
+            response.success,
+            "newFolder should succeed: {:?}",
+            response.error
+        );
         let target = temp.path().join("newdir");
-        assert!(target.exists() && target.is_dir(), "directory should exist after newFolder");
+        assert!(
+            target.exists() && target.is_dir(),
+            "directory should exist after newFolder"
+        );
     }
 
     fn search_request(
@@ -3019,6 +3816,41 @@ mod tests {
     }
 
     #[test]
+    fn search_workspace_cancellation_stops_walk_and_content_reads() {
+        let temp = TempDirGuard::new("search-cancel");
+        let file = temp.path().join("match.txt");
+        fs::write(&file, "match").unwrap();
+        let stop = AtomicBool::new(true);
+        let request = search_request(temp.path(), "match", SearchMode::Content, true);
+        let filters = SearchFilters::from_request(&request);
+        let pattern = Regex::new("match").unwrap();
+        let mut acc = SearchAccumulator {
+            cancelled: &stop,
+            name_matches: Vec::new(),
+            content_matches: Vec::new(),
+            visited: 0,
+            max_results: 10,
+            truncated: false,
+        };
+        search_directory(
+            temp.path(),
+            SearchMode::Content,
+            None,
+            Some(&pattern),
+            true,
+            &filters,
+            &mut acc,
+        );
+        assert_eq!(acc.visited, 0);
+        search_file_contents(&file, &pattern, &mut acc);
+        assert!(acc.content_matches.is_empty());
+        assert!(search_workspace_cancellable(request, &stop).is_err());
+        stop.store(false, Ordering::Relaxed);
+        search_file_contents(&file, &pattern, &mut acc);
+        assert_eq!(acc.content_matches.len(), 1);
+    }
+
+    #[test]
     fn search_workspace_finds_name_matches_in_current_directory_only() {
         let temp = TempDirGuard::new("search-name-current");
         fs::write(temp.path().join("alpha.txt"), "hello").unwrap();
@@ -3045,13 +3877,9 @@ mod tests {
         fs::create_dir_all(temp.path().join("sub")).unwrap();
         fs::write(temp.path().join("sub").join("alpha-nested.txt"), "hi").unwrap();
 
-        let response = search_workspace_impl(search_request(
-            temp.path(),
-            "alpha",
-            SearchMode::Name,
-            true,
-        ))
-        .expect("search should succeed");
+        let response =
+            search_workspace_impl(search_request(temp.path(), "alpha", SearchMode::Name, true))
+                .expect("search should succeed");
 
         assert_eq!(response.name_matches.len(), 1);
         assert_eq!(response.name_matches[0].name, "alpha-nested.txt");
@@ -3089,11 +3917,18 @@ mod tests {
         let mut request = search_request(temp.path(), "alpha", SearchMode::Name, false);
         request.case_sensitive = true;
         let response = search_workspace_impl(request).expect("search should succeed");
-        assert!(response.name_matches.is_empty(), "case-sensitive search should not match");
+        assert!(
+            response.name_matches.is_empty(),
+            "case-sensitive search should not match"
+        );
 
         let request = search_request(temp.path(), "alpha", SearchMode::Name, false);
         let response = search_workspace_impl(request).expect("search should succeed");
-        assert_eq!(response.name_matches.len(), 1, "case-insensitive search should match");
+        assert_eq!(
+            response.name_matches.len(),
+            1,
+            "case-insensitive search should match"
+        );
     }
 
     #[test]
@@ -3150,13 +3985,9 @@ mod tests {
         let temp = TempDirGuard::new("search-blank-query");
         fs::write(temp.path().join("file.txt"), "x").unwrap();
 
-        let response = search_workspace_impl(search_request(
-            temp.path(),
-            "",
-            SearchMode::Name,
-            false,
-        ))
-        .expect("search should succeed");
+        let response =
+            search_workspace_impl(search_request(temp.path(), "", SearchMode::Name, false))
+                .expect("search should succeed");
 
         assert!(response.name_matches.is_empty());
         assert!(response.content_matches.is_empty());
@@ -3192,8 +4023,15 @@ mod tests {
         request.min_size = Some(500);
         let response = search_workspace_impl(request).expect("search should succeed");
 
-        let names: Vec<_> = response.name_matches.iter().map(|m| m.name.as_str()).collect();
-        assert!(names.contains(&"folder"), "directories should pass size filters unaffected");
+        let names: Vec<_> = response
+            .name_matches
+            .iter()
+            .map(|m| m.name.as_str())
+            .collect();
+        assert!(
+            names.contains(&"folder"),
+            "directories should pass size filters unaffected"
+        );
         assert!(names.contains(&"big.txt"));
     }
 
@@ -3255,9 +4093,11 @@ mod tests {
         fs::write(&file_path, "x").unwrap();
 
         let metadata = fs::metadata(&file_path).unwrap();
-        let created = match metadata.created().ok().and_then(|t| {
-            t.duration_since(UNIX_EPOCH).ok()
-        }) {
+        let created = match metadata
+            .created()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        {
             Some(d) => d.as_secs(),
             None => {
                 eprintln!(
@@ -3432,8 +4272,8 @@ mod tests {
         perms.set_readonly(true);
         fs::set_permissions(&file_path, perms).unwrap();
 
-        let listing = list_directory_impl(temp.path().display().to_string())
-            .expect("listing should succeed");
+        let listing =
+            list_directory_impl(temp.path().display().to_string()).expect("listing should succeed");
         let entry = listing
             .entries
             .iter()
@@ -3474,8 +4314,8 @@ mod tests {
         fs::set_permissions(&file_path, fs::Permissions::from_mode(0o640)).unwrap();
         fs::set_permissions(&directory_path, fs::Permissions::from_mode(0o750)).unwrap();
 
-        let listing = list_directory_impl(temp.path().display().to_string())
-            .expect("listing should succeed");
+        let listing =
+            list_directory_impl(temp.path().display().to_string()).expect("listing should succeed");
         let file = listing
             .entries
             .iter()
@@ -3498,8 +4338,8 @@ mod tests {
         fs::write(temp.path().join(".hidden.txt"), "hidden").unwrap();
         fs::write(temp.path().join("visible.txt"), "visible").unwrap();
 
-        let listing = list_directory_impl(temp.path().display().to_string())
-            .expect("listing should succeed");
+        let listing =
+            list_directory_impl(temp.path().display().to_string()).expect("listing should succeed");
         let hidden = listing
             .entries
             .iter()
@@ -3605,8 +4445,8 @@ mod tests {
 
         let audio_path = temp.path().join("clip.mp3");
         fs::write(&audio_path, [0u8, 1, 2, 3]).unwrap();
-        let audio_preview = read_file_preview_impl(audio_path.display().to_string())
-            .expect("preview should work");
+        let audio_preview =
+            read_file_preview_impl(audio_path.display().to_string()).expect("preview should work");
         match audio_preview {
             FilePreview::Media {
                 data_url,
@@ -3620,8 +4460,8 @@ mod tests {
 
         let video_path = temp.path().join("clip.mp4");
         fs::write(&video_path, [0u8, 1, 2, 3]).unwrap();
-        let video_preview = read_file_preview_impl(video_path.display().to_string())
-            .expect("preview should work");
+        let video_preview =
+            read_file_preview_impl(video_path.display().to_string()).expect("preview should work");
         match video_preview {
             FilePreview::Media {
                 data_url,
@@ -3649,13 +4489,37 @@ mod tests {
     fn read_file_preview_reports_unsupported_for_directory() {
         let temp = TempDirGuard::new("preview-directory");
 
-        let preview = read_file_preview_impl(temp.path().display().to_string())
-            .expect("preview should work");
+        let preview =
+            read_file_preview_impl(temp.path().display().to_string()).expect("preview should work");
         assert!(matches!(preview, FilePreview::Unsupported { .. }));
     }
 
     // Editable Libraries: a library is an explicit set of paths gathered from
     // anywhere, so the listing is built from the members rather than a parent.
+    #[test]
+    fn list_paths_preserves_unicode_case_ties_and_tree_order() {
+        let temp = TempDirGuard::new("sort-cached");
+        let folder = temp.path().join("z");
+        fs::create_dir(&folder).unwrap();
+        let first = folder.join("Ωmega");
+        let second = temp.path().join("ωmega");
+        let alpha = temp.path().join("Alpha");
+        for path in [&first, &second, &alpha] {
+            fs::write(path, "data").unwrap();
+        }
+        let listed = list_paths_impl(
+            [&first, &second, &alpha, &folder]
+                .into_iter()
+                .map(|path| path.display().to_string())
+                .collect(),
+        );
+        let names: Vec<_> = listed.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["z", "Alpha", "Ωmega", "ωmega"]);
+        let tree = build_tree(&temp.path().to_path_buf(), 1).unwrap();
+        let children: Vec<_> = tree.children.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(children, ["z", "Alpha", "ωmega"]);
+    }
+
     #[test]
     fn list_paths_lists_members_with_directories_first() {
         let temp = TempDirGuard::new("list-paths-order");
@@ -3711,10 +4575,7 @@ mod tests {
         fs::write(&kept, "x").unwrap();
         let gone = temp.path().join("gone.txt");
 
-        let listing = list_paths_impl(vec![
-            gone.display().to_string(),
-            kept.display().to_string(),
-        ]);
+        let listing = list_paths_impl(vec![gone.display().to_string(), kept.display().to_string()]);
 
         assert_eq!(listing.entries.len(), 1);
         assert_eq!(listing.entries[0].name, "kept.txt");

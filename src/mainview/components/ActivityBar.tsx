@@ -6,12 +6,16 @@ import {
 } from "../state/panelStore";
 import { dragState } from "../state/dragState";
 import { settingsStore } from "../state/settingsStore";
-import { settingsDialogState } from "../state/settingsDialogState";
 import { activityHistoryStore } from "../state/activityHistoryStore";
+import { manageAttention } from "../state/manageAttention";
+import { ManageMenu } from "./ManageMenu";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { ProductIcon } from "./ProductIcon";
+import { fullComparison } from "../state/fileComparisonStore";
+import { compareCraftWorkspace as desktop } from "../state/compareCraftWorkspace";
 import {
   ACTIVITY_BAR_MODULE_META,
+  groupActivityBarModules,
   resolveActivityBarIcon,
   visibleActivityBarModules,
 } from "../utils/activityBarConfigHelpers";
@@ -22,11 +26,22 @@ export function ActivityBar(): JSX.Element {
     x: number;
     y: number;
   } | null>(null);
-  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [manageMenu, setManageMenu] = createSignal<{
+    focusFirstItem: boolean;
+  } | null>(null);
+  let manageButtonRef: HTMLButtonElement | undefined;
+  // Needs-action reasons for the gear's dot; the Manage menu explains each one.
+  const attentionText = createMemo(() => Object.values(manageAttention()).join(" "));
 
   const visibleModules = createMemo(() =>
     visibleActivityBarModules(settingsStore.state.activityBarConfig),
   );
+  const dockGroups = createMemo(() =>
+    groupActivityBarModules(visibleModules(), panelStore.state.moduleDock),
+  );
+  /** Visible modules sharing `moduleId`'s group, for Move Up/Down. */
+  const groupPeers = (moduleId: ModuleId) =>
+    dockGroups().find((group) => group.modules.includes(moduleId))?.modules ?? [];
 
   const handleContextMenu = (event: MouseEvent, moduleId: ModuleId) => {
     event.preventDefault();
@@ -61,15 +76,16 @@ export function ActivityBar(): JSX.Element {
     const icon = () =>
       resolveActivityBarIcon(settingsStore.state.activityBarConfig, moduleId);
 
-    const isActive = () => {
-      const dock = panelStore.state.moduleDock[moduleId];
-      return panelStore.state.activeByDock[dock] === moduleId;
-    };
+    const isActive = () => panelStore.isModuleOpen(moduleId);
+    const tucked = () => panelStore.isTucked(moduleId);
+    const hint = "Temporarily tucked. Click to show.";
 
     return (
       <button
-        class={`activity-btn ${isActive() ? "is-active" : ""}`}
+        class="activity-btn"
         classList={{
+          "is-active": isActive(),
+          "is-tucked": tucked() && settingsStore.state.panelVisibility.tuckedIndicator,
           "is-dragged": dragState.current() === moduleId,
         }}
         onClick={() => panelStore.toggleModule(moduleId)}
@@ -77,7 +93,9 @@ export function ActivityBar(): JSX.Element {
         onDragStart={(e: DragEvent) => handleDragStart(moduleId, e)}
         onDragEnd={handleDragEnd}
         draggable
-        title={meta.label}
+        title={tucked() ? `${meta.label}: ${hint}` : meta.label}
+        aria-description={tucked() ? hint : undefined}
+        aria-pressed={isActive()}
         aria-label={meta.label}
       >
         <ProductIcon icon={icon()} />
@@ -93,66 +111,66 @@ export function ActivityBar(): JSX.Element {
   return (
     <nav class="activity-bar" aria-label="Activity">
       <div class="activity-bar-section">
-        <For each={visibleModules()}>{(moduleId) => renderModule(moduleId)}</For>
+        <Show when={fullComparison()}>
+          <div class="activity-bar-group">
+            <button type="button" class="activity-btn" classList={{ "is-active": desktop.visible() }}
+              aria-label="CompareCraft" aria-pressed={desktop.visible()} aria-controls="workspace-compare"
+              title={desktop.visible() ? "CompareCraft: return to Files" : "Show CompareCraft"}
+              onClick={desktop.toggle}>
+              <ProductIcon icon="git-compare" />
+              <Show when={desktop.dirty()}><span class="activity-btn-attention" aria-label="Unsaved changes" /></Show>
+            </button>
+          </div>
+        </Show>
+        <For each={dockGroups()}>
+          {(group) => (
+            <div
+              class="activity-bar-group"
+              role="group"
+              aria-label={group.label}
+              data-dock={group.dock}
+            >
+              <For each={group.modules}>{(moduleId) => renderModule(moduleId)}</For>
+            </div>
+          )}
+        </For>
       </div>
 
       <div class="activity-bottom">
+        <ProfileSwitcher />
+
         <button
-          class={`activity-btn${settingsOpen() ? " is-active" : ""}`}
-          title="Settings"
-          aria-label="Settings"
-          aria-expanded={settingsOpen()}
-          onClick={() => setSettingsOpen((v) => !v)}
+          ref={manageButtonRef}
+          class={`activity-btn${manageMenu() ? " is-active" : ""}`}
+          title={attentionText() ? `Manage: ${attentionText()}` : "Manage"}
+          aria-label="Manage"
+          aria-description={attentionText() || undefined}
+          aria-haspopup="menu"
+          aria-expanded={manageMenu() !== null}
+          onClick={(event) =>
+            setManageMenu((open) =>
+              open ? null : { focusFirstItem: event.detail === 0 },
+            )
+          }
         >
           <ProductIcon icon="settings-gear" />
+          <Show when={attentionText()}>
+            <span class="activity-btn-attention" aria-hidden="true" />
+          </Show>
         </button>
-
-        <ProfileSwitcher />
       </div>
 
-      <Show when={settingsOpen()}>
-        <div
-          class="context-menu-overlay"
-          onClick={() => setSettingsOpen(false)}
-          onContextMenu={(e) => e.preventDefault()}
-        />
-        <div class="context-menu settings-popover" style={{ left: "48px", bottom: "48px" }}>
-          <div class="settings-popover-title">Pane display settings</div>
-          <label class="settings-popover-item">
-            <input
-              type="checkbox"
-              checked={settingsStore.state.showPathActionButtons}
-              onChange={(e) =>
-                settingsStore.setShowPathActionButtons(
-                  (e.target as HTMLInputElement).checked,
-                )
-              }
-            />
-            Show "Copy Path" / "Edit Path" buttons
-          </label>
-          <label class="settings-popover-item">
-            <input
-              type="checkbox"
-              checked={settingsStore.state.showSplitCloseButton}
-              onChange={(e) =>
-                settingsStore.setShowSplitCloseButton(
-                  (e.target as HTMLInputElement).checked,
-                )
-              }
-            />
-            Show split-pane "✕ Close" button
-          </label>
-          <button
-            class="settings-popover-more"
-            type="button"
-            onClick={() => {
-              setSettingsOpen(false);
-              settingsDialogState.open();
+      <Show when={manageMenu()}>
+        {(menu) => (
+          <ManageMenu
+            anchor={manageButtonRef!}
+            focusFirstItem={menu().focusFirstItem}
+            onClose={({ restoreFocus }) => {
+              setManageMenu(null);
+              if (restoreFocus) manageButtonRef?.focus();
             }}
-          >
-            More settings…
-          </button>
-        </div>
+          />
+        )}
       </Show>
 
       <Show when={contextMenu()}>
@@ -201,7 +219,11 @@ export function ActivityBar(): JSX.Element {
               <button
                 class="context-menu-item"
                 onClick={() => {
-                  settingsStore.moveActivityBarModule(menu().moduleId, "up");
+                  settingsStore.moveActivityBarModule(
+                    menu().moduleId,
+                    "up",
+                    groupPeers(menu().moduleId),
+                  );
                   closeContextMenu();
                 }}
               >
@@ -213,7 +235,11 @@ export function ActivityBar(): JSX.Element {
               <button
                 class="context-menu-item"
                 onClick={() => {
-                  settingsStore.moveActivityBarModule(menu().moduleId, "down");
+                  settingsStore.moveActivityBarModule(
+                    menu().moduleId,
+                    "down",
+                    groupPeers(menu().moduleId),
+                  );
                   closeContextMenu();
                 }}
               >

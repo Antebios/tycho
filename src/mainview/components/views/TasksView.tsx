@@ -4,6 +4,7 @@ import { terminalStore } from "../../state/terminalStore";
 import { settingsStore } from "../../state/settingsStore";
 import { explorerStore } from "../../state/explorerStore";
 import { panelStore } from "../../state/panelStore";
+import { paneStore } from "../../state/paneStore";
 import { isTauriRuntime } from "../../utils/tauri";
 import { TerminalPane } from "../TerminalPane";
 import { Select } from "../Select";
@@ -20,6 +21,17 @@ import { ProductIcon } from "../ProductIcon";
  * activity-bar module and back).
  */
 export function TasksView(): JSX.Element {
+  const { pair, link, unlink, unavailable } = terminalStore.pairing;
+  const [showLink, setShowLink] = createSignal(false);
+  const terminalId = () => pair()?.terminalId ?? terminalStore.activeTabId() ?? "";
+  const folder = () => {
+    const linked = pair();
+    return linked
+      ? terminalStore.directory(linked.pane, linked.directoryId)
+      : terminalStore.directory(paneStore.state.focusedPane);
+  };
+  const reason = () => unavailable(terminalId(), folder());
+
   const [launchProfileId, setLaunchProfileId] = createSignal(
     settingsStore.state.activeTerminalProfileId,
   );
@@ -117,6 +129,18 @@ export function TasksView(): JSX.Element {
           </HorizontalTabStrip>
 
           <div class="terminal-tab-controls">
+            <Show when={terminalStore.activeTabId() && !pair()}>
+              <button
+                type="button"
+                class="terminal-tab-add"
+                aria-label="Link terminal and folder tabs"
+                aria-expanded={showLink()}
+                title={reason() ?? "Link terminal and folder tabs"}
+                onClick={() => setShowLink(!showLink())}
+              >
+                <ProductIcon icon="sync" />
+              </button>
+            </Show>
             <label
               class="terminal-launch-profile"
               title="Profile used for new terminal tabs"
@@ -157,6 +181,45 @@ export function TasksView(): JSX.Element {
             </button>
           </div>
         </div>
+        <Show when={pair() || (showLink() && terminalStore.activeTabId())}>
+          <div class="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1 text-xs">
+            <span class="min-w-0 truncate" title={folder()?.path}>
+              {terminalStore.terminal(terminalId())?.title}
+              {pair() ? " ↔ " : " · "}
+              {folder() ? `${folder()?.pane} · ${folder()?.label}` : "No folder tab"}
+            </span>
+            <Show
+              when={pair()}
+              fallback={
+                <>
+                  <button
+                    type="button"
+                    class="rounded border px-2 disabled:opacity-50"
+                    disabled={!!reason()}
+                    onClick={() => {
+                      const target = folder();
+                      if (target) link(terminalId(), target);
+                    }}
+                  >
+                    Link tabs
+                  </button>
+                  <span role="status">{reason()}</span>
+                </>
+              }
+            >
+              <button
+                type="button"
+                class="rounded border px-2"
+                onClick={() => {
+                  setShowLink(false);
+                  unlink();
+                }}
+              >
+                Unlink
+              </button>
+            </Show>
+          </div>
+        </Show>
         <div class="terminal-body">
           <Show
             when={terminalStore.activeTabId()}

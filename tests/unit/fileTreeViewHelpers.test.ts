@@ -3,10 +3,14 @@ import {
   mapDirTreeDtoToTreeNode,
   buildExplorerTree,
   describeCapacity,
+  findDeepestLoadedExplorerAncestor,
+  findExplorerNodeByPath,
   formatCapacity,
+  isWithinSidebarRoot,
   mapLibraryMembersToTreeNodes,
   needsLazyChildrenLoad,
   replaceNodeChildrenInTree,
+  resolveExplorerRevealSource,
   TREE_FETCH_MAX_DEPTH,
   type DirTreeNodeDto,
 } from "../../src/mainview/utils/fileTreeViewHelpers";
@@ -72,6 +76,18 @@ describe("fileTreeViewHelpers", () => {
       expect(node.children![0].id).toBe("/root/sub");
     });
 
+      it("propagates section identity through lazy directory descendants", () => {
+        const node = mapDirTreeDtoToTreeNode(
+          dto("/root", true, [dto("/root/child", true)]),
+          0,
+          4,
+          "location:places:root",
+          "places",
+        );
+        expect(node.data.sectionId).toBe("places");
+        expect(node.children?.[0].data.sectionId).toBe("places");
+      });
+
     it("marks directories above the fetch-depth boundary as fully loaded, even when empty", () => {
       const input = dto("/root", true, []); // depth 0, genuinely empty
       const node = mapDirTreeDtoToTreeNode(input, 0, 4);
@@ -92,6 +108,7 @@ describe("fileTreeViewHelpers", () => {
     });
 
     it("uses TREE_FETCH_MAX_DEPTH as the default boundary", () => {
+      expect(TREE_FETCH_MAX_DEPTH).toBe(1);
       const input = dto("/deep", true, []);
       const node = mapDirTreeDtoToTreeNode(input, TREE_FETCH_MAX_DEPTH);
       expect(node.childrenLoaded).toBe(false);
@@ -195,6 +212,39 @@ describe("fileTreeViewHelpers", () => {
         isLeaf: true,
         data: { name: "Trash", path: "tycho://trash", kind: "location" },
       });
+    });
+
+    it("applies profile ordering and visibility without changing platform labels", () => {
+      const root = buildExplorerTree({
+        snapshot: linuxSnapshot,
+        favorites: [],
+        recent: [],
+        explorerSectionConfig: {
+          order: ["trash", "places", "future-section"],
+          hidden: ["recent", "network"],
+        },
+      });
+
+      expect(root.children?.map((node) => [node.id, node.data.name])).toEqual([
+        ["section:trash", "Trash"],
+        ["section:places", "Places"],
+        ["section:favorites", "Favorites"],
+        ["section:devices", "Devices"],
+      ]);
+    });
+
+    it("supports an intentionally empty Explorer section list", () => {
+      const root = buildExplorerTree({
+        snapshot: linuxSnapshot,
+        favorites: [],
+        recent: [],
+        explorerSectionConfig: {
+          order: [],
+          hidden: linuxSnapshot.sections.map((section) => section.id),
+        },
+      });
+
+      expect(root.children).toEqual([]);
     });
 
     it("labels sections from the platform catalog rather than the section id", () => {
@@ -438,6 +488,44 @@ describe("fileTreeViewHelpers", () => {
         .filter((node) => node.data.path === "/home/tester")
         .map((node) => node.id);
       expect(new Set(ids).size).toBe(3);
+      expect(
+        findExplorerNodeByPath(root, "/home/tester", "recent")?.data.sectionId,
+      ).toBe("recent");
+      expect(
+        findExplorerNodeByPath(root, "/home/tester", "places")?.data.sectionId,
+      ).toBe("places");
+      expect(
+        findDeepestLoadedExplorerAncestor(
+          root,
+          "/home/tester/project/src",
+          "favorites",
+        )?.data.sectionId,
+      ).toBe("favorites");
+    });
+
+    it("discards root children when the same Home ID resolves to a different directory", () => {
+      const initial = buildExplorerTree({
+        snapshot: {
+          ...linuxSnapshot,
+          sections: [platformSection("places", "Places", [{ ...home, path: "/" }])],
+        },
+        favorites: [],
+        recent: [],
+      });
+      const homeId = initial.children![0].children![0].id;
+      const loaded = replaceNodeChildrenInTree(initial, homeId, [
+        mapDirTreeDtoToTreeNode(dto("/boot", true), 1, 1, homeId),
+      ]);
+      const rebuilt = buildExplorerTree({
+        snapshot: linuxSnapshot,
+        favorites: [],
+        recent: [],
+        previousRoot: loaded,
+      });
+      const actualHome = rebuilt.children![0].children![0];
+      expect(actualHome.data.path).toBe(home.path);
+      expect(actualHome.children).toEqual([]);
+      expect(needsLazyChildrenLoad(actualHome)).toBe(true);
     });
 
     it("preserves loaded location descendants across live section rebuilds", () => {
@@ -532,10 +620,10 @@ describe("fileTreeViewHelpers", () => {
       const rebuiltNode = rebuilt.children?.[0].children?.[1];
       expect(rebuiltNode?.childrenLoaded).toBe(true);
       expect(rebuiltNode?.children?.[0].data.path).toBe("C:/work");
-      expect(rebuiltNode?.data.libraryMembersStale).toBeUndefined();
+      expect(needsLazyChildrenLoad(rebuiltNode!)).toBe(false);
     });
 
-    it("flags an expanded library as stale when a member is added", () => {
+    it("requires a new listing when a member is added to an expanded library", () => {
       const initial = buildWithLibraries([
         { id: "test123", label: "test123", members: ["C:/work"] },
       ]);
@@ -547,7 +635,7 @@ describe("fileTreeViewHelpers", () => {
       );
       const rebuiltNode = rebuilt.children?.[0].children?.[1];
       expect(rebuiltNode?.childrenLoaded).toBe(false);
-      expect(rebuiltNode?.data.libraryMembersStale).toBe(true);
+      expect(needsLazyChildrenLoad(rebuiltNode!)).toBe(true);
       expect(rebuiltNode?.data.libraryMembers).toEqual(["C:/work", "C:/notes"]);
     });
 
@@ -579,14 +667,70 @@ describe("fileTreeViewHelpers", () => {
           { name: "note.txt", path: "C:/note.txt", isDirectory: false },
         ],
         "location:libraries:test123",
+        "libraries",
       );
       expect(nodes).toHaveLength(1);
       expect(nodes[0]).toMatchObject({
         id: "location:libraries:test123:C:/work",
         isLeaf: false,
         childrenLoaded: false,
-        data: { path: "C:/work", isDirectory: true, kind: "directory" },
+              data: {
+                path: "C:/work",
+                isDirectory: true,
+                kind: "directory",
+                sectionId: "libraries",
+              },
       });
+    });
+  });
+
+  describe("Library source handoff", () => {
+    const build = (members?: string[], hidden: string[] = []) => buildExplorerTree({
+      snapshot: {
+        platform: "windows",
+        sections: [
+          platformSection("libraries", "Libraries", [
+            item({ id: "documents", label: "Documents", path: "C:\\Users\\tester\\Documents", kind: "library" }),
+          ]),
+          platformSection("this-pc", "This PC", [
+            item({ id: "drive:c", label: "C:", path: "C:\\", kind: "device" }),
+          ]),
+        ],
+        warning: null,
+      },
+      favorites: [],
+      recent: [],
+      libraries: members ? [{ id: "work", label: "Work", members }] : [],
+      explorerSectionConfig: { order: [], hidden },
+    });
+
+    it("switches an outside ancestor to This PC without loading the drive", () => {
+      expect(resolveExplorerRevealSource(build(), "C:\\Users\\", "libraries")).toBe("this-pc");
+    });
+
+    it("keeps Libraries for its roots and descendants", () => {
+      const root = build();
+      expect(resolveExplorerRevealSource(root, "C:\\Users\\tester\\Documents\\", "libraries")).toBe("libraries");
+      expect(resolveExplorerRevealSource(root, "C:\\Users\\tester\\Documents\\Templates", "libraries")).toBe("libraries");
+    });
+
+    it("keeps unloaded custom Library members and virtual Library locations", () => {
+      const root = build(["C:\\work"]);
+      expect(resolveExplorerRevealSource(root, "C:\\work\\project", "libraries")).toBe("libraries");
+      expect(resolveExplorerRevealSource(root, "tycho://library/work", "libraries")).toBe("libraries");
+    });
+
+    it("does not change other sources or choose an unavailable drive", () => {
+      const root = build();
+      expect(resolveExplorerRevealSource(root, "C:\\Users", "favorites")).toBe("favorites");
+      expect(resolveExplorerRevealSource(root, "Z:\\remote", "libraries")).toBe("libraries");
+      expect(resolveExplorerRevealSource(build(undefined, ["this-pc"]), "C:\\Users", "libraries")).toBe("libraries");
+    });
+
+    it("matches Windows breadcrumb paths despite trailing separators and casing", () => {
+      const node = findExplorerNodeByPath(build(), "c:\\users\\tester\\documents\\", "libraries");
+      expect(node?.id).toBe("location:libraries:documents");
+      expect(findExplorerNodeByPath(build(), "C:\\Users", "libraries")).toBeUndefined();
     });
   });
 
@@ -616,5 +760,20 @@ describe("fileTreeViewHelpers", () => {
     it("clamps free space that exceeds the reported total", () => {
       expect(describeCapacity(1000, 5000)?.usedRatio).toBe(0);
     });
+  });
+});
+
+describe("isWithinSidebarRoot", () => {
+  it("treats an exact root, including the filesystem root, as inside", () => {
+    expect(isWithinSidebarRoot("/", "/")).toBe(true);
+    expect(isWithinSidebarRoot("/home/alice", "/home/alice")).toBe(true);
+    expect(isWithinSidebarRoot("C:\\", "c:\\")).toBe(true);
+  });
+
+  it("accepts descendants and rejects siblings with a shared prefix", () => {
+    expect(isWithinSidebarRoot("/", "/etc")).toBe(true);
+    expect(isWithinSidebarRoot("/home/alice", "/home/alice/docs")).toBe(true);
+    expect(isWithinSidebarRoot("/home/alice", "/home/alicia")).toBe(false);
+    expect(isWithinSidebarRoot("D:\\", "C:\\Temp")).toBe(false);
   });
 });

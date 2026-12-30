@@ -56,11 +56,11 @@ If there are no findings, say that explicitly and still list residual risks and 
 - Any race conditions between async invoke calls and UI updates?
 - Any regressions in panel/tab/workspace state persistence?
 
-### 3) Extension Runtime (MVP2 Direction)
+### 3) Extension boundaries
 
-- Does extension-related code align with `@codingame/monaco-vscode-api` direction?
-- Any accidental custom plugin-host divergence?
-- Are unsupported `vscode.*` APIs handled clearly and safely?
+- Are declarative themes still data-only?
+- Do Lua grants, contributions and process operations respect ADR-026/027?
+- Are unsupported VSIX execution and unapproved native operations excluded?
 
 ### 4) File Manager Behavioral Integrity
 

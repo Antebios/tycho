@@ -2,18 +2,22 @@
 
 ## Prerequisites
 
-- Bun
+- Bun 1.4.5 and Node.js 22.12+
 - Rust and Cargo
-- Linux, macOS, or Windows with the platform prerequisites required by Tauri
+- Linux, macOS, or Windows with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ## Install And Run
 
 From the repository root:
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run dev:tauri
 ```
+
+Installation builds the local tree package and checks the pinned
+[CompareCraft dependency](DEVELOPMENT-TOOLS.md#comparecraft-engine).
+No separate CompareCraft checkout or Python setup is needed.
 
 `dev:tauri` is the primary desktop-development workflow. It starts the Vite
 development server and launches the Tauri application with hot reload.
@@ -26,6 +30,15 @@ bun run dev:web
 
 Web mode deliberately does not provide native filesystem, terminal, or
 platform-theme functionality.
+
+To try a release build on Linux from the desktop's app launcher (Omarchy:
+`Super + Space`), run:
+
+```bash
+bun run install:linux
+```
+
+Run it again after pulling changes. `bun run uninstall:linux` removes it.
 
 ## Validate A Change
 
@@ -50,13 +63,8 @@ See [SCRIPT-COMMANDS.md](SCRIPT-COMMANDS.md) for the complete script catalog
 and [AGENTS/CODING-GUARDRAILS.md](AGENTS/CODING-GUARDRAILS.md) for test-harness
 constraints.
 
-## Start Reading
-
-1. [STATUS.md](STATUS.md) for the active delivery state.
-2. [MVP2/README.md](MVP2/README.md) for the current milestone.
-3. [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md) before
-   changing cross-layer behavior.
-4. [AGENTS/WORKFLOW.md](AGENTS/WORKFLOW.md) for the expected change workflow.
+For [manual-only changes](MANUAL-PUBLISHING.md), build the site separately.
+For other tasks, start with the [documentation index](README.md).
 
 ## Troubleshooting
 

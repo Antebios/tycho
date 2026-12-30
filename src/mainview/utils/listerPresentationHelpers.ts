@@ -47,6 +47,8 @@ export interface ListerEntryCounts {
 export interface PresentedListerSection {
   kind: ListerSectionKind;
   label: string;
+  /** Offset in flatEntries. Collapsing a section does not renumber operation targets. */
+  startIndex: number;
   entries: PresentedListerEntry[];
   visibleCount: number;
   totalCount: number;
@@ -55,6 +57,7 @@ export interface PresentedListerSection {
 export interface PresentedListerEntries {
   sections: PresentedListerSection[];
   flatEntries: PresentedListerEntry[];
+  mixedEntries: PresentedListerEntry[];
   counts: ListerEntryCounts;
 }
 
@@ -73,6 +76,7 @@ export interface ListerTreeGroupItem {
 export interface ListerTreeEntryItem {
   type: "entry";
   entry: FileEntry;
+  entryIndex: number;
 }
 
 export type ListerTreeItem = ListerTreeGroupItem | ListerTreeEntryItem;
@@ -105,9 +109,13 @@ export function createListerTreeItems(
   parentPath: string,
   entries: FileEntry[],
 ): ListerTreeItem[] {
-  const directories = entries.filter((entry) => entry.isDirectory);
-  const files = entries.filter((entry) => !entry.isDirectory);
-  const groups: Array<[ListerTreeGroupKind, FileEntry[]]> = [
+  const directories: ListerTreeEntryItem[] = [];
+  const files: ListerTreeEntryItem[] = [];
+  entries.forEach((entry, entryIndex) => {
+    const group = entry.isDirectory ? directories : files;
+    group.push({ type: "entry", entry, entryIndex });
+  });
+  const groups: Array<[ListerTreeGroupKind, ListerTreeEntryItem[]]> = [
     ["directories", directories],
     ["files", files],
   ];
@@ -121,7 +129,7 @@ export function createListerTreeItems(
       label: group === "directories" ? "Directories" : "Files",
       count: groupEntries.length,
     },
-    ...groupEntries.map((entry) => ({ type: "entry" as const, entry })),
+    ...groupEntries,
   ]);
 }
 
@@ -182,7 +190,7 @@ export function isListerItemSeparation(
 
 function isViewMode(value: unknown): value is ViewMode {
   return (
-    value === "list" || value === "tree" || value === "icon" || value === "grid"
+    value === "list" || value === "tree" || value === "icon" || value === "grid" || value === "thumbnail"
   );
 }
 
@@ -308,9 +316,11 @@ function makeSection(
   kind: ListerSectionKind,
   entries: PresentedListerEntry[],
   totalCount: number,
+  startIndex = 0,
 ): PresentedListerSection {
   return {
     kind,
+    startIndex,
     label:
       kind === "directories"
         ? "Directories"
@@ -336,12 +346,30 @@ export function selectPresentedListerEntries(
   >,
   options: ListerEntrySelectorOptions = {},
 ): PresentedListerEntries {
-  const isHidden = options.isHidden ?? ((entry) => entry.hidden);
+  return filterListerEntries(prepareListerEntries(entries, presentation, options.isHidden), presentation, options.filterOptions);
+}
+
+/** Stable order is independent of the filter and of the pane's grouping. */
+export function prepareListerEntries(
+  entries: FileEntry[],
+  presentation: Pick<ListerPresentationState, "showHidden" | "sortBy" | "sortAsc">,
+  isHidden: (entry: FileEntry) => boolean | undefined = (entry) => entry.hidden,
+) {
   const afterHidden = entries
     .map((entry, sourceIndex) => ({ entry, sourceIndex }))
     .filter((item) => presentation.showHidden || !isHidden(item.entry));
+  const sorted = sortPresentedEntries(afterHidden, presentation.sortBy, presentation.sortAsc);
+  const totalDirectories = sorted.reduce((n, item) => n + Number(item.entry.isDirectory), 0);
+  return { sorted, totalDirectories };
+}
+
+export function filterListerEntries(
+  { sorted, totalDirectories }: ReturnType<typeof prepareListerEntries>,
+  presentation: Pick<ListerPresentationState, "filterText" | "itemSeparation">,
+  filterOptions?: FilterOptions,
+): PresentedListerEntries {
   const predicate = presentation.filterText.trim()
-    ? buildFilterPredicate(presentation.filterText, options.filterOptions ?? {
+    ? buildFilterPredicate(presentation.filterText, filterOptions ?? {
         mode: "regex",
         caseSensitive: false,
         wholeWord: false,
@@ -349,24 +377,11 @@ export function selectPresentedListerEntries(
       })
     : null;
   const visible = predicate
-    ? afterHidden.filter((item) => predicate(item.entry.name))
-    : afterHidden;
-  const totalDirectories = afterHidden.filter(
-    (item) => item.entry.isDirectory,
-  ).length;
-  const totalFiles = afterHidden.length - totalDirectories;
-  const directories = visible.filter((item) => item.entry.isDirectory);
-  const files = visible.filter((item) => !item.entry.isDirectory);
-  const sortedDirectories = sortPresentedEntries(
-    directories,
-    presentation.sortBy,
-    presentation.sortAsc,
-  );
-  const sortedFiles = sortPresentedEntries(
-    files,
-    presentation.sortBy,
-    presentation.sortAsc,
-  );
+    ? sorted.filter((item) => predicate(item.entry.name))
+    : sorted;
+  const totalFiles = sorted.length - totalDirectories;
+  const sortedDirectories = visible.filter((item) => item.entry.isDirectory);
+  const sortedFiles = visible.filter((item) => !item.entry.isDirectory);
   const counts = {
     directories: {
       visibleCount: sortedDirectories.length,
@@ -378,9 +393,9 @@ export function selectPresentedListerEntries(
   if (presentation.itemSeparation === "sections") {
     const sections = [
       makeSection("directories", sortedDirectories, totalDirectories),
-      makeSection("files", sortedFiles, totalFiles),
+      makeSection("files", sortedFiles, totalFiles, sortedDirectories.length),
     ];
-    return { sections, flatEntries: [...sortedDirectories, ...sortedFiles], counts };
+    return { sections, flatEntries: [...sortedDirectories, ...sortedFiles], mixedEntries: visible, counts };
   }
 
   const arranged =
@@ -388,11 +403,12 @@ export function selectPresentedListerEntries(
       ? [...sortedDirectories, ...sortedFiles]
       : presentation.itemSeparation === "files-first"
         ? [...sortedFiles, ...sortedDirectories]
-        : sortPresentedEntries(visible, presentation.sortBy, presentation.sortAsc);
+        : visible;
 
   return {
-    sections: [makeSection("items", arranged, afterHidden.length)],
+    sections: [makeSection("items", arranged, sorted.length)],
     flatEntries: arranged,
+    mixedEntries: visible,
     counts,
   };
 }

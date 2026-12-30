@@ -2,7 +2,6 @@ import {
   JSX,
   Show,
   createMemo,
-  createResource,
   createSignal,
   createEffect,
   onCleanup,
@@ -10,23 +9,28 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { fileListStore, filteredAndSortedEntries } from "../../state/fileListStore";
+import { focusedCursorEntry } from "../../state/focusedPaneSelection";
 import { isTauriRuntime } from "../../utils/tauri";
-import type { FilePreview } from "../../../types/tauri.types";
+import type { FileEntry, FilePreview } from "../../../types/tauri.types";
 
 /**
  * Side-panel "Preview" module: shows a live preview (image, text, markdown,
- * or basic audio/video playback) of the primary pane's currently selected
+ * or basic audio/video playback) of the focused pane's currently selected
  * file. Backed by the `read_file_preview` Tauri command, which returns
  * inline content/base64 data rather than relying on the asset protocol, so
  * no extra capability scope is required.
  */
 export function PreviewView(): JSX.Element {
-  const selectedEntry = createMemo(() => {
-    const index = fileListStore.selectedIndex;
-    if (index === null) return null;
-    return filteredAndSortedEntries()[index] ?? null;
-  });
+  const entry = createMemo(focusedCursorEntry);
+  return <BoundedPreview entry={entry()} />;
+}
+
+/** Independent reader per preview surface. A change invalidates both a
+ * pending debounce and an in-flight native read, including A → B → A. */
+export function BoundedPreview(props: {
+  entry: Pick<FileEntry, "name" | "path" | "isDirectory"> | null;
+}): JSX.Element {
+  const selectedEntry = () => props.entry;
 
   // Debounce which path actually gets fetched. Selection can change several
   // times in quick succession without the user settling on any one of them
@@ -39,29 +43,30 @@ export function PreviewView(): JSX.Element {
   // frozen. Only fetch once the selection has been stable for a short
   // beat.
   const PREVIEW_DEBOUNCE_MS = 150;
-  const [debouncedPath, setDebouncedPath] = createSignal<string | undefined>(
-    undefined,
-  );
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  const [preview, setPreview] = createSignal<FilePreview>();
   createEffect(() => {
     const entry = selectedEntry();
-    const path = entry && !entry.isDirectory ? entry.path : undefined;
-    if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(
-      () => setDebouncedPath(path),
-      PREVIEW_DEBOUNCE_MS,
-    );
+    setPreview(undefined);
+    if (!isTauriRuntime() || !entry || entry.isDirectory) return;
+    const path = entry.path;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await invoke<FilePreview>("read_file_preview", { path });
+        if (active) setPreview(result);
+      } catch (error) {
+        if (!active) return;
+        const reason = /not found|no such file|missing|cannot find/i.test(String(error))
+          ? "File is missing."
+          : `Couldn't load preview: ${String(error)}`;
+        setPreview({ kind: "unsupported", reason });
+      }
+    }, PREVIEW_DEBOUNCE_MS);
+    onCleanup(() => {
+      active = false;
+      clearTimeout(timer);
+    });
   });
-  onCleanup(() => {
-    if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-  });
-
-  const [preview] = createResource(
-    () => (isTauriRuntime() ? debouncedPath() : undefined),
-    async (path: string) => {
-      return invoke<FilePreview>("read_file_preview", { path });
-    },
-  );
 
   // Rendered synchronously from the already-fetched markdown content — no
   // extra IPC round trip. Sanitized with DOMPurify since this renders
@@ -107,19 +112,12 @@ export function PreviewView(): JSX.Element {
                   {entry().name}
                 </span>
               </div>
-              <Show when={preview.loading}>
-                <div class="panel-placeholder" role="alert">
+              <Show when={!preview()}>
+                <div class="panel-placeholder" role="status">
                   <div class="panel-placeholder-text">Loading preview…</div>
                 </div>
               </Show>
-              <Show when={preview.error}>
-                <div class="panel-placeholder">
-                  <div class="panel-placeholder-text">
-                    Couldn't load preview: {String(preview.error)}
-                  </div>
-                </div>
-              </Show>
-              <Show when={!preview.loading && !preview.error && preview()}>
+              <Show when={preview()}>
                 {(result) => (
                   <>
                     <Show when={result().kind === "image"}>
@@ -200,7 +198,7 @@ export function PreviewView(): JSX.Element {
                       })()}
                     </Show>
                     <Show when={result().kind === "unsupported"}>
-                      <div class="panel-placeholder">
+                      <div class="panel-placeholder" role="status">
                         <div class="panel-placeholder-text">
                           {
                             (

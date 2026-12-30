@@ -95,6 +95,18 @@ const [state, setState] = createStore<AdvancedSearchState>(
 const SEARCH_DEBOUNCE_MS = 350;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let searchToken = 0;
+let activeSearchId: string | undefined;
+
+function supersedeSearch() {
+  searchToken++;
+  const requestId = activeSearchId;
+  activeSearchId = undefined;
+  if (requestId) {
+    void invoke<boolean>("cancel_workspace_search", { requestId }).catch((error: unknown) => {
+      console.warn("Could not cancel the previous workspace search.", error);
+    });
+  }
+}
 
 /** Root directory advanced search runs against: whichever pane is focused. */
 function getSearchRoot(): string | null {
@@ -152,7 +164,8 @@ async function performSearch(): Promise<void> {
   const contentQuery = state.query.trim();
   const namePattern = state.namePattern.trim();
   const isQueryEmpty = !contentQuery && !namePattern;
-  const token = ++searchToken;
+  supersedeSearch();
+  const token = searchToken;
 
   if (!root || (isQueryEmpty && !hasMetadataFilters())) {
     setState({
@@ -196,8 +209,10 @@ async function performSearch(): Promise<void> {
   };
 
   try {
+    activeSearchId = crypto.randomUUID();
     const response = await invoke<SearchResponse>("search_workspace", {
       request,
+      requestId: activeSearchId,
     });
     if (token !== searchToken) return; // superseded by a newer search
     setState({
@@ -214,10 +229,13 @@ async function performSearch(): Promise<void> {
       results: null,
       resultsRoot: null,
     });
+  } finally {
+    if (token === searchToken) activeSearchId = undefined;
   }
 }
 
 function scheduleSearch() {
+  supersedeSearch();
   if (debounceTimer !== undefined) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     void performSearch();
@@ -356,7 +374,7 @@ export const searchStore = {
   },
   clear: () => {
     if (debounceTimer !== undefined) clearTimeout(debounceTimer);
-    searchToken += 1;
+    supersedeSearch();
     setState({
       query: "",
       namePattern: "",

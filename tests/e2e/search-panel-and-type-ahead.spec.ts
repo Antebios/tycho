@@ -74,8 +74,25 @@ async function installMockTauri(page: Page) {
         if (path === "/cherry/vault") return { path, entries: [vaultFile] };
         return { path, entries: [] };
       }
+      if (cmd === "cancel_workspace_search") {
+        const pending = (window as any).__pendingSearch;
+        if (!pending || pending.id !== args.requestId) return false;
+        pending.finish();
+        return true;
+      }
       if (cmd === "search_workspace") {
         const req = args?.request ?? {};
+        if (req.query === "slow") {
+          return new Promise((resolve) => {
+            (window as any).__pendingSearch = {
+              id: args.requestId,
+              finish: () => {
+                document.documentElement.dataset.cancelledSearch = "true";
+                resolve({ nameMatches: [], contentMatches: [], truncated: false });
+              },
+            };
+          });
+        }
         if (req.mode === "name") {
           const query = String(req.query ?? "").toLowerCase();
           let candidates = rootEntries.filter((e) =>
@@ -139,6 +156,22 @@ async function installMockTauri(page: Page) {
 }
 
 
+test("superseding an active search cancels its native walk and ignores the late response", async ({ page }) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await page.locator('[title="Search"]').click();
+  await page.getByRole("button", { name: "Advanced Search" }).click();
+  const input = page.getByLabel("Filenames to include");
+  await input.fill("slow");
+  await input.press("Enter");
+  await expect(page.getByText("Searching…")).toBeVisible();
+  await input.fill("zebra");
+  await input.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-cancelled-search", "true");
+  await expect(page.locator(".search-panel")).toContainText("zebra");
+  await expect(page.getByText("No matches found.")).toHaveCount(0);
+});
+
 test("quick filter lives in the Search side panel and filters the active file lister", async ({
   page,
 }) => {
@@ -158,6 +191,41 @@ test("quick filter lives in the Search side panel and filters the active file li
 
   await expect(page.locator(".file-list-row", { hasText: "apple.txt" })).toBeVisible();
   await expect(page.locator(".file-list-row", { hasText: "Banana.txt" })).toHaveCount(0);
+});
+
+test("gathers checked or all distinct Search results into new and existing Libraries", async ({ page }) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await page.locator('[title="Search"]').click();
+  await page.getByRole("button", { name: "Advanced Search" }).click();
+  await page.getByLabel("Filenames to include").fill(".txt");
+  await page.keyboard.press("Enter");
+  const checked = page.getByLabel("Select result: /apple.txt");
+  await checked.check();
+  await page.getByLabel("View results as tree").check();
+  await expect(checked).toBeChecked();
+  await page.getByRole("button", { name: "Add selected (1)" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Library" });
+  await dialog.getByLabel("Library name").fill("Gathered");
+  await page.keyboard.press("Escape");
+  const libraries = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("tycho:workspace-state")!).libraries ?? [],
+  );
+  expect(await libraries()).toEqual([]);
+  await page.getByRole("button", { name: "Add selected (1)" }).click();
+  await dialog.getByLabel("Library name").fill("Gathered");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  expect((await libraries())[0].members).toEqual(["/apple.txt"]);
+  await page.getByRole("button", { name: "Add all results (5)" }).click();
+  expect((await libraries())[0].members).toEqual([
+    "/apple.txt", "/Banana.txt", "/zebra.txt", "/avocado.txt", "/cherry/inside.txt",
+  ]);
+  await page.getByLabel("Filenames to include").fill("*.rs");
+  await page.getByLabel("Search file contents").fill("TODO");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Select result: /script.rs").check();
+  await page.getByRole("button", { name: "Add selected (1)" }).click();
+  expect((await libraries())[0].members).toContain("/script.rs");
 });
 
 test("advanced filename search returns results and navigates to the match on click", async ({
@@ -434,7 +502,7 @@ test("tree view mode expands directories in place and shows the same metadata co
 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.locator(".command-palette-input").fill(">file lister tree");
   await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
 
   // Metadata columns (Type/Modified/Size) must render for Tree view, same
@@ -486,7 +554,7 @@ test("tree view arrow keys move selection within the tree and expand/collapse th
   await page.locator(".file-list-row", { hasText: "cherry" }).dblclick();
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.locator(".command-palette-input").fill(">file lister tree");
   await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
 
   // Tree mode groups directories before files, so selecting inside.txt first
@@ -534,4 +602,39 @@ test("tree view arrow keys move selection within the tree and expand/collapse th
   await page.keyboard.press("ArrowLeft");
   await expect(treasureRow).toHaveCount(0);
   await expect(vaultRow).toHaveClass(/selected/);
+});
+
+test("Search filters stay usable in a narrow panel", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".workspace-shell")).toBeVisible();
+  await page.locator('.activity-btn[aria-label="Search"]').click();
+  await page.getByRole("button", { name: "Advanced Search" }).click();
+  const filters = page.locator(".grid-left .search-metadata-filters");
+  await expect(filters).toBeVisible();
+
+  // Drag the Primary dock to its minimum width.
+  const handle = page.locator(".grid-left .panel-resize-handle");
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 400, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+
+  const overflow = await filters.evaluate((el) => {
+    const limit = el.getBoundingClientRect().right + 1;
+    return Array.from(el.querySelectorAll<HTMLElement>("input, button, select, .app-select-trigger"))
+      .filter((child) => child.getBoundingClientRect().right > limit)
+      .map((child) => child.getAttribute("aria-label") ?? child.textContent);
+  });
+  expect(overflow).toEqual([]);
+
+  for (const name of ["Files & folders", "Files only", "Folders only"]) {
+    const button = filters.getByRole("button", { name });
+    const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(fits, `${name} label fits`).toBe(true);
+  }
+  for (const name of ["Modified after", "Created before"]) {
+    const width = (await filters.getByLabel(name).boundingBox())!.width;
+    expect(width).toBeGreaterThan(110);
+  }
 });

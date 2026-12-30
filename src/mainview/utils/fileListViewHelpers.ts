@@ -153,7 +153,12 @@ export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
     usesBackslash ? value.replace(/\//g, "\\") : value;
 
   const normalized = normalize(path).replace(/\/+$/, "");
-  if (!normalized) return [];
+  if (!normalized) {
+    // The POSIX filesystem root still gets its crumb so the path row renders.
+    return /^\/+$/.test(normalize(path))
+      ? [{ label: "root", path: denormalize("/") }]
+      : [];
+  }
 
   const segments: BreadcrumbSegment[] = [];
 
@@ -169,6 +174,19 @@ export function buildBreadcrumbSegments(path: string): BreadcrumbSegment[] {
       segments.push({ label: part, path: denormalize(current) });
     }
 
+    return segments;
+  }
+
+  // UNC share, e.g. \\server\share\dir: the share is one root crumb.
+  const unc = /^\/\/([^/]+)\/([^/]+)(.*)$/.exec(normalized);
+  if (unc) {
+    const [, server, share, rest] = unc;
+    let current = `\\\\${server}\\${share}\\`;
+    segments.push({ label: `\\\\${server}\\${share}`, path: current });
+    for (const part of rest.split("/").filter(Boolean)) {
+      current += `${part}\\`;
+      segments.push({ label: part, path: current });
+    }
     return segments;
   }
 

@@ -17,20 +17,19 @@ Use this skill when a task touches system boundaries, not just a local file edit
 
 ## Sources Of Truth
 
-Read these first and align with them:
+Consult relevant sections for the change:
 
 - `docs/STATUS.md`
 - `docs/ARCHITECTURE.md`
 - `docs/DECISIONS.md`
 - `docs/ROADMAP.md`
-- `docs/MVP2/README.md` while MVP2 is active
+- `docs/MVP3/README.md` for extension scope
 - `docs/HANDOFF/SESSION-RESUME.md` for the current handoff
 
 If implementation and docs conflict, prefer small changes and ask before broad rewrites.
 
-MVP1 is complete. While MVP2 is active, prioritize its remaining hardening
-scope and do not assume MVP3 executable-plugin readiness. Declarative theme
-extensions are data-only and do not establish a general plugin runtime.
+MVP1 and MVP2 are complete. Keep the Lua-first MVP3 work within ADR-026
+and ADR-027. Declarative theme extensions are data-only.
 
 ## Architecture Rules
 

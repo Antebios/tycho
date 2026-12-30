@@ -1,0 +1,59 @@
+.file-list-operation-dialog-overlay.transfer-conflict-overlay {
+  position: fixed;
+}
+
+.file-list-operation-dialog.transfer-conflict-dialog {
+  width: min(780px, 96vw);
+  color: var(--on-surface);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.transfer-conflict-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  overflow: auto;
+}
+
+.transfer-conflict-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--dpu-panel);
+}
+
+.transfer-conflict-item bdi {
+  white-space: pre-wrap;
+}
+
+.transfer-conflict-preview {
+  margin-top: auto;
+  height: clamp(90px, 26vh, 240px);
+  overflow: auto;
+  padding: 6px;
+  background: var(--dpu-panel-2);
+}
+
+.transfer-conflict-preview .preview-header {
+  display: none;
+}
+
+.transfer-conflict-dialog .file-list-operation-dialog-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.transfer-conflict-dialog label {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.transfer-conflict-dialog button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

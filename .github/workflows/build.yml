@@ -1,0 +1,110 @@
+name: Build Tycho
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run comparecraft:check
+      - run: bun test scripts/comparecraft.test.mjs
+      - run: bun run typecheck
+      - run: bun run test:ts
+      - run: bun run test:solid-tree
+      - run: bun run build
+      - name: Check both comparison entry points and lazy desktop tools
+        run: |
+          test -s dist/compare.html
+          test -s dist/assets/CompareCraftHost-*.js
+          test -s dist/assets/ComparisonDesktop-*.js
+      - run: bunx playwright install --with-deps chromium
+      - name: Exercise the packaged UI in Tycho
+        run: |
+          export PLAYWRIGHT_EXECUTABLE_PATH="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          bunx playwright test --project=edge --workers=2 tests/e2e/dual-pane-commands.spec.ts tests/e2e/profile-management.spec.ts tests/e2e/settings-search.spec.ts tests/e2e/menu-palette-toolbar.spec.ts
+
+  desktop:
+    needs: compatibility
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            bundles: deb,appimage
+          - os: windows-latest
+            bundles: msi,nsis
+          - os: macos-latest
+            bundles: app
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libfuse2
+      - run: bun install --frozen-lockfile
+      - run: bun run comparecraft:check
+      - name: Test native comparison and window contracts
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- file_compare:: compare_window:: thumbnails:: folder_compare:: window_geometry::
+      - name: Build desktop bundles
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "true"
+        run: bun run tauri build --ci --bundles "${{ matrix.bundles }}" -- --locked
+      - name: Check requested installers
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              test -s src-tauri/target/release/bundle/deb/*.deb
+              test -s src-tauri/target/release/bundle/appimage/*.AppImage ;;
+            Windows)
+              test -s src-tauri/target/release/bundle/msi/*.msi
+              test -s src-tauri/target/release/bundle/nsis/*.exe ;;
+            macOS)
+              test -d src-tauri/target/release/bundle/macos/Tycho.app ;;
+          esac
+      - name: Archive unsigned macOS app with executable permissions
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent src-tauri/target/release/bundle/macos/Tycho.app Tycho-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tycho-${{ runner.os }}-${{ runner.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+            Tycho-macOS.zip

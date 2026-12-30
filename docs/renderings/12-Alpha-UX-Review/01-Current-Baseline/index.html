@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho — Alpha UX Review — 01 Current Baseline</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <div id="demo"></div>
+    <script src="../concepts.js"></script>
+    <script>
+      const CALLOUTS = {
+        window: 1,
+        emptyPrimary: 2,
+        secondaryTabs: 3,
+        wsToolbar: 4,
+        toolbar: 5,
+        spacer: 6,
+        goMenu: 7,
+        navs: 8,
+        textActions: 9,
+        sections: 10,
+        rows: 11,
+        statusbar: 12,
+        bottom: 13,
+        windowControls: 14,
+        git: 15,
+      };
+
+      const LEGEND = [
+        { n: 1, title: "Window size is never restored", detail: "Opens at 800 × 600, uncentered, on every launch.", refs: "F1 · R1 · P0" },
+        { n: 2, title: "Primary dock opens empty", detail: "A 280 px column reads “No modules docked to Primary.”", refs: "F2 · R2 · P0" },
+        { n: 3, title: "Explorer squeezed into Secondary", detail: "Seven modules share three tabs; Details and Preview hide behind +4.", refs: "F2 · R2 · P0" },
+        { n: 4, title: "Preferences fill a permanent row", detail: "Layout, visibility, new tabs, density, and split cost 30 px.", refs: "F3 · R7 · P1" },
+        { n: 5, title: "Toolbar repeats keyboard basics", detail: "No dual-pane or developer actions in the defaults.", refs: "F11 · R10 · P1" },
+        { n: 6, title: "Empty title-bar spacer", detail: "Reserved for search; no quick jump to folders or tabs.", refs: "F9 · R8 · P1" },
+        { n: 7, title: "Go menu is empty", detail: "Unavailable items also vanish instead of greying out.", refs: "F6 · R4 · P0" },
+        { n: 8, title: "Glyph navigation, no Up", detail: "‹ › ⟳ text glyphs; the parent folder is breadcrumb-only.", refs: "F7 · R5 · P0" },
+        { n: 9, title: "Path buttons wrap", detail: "Text Copy Path and Edit Path break onto two lines.", refs: "F7 · R5 · P0" },
+        { n: 10, title: "Section headers cost rows", detail: "Two 28 px headers; one capsule mixes sort and grouping.", refs: "F3 · Q2" },
+        { n: 11, title: "Keyboard gaps in the list", detail: "Enter skips files; no Backspace, Alt+↑, PgUp/PgDn, Ctrl+Space.", refs: "F8 · R6 · P0" },
+        { n: 12, title: "Status bar repeats the footer", detail: "Item count, sort, “Idle”, and a “Git —” placeholder.", refs: "F5 F12 · R3 R9" },
+        { n: 13, title: "Terminal opens on every launch", detail: "220 px panel and a spawned shell before it is needed.", refs: "F4 · R2 · P0" },
+        { n: 14, title: "Same window controls everywhere", detail: "macOS expects traffic lights; Hyprland tiles windows.", refs: "F10 · R14 · P1" },
+        { n: 15, title: "Placeholder Git module", detail: "Renders “Git View - Track changes and manage…”.", refs: "F5 · R3 · P0" },
+      ];
+
+      TychoAlpha.mount({
+        title: "01 · Current Baseline",
+        note: "Reconstructed from source measurements at commit 433d9cc; fresh profile.",
+        states: [
+          { id: "annotated", label: "Annotated" },
+          { id: "clean", label: "Clean" },
+          { id: "first-launch", label: "First launch 800 × 600" },
+        ],
+        frame: (context) =>
+          context.state === "first-launch" ? { w: 800, h: 600 } : { w: 1536, h: 864 },
+        render: (context) =>
+          TychoAlpha.currentShell(context, {
+            annotate: context.state === "annotated",
+            callouts: context.state === "annotated" ? CALLOUTS : {},
+            narrow: context.state === "first-launch",
+          }),
+        legend: (context) =>
+          context.state === "annotated"
+            ? TychoAlpha.legend(
+                "Current baseline — 15 findings",
+                "1536 × 864 (1920 × 1080 at 125%) · fresh profile · see docs/PLANS/ALPHA-UX-REVIEW.md",
+                LEGEND,
+              )
+            : "",
+        after: (context, frame) => {
+          if (context.state === "annotated") TychoAlpha.placeCallouts(frame);
+        },
+      });
+    </script>
+  </body>
+</html>

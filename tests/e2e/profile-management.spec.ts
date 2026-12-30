@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * MVP2 Phase 9: Workspace Profile Management UX (§4).
@@ -61,12 +62,108 @@ test("switcher starts with Default, and creating one from current state activate
     .click();
 
   const dialog = page.locator(".manage-profiles-dialog");
-  await dialog.locator(".manage-profiles-new-input").fill("Work");
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
+  const nameInput = dialog.locator(".manage-profiles-new-input");
+  await nameInput.fill("Work");
+  const helpButton = dialog.getByRole("button", {
+    name: "Open Manage Profiles help",
+  });
+  await helpButton.click();
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    manual.getByRole("heading", { name: "Profiles", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(nameInput).toHaveValue("Work");
+  await expect(helpButton).toBeFocused();
   await dialog.getByRole("button", { name: "New from Current State" }).click();
 
   await expect(profileRow(dialog, "Work")).toContainText("Active");
   await dialog.locator(".settings-dialog-close").click();
   await expect(profileSwitcherBtn(page)).toHaveAttribute("title", "Work");
+});
+
+test("switching profiles restores each profile's main toolbar configuration", async ({
+  page,
+}) => {
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+
+  const profilesDialog = page.locator(".manage-profiles-dialog");
+  await profilesDialog.locator(".manage-profiles-new-input").fill("Toolbar Work");
+  await profilesDialog
+    .getByRole("button", { name: "New from Current State" })
+    .click();
+  await profilesDialog.locator(".settings-dialog-close").click();
+
+  await openSettings(page);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Main Toolbar" }).click();
+  await settings.getByLabel("Main toolbar button display").click();
+  await page.getByRole("option", { name: "Icons and labels" }).click();
+  await settings.getByLabel("Close settings").click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
+
+  await profileSwitcherBtn(page).click();
+  await page
+    .locator(".header-profile-switcher-menu-item", {
+      hasText: "Manage Profiles...",
+    })
+    .click();
+  await profilesDialog.locator(".manage-profiles-new-input").fill("Toolbar Empty");
+  await profilesDialog
+    .getByRole("button", { name: "New Empty Profile" })
+    .click();
+  await profileRow(profilesDialog, "Toolbar Empty")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(0);
+
+  await profileRow(profilesDialog, "Toolbar Work")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
+
+  await profileRow(profilesDialog, "Toolbar Empty")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(0);
+});
+
+test("comparison controls belong to the active profile and drafts are discarded on close", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  const controls = page.locator(".main-toolbar-actions");
+  const choose = async (name: string) => {
+    await profileSwitcherBtn(page).click();
+    await page.locator(".header-profile-switcher-menu-item", { hasText: "Manage Profiles..." }).click();
+    const dialog = page.locator(".manage-profiles-dialog");
+    if (name === "Compare") {
+      await dialog.locator(".manage-profiles-new-input").fill(name);
+      await dialog.getByRole("button", { name: "New Empty Profile" }).click();
+    }
+    await profileRow(dialog, name).getByRole("button", { name: "Switch", exact: true }).click();
+    await dialog.locator(".settings-dialog-close").click();
+  };
+  await openSettings(page);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Comparison", exact: true }).click();
+  await settings.getByLabel("Compare controls").click();
+  await page.getByRole("option", { name: "Compact group" }).click();
+  await settings.getByRole("button", { name: "Apply", exact: true }).click();
+  await settings.getByRole("button", { name: "Reset controls" }).click();
+  await settings.getByLabel("Close settings").click();
+  const quick = controls.getByRole("button", { name: "Quick Compare" });
+  await expect(quick).toBeVisible();
+  await choose("Compare");
+  await expect(quick).toHaveCount(0);
+  await choose("Default");
+  await expect(quick).toBeVisible();
 });
 
 test("rename and duplicate a profile from the Manage Profiles view", async ({
@@ -147,6 +244,21 @@ test("delete requires confirmation and falls back to another profile when the ac
 test("export downloads a JSON file and import restores it under a de-duplicated name", async ({
   page,
 }) => {
+  const primary = page.locator('[data-pane="primary"]');
+  await primary.getByRole("button", { name: "Primary tab actions" }).click();
+  await page.getByRole("menuitem", { name: "Save Tab Group..." }).click();
+  const saveDialog = page.getByRole("dialog", { name: "Save Tab Group" });
+  await saveDialog.getByLabel("Group name").fill("Exported Work");
+  await saveDialog.getByRole("button", { name: "Save group", exact: true }).click();
+
+  await primary.getByRole("button", { name: "Primary tab actions" }).click();
+  await page.getByRole("menuitem", { name: "Manage Tab Groups..." }).click();
+  const settingsDialog = page.locator(".settings-dialog");
+  await settingsDialog
+    .getByRole("checkbox", { name: "Show Tab actions button in each tab bar" })
+    .uncheck();
+  await settingsDialog.getByRole("button", { name: "Close settings" }).click();
+
   await profileSwitcherBtn(page).click();
   await page
     .locator(".header-profile-switcher-menu-item", {
@@ -170,7 +282,13 @@ test("export downloads a JSON file and import restores it under a de-duplicated 
 
   const fs = await import("fs/promises");
   const exportedJson = await fs.readFile(exportPath!, "utf-8");
-  expect(JSON.parse(exportedJson).name).toBe("Work");
+  const exportedProfile = JSON.parse(exportedJson);
+  expect(exportedProfile.name).toBe("Work");
+  expect(exportedProfile.snapshot.tabGroups).toHaveLength(1);
+  expect(exportedProfile.snapshot.tabGroups[0]).toMatchObject({
+    name: "Exported Work",
+  });
+  expect(exportedProfile.settingsSnapshot.showTabActionsButton).toBe(false);
 
   // Re-importing the same export (profile "Work" already exists) should
   // create a de-duplicated "Work (2)" rather than silently overwriting it.
@@ -183,6 +301,22 @@ test("export downloads a JSON file and import restores it under a de-duplicated 
   );
   await expect(
     profileRow(dialog, "Work (2)"),
+  ).toBeVisible();
+
+  await profileRow(dialog, "Work (2)")
+    .getByRole("button", { name: "Switch", exact: true })
+    .click();
+  await dialog.locator(".settings-dialog-close").click();
+  await expect(
+    primary.getByRole("button", { name: "Primary tab actions" }),
+  ).toHaveCount(0);
+
+  await primary
+    .getByRole("button", { name: "New primary tab" })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Manage Tab Groups..." }).click();
+  await expect(
+    page.locator(".settings-dialog").getByText("Exported Work (1)"),
   ).toBeVisible();
 });
 
@@ -209,7 +343,7 @@ test("quick-switch via the command palette lists and switches profiles", async (
   const palette = page.locator(".command-palette");
   await expect(palette).toBeVisible();
 
-  await palette.locator(".command-palette-input").fill("Switch to Profile: Personal");
+  await palette.locator(".command-palette-input").fill(">Switch to Profile: Personal");
   await expect(
     palette.getByRole("option", { name: /Switch to Profile: Personal/ }),
   ).toBeVisible();

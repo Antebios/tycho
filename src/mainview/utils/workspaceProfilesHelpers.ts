@@ -1,3 +1,4 @@
+import { normalizeComparisonLibrary, type SavedComparison } from "./comparisonLibrary";
 import {
   createDefaultWorkspaceSnapshot,
   normalizeWorkspaceSnapshot,
@@ -56,6 +57,7 @@ export const DEFAULT_PROFILE_ICON: ProductIconId = PROFILE_ICONS[0];
 export const DEFAULT_WORKSPACE_PROFILE_NAME = "Default";
 
 export interface WorkspaceProfile {
+  comparisonLibrary?: SavedComparison[];
   name: string;
   snapshot: WorkspaceSnapshot;
   updatedAt: string;
@@ -68,6 +70,19 @@ export interface WorkspaceProfilesState {
   profiles: Record<string, WorkspaceProfile>;
   /** Name of the profile currently considered "active" (last saved/loaded/switched to). */
   activeProfileName: string | null;
+}
+
+/** Persist Library edits without implicitly saving the profile's live tabs. */
+export function withWorkspaceLibraries(
+  profile: WorkspaceProfile,
+  { libraries, hiddenLibraryIds, libraryPanel }: WorkspaceSnapshot,
+  updatedAt: string,
+): WorkspaceProfile {
+  return {
+    ...profile,
+    updatedAt,
+    snapshot: { ...profile.snapshot, libraries, hiddenLibraryIds, libraryPanel },
+  };
 }
 
 function normalizeWorkspaceForSettings(
@@ -177,6 +192,7 @@ export function normalizeWorkspaceProfilesState(
 
     profiles[name] = {
       name,
+      comparisonLibrary: normalizeComparisonLibrary(candidateProfile.comparisonLibrary),
       snapshot,
       updatedAt: normalizeUpdatedAt(candidateProfile.updatedAt),
       accentColor: normalizeAccentColor(candidateProfile.accentColor),
@@ -221,6 +237,7 @@ export function upsertWorkspaceProfile(
       ...state.profiles,
       [normalizedName]: {
         name: normalizedName,
+        comparisonLibrary: existing?.comparisonLibrary ?? [],
         snapshot: normalizeWorkspaceForSettings(snapshot, normalizedSettings),
         updatedAt: normalizeUpdatedAt(updatedAt),
         accentColor: normalizeAccentColor(

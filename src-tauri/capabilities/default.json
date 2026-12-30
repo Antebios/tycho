@@ -10,7 +10,16 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "dialog:allow-open",
-    "opener:default"
+    "dialog:allow-message",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.lua.org/manual/5.4/manual.html"
+        }
+      ]
+    }
   ]
 }

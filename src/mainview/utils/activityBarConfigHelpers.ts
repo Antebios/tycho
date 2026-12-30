@@ -4,7 +4,7 @@
 // it can be unit tested directly in Vitest (see the solid-js store
 // testability note in panelStoreHelpers.ts).
 
-import { MODULE_IDS, type ModuleId } from "../state/panelStoreHelpers";
+import { MODULE_IDS, type ModuleDock, type ModuleId } from "../state/panelStoreHelpers";
 import type { ProductIconId } from "./productIconIds";
 
 export interface ActivityBarModuleMeta {
@@ -20,8 +20,10 @@ export const ACTIVITY_BAR_MODULE_META: Record<ModuleId, ActivityBarModuleMeta> =
   git: { id: "git", label: "Git", defaultIcon: "source-control" },
   details: { id: "details", label: "Details", defaultIcon: "info" },
   preview: { id: "preview", label: "Preview", defaultIcon: "eye" },
+  library: { id: "library", label: "Library", defaultIcon: "library" },
   tasks: { id: "tasks", label: "Terminal", defaultIcon: "terminal" },
   history: { id: "history", label: "Activity History", defaultIcon: "history" },
+  help: { id: "help", label: "Help", defaultIcon: "question" },
 };
 
 /**
@@ -34,8 +36,10 @@ export const ACTIVITY_BAR_ICON_CHOICES: ProductIconId[] = [
   "source-control",
   "info",
   "eye",
+  "library",
   "terminal",
   "history",
+  "question",
   "star-full",
   "bookmark",
   "extensions",
@@ -81,7 +85,8 @@ export interface ActivityBarConfig {
 export function createDefaultActivityBarConfig(): ActivityBarConfig {
   return {
     order: [...MODULE_IDS],
-    hidden: [],
+    // Git is a placeholder until the MVP3 Git plugin exists.
+    hidden: ["git"],
     icons: {},
   };
 }
@@ -122,9 +127,9 @@ export function normalizeActivityBarConfig(value: unknown): ActivityBarConfig {
 
   const hidden = Array.isArray(candidate.hidden)
     ? candidate.hidden.filter(isModuleId)
-    : [];
+    : defaults.hidden;
 
-  const icons: Partial<Record<ModuleId, ProductIconId>> = {};
+  const icons: ActivityBarConfig["icons"] = {};
   if (candidate.icons && typeof candidate.icons === "object") {
     for (const [key, iconValue] of Object.entries(candidate.icons)) {
       if (!isModuleId(key) || typeof iconValue !== "string") {
@@ -195,5 +200,56 @@ export function moveActivityBarModule(
     nextOrder[targetIndex],
     nextOrder[index],
   ];
+  return { ...config, order: nextOrder };
+}
+
+/** Activity Bar groups follow the dock a module opens in (Alpha UX R19). */
+export const ACTIVITY_BAR_DOCK_GROUPS: ReadonlyArray<{ dock: ModuleDock; label: string }> = [
+  { dock: "left", label: "Primary side bar" },
+  { dock: "right", label: "Secondary side bar" },
+  { dock: "bottom", label: "Panel" },
+];
+
+export interface ActivityBarDockGroup {
+  dock: ModuleDock;
+  label: string;
+  modules: ModuleId[];
+}
+
+/**
+ * Groups visible modules by their current dock, in Primary, Secondary, then
+ * Bottom order, keeping the configured order within each group. Empty groups
+ * are omitted.
+ */
+export function groupActivityBarModules(
+  visible: readonly ModuleId[],
+  moduleDock: Readonly<Record<ModuleId, ModuleDock>>,
+): ActivityBarDockGroup[] {
+  return ACTIVITY_BAR_DOCK_GROUPS.map(({ dock, label }) => ({
+    dock,
+    label,
+    modules: visible.filter((moduleId) => moduleDock[moduleId] === dock),
+  })).filter((group) => group.modules.length > 0);
+}
+
+/**
+ * Moves a module up or down past its neighbor in `peers` (for example, the
+ * visible modules in its Activity Bar group), keeping every other module's
+ * position in the full order.
+ */
+export function moveActivityBarModuleAmong(
+  config: ActivityBarConfig,
+  moduleId: ModuleId,
+  direction: "up" | "down",
+  peers: readonly ModuleId[],
+): ActivityBarConfig {
+  const peerIndex = peers.indexOf(moduleId);
+  const neighbor = peers[direction === "up" ? peerIndex - 1 : peerIndex + 1];
+  if (peerIndex === -1 || neighbor === undefined) return config;
+  const index = config.order.indexOf(moduleId);
+  const neighborIndex = config.order.indexOf(neighbor);
+  if (index === -1 || neighborIndex === -1) return config;
+  const nextOrder = [...config.order];
+  [nextOrder[index], nextOrder[neighborIndex]] = [nextOrder[neighborIndex], nextOrder[index]];
   return { ...config, order: nextOrder };
 }

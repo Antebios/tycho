@@ -46,6 +46,15 @@ async function installMockTauri(page: Page) {
       }
       if (cmd === "read_file_preview") {
         const path = args?.path as string;
+        if ((window as any).__holdPath === path) {
+          return new Promise((resolve) => {
+            (window as any).__releasePreview = () => resolve({ kind: "text", content: "stale content" });
+          });
+        }
+        if ((window as any).__missingPath === path) throw new Error("No such file or directory");
+        if ((window as any).__largePath === path) {
+          return { kind: "unsupported", reason: "Image is too large to preview." };
+        }
         if (path.endsWith("readme.md")) {
           return {
             kind: "markdown",
@@ -73,6 +82,55 @@ test.beforeEach(async ({ page }) => {
   await installMockTauri(page);
   await page.goto("/");
   await expect(page.locator("tbody [data-file-entry]")).toHaveCount(3);
+});
+
+test("Review selection steps independently of pinned Preview and restores the opener", async ({ page }) => {
+  await page.locator('.activity-btn[aria-label="Preview"]').click();
+  const rows = page.locator("tbody [data-file-entry]");
+  await rows.first().click();
+  await rows.last().click({ modifiers: ["Shift"] });
+  const pinned = page.locator(".preview-panel .preview-markdown");
+  await expect(pinned).toBeVisible();
+  const opener = page.getByRole("toolbar", { name: "Main toolbar" })
+    .getByRole("button", { name: "Review selection" });
+  await opener.click();
+  const review = page.getByRole("dialog", { name: "Review selection" });
+  await expect(review).toContainText("1 of 3");
+  await expect(review.locator("audio")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(review).toContainText("plain text body");
+  await review.getByRole("button", { name: "Next" }).click();
+  await expect(review.locator("h1")).toHaveText("Hello");
+  await page.keyboard.press("ArrowLeft");
+  await expect(review).toContainText("2 of 3");
+  await page.keyboard.press("Escape");
+  await expect(review).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(page.locator('tbody [aria-selected="true"]')).toHaveCount(3);
+  await expect(pinned).toBeVisible();
+});
+
+test("Review selection drops late content and contains missing and oversized failures", async ({ page }) => {
+  await page.evaluate(() => {
+    (window as any).__holdPath = "/clip.mp3";
+    (window as any).__missingPath = "/notes.txt";
+    (window as any).__largePath = "/readme.md";
+  });
+  await page.locator("tbody [data-file-entry]").first().click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+Shift+p");
+  await page.locator(".command-palette-input").fill(">Review selection");
+  await page.keyboard.press("Enter");
+  const review = page.getByRole("dialog", { name: "Review selection" });
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__releasePreview)).toBe("function");
+  await page.keyboard.press("ArrowRight");
+  await expect(review).toContainText("missing");
+  await page.keyboard.press("ArrowRight");
+  await expect(review).toContainText("too large");
+  await page.evaluate(() => (window as any).__releasePreview());
+  await expect(review).not.toContainText("stale content");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".file-list-container")).toBeFocused();
 });
 
 test("Preview panel renders markdown as HTML", async ({ page }) => {
@@ -177,7 +235,7 @@ test("Edit menu Copy Path uses the current selection", async ({ page }) => {
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const menu = page.locator('.dropdown-menu[aria-label="Edit menu"]');
   await expect(menu).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Copy Path", exact: true }).click();
+  await menu.getByRole("menuitem", { name: /^Copy Path/ }).click();
 
   const copied = await page.evaluate(() => (window as any).__copiedText);
   expect(copied).toBe("/notes.txt");

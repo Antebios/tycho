@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * MVP2 Phase 6: real Favorites + Recent sections, and
@@ -6,6 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
  */
 async function installMockTauri(page: Page) {
   await page.addInitScript(() => {
+    localStorage.removeItem("tycho:settings");
+    (window as any).__tychoScrollIntoViewCalls = 0;
+    Element.prototype.scrollIntoView = function () {
+      (window as any).__tychoScrollIntoViewCalls += 1;
+    };
     let trashEntries = [
       {
         name: "draft.txt",
@@ -92,10 +98,23 @@ async function installMockTauri(page: Page) {
           name: "root",
           path: rootPath,
           isDirectory: true,
-          children: [
-            { name: "alpha", path: "/alpha", isDirectory: true, children: [] },
-            { name: "beta", path: "/beta", isDirectory: true, children: [] },
-          ],
+          children:
+            rootPath === "/"
+              ? [
+                  {
+                    name: "alpha",
+                    path: "/alpha",
+                    isDirectory: true,
+                    children: [],
+                  },
+                  {
+                    name: "beta",
+                    path: "/beta",
+                    isDirectory: true,
+                    children: [],
+                  },
+                ]
+              : [],
         };
       }
       if (cmd === "list_directory") {
@@ -220,6 +239,38 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
     ).toHaveCount(0);
   });
 
+  test("Go to Anything filters Favorites with @ and opens the selected folder", async ({
+    page,
+  }) => {
+    await installMockTauri(page);
+    await page.goto("/");
+    await expandHomeLocation(page);
+
+    const alphaRow = page.locator(".file-tree .file-tree-node", {
+      hasText: "alpha",
+    });
+    await alphaRow.click({ button: "right" });
+    await page
+      .locator(".tree-context-menu")
+      .getByText("Add to Favorites", { exact: true })
+      .click();
+
+    await page.keyboard.press("Control+P");
+    const palette = page.locator(".command-palette");
+    const input = palette.locator(".command-palette-input");
+    await input.fill("@alpha");
+    const favoriteResult = palette.getByRole("option", {
+      name: /Favorite alpha/,
+    });
+    await expect(favoriteResult).toBeVisible();
+
+    await input.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(page.locator(".file-list-breadcrumb-trail")).toContainText(
+      "alpha",
+    );
+  });
+
   test("recent locations populates as the user navigates", async ({
     page,
   }) => {
@@ -233,10 +284,74 @@ test.describe("MVP2 Phase 6: Favorites, Recent Locations, Directory Hotlist", ()
     });
     await alphaRow.click();
 
+    await expect(
+      page.locator('[data-tree-id="section:recent"]'),
+    ).toHaveAttribute("aria-expanded", "false");
     await expandSection(page, "recent");
     await expect(
       page.locator('[data-tree-id^="location:recent:"]', { hasText: "alpha" }),
     ).toBeVisible();
+  });
+
+  test("can highlight the followed directory without scrolling the Explorer tree", async ({
+    page,
+  }) => {
+    await installMockTauri(page);
+    await page.goto("/");
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+
+    await openSettings(page);
+    const dialog = page.locator(".settings-dialog");
+    const scrollSetting = dialog.getByRole("checkbox", {
+      name: "Scroll highlighted directory into the visible tree area",
+    });
+    await expect(scrollSetting).toBeChecked();
+    await scrollSetting.uncheck();
+    await dialog.locator(".settings-dialog-close").click();
+
+    await expandHomeLocation(page);
+    await page.evaluate(() => {
+      (window as any).__tychoScrollIntoViewCalls = 0;
+    });
+    const alpha = page.locator('.file-tree [data-tree-id$=":/alpha"]');
+    await alpha.click();
+
+    await expect(alpha).toHaveAttribute("data-selected", "true");
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as any).__tychoScrollIntoViewCalls),
+      )
+      .toBe(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          JSON.parse(localStorage.getItem("tycho:settings") ?? "{}"),
+        ),
+      )
+      .toMatchObject({ explorerTreeScrollIntoView: false });
+
+    await openSettings(page);
+    await scrollSetting.check();
+    await dialog.locator(".settings-dialog-close").click();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          JSON.parse(localStorage.getItem("tycho:settings") ?? "{}"),
+        ),
+      )
+      .toMatchObject({ explorerTreeScrollIntoView: true });
+    await page.evaluate(() => {
+      (window as any).__tychoScrollIntoViewCalls = 0;
+    });
+    const beta = page.locator('.file-tree [data-tree-id$=":/beta"]');
+    await beta.click();
+
+    await expect(beta).toHaveAttribute("data-selected", "true");
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as any).__tychoScrollIntoViewCalls),
+      )
+      .toBeGreaterThan(0);
   });
 
   test("assign a keyboard shortcut to a favorite and navigate with it", async ({

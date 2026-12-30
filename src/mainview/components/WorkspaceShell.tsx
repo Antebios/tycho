@@ -1,48 +1,75 @@
+import { installFolderSizeAutomation } from "../state/folderSizeAutomation";
 import {
-  For,
+  ErrorBoundary,
   JSX,
   Show,
   createEffect,
+  createMemo,
   createSignal,
+  lazy,
+  on,
   onMount,
   onCleanup,
 } from "solid-js";
 import { ActivityBar } from "./ActivityBar";
 import { Header } from "./Header";
 import { MainToolbar } from "./MainToolbar";
+import { WorkspaceDisplayToolbar } from "./WorkspaceDisplayToolbar";
 import { ProductIcon } from "./ProductIcon";
 import { CommandPalette } from "./CommandPalette";
+import { QuickPick } from "./QuickPick";
 import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
+import { AboutDialog } from "./AboutDialog";
+import { UserManualDialog } from "./UserManualDialog";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
+import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
+import { SelectByPatternDialog } from "./SelectByPatternDialog";
+import { SelectionReviewDialog } from "./SelectionReviewDialog";
+import { fileComparisonStore, comparisonLevel, fullComparison } from "../state/fileComparisonStore";
+import { compareCraftWorkspace as desktop } from "../state/compareCraftWorkspace";
+import { resetComparisonContext } from "../state/comparisonCommands";
+import { TransferToDialog } from "./TransferToDialog";
+import { ExecutableApprovalDialog } from "./ExecutableApprovalDialog";
 import { ManageProfilesView } from "./ManageProfilesView";
 import { StatusBar } from "./StatusBar";
 import { ToastContainer } from "./ToastContainer";
-import { HorizontalTabStrip } from "./HorizontalTabStrip";
+import { DockTabStrip } from "./DockTabStrip";
 import { panelStore } from "../state/panelStore";
+import { paneStore } from "../state/paneStore";
 import { settingsStore } from "../state/settingsStore";
 import { dragState } from "../state/dragState";
 import { viewRegistry } from "./views";
-import { directoryTabsStore } from "../state/directoryTabsStore";
-import { paneStore } from "../state/paneStore";
-import { explorerStore, fileListNavigation } from "../state/explorerStore";
-import { typeAheadState } from "../state/typeAheadState";
 import { registerDefaultCommands } from "../state/registerDefaultCommands";
-import { commandRegistry } from "../state/commandRegistry";
-import { activityHistoryStore } from "../state/activityHistoryStore";
+import { keybindingService } from "../state/keybindingService";
+import { functionKeyBarVisible } from "../utils/keybindings/keyboardSettings";
+import { FunctionKeyBar } from "./FunctionKeyBar";
 import { appearanceStore } from "../state/appearanceStore";
 import { extensionStore } from "../state/extensionStore";
 import { iconThemeStore } from "../state/iconThemeStore";
+import { personalLuaStore } from "../state/personalLuaStore";
+import { packagedLuaStore } from "../state/packagedLuaStore";
+import { toastStore } from "../state/toastStore";
+import { windowPlatformStore } from "../state/windowPlatformStore";
 import { workspaceStore } from "../state/workspaceStore";
-import { buildHotkeyFromKey } from "../utils/explorerFavoritesHelpers";
+import { consumeReservedHotkeyMigrationWarning } from "../utils/explorerFavoritesHelpers";
 import { scheduleStartupSplashCompletion } from "../utils/startupSplash";
+import { isTauriRuntime } from "../utils/tauri";
+import { detectDeveloperTools } from "../utils/developerTools";
+import { fitWorkspaceDocks } from "../state/panelStoreHelpers";
 import type {
   ModuleDock,
   ModuleId,
   PanelConfig,
   ViewId,
 } from "../state/panelStore";
+import type { PersonalLuaNotificationEvent } from "../../types/tauri.types";
+
+const CompareCraftHost = lazy(() => import("./CompareCraftHost"));
+const ComparisonDesktop = lazy(() => import("./ComparisonDesktop"));
+
+const ACTIVITY_BAR_WIDTH = 48;
 
 const moduleTitles: Record<ModuleId, string> = {
   "file-tree": "Explorer",
@@ -52,6 +79,8 @@ const moduleTitles: Record<ModuleId, string> = {
   preview: "Preview",
   tasks: "Terminal",
   history: "Activity History",
+  help: "Help",
+  library: "Library",
 };
 
 function renderView(viewId: ViewId): JSX.Element {
@@ -67,20 +96,126 @@ function renderEmptyDock(message: string): JSX.Element {
   );
 }
 
-function panelIdFromHeaderToggle(panel: "left" | "right" | "bottom") {
-  if (panel === "left") return "left-sidebar";
-  if (panel === "right") return "right-sidebar";
-  return "bottom";
+function WorkspaceTabs() {
+  let files!: HTMLButtonElement;
+  let compare!: HTMLButtonElement;
+  createEffect(on(desktop.started, started => {
+    if (started) return;
+    fileComparisonStore.releaseDesktopPreviews();
+    if (document.activeElement === document.body) files.focus({ preventScroll: true });
+  }, { defer: true }));
+  function switchTab(event: KeyboardEvent) {
+    if (!desktop.started()) return;
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const selectDesktop = event.key === "End" || (event.key !== "Home" && !desktop.visible());
+    if (selectDesktop) desktop.show();
+    else desktop.hide();
+    (selectDesktop ? compare : files).focus();
+  }
+  return (
+    <div class="central-tabs">
+      <div role="tablist" aria-label="Central workspace" class="flex h-full" onKeyDown={switchTab}>
+        <button type="button" role="tab" ref={files} class="bottom-tab" classList={{ "is-active": !desktop.visible() }}
+          id="workspace-files-tab" aria-controls="workspace-files" aria-selected={!desktop.visible()}
+          tabIndex={desktop.visible() ? -1 : 0} onClick={desktop.hide}>
+          <ProductIcon icon="files" />Files
+        </button>
+        <Show when={desktop.started()}>
+          <button type="button" role="tab" ref={compare} class="bottom-tab workspace-compare-tab"
+            classList={{ "is-active": desktop.visible() }} id="workspace-compare-tab"
+            aria-controls="workspace-compare" aria-selected={desktop.visible()}
+            tabIndex={desktop.visible() ? 0 : -1} onClick={() => desktop.show()}>
+            <ProductIcon icon="git-compare" />CompareCraft
+            <Show when={desktop.dirty()}><span class="workspace-dirty" aria-label="Unsaved changes" title="Unsaved changes" /></Show>
+          </button>
+        </Show>
+      </div>
+      <Show when={desktop.started()}>
+        <button type="button" class="workspace-tab-close" aria-label="Close CompareCraft workspace"
+          title="Close CompareCraft and its temporary sessions" disabled={desktop.saving()} onClick={() => void desktop.close()}>
+          <ProductIcon icon="close" />
+        </button>
+      </Show>
+      <Show when={desktop.visible()}>
+        <button type="button" class="settings-dialog-secondary-button ml-auto" disabled={fileComparisonStore.busy()}
+          onClick={fileComparisonStore.simplified}>Simplified viewer</button>
+      </Show>
+    </div>
+  );
 }
 
 export function WorkspaceShell(): JSX.Element {
+  createEffect(on(workspaceStore.getActiveProfileName, resetComparisonContext, { defer: true }));
+  createEffect(on(() => comparisonLevel(settingsStore.state.comparison.level), (level, previous) => {
+    if (previous !== level) {
+      desktop.reset();
+      fileComparisonStore.close(false);
+    }
+  }, { defer: true }));
+  onCleanup(resetComparisonContext);
+  panelStore.restoreLegacyLibrary(workspaceStore.state.libraryPanel.enabled);
   const [contextMenu, setContextMenu] = createSignal<{
     moduleId: ModuleId;
     x: number;
     y: number;
   } | null>(null);
   const [dragOverDock, setDragOverDock] = createSignal<ModuleDock | null>(null);
-  const [rightOverflowOpen, setRightOverflowOpen] = createSignal(false);
+
+  onMount(() => {
+    windowPlatformStore.initialize();
+    const migrationNoticeKey = "tycho:migration:reserved-secondary-sidebar-hotkey";
+    if (
+      consumeReservedHotkeyMigrationWarning() &&
+      localStorage.getItem(migrationNoticeKey) !== "shown"
+    ) {
+      toastStore.show({
+        message:
+          "Ctrl+Alt+B is now reserved for the Secondary Side Bar. A conflicting Favorites shortcut was cleared.",
+        variant: "warning",
+        durationMs: 8000,
+      });
+      localStorage.setItem(migrationNoticeKey, "shown");
+    }
+
+    let healthTimer: number | undefined;
+    let unlistenPersonalLuaNotifications: (() => void) | undefined;
+    let disposed = false;
+    if (isTauriRuntime()) {
+      void import("@tauri-apps/api/event")
+        .then(({ listen }) =>
+          listen<PersonalLuaNotificationEvent>(
+            "personal-lua-notification",
+            (event) => {
+              toastStore.show({
+                message: event.payload.message,
+                variant: event.payload.level,
+              });
+            },
+          ),
+        )
+        .then((unlisten) => {
+          if (disposed) unlisten();
+          else unlistenPersonalLuaNotifications = unlisten;
+        })
+        .catch(() => undefined);
+    }
+    onCleanup(() => {
+      disposed = true;
+      unlistenPersonalLuaNotifications?.();
+      if (healthTimer !== undefined) window.clearInterval(healthTimer);
+    });
+    void Promise.all([
+      personalLuaStore.initialize(),
+      packagedLuaStore.initialize(),
+    ]).then(() => {
+      healthTimer = window.setInterval(() => {
+        void personalLuaStore.refreshHealth();
+        void packagedLuaStore.refreshHealth();
+      }, 2_000);
+    });
+  });
 
   // -------------------------------------------------------------------------
   // Sync active density preset onto <html data-density> so CSS custom
@@ -132,7 +267,14 @@ export function WorkspaceShell(): JSX.Element {
   });
 
   onMount(() => {
-    onCleanup(scheduleStartupSplashCompletion());
+    onCleanup(scheduleStartupSplashCompletion(iconThemeStore.whenReady()));
+    window.addEventListener("pagehide", workspaceStore.flushFilter);
+    window.addEventListener("blur", workspaceStore.flushFilter);
+    onCleanup(() => {
+      window.removeEventListener("pagehide", workspaceStore.flushFilter);
+      window.removeEventListener("blur", workspaceStore.flushFilter);
+      workspaceStore.flushFilter();
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -141,215 +283,20 @@ export function WorkspaceShell(): JSX.Element {
   // -------------------------------------------------------------------------
   onMount(() => {
     registerDefaultCommands();
+    onCleanup(installFolderSizeAutomation());
   });
 
-  // -------------------------------------------------------------------------
-  // Global tab keyboard shortcuts — active regardless of which element has focus
-  // -------------------------------------------------------------------------
-  onMount(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Hover type-ahead find (see typeAheadState.ts): buffers printable
-      // characters typed while the mouse hovers a file lister pane, and
-      // resets the buffer on Escape or any of the panes' existing
-      // navigation/action shortcuts firing (so a shortcut never partially
-      // "consumes" a character as part of the type-ahead search).
-      const target = e.target as HTMLElement | null;
-      const isTypingTarget =
-        !!target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable);
+  // VS Code approvals are per profile, so detection re-runs on profile switches.
+  createEffect(
+    on(
+      () => workspaceStore.getActiveProfileName(),
+      () => void detectDeveloperTools(),
+    ),
+  );
 
-      const isNavShortcutKey =
-        e.key === "Escape" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowUp" ||
-        e.key === "Home" ||
-        e.key === "End" ||
-        e.key === "Enter" ||
-        e.key === "Delete" ||
-        e.key === "F2" ||
-        e.key === "Tab";
-
-      if (!isTypingTarget && isNavShortcutKey) {
-        typeAheadState.reset();
-      } else if (
-        !isTypingTarget &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        e.key.length === 1 &&
-        typeAheadState.state.hoveredPane
-      ) {
-        typeAheadState.append(e.key);
-      }
-
-      // Directory Hotlist (§18): Ctrl+Alt+<key> jumps directly to an
-      // assigned favorite folder. This fixed namespace never overlaps any
-      // other shortcut in the app, so the only conflict to guard against
-      // is two favorites sharing the same key (handled at assignment time
-      // in FileTreeView.tsx's hotkey capture).
-      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey) {
-        const hotkey = buildHotkeyFromKey(e.key);
-        if (hotkey) {
-          const favorite = workspaceStore.state.favorites.find(
-            (f) => f.hotkey === hotkey,
-          );
-          if (favorite) {
-            e.preventDefault();
-            const newTab = directoryTabsStore.openTab(favorite.path);
-            directoryTabsStore.activateTab(newTab.id);
-            fileListNavigation.navigate(favorite.path);
-            return;
-          }
-        }
-      }
-
-      if (!e.ctrlKey && !e.metaKey) return;
-
-      // Any Ctrl/Cmd-combo shortcut (copy/cut/paste/close-tab/etc.) also
-      // cancels an in-progress type-ahead search.
-      typeAheadState.reset();
-
-      const key = e.key.toLowerCase();
-
-      if (key === "z") {
-        // Ctrl+Z / Ctrl+Shift+Z: undo/redo the most recent reversible file
-        // operation (MVP2 Phase 4, §3) — a single global stack shared by
-        // all panes' file operations.
-        e.preventDefault();
-        if (e.shiftKey) {
-          void activityHistoryStore.redo();
-        } else {
-          void activityHistoryStore.undo();
-        }
-        return;
-      }
-
-      if (key === "y" && !e.shiftKey) {
-        // Ctrl+Y: common alternate redo shortcut (Windows convention).
-        e.preventDefault();
-        void activityHistoryStore.redo();
-        return;
-      }
-
-      if (key === "w") {
-        // Ctrl+W: Close the active tab of the focused pane. Same reasoning as
-        // Ctrl+T below — tab shortcuts follow focus, not the primary pane.
-        if (
-          paneStore.state.orientation !== "single" &&
-          paneStore.state.focusedPane === "secondary"
-        ) {
-          const secondaryTabs = paneStore.getSecondaryTabs();
-          const secondaryTabId = secondaryTabs.state.activeTabId;
-          if (!secondaryTabId) return;
-          e.preventDefault();
-          if (secondaryTabs.state.tabs.length === 1) {
-            // A secondary pane with zero tabs is meaningless, so closing the
-            // last one closes the split (mirrors the tab strip's close button).
-            paneStore.closeSplit();
-            return;
-          }
-          secondaryTabs.closeTab(secondaryTabId);
-          return;
-        }
-
-        const tabId = directoryTabsStore.state.activeTabId;
-        if (!tabId) return;
-        e.preventDefault();
-        directoryTabsStore.closeTab(tabId);
-        const nextActive = directoryTabsStore.state.tabs.find(
-          (t) => t.id === directoryTabsStore.state.activeTabId,
-        );
-        if (
-          nextActive &&
-          nextActive.path !== explorerStore.state.selectedPath
-        ) {
-          fileListNavigation.navigate(nextActive.path);
-        }
-        return;
-      }
-
-      if (key === "n") {
-        // Ctrl+N / Ctrl+Shift+N: New File / New Folder in the active pane.
-        // Dispatched through the registry so the palette and the File menu,
-        // which already advertise these shortcuts, stay the single source of
-        // truth — and so each command's `when` guard is respected. Ctrl+N used
-        // to be swallowed by the new-tab shortcut below, which meant the
-        // advertised binding silently did something else entirely.
-        e.preventDefault();
-        commandRegistry.execute(e.shiftKey ? "file.newFolder" : "file.newFile");
-        return;
-      }
-
-      if (key === "h" && !e.shiftKey) {
-        e.preventDefault();
-        commandRegistry.execute("view.fileLister.toggleHiddenItems");
-        return;
-      }
-
-      if (key === "t") {
-        // Ctrl+T: Open a new tab (duplicate of the current directory) in the
-        // pane that currently has focus. Routing through `focusedPane` is what
-        // stops a Ctrl+T pressed inside the split pane from silently adding a
-        // tab to the primary pane's strip instead.
-        if (
-          paneStore.state.orientation !== "single" &&
-          paneStore.state.focusedPane === "secondary"
-        ) {
-          const secondaryTabs = paneStore.getSecondaryTabs();
-          const path =
-            paneStore.state.secondaryPath ??
-            secondaryTabs.state.tabs.find(
-              (t) => t.id === secondaryTabs.state.activeTabId,
-            )?.path;
-          if (!path) return;
-          e.preventDefault();
-          const newTab = secondaryTabs.openTab(path);
-          secondaryTabs.activateTab(newTab.id);
-          return;
-        }
-
-        const path =
-          explorerStore.state.selectedPath ??
-          directoryTabsStore.state.tabs.find(
-            (t) => t.id === directoryTabsStore.state.activeTabId,
-          )?.path;
-        if (!path) return;
-        e.preventDefault();
-        const newTab = directoryTabsStore.openTab(path);
-        directoryTabsStore.activateTab(newTab.id);
-        fileListNavigation.navigate(path);
-        return;
-      }
-
-      if (e.key === "Tab") {
-        const tabs = directoryTabsStore.state.tabs;
-        if (tabs.length <= 1) return;
-        e.preventDefault();
-        const currentIdx = tabs.findIndex(
-          (t) => t.id === directoryTabsStore.state.activeTabId,
-        );
-        const nextIdx = e.shiftKey
-          ? currentIdx <= 0
-            ? tabs.length - 1
-            : currentIdx - 1
-          : currentIdx >= tabs.length - 1
-            ? 0
-            : currentIdx + 1;
-        const nextTab = tabs[nextIdx];
-        if (nextTab) {
-          directoryTabsStore.activateTab(nextTab.id);
-          fileListNavigation.navigate(nextTab.path);
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleGlobalKeyDown, true);
-    onCleanup(() =>
-      window.removeEventListener("keydown", handleGlobalKeyDown, true),
-    );
-  });
+  // Keyboard shortcuts (ADR-030): one service dispatches every binding by
+  // context, including the Directory Hotlist and type-ahead.
+  onMount(() => onCleanup(keybindingService.install()));
 
   const left = () => panelStore.state.panels["left-sidebar"];
   const center = () => panelStore.state.panels.center;
@@ -366,7 +313,7 @@ export function WorkspaceShell(): JSX.Element {
   };
 
   const activeModuleForDock = (dock: ModuleDock): ModuleId | undefined => {
-    const active = panelStore.state.activeByDock[dock];
+    const active = panelStore.activeModule(dock);
     if (active && panelStore.state.moduleDock[active] === dock) {
       return active;
     }
@@ -466,52 +413,93 @@ export function WorkspaceShell(): JSX.Element {
   // Details/Preview), mirroring the bottom-tabs pattern above.
   const rightModules = () => modulesInDock("right");
 
-  // The side panel is narrower than the bottom bar, so once modules assigned
-  // to "right" grow beyond a handful, the tab strip collapses the rest
-  // behind a compact "+N" overflow tab (per the dense-power-user mockup),
-  // rather than requiring horizontal scrolling to discover them. The active
-  // module always stays visible even if it would otherwise be collapsed.
-  const RIGHT_TABS_VISIBLE_MAX = 3;
-  const orderedRightModules = () => {
-    const active = activeRight();
-    const modules = rightModules();
-    if (!active) return modules;
-    return [active, ...modules.filter((id) => id !== active)];
-  };
-  const visibleRightTabs = () =>
-    orderedRightModules().slice(0, RIGHT_TABS_VISIBLE_MAX);
-  const overflowRightTabs = () =>
-    orderedRightModules().slice(RIGHT_TABS_VISIBLE_MAX);
+  const dockTabLabels = () => settingsStore.state.dockTabLabels;
 
-  const activeLeft = () => activeModuleForDock("left");
-  const activeRight = () => activeModuleForDock("right");
-  const activeBottom = () => activeModuleForDock("bottom");
+  const activeLeft = createMemo(() => activeModuleForDock("left"));
+  const activeRight = createMemo(() => activeModuleForDock("right"));
+  const activeBottom = createMemo(() => activeModuleForDock("bottom"));
 
   // A dock region is "closed" (zero-width) when hidden or collapsed. While a
   // module drag is in progress we reveal a slim drop target for closed
   // regions so users can redock into a currently hidden/collapsed sidebar
   // or panel, not just ones that are already open.
-  const leftClosed = () => !left().visible || left().collapsed;
-  const rightClosed = () => !right().visible || right().collapsed;
+  const leftDockClosed = () => !left().visible || left().collapsed;
+  const rightDockClosed = () => !right().visible || right().collapsed;
   const bottomClosed = () => !bottom().visible || bottom().collapsed;
+
+  const [viewportWidth, setViewportWidth] = createSignal(window.innerWidth);
+  onMount(() => {
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", handleResize);
+    onCleanup(() => window.removeEventListener("resize", handleResize));
+  });
+  const sidebarFit = () => settingsStore.state.panelVisibility.sidebarFit;
+  createEffect(on(
+    [viewportWidth, sidebarFit, () => paneStore.state.orientation, () => paneStore.state.splitRatio],
+    panelStore.clearReveal,
+    { defer: true },
+  ));
+  const fittedSideDocks = createMemo(() => {
+    // Folder priority can tuck both sides. An explicit request wins until the next layout change.
+    const revealed = panelStore.revealedSide();
+    const showRequested = revealed === "left" ? !leftDockClosed() : revealed === "right" && !rightDockClosed();
+    return fitWorkspaceDocks(
+      viewportWidth() - ACTIVITY_BAR_WIDTH,
+      leftDockClosed() ? 0 : left().size,
+      rightDockClosed() ? 0 : right().size,
+      {
+        ratio: paneStore.state.orientation === "vertical" ? paneStore.state.splitRatio : null,
+        divider: settingsStore.state.paneActionBarConfig.enabled ? 34 : 6,
+        preferred: panelStore.state.preferredSide,
+        mode: sidebarFit() === "folders" && showRequested ? "last" : sidebarFit(),
+      },
+    );
+  });
+  const leftClosed = () => !fittedSideDocks().left;
+  const rightClosed = () => !fittedSideDocks().right;
+  createEffect(() => {
+    panelStore.setTucked({
+      left: !leftDockClosed() && leftClosed(),
+      right: !rightDockClosed() && rightClosed(),
+    });
+  });
 
   const closedDockSize = (isClosed: boolean, openSize: number) =>
     isClosed ? (dragState.isActive() ? 10 : 0) : openSize;
 
+  const functionKeyBarShown = () =>
+    functionKeyBarVisible(settingsStore.state.functionKeyBar, settingsStore.state.keymap);
+
   const style = () => ({
-    "--left-width": `${closedDockSize(leftClosed(), left().size)}px`,
-    "--right-width": `${closedDockSize(rightClosed(), right().size)}px`,
+    "--left-width": `${closedDockSize(leftClosed(), fittedSideDocks().left)}px`,
+    "--right-width": `${closedDockSize(rightClosed(), fittedSideDocks().right)}px`,
     "--bottom-height": `${closedDockSize(bottomClosed(), bottom().size)}px`,
+    "--main-toolbar-height":
+      settingsStore.state.mainToolbarConfig.enabled &&
+      settingsStore.state.mainToolbarPlacement === "separate"
+      ? "32px"
+      : "0px",
+    "--fkey-bar-height": functionKeyBarShown() ? "24px" : "0px",
   });
 
   return (
-    <main class="workspace-shell" style={style()}>
+    <main class="workspace-shell" style={style()} data-keymap={settingsStore.state.keymap}>
       <Header
-        onPanelToggle={(panel) =>
-          panelStore.toggleCollapse(panelIdFromHeaderToggle(panel))
+        compactToolbar={
+          settingsStore.state.mainToolbarPlacement === "titlebar" &&
+          settingsStore.state.mainToolbarConfig.enabled ? (
+            <MainToolbar compact />
+          ) : undefined
         }
       />
-      <MainToolbar />
+      <Show
+        when={
+          settingsStore.state.mainToolbarPlacement === "separate" &&
+          settingsStore.state.mainToolbarConfig.enabled
+        }
+      >
+        <MainToolbar />
+      </Show>
 
       <ActivityBar />
 
@@ -534,7 +522,7 @@ export function WorkspaceShell(): JSX.Element {
             }
             onHeaderDragStart={handlePanelHeaderDragStart}
             onHeaderDragEnd={handlePanelHeaderDragEnd}
-            onToggleCollapse={() => panelStore.toggleCollapse("left-sidebar")}
+            onToggleCollapse={() => panelStore.collapseSide("left")}
             onDockChange={(dockSide) => moveActiveModule("left", dockSide)}
           >
             {activeLeft()
@@ -557,7 +545,27 @@ export function WorkspaceShell(): JSX.Element {
       </div>
 
       <div class="grid-center">
-        <Panel panel={center()}>{renderView(center().activeView)}</Panel>
+        <Show when={fullComparison()}><WorkspaceTabs /></Show>
+        <div class="central-surfaces">
+          <div id="workspace-files" class="central-surface" role={fullComparison() ? "tabpanel" : undefined}
+            aria-labelledby={fullComparison() ? "workspace-files-tab" : undefined} inert={desktop.visible()}>
+            <Panel
+              panel={center()}
+              hideHeader={!settingsStore.state.workspaceToolbarConfig.enabled}
+              headerContent={<WorkspaceDisplayToolbar />}
+            >
+              {renderView(center().activeView)}
+            </Panel>
+          </div>
+          <Show when={fullComparison() && desktop.started()}>
+            <div id="workspace-compare" class="central-surface flex-col" role="tabpanel"
+              aria-labelledby="workspace-compare-tab" inert={!desktop.visible()}>
+              <ErrorBoundary fallback={<p role="alert">Desktop tools failed to load. Close CompareCraft and retry.</p>}>
+                <ComparisonDesktop />
+              </ErrorBoundary>
+            </div>
+          </Show>
+        </div>
       </div>
 
       <div
@@ -588,88 +596,23 @@ export function WorkspaceShell(): JSX.Element {
             }
             onHeaderDragStart={handlePanelHeaderDragStart}
             onHeaderDragEnd={handlePanelHeaderDragEnd}
-            onToggleCollapse={() => panelStore.toggleCollapse("right-sidebar")}
+            onToggleCollapse={() => panelStore.collapseSide("right")}
             onDockChange={(dockSide) => moveActiveModule("right", dockSide)}
             headerContent={
-              <HorizontalTabStrip
-                class="bottom-tabs in-header side-tabs"
+              <DockTabStrip
+                class="side-tabs"
                 ariaLabel="Side panel modules"
-                activeKey={activeRight()}
-                viewportClass="side-tabs-scroll"
-                trailingContent={
-                  <Show when={overflowRightTabs().length > 0}>
-                    <div class="side-tabs-overflow">
-                      <button
-                        class="bottom-tab side-tabs-overflow-btn"
-                        title="More side panel modules"
-                        aria-label="More side panel modules"
-                        aria-haspopup="true"
-                        aria-expanded={rightOverflowOpen()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRightOverflowOpen((open) => !open);
-                        }}
-                      >
-                        +{overflowRightTabs().length}
-                      </button>
-                      <Show when={rightOverflowOpen()}>
-                        <div
-                          class="context-menu-overlay"
-                          onClick={() => setRightOverflowOpen(false)}
-                          onContextMenu={(e) => e.preventDefault()}
-                        />
-                        <div
-                          class="side-tabs-overflow-menu"
-                          role="menu"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <For each={overflowRightTabs()}>
-                            {(moduleId) => (
-                              <button
-                                class="side-tabs-overflow-item"
-                                role="menuitem"
-                                onClick={() => {
-                                  panelStore.setActiveDockModule(
-                                    "right",
-                                    moduleId,
-                                  );
-                                  setRightOverflowOpen(false);
-                                }}
-                              >
-                                {moduleTitles[moduleId]}
-                              </button>
-                            )}
-                          </For>
-                        </div>
-                      </Show>
-                    </div>
-                  </Show>
+                modules={rightModules()}
+                activeModule={activeRight()}
+                labels={dockTabLabels()}
+                titles={moduleTitles}
+                onSelect={(moduleId) =>
+                  panelStore.setActiveDockModule("right", moduleId)
                 }
-              >
-                <For each={visibleRightTabs()}>
-                  {(moduleId) => (
-                    <button
-                      class={`bottom-tab ${activeRight() === moduleId ? "is-active" : ""}`}
-                      role="tab"
-                      aria-selected={activeRight() === moduleId}
-                      draggable
-                      title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
-                      onClick={() =>
-                        panelStore.setActiveDockModule("right", moduleId)
-                      }
-                      onContextMenu={(e) =>
-                        handleBottomTabContextMenu(e, moduleId)
-                      }
-                      onDragStart={(e) =>
-                        handlePanelHeaderDragStart(e, moduleId)
-                      }
-                      onDragEnd={handlePanelHeaderDragEnd}
-                    >
-                      {moduleTitles[moduleId]}
-                    </button>
-                  )}
-                </For>
-              </HorizontalTabStrip>
+                onContextMenu={handleBottomTabContextMenu}
+                onDragStart={handlePanelHeaderDragStart}
+                onDragEnd={handlePanelHeaderDragEnd}
+              />
             }
           >
             {activeRight()
@@ -711,35 +654,19 @@ export function WorkspaceShell(): JSX.Element {
             onToggleCollapse={() => panelStore.toggleCollapse("bottom")}
             onDockChange={(dockSide) => moveActiveModule("bottom", dockSide)}
             headerContent={
-              <HorizontalTabStrip
-                class="bottom-tabs in-header"
+              <DockTabStrip
                 ariaLabel="Bottom modules"
-                activeKey={activeBottom()}
-              >
-                <For each={bottomModules()}>
-                  {(moduleId) => (
-                    <button
-                      class={`bottom-tab ${activeBottom() === moduleId ? "is-active" : ""}`}
-                      role="tab"
-                      aria-selected={activeBottom() === moduleId}
-                      draggable
-                      title={`Drag to move ${moduleTitles[moduleId]} to another dock`}
-                      onClick={() =>
-                        panelStore.setActiveDockModule("bottom", moduleId)
-                      }
-                      onContextMenu={(e) =>
-                        handleBottomTabContextMenu(e, moduleId)
-                      }
-                      onDragStart={(e) =>
-                        handlePanelHeaderDragStart(e, moduleId)
-                      }
-                      onDragEnd={handlePanelHeaderDragEnd}
-                    >
-                      {moduleTitles[moduleId]}
-                    </button>
-                  )}
-                </For>
-              </HorizontalTabStrip>
+                modules={bottomModules()}
+                activeModule={activeBottom()}
+                labels={dockTabLabels()}
+                titles={moduleTitles}
+                onSelect={(moduleId) =>
+                  panelStore.setActiveDockModule("bottom", moduleId)
+                }
+                onContextMenu={handleBottomTabContextMenu}
+                onDragStart={handlePanelHeaderDragStart}
+                onDragEnd={handlePanelHeaderDragEnd}
+              />
             }
           >
             {activeBottom()
@@ -751,6 +678,12 @@ export function WorkspaceShell(): JSX.Element {
           <div class="dock-drop-hint" aria-hidden="true">
             <ProductIcon icon="arrow-down" />
           </div>
+        </Show>
+      </div>
+
+      <div class="grid-fkeys">
+        <Show when={functionKeyBarShown()}>
+          <FunctionKeyBar />
         </Show>
       </div>
 
@@ -806,10 +739,29 @@ export function WorkspaceShell(): JSX.Element {
       </Show>
 
       <SettingsDialog />
+      <TabActionsMenu />
+      <TabGroupDialog />
+      <SelectByPatternDialog />
+      <SelectionReviewDialog />
+      <Show when={fileComparisonStore.visibleView()} keyed>
+        {view => (
+          <ErrorBoundary fallback={() => {
+            queueMicrotask(fileComparisonStore.failedMount);
+            return null;
+          }}>
+            <CompareCraftHost home={view === "home"} />
+          </ErrorBoundary>
+        )}
+      </Show>
+      <TransferToDialog />
+      <ExecutableApprovalDialog />
       <ManageProfilesView />
       <ToastContainer />
       <CommandPalette />
+      <QuickPick />
+      <UserManualDialog />
       <KeyboardShortcutsDialog />
+      <AboutDialog />
     </main>
   );
 }

@@ -393,7 +393,7 @@ fn discover_linux_mounts() -> (Vec<SidebarLocation>, Vec<SidebarLocation>) {
 }
 
 /// Linux catalog: Places (XDG) · Favorites · Devices (GIO) · Network (GIO) ·
-/// Recent · Trash.
+/// Recent · Trash · Libraries (user collections from the workspace overlay).
 #[cfg(target_os = "linux")]
 fn discover_snapshot() -> Result<SidebarLocationsSnapshot, String> {
     let home = dirs::home_dir().ok_or_else(|| "Home directory is unavailable".to_string())?;
@@ -408,6 +408,7 @@ fn discover_snapshot() -> Result<SidebarLocationsSnapshot, String> {
             platform_section("network", "Network", network, false),
             workspace_section("recent", "Recent"),
             workspace_section("trash", "Trash"),
+            platform_section("libraries", "Libraries", Vec::new(), true),
         ],
         warning,
     })
@@ -441,6 +442,7 @@ fn discover_snapshot() -> Result<SidebarLocationsSnapshot, String> {
             workspace_section("favorites", "Favorites"),
             workspace_section("recent", "Recent"),
             workspace_section("trash", "Trash"),
+            platform_section("libraries", "Libraries", Vec::new(), true),
         ],
         warning: None,
     })

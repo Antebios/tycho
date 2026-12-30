@@ -1,13 +1,27 @@
-import { For, JSX, Show, createEffect, createMemo, createSignal } from "solid-js";
+import {
+  For,
+  JSX,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import {
   settingsDialogState,
   type SettingsCategory,
+  type SettingsDialogSize,
 } from "../state/settingsDialogState";
+import { DATE_FORMATS } from "../utils/dateFormat";
 import { settingsStore } from "../state/settingsStore";
+import { workspaceStore } from "../state/workspaceStore";
+import { explorerStore } from "../state/explorerStore";
 import { paneStore } from "../state/paneStore";
 import { appearanceStore } from "../state/appearanceStore";
 import { extensionStore } from "../state/extensionStore";
+import { personalLuaStore } from "../state/personalLuaStore";
+import { packagedLuaStore } from "../state/packagedLuaStore";
 import {
   OPEN_VSX_CATEGORIES,
   openVsxStore,
@@ -15,8 +29,15 @@ import {
 } from "../state/openVsxStore";
 import { DENSE_POWER_USER_THEME } from "../utils/builtinThemes";
 import { isTauriRuntime } from "../utils/tauri";
+import {
+  searchSettings,
+  type SettingsSearchEntry,
+} from "../utils/settingsSearchIndex";
 import { toastStore } from "../state/toastStore";
 import { Select } from "./Select";
+import { keyboardShortcutsDialogState } from "../state/keyboardShortcutsDialogState";
+import type { FunctionKeyBarMode } from "../utils/keybindings/keyboardSettings";
+import type { KeymapPresetId } from "../utils/keybindings/presets";
 import { ProductIcon } from "./ProductIcon";
 import { FileIcon } from "./FileIcon";
 import { isProductIconId } from "../utils/productIconIds";
@@ -31,8 +52,12 @@ import {
   ACTIVITY_BAR_MODULE_META,
   resolveActivityBarIcon,
 } from "../utils/activityBarConfigHelpers";
-import { MAIN_TOOLBAR_COMMANDS } from "../utils/mainToolbarConfigHelpers";
 import {
+  WORKSPACE_TOOLBAR_GROUPS,
+  type WorkspaceToolbarGroupId,
+} from "../utils/workspaceToolbarConfigHelpers";
+import {
+  DOCK_TAB_LABEL_OPTIONS,
   STATUS_BAR_SEGMENT_IDS,
   type TerminalProfile,
   type StatusBarSegmentId,
@@ -58,7 +83,23 @@ import type {
   ProviderPresentationOverride,
 } from "../utils/actionProviderTypes";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
-import type { LinuxActionProviderStatus } from "../../types/tauri.types";
+import type {
+  DiagnosticsInfo,
+  LinuxActionProviderStatus,
+} from "../../types/tauri.types";
+import {
+  getDiagnosticsInfo,
+  openLogsFolder,
+} from "../state/diagnosticsCommands";
+import {
+  resolveExplorerSectionOrder,
+  type ExplorerSectionDropPosition,
+} from "../utils/explorerSectionConfigHelpers";
+import { TabGroupsSettings } from "./TabGroupsSettings";
+import { MainToolbarSettings } from "./MainToolbarSettings";
+import { PaneActionBarSettings } from "./PaneActionBarSettings";
+import { ComparisonSettings } from "./ComparisonSettings";
+import { ContextualHelpButton } from "./ContextualHelpButton";
 
 /**
  * Settings dialog shell for MVP2. Currently hosts the "General" category
@@ -73,6 +114,7 @@ const categories: ReadonlyArray<{
   group: "Workspace" | "Interface" | "Advanced";
   icon:
     | "gear"
+    | "key"
     | "color-mode"
     | "terminal"
     | "tools"
@@ -84,19 +126,128 @@ const categories: ReadonlyArray<{
     | "extensions";
 }> = [
   { id: "general", label: "General", group: "Workspace", icon: "gear" },
-  { id: "appearance", label: "Appearance", group: "Interface", icon: "color-mode" },
-  { id: "activityBar", label: "Activity Bar", group: "Interface", icon: "layout-sidebar-left" },
-  { id: "mainToolbar", label: "Main Toolbar", group: "Interface", icon: "layout" },
+  { id: "keyboard", label: "Keyboard", group: "Workspace", icon: "key" },
+  { id: "comparison", label: "Comparison", group: "Workspace", icon: "layout" },
+  {
+    id: "appearance",
+    label: "Appearance",
+    group: "Interface",
+    icon: "color-mode",
+  },
+  {
+    id: "activityBar",
+    label: "Activity Bar",
+    group: "Interface",
+    icon: "layout-sidebar-left",
+  },
+  {
+    id: "explorer",
+    label: "Explorer",
+    group: "Interface",
+    icon: "list-tree",
+  },
+  {
+    id: "mainToolbar",
+    label: "Main Toolbar",
+    group: "Interface",
+    icon: "layout",
+  },
+  {
+    id: "paneActionBar",
+    label: "Pane Action Bar",
+    group: "Interface",
+    icon: "layout",
+  },
   { id: "statusBar", label: "Status Bar", group: "Interface", icon: "output" },
-  { id: "fileListColumns", label: "File List Columns", group: "Interface", icon: "list-selection" },
-  { id: "fileLister", label: "File Lister", group: "Interface", icon: "list-tree" },
-  { id: "contextMenu", label: "Context Menu", group: "Interface", icon: "list-selection" },
+  {
+    id: "fileListColumns",
+    label: "File List Columns",
+    group: "Interface",
+    icon: "list-selection",
+  },
+  {
+    id: "fileLister",
+    label: "File Lister",
+    group: "Interface",
+    icon: "list-tree",
+  },
+  {
+    id: "tabGroups",
+    label: "Tab Groups",
+    group: "Workspace",
+    icon: "layout",
+  },
+  {
+    id: "contextMenu",
+    label: "Context Menu",
+    group: "Interface",
+    icon: "list-selection",
+  },
   { id: "terminal", label: "Terminal", group: "Workspace", icon: "terminal" },
-  { id: "fileOps", label: "File Operations", group: "Workspace", icon: "tools" },
-  { id: "extensions", label: "Extensions", group: "Advanced", icon: "extensions" },
+  {
+    id: "fileOps",
+    label: "File Operations",
+    group: "Workspace",
+    icon: "tools",
+  },
+  {
+    id: "extensions",
+    label: "Extensions",
+    group: "Advanced",
+    icon: "extensions",
+  },
+  {
+    id: "diagnostics",
+    label: "Diagnostics",
+    group: "Advanced",
+    icon: "output",
+  },
 ];
 
+const SETTINGS_HELP_TOPICS: Record<SettingsCategory, string> = {
+  general: "customizing-the-layout",
+  keyboard: "keyboard-reference",
+  appearance: "appearance-and-themes",
+  activityBar: "customizing-the-layout",
+  explorer: "customizing-the-layout",
+  mainToolbar: "commands-and-menus",
+  paneActionBar: "tabs-and-split-panes",
+  comparison: "comparecraft",
+  statusBar: "customizing-the-layout",
+  fileListColumns: "view-modes",
+  fileLister: "view-modes",
+  tabGroups: "tabs-and-split-panes",
+  contextMenu: "commands-and-menus",
+  terminal: "terminal",
+  fileOps: "working-with-files",
+  extensions: "extensions",
+  diagnostics: "customizing-the-layout",
+};
+
 const CATEGORY_GROUPS = ["Workspace", "Interface", "Advanced"] as const;
+
+const categoryLabel = (id: SettingsCategory) =>
+  categories.find((category) => category.id === id)?.label ?? id;
+
+/** First visible element whose own text contains `label`, widened to its control row. */
+function findSettingElement(
+  root: HTMLElement | undefined,
+  label: string,
+): HTMLElement | null {
+  if (!root) return null;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent?.includes(label)) continue;
+    if (parent.closest(".visually-hidden")) continue;
+    return (
+      parent.closest<HTMLElement>(
+        "label, fieldset, .settings-dialog-field, h3",
+      ) ?? parent
+    );
+  }
+  return null;
+}
 
 const CONTEXT_MENU_EXPERIENCES: ReadonlyArray<{
   value: ContextMenuExperience;
@@ -175,7 +326,7 @@ const LISTER_LAYOUT_OPTIONS: ReadonlyArray<{
   {
     value: "inspector",
     label: "Inspector",
-    description: "Labelled controls live in a collapsible side rail.",
+    description: "A slim side rail groups View, Organize and Utility buttons in every visibility mode.",
   },
 ];
 
@@ -191,10 +342,25 @@ const RADIUS_OPTIONS = [
   { value: "rounded", label: "Rounded" },
 ] as const;
 
+const KEYMAP_OPTIONS: ReadonlyArray<{ value: KeymapPresetId; label: string }> = [
+  { value: "vscode", label: "VS Code" },
+  { value: "commander", label: "Commander" },
+];
+
+const FUNCTION_KEY_BAR_OPTIONS: ReadonlyArray<{ value: FunctionKeyBarMode; label: string }> = [
+  { value: "auto", label: "With Commander" },
+  { value: "always", label: "Always" },
+  { value: "never", label: "Never" },
+];
+
 const STATUS_BAR_SEGMENT_LABELS: Record<StatusBarSegmentId, string> = {
+  profile: "Active workspace profile",
+  operations: "File operations in progress",
+  keymap: "Keymap name (when it is not VS Code)",
+  goTo: "Go to Anything shortcut",
+  activity: "Notifications (Activity History)",
   selection: "Selection summary (count + total size)",
   sortView: "Sort order / view mode indicators",
-  activity: "Background activity indicator",
   git: "Git branch info",
 };
 
@@ -255,18 +421,79 @@ export function SettingsDialog(): JSX.Element | null {
     createSignal<LinuxActionProviderStatus | null>(null);
   const [kdeServiceStatus, setKdeServiceStatus] =
     createSignal<LinuxActionProviderStatus | null>(null);
+  const [diagnosticsInfo, setDiagnosticsInfo] =
+    createSignal<DiagnosticsInfo | null>(null);
+  const settingResults = createMemo(() => searchSettings(categoryQuery()));
+  const [activeResultIndex, setActiveResultIndex] = createSignal(-1);
   const visibleCategories = createMemo(() => {
     const query = categoryQuery().trim().toLocaleLowerCase();
-    return query.length === 0
-      ? categories
-      : categories.filter((category) =>
-          category.label.toLocaleLowerCase().includes(query),
-        );
+    if (query.length === 0) return categories;
+    const matchedCategories = new Set(
+      settingResults().map((entry) => entry.category),
+    );
+    return categories.filter(
+      (category) =>
+        category.label.toLocaleLowerCase().includes(query) ||
+        matchedCategories.has(category.id),
+    );
   });
+  let settingsContentRef: HTMLDivElement | undefined;
+  const [sectionHeadings, setSectionHeadings] = createSignal<HTMLElement[]>([]);
+  createEffect(() => {
+    if (!settingsDialogState.isOpen()) {
+      setSectionHeadings([]);
+      return;
+    }
+    const category = activeCategory();
+    queueMicrotask(() => {
+      if (category !== activeCategory() || !settingsContentRef?.isConnected) return;
+      setSectionHeadings(Array.from(settingsContentRef.querySelectorAll<HTMLElement>("h3.settings-dialog-section-title")));
+    });
+  });
+  let highlightTimer: number | undefined;
+
+  const revealSetting = (entry: SettingsSearchEntry) => {
+    setActiveCategory(entry.category);
+    requestAnimationFrame(() => {
+      const target = findSettingElement(settingsContentRef, entry.label);
+      if (!target) return;
+      target.scrollIntoView({ block: "center" });
+      settingsContentRef
+        ?.querySelectorAll(".settings-search-highlight")
+        .forEach((element) =>
+          element.classList.remove("settings-search-highlight"),
+        );
+      target.classList.add("settings-search-highlight");
+      window.clearTimeout(highlightTimer);
+      highlightTimer = window.setTimeout(
+        () => target.classList.remove("settings-search-highlight"),
+        2000,
+      );
+    });
+  };
+  onCleanup(() => window.clearTimeout(highlightTimer));
+
+  const handleSearchKeyDown = (event: KeyboardEvent) => {
+    const results = settingResults();
+    if (results.length === 0) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActiveResultIndex(
+        (current) => (current + step + results.length) % results.length,
+      );
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      revealSetting(results[Math.max(activeResultIndex(), 0)]);
+    }
+  };
   let themeFileInput: HTMLInputElement | undefined;
   let vsixFileInput: HTMLInputElement | undefined;
   let openVsxSearchQuery = "";
   let resizingDialog = false;
+  let resizeStart:
+    | { x: number; y: number; width: number; height: number }
+    | undefined;
   let dialogRef: HTMLDivElement | undefined;
   let draggingDialog = false;
   let dragOffsetX = 0;
@@ -274,11 +501,119 @@ export function SettingsDialog(): JSX.Element | null {
   const [dragPosition, setDragPosition] = createSignal(
     settingsDialogState.dialogPosition(),
   );
+  const [liveDialogSize, setLiveDialogSize] =
+    createSignal<SettingsDialogSize | null>(null);
+  const [draggedExplorerSectionId, setDraggedExplorerSectionId] =
+    createSignal<string | null>(null);
+  const [explorerSectionDropPreview, setExplorerSectionDropPreview] =
+    createSignal<{
+      targetId: string;
+      position: ExplorerSectionDropPosition;
+    } | null>(null);
+  const [explorerSectionDragGhost, setExplorerSectionDragGhost] = createSignal<{
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  let pendingExplorerSectionDrag:
+    | {
+        sectionId: string;
+        label: string;
+        startX: number;
+        startY: number;
+      }
+    | undefined;
 
-  const persistDialogSize = () => {
-    if (!dialogRef) return;
-    const bounds = dialogRef.getBoundingClientRect();
-    settingsDialogState.setDialogSize(bounds.width, bounds.height);
+  const explorerSectionCatalogIds = () =>
+    explorerStore.state.sections.map((section) => section.id);
+  const orderedExplorerSections = createMemo(() => {
+    const sectionsById = new Map(
+      explorerStore.state.sections.map((section) => [section.id, section]),
+    );
+    return resolveExplorerSectionOrder(
+      settingsStore.state.explorerSectionConfig,
+      explorerSectionCatalogIds(),
+    ).flatMap((sectionId) => {
+      const section = sectionsById.get(sectionId);
+      return section ? [section] : [];
+    });
+  });
+
+  const resetExplorerSectionDrag = () => {
+    pendingExplorerSectionDrag = undefined;
+    setDraggedExplorerSectionId(null);
+    setExplorerSectionDropPreview(null);
+    setExplorerSectionDragGhost(null);
+  };
+
+  const updateExplorerSectionDropPreview = (clientX: number, clientY: number) => {
+    const sectionId = draggedExplorerSectionId();
+    const target = document
+      .elementFromPoint(clientX, clientY)
+      ?.closest<HTMLElement>("[data-explorer-section-row]");
+    const targetId = target?.dataset.explorerSectionRow;
+    if (!sectionId || !target || !targetId || targetId === sectionId) {
+      setExplorerSectionDropPreview(null);
+      return;
+    }
+    const bounds = target.getBoundingClientRect();
+    setExplorerSectionDropPreview({
+      targetId,
+      position: clientY < bounds.top + bounds.height / 2 ? "before" : "after",
+    });
+  };
+
+  const handleExplorerSectionPointerMove = (event: PointerEvent) => {
+    const pending = pendingExplorerSectionDrag;
+    if (!pending) return;
+    if (
+      !draggedExplorerSectionId() &&
+      Math.hypot(event.clientX - pending.startX, event.clientY - pending.startY) < 5
+    ) {
+      return;
+    }
+    if (!draggedExplorerSectionId()) {
+      setDraggedExplorerSectionId(pending.sectionId);
+    }
+    setExplorerSectionDragGhost({
+      label: pending.label,
+      x: event.clientX,
+      y: event.clientY,
+    });
+    updateExplorerSectionDropPreview(event.clientX, event.clientY);
+  };
+
+  const finishExplorerSectionDrag = () => {
+    const sectionId = draggedExplorerSectionId();
+    const preview = explorerSectionDropPreview();
+    if (sectionId && preview) {
+      settingsStore.dropExplorerSection(
+        explorerSectionCatalogIds(),
+        sectionId,
+        preview.targetId,
+        preview.position,
+      );
+    }
+    resetExplorerSectionDrag();
+  };
+
+  const constrainDialogSize = (width: number, height: number) => {
+    const maxWidth = window.innerWidth * 0.95;
+    const maxHeight = window.innerHeight * 0.92;
+    return {
+      width: Math.max(Math.min(420, maxWidth), Math.min(width, maxWidth)),
+      height: Math.max(Math.min(320, maxHeight), Math.min(height, maxHeight)),
+    };
+  };
+
+  const finishDialogResize = (commit: boolean) => {
+    if (commit) {
+      const size = liveDialogSize();
+      if (size) settingsDialogState.setDialogSize(size.width, size.height);
+    }
+    resizingDialog = false;
+    resizeStart = undefined;
+    setLiveDialogSize(null);
   };
 
   const clampDialogPosition = (x: number, y: number) => {
@@ -322,6 +657,30 @@ export function SettingsDialog(): JSX.Element | null {
       .then(setKdeServiceStatus)
       .catch(() => setKdeServiceStatus(null));
   });
+
+  createEffect(() => {
+    if (!settingsDialogState.isOpen() || activeCategory() !== "diagnostics") {
+      return;
+    }
+    if (!isTauriRuntime()) {
+      setDiagnosticsInfo(null);
+      return;
+    }
+    void getDiagnosticsInfo()
+      .then(setDiagnosticsInfo)
+      .catch(() => setDiagnosticsInfo(null));
+  });
+
+  const handleOpenLogsFolder = async () => {
+    try {
+      await openLogsFolder();
+    } catch {
+      toastStore.show({
+        message: "Could not open the diagnostics folder.",
+        variant: "error",
+      });
+    }
+  };
 
   const resolvedPaneFeedbackColor = () => {
     // Keep this accessor reactive when the active theme/source changes.
@@ -403,6 +762,131 @@ export function SettingsDialog(): JSX.Element | null {
     }
   };
 
+  const setPersonalLuaEnabled = async (enabled: boolean) => {
+    try {
+      await personalLuaStore.setEnabled(enabled);
+      toastStore.show({
+        message: enabled
+          ? "Personal init.lua loaded."
+          : "Personal Lua disabled.",
+        variant: "success",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Personal Lua update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const reloadPersonalLua = async () => {
+    try {
+      await personalLuaStore.reload();
+      toastStore.show({
+        message: "Personal init.lua reloaded.",
+        variant: "success",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Personal Lua reload failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const setPersonalLuaProcessAccess = async (approved: boolean) => {
+    try {
+      if (approved) await personalLuaStore.approveCapabilities();
+      else await personalLuaStore.revokeCapabilities();
+      toastStore.show({
+        message: approved
+          ? "Personal Lua process access approved."
+          : "Personal Lua process access revoked.",
+        variant: approved ? "success" : "warning",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Personal Lua approval update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const installLuaPlugin = async () => {
+    try {
+      await packagedLuaStore.install();
+      toastStore.show({ message: "Lua plugin installed.", variant: "success" });
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin installation failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const setLuaPluginEnabled = async (pluginId: string, enabled: boolean) => {
+    try {
+      await packagedLuaStore.setEnabled(pluginId, enabled);
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const reloadLuaPlugin = async (pluginId: string) => {
+    try {
+      await packagedLuaStore.reload(pluginId);
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin reload failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const setLuaPluginProcessAccess = async (
+    pluginId: string,
+    approved: boolean,
+  ) => {
+    try {
+      if (approved) await packagedLuaStore.approveCapabilities(pluginId);
+      else await packagedLuaStore.revokeCapabilities(pluginId);
+      toastStore.show({
+        message: approved
+          ? `${pluginId} process access approved.`
+          : `${pluginId} process access revoked.`,
+        variant: approved ? "success" : "warning",
+      });
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin approval update failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
+  const removeLuaPlugin = async (pluginId: string) => {
+    try {
+      await packagedLuaStore.remove(pluginId);
+      toastStore.show({ message: "Lua plugin removed.", variant: "success" });
+    } catch (error) {
+      toastStore.show({
+        message: `Lua plugin removal failed: ${String(error)}`,
+        variant: "error",
+        durationMs: null,
+      });
+    }
+  };
+
   const installOpenVsxExtension = async (
     extension: (typeof openVsxStore.state.results)[number],
   ) => {
@@ -429,14 +913,9 @@ export function SettingsDialog(): JSX.Element | null {
       <div
         class="settings-dialog-overlay"
         onClick={(event) => {
-          if (event.currentTarget === event.target && !resizingDialog) {
+          if (event.currentTarget === event.target) {
             settingsDialogState.close();
           }
-          resizingDialog = false;
-        }}
-        onPointerUp={() => {
-          if (!resizingDialog) return;
-          requestAnimationFrame(persistDialogSize);
         }}
       >
         <div
@@ -445,12 +924,16 @@ export function SettingsDialog(): JSX.Element | null {
           }}
           class="settings-dialog"
           style={{
-            width: settingsDialogState.dialogSize()
-              ? `min(${settingsDialogState.dialogSize()!.width}px, 95vw)`
-              : undefined,
-            height: settingsDialogState.dialogSize()
-              ? `min(${settingsDialogState.dialogSize()!.height}px, 92vh)`
-              : undefined,
+            width: liveDialogSize()
+              ? `${liveDialogSize()!.width}px`
+              : settingsDialogState.dialogSize()
+                ? `min(${settingsDialogState.dialogSize()!.width}px, 95vw)`
+                : undefined,
+            height: liveDialogSize()
+              ? `${liveDialogSize()!.height}px`
+              : settingsDialogState.dialogSize()
+                ? `min(${settingsDialogState.dialogSize()!.height}px, 92vh)`
+                : undefined,
             position: dragPosition() ? "fixed" : undefined,
             left: dragPosition() ? `${dragPosition()!.x}px` : undefined,
             top: dragPosition() ? `${dragPosition()!.y}px` : undefined,
@@ -458,15 +941,9 @@ export function SettingsDialog(): JSX.Element | null {
           role="dialog"
           aria-modal="true"
           aria-label="Settings"
-          onPointerDown={(event) => {
-            const bounds = event.currentTarget.getBoundingClientRect();
-            resizingDialog =
-              event.clientX >= bounds.right - 16 &&
-              event.clientY >= bounds.bottom - 16;
-          }}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
+            if (event.key === "Escape" && !event.defaultPrevented) {
               event.preventDefault();
               settingsDialogState.close();
               return;
@@ -481,6 +958,7 @@ export function SettingsDialog(): JSX.Element | null {
                 return;
               }
               if (
+                !event.currentTarget.contains(event.target as Node) ||
                 (event.target as HTMLElement).closest("button") ||
                 !dialogRef
               ) {
@@ -513,7 +991,34 @@ export function SettingsDialog(): JSX.Element | null {
             }}
           >
             <h2 class="settings-dialog-title">Settings</h2>
+            <span class="settings-profile">Profile: {workspaceStore.getActiveProfileName() ?? "Default"}</span>
+            <Show when={sectionHeadings().length > 1}>
+              <div class="settings-section-jump">
+                <Select
+                  ariaLabel="Jump to section"
+                  value=""
+                  options={[
+                    { value: "", label: "Jump to section", disabled: true },
+                    ...sectionHeadings().map((heading, index) => ({
+                      label: heading.textContent?.trim() ?? "",
+                      value: String(index),
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    const heading = sectionHeadings()[Number(value)];
+                    if (!heading) return;
+                    heading.tabIndex = -1;
+                    heading.scrollIntoView({ block: "start" });
+                    queueMicrotask(() => heading.focus({ preventScroll: true }));
+                  }}
+                />
+              </div>
+            </Show>
             <div class="settings-dialog-header-actions">
+              <ContextualHelpButton
+                topicId={SETTINGS_HELP_TOPICS[activeCategory()]}
+                label="Open help for the active Settings category"
+              />
               <button
                 class="settings-dialog-reset-size"
                 type="button"
@@ -538,6 +1043,60 @@ export function SettingsDialog(): JSX.Element | null {
             </div>
           </header>
 
+          <button
+            class="settings-dialog-resize-handle"
+            type="button"
+            aria-label="Resize settings window"
+            title="Resize settings window"
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !dialogRef) return;
+              const bounds = dialogRef.getBoundingClientRect();
+              resizingDialog = true;
+              resizeStart = {
+                x: event.clientX,
+                y: event.clientY,
+                width: bounds.width,
+                height: bounds.height,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onPointerMove={(event) => {
+              if (!resizingDialog || !resizeStart) return;
+              setLiveDialogSize(
+                constrainDialogSize(
+                  resizeStart.width + event.clientX - resizeStart.x,
+                  resizeStart.height + event.clientY - resizeStart.y,
+                ),
+              );
+            }}
+            onPointerUp={() => finishDialogResize(true)}
+            onPointerCancel={() => finishDialogResize(false)}
+            onKeyDown={(event) => {
+              if (!event.key.startsWith("Arrow") || !dialogRef) return;
+              event.preventDefault();
+              const bounds = dialogRef.getBoundingClientRect();
+              const step = event.shiftKey ? 64 : 16;
+              const width =
+                bounds.width +
+                (event.key === "ArrowRight"
+                  ? step
+                  : event.key === "ArrowLeft"
+                    ? -step
+                    : 0);
+              const height =
+                bounds.height +
+                (event.key === "ArrowDown"
+                  ? step
+                  : event.key === "ArrowUp"
+                    ? -step
+                    : 0);
+              const size = constrainDialogSize(width, height);
+              settingsDialogState.setDialogSize(size.width, size.height);
+            }}
+          />
+
           <div class="settings-dialog-body">
             <nav
               class="settings-dialog-categories"
@@ -549,12 +1108,56 @@ export function SettingsDialog(): JSX.Element | null {
                   type="search"
                   value={categoryQuery()}
                   placeholder="Search settings"
-                  aria-label="Search settings categories"
-                  onInput={(event) =>
-                    setCategoryQuery(event.currentTarget.value)
+                  aria-label="Search settings"
+                  role="combobox"
+                  aria-expanded={settingResults().length > 0}
+                  aria-controls="settings-search-results"
+                  aria-activedescendant={
+                    activeResultIndex() >= 0
+                      ? `settings-search-result-${activeResultIndex()}`
+                      : undefined
                   }
+                  onInput={(event) => {
+                    setCategoryQuery(event.currentTarget.value);
+                    setActiveResultIndex(-1);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
                 />
               </label>
+              <Show when={settingResults().length > 0}>
+                <ul
+                  id="settings-search-results"
+                  class="settings-search-results"
+                  role="listbox"
+                  aria-label="Matching settings"
+                >
+                  <For each={settingResults()}>
+                    {(entry, index) => (
+                      <li
+                        id={`settings-search-result-${index()}`}
+                        role="option"
+                        aria-selected={activeResultIndex() === index()}
+                        class="settings-search-result"
+                        classList={{
+                          "is-active": activeResultIndex() === index(),
+                        }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setActiveResultIndex(index());
+                          revealSetting(entry);
+                        }}
+                      >
+                        <span class="settings-search-result-label">
+                          {entry.label}
+                        </span>
+                        <span class="settings-search-result-category">
+                          {categoryLabel(entry.category)}
+                        </span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
               <For each={CATEGORY_GROUPS}>
                 {(group) => {
                   const groupedCategories = () =>
@@ -597,23 +1200,134 @@ export function SettingsDialog(): JSX.Element | null {
               </Show>
             </nav>
 
-            <div class="settings-dialog-content">
+            <div class="settings-dialog-content" ref={settingsContentRef}>
               <Show when={activeCategory() === "general"}>
                 <section class="settings-dialog-section">
-                  <h3 class="settings-dialog-section-title">Pane display</h3>
+                  <h3 class="settings-dialog-section-title">Go to Anything</h3>
+                  <p class="settings-dialog-hint">
+                    Choose which sources appear when you type @. These choices
+                    are saved with this workspace profile.
+                  </p>
                   <div class="settings-dialog-checkbox-grid">
                     <label class="settings-dialog-checkbox">
                       <input
                         type="checkbox"
-                        checked={settingsStore.state.showPathActionButtons}
-                        onChange={(e) =>
-                          settingsStore.setShowPathActionButtons(
-                            e.currentTarget.checked,
+                        checked={settingsStore.state.goToAnythingSources.favorites}
+                        onChange={(event) =>
+                          settingsStore.setGoToAnythingSourceEnabled(
+                            "favorites",
+                            event.currentTarget.checked,
                           )
                         }
                       />
-                      Show copy/edit path action buttons
+                      Favorites and Quick Access
                     </label>
+                    <label class="settings-dialog-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={settingsStore.state.goToAnythingSources.libraries}
+                        onChange={(event) =>
+                          settingsStore.setGoToAnythingSourceEnabled(
+                            "libraries",
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      Libraries
+                    </label>
+                    <label class="settings-dialog-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={settingsStore.state.goToAnythingSources.tabGroups}
+                        onChange={(event) =>
+                          settingsStore.setGoToAnythingSourceEnabled(
+                            "tabGroups",
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      Saved tab groups
+                    </label>
+                  </div>
+                </section>
+
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Explorer navigation
+                  </h3>
+                  <div
+                    class="lister-layout-options"
+                    role="radiogroup"
+                    aria-label="Explorer tree following"
+                  >
+                    <For
+                      each={[
+                        {
+                          value: "keep-following" as const,
+                          label: "Keep following",
+                          description:
+                            "Reopen the tab's source section on the next navigation.",
+                        },
+                        {
+                          value: "respect-collapse" as const,
+                          label: "Respect collapsed source",
+                          description:
+                            "Pause tree following until you expand the source section.",
+                        },
+                      ]}
+                    >
+                      {(option) => (
+                        <label
+                          class="lister-layout-option"
+                          classList={{
+                            "is-selected":
+                              settingsStore.state.explorerTreeFollowMode ===
+                              option.value,
+                          }}
+                        >
+                          <input
+                            type="radio"
+                            name="explorer-tree-follow-mode"
+                            value={option.value}
+                            checked={
+                              settingsStore.state.explorerTreeFollowMode ===
+                              option.value
+                            }
+                            onChange={() =>
+                              settingsStore.setExplorerTreeFollowMode(
+                                option.value,
+                              )
+                            }
+                          />
+                          <span class="lister-layout-option-title">
+                            {option.label}
+                          </span>
+                          <span class="lister-layout-option-description">
+                            {option.description}
+                          </span>
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settingsStore.state.explorerTreeScrollIntoView}
+                      onChange={(event) =>
+                        settingsStore.setExplorerTreeScrollIntoView(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                    <span>
+                      Scroll highlighted directory into the visible tree area
+                    </span>
+                  </label>
+                </section>
+
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Pane display</h3>
+                  <div class="settings-dialog-checkbox-grid">
                     <label class="settings-dialog-checkbox">
                       <input
                         type="checkbox"
@@ -688,6 +1402,10 @@ export function SettingsDialog(): JSX.Element | null {
                     </span>
                   </div>
                 </section>
+              </Show>
+
+              <Show when={activeCategory() === "tabGroups"}>
+                <TabGroupsSettings />
               </Show>
 
               <Show when={activeCategory() === "appearance"}>
@@ -1040,6 +1758,145 @@ export function SettingsDialog(): JSX.Element | null {
 
               <Show when={activeCategory() === "extensions"}>
                 <section class="settings-dialog-section">
+                  <Show when={isTauriRuntime()}>
+                    <div class="settings-dialog-workflow-block">
+                      <h3 class="settings-dialog-section-title">
+                        Personal Lua
+                      </h3>
+                      <label class="settings-dialog-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={personalLuaStore.status().enabled}
+                          onInput={(event) =>
+                            void setPersonalLuaEnabled(
+                              event.currentTarget.checked,
+                            )
+                          }
+                        />
+                        Enable local `lua/init.lua`
+                      </label>
+                      <p class="settings-dialog-hint">
+                        {personalLuaStore.status().loaded
+                          ? `${personalLuaStore.status().commandCount} command(s) loaded.`
+                          : "Personal Lua is inactive."}
+                      </p>
+                      <Show
+                        when={personalLuaStore
+                          .status()
+                          .requestedCapabilities.includes("processRun")}
+                      >
+                        <p class="settings-dialog-hint">
+                          Process access can run arbitrary local executables
+                          with arguments. Approval is stored only on this device
+                          and is revoked when the requested capability set
+                          changes.
+                        </p>
+                        <button
+                          type="button"
+                          class="settings-dialog-secondary-button"
+                          onClick={() =>
+                            void setPersonalLuaProcessAccess(
+                              personalLuaStore.status().approvalRequired,
+                            )
+                          }
+                        >
+                          {personalLuaStore.status().approvalRequired
+                            ? "Allow process access"
+                            : "Revoke process access"}
+                        </button>
+                      </Show>
+                      <Show when={personalLuaStore.error()}>
+                        {(message) => (
+                          <p class="settings-dialog-hint" role="status">
+                            {message()}
+                          </p>
+                        )}
+                      </Show>
+                      <button
+                        type="button"
+                        class="settings-dialog-secondary-button"
+                        disabled={!personalLuaStore.status().enabled}
+                        onClick={() => void reloadPersonalLua()}
+                      >
+                        Reload
+                      </button>
+                    </div>
+                    <div class="settings-dialog-workflow-block">
+                      <h3 class="settings-dialog-section-title">Lua plugins</h3>
+                      <button
+                        type="button"
+                        class="settings-dialog-secondary-button"
+                        onClick={() => void installLuaPlugin()}
+                      >
+                        Install Lua plugin folder…
+                      </button>
+                      <For each={packagedLuaStore.plugins()}>
+                        {(plugin) => (
+                          <div class="settings-dialog-installed-theme">
+                            <span>{plugin.id}</span>
+                            <Show
+                              when={plugin.requestedCapabilities.includes(
+                                "processRun",
+                              )}
+                            >
+                              <span class="settings-dialog-hint">
+                                Can run arbitrary local executables
+                              </span>
+                              <button
+                                type="button"
+                                class="settings-dialog-secondary-button"
+                                onClick={() =>
+                                  void setLuaPluginProcessAccess(
+                                    plugin.id,
+                                    plugin.approvalRequired,
+                                  )
+                                }
+                              >
+                                {plugin.approvalRequired
+                                  ? "Allow process access"
+                                  : "Revoke process access"}
+                              </button>
+                            </Show>
+                            <label class="settings-dialog-checkbox">
+                              <input
+                                type="checkbox"
+                                checked={plugin.enabled}
+                                onInput={(event) =>
+                                  void setLuaPluginEnabled(
+                                    plugin.id,
+                                    event.currentTarget.checked,
+                                  )
+                                }
+                              />
+                              Enable
+                            </label>
+                            <button
+                              type="button"
+                              class="settings-dialog-secondary-button"
+                              disabled={!plugin.enabled}
+                              onClick={() => void reloadLuaPlugin(plugin.id)}
+                            >
+                              Reload
+                            </button>
+                            <button
+                              type="button"
+                              class="settings-dialog-secondary-button"
+                              onClick={() => void removeLuaPlugin(plugin.id)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </For>
+                      <Show when={packagedLuaStore.error()}>
+                        {(message) => (
+                          <p class="settings-dialog-hint" role="status">
+                            {message()}
+                          </p>
+                        )}
+                      </Show>
+                    </div>
+                  </Show>
                   <h3 class="settings-dialog-section-title">
                     Installed extensions
                   </h3>
@@ -1534,8 +2391,7 @@ export function SettingsDialog(): JSX.Element | null {
                   </h3>
                   <p class="settings-dialog-hint">
                     Show/hide, reorder, and change the icon for each left-gutter
-                    module. "Home" is always shown first and is not
-                    customizable.
+                    module. Icons are grouped by their current dock.
                   </p>
                   <div class="settings-dialog-activitybar-list">
                     <For each={settingsStore.state.activityBarConfig.order}>
@@ -1582,31 +2438,16 @@ export function SettingsDialog(): JSX.Element | null {
                               class="settings-dialog-icon-btn"
                               disabled={index() === 0}
                               aria-label={`Move ${meta.label} up`}
-                              onClick={() =>
-                                settingsStore.moveActivityBarModule(
-                                  moduleId,
-                                  "up",
-                                )
-                              }
+                              onClick={() => settingsStore.moveActivityBarModule(moduleId, "up")}
                             >
                               <ProductIcon icon="arrow-up" />
                             </button>
                             <button
                               type="button"
                               class="settings-dialog-icon-btn"
-                              disabled={
-                                index() ===
-                                settingsStore.state.activityBarConfig.order
-                                  .length -
-                                  1
-                              }
+                              disabled={index() === settingsStore.state.activityBarConfig.order.length - 1}
                               aria-label={`Move ${meta.label} down`}
-                              onClick={() =>
-                                settingsStore.moveActivityBarModule(
-                                  moduleId,
-                                  "down",
-                                )
-                              }
+                              onClick={() => settingsStore.moveActivityBarModule(moduleId, "down")}
                             >
                               <ProductIcon icon="arrow-down" />
                             </button>
@@ -1623,77 +2464,193 @@ export function SettingsDialog(): JSX.Element | null {
                     Reset to Defaults
                   </button>
                 </section>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Panel visibility</h3>
+                  <p class="settings-dialog-hint">
+                    Tucked sidebars return when space allows. Click a tucked icon to show it without closing the other sidebar.
+                  </p>
+                  <div class="grid gap-3">
+                    <label class="settings-dialog-field">
+                      <span>Narrow windows</span>
+                      <Select
+                        ariaLabel="Narrow windows"
+                        value={settingsStore.state.panelVisibility.sidebarFit}
+                        options={[
+                          { value: "last", label: "Keep the last-opened sidebar" },
+                          { value: "both", label: "Keep both sidebars open" },
+                          { value: "folders", label: "Prioritize folder space" },
+                        ]}
+                        onChange={(sidebarFit) => {
+                          if (sidebarFit === "last" || sidebarFit === "both" || sidebarFit === "folders") {
+                            settingsStore.setPanelVisibility({ sidebarFit });
+                          }
+                        }}
+                      />
+                    </label>
+                    <label class="settings-dialog-checkbox">
+                      <input type="checkbox" checked={settingsStore.state.panelVisibility.tuckedIndicator}
+                        onChange={(event) => settingsStore.setPanelVisibility({ tuckedIndicator: event.currentTarget.checked })} />
+                      Mark tucked sidebars with a hollow dot in addition to the tooltip
+                    </label>
+                    <label class="settings-dialog-field">
+                      <span>Collect button</span>
+                      <Select
+                        ariaLabel="Collect button"
+                        value={settingsStore.state.panelVisibility.collect}
+                        options={[
+                          { value: "active", label: "For the active Library" },
+                          { value: "visible", label: "Only when Library is visible" },
+                        ]}
+                        onChange={(collect) => {
+                          if (collect === "active" || collect === "visible") settingsStore.setPanelVisibility({ collect });
+                        }}
+                      />
+                    </label>
+                    <label class="settings-dialog-field">
+                      <span>Library membership diamonds</span>
+                      <Select
+                        ariaLabel="Library membership diamonds"
+                        value={settingsStore.state.panelVisibility.diamonds}
+                        options={[
+                          { value: "active", label: "For the active Library" },
+                          { value: "visible", label: "Only when Library is visible" },
+                          { value: "never", label: "Never" },
+                        ]}
+                        onChange={(diamonds) => {
+                          if (diamonds === "active" || diamonds === "visible" || diamonds === "never") {
+                            settingsStore.setPanelVisibility({ diamonds });
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </section>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Dock tab labels
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    How the Secondary side bar and Panel tabs show each
+                    module. Icons use the Activity Bar icon; hover a tab to
+                    see its name.
+                  </p>
+                  <div
+                    class="lister-default-toggle-group"
+                    role="radiogroup"
+                    aria-label="Dock tab labels"
+                  >
+                    <For each={DOCK_TAB_LABEL_OPTIONS}>
+                      {(option) => (
+                        <label
+                          class="lister-default-toggle"
+                          title={option.description}
+                        >
+                          <input
+                            type="radio"
+                            name="dock-tab-labels"
+                            value={option.value}
+                            checked={
+                              settingsStore.state.dockTabLabels === option.value
+                            }
+                            onChange={() =>
+                              settingsStore.setDockTabLabels(option.value)
+                            }
+                          />
+                          <span>{option.label}</span>
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </section>
               </Show>
 
-              <Show when={activeCategory() === "mainToolbar"}>
+              <Show when={activeCategory() === "explorer"}>
                 <section class="settings-dialog-section">
-                  <h3 class="settings-dialog-section-title">Main Toolbar</h3>
+                  <h3 class="settings-dialog-section-title">
+                    Explorer Sections
+                  </h3>
                   <p class="settings-dialog-hint">
-                    Choose which common commands appear below the menu bar and
-                    arrange them for your workflow. These preferences belong to
-                    the active workspace profile.
+                    Choose which sections appear in Explorer and arrange them
+                    for this workspace profile.
                   </p>
-                  <label class="settings-dialog-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={settingsStore.state.mainToolbarConfig.enabled}
-                      onChange={(event) =>
-                        settingsStore.setMainToolbarEnabled(
-                          event.currentTarget.checked,
-                        )
-                      }
-                    />
-                    Show main toolbar
-                  </label>
-                  <label class="settings-dialog-field">
-                    <span>Button display</span>
-                    <Select
-                      ariaLabel="Main toolbar button display"
-                      value={settingsStore.state.mainToolbarConfig.displayMode}
-                      options={[
-                        { value: "icon-only", label: "Icons only" },
-                        { value: "icon-label", label: "Icons and labels" },
-                      ]}
-                      onChange={(value) =>
-                        settingsStore.setMainToolbarDisplayMode(
-                          value === "icon-label" ? "icon-label" : "icon-only",
-                        )
-                      }
-                    />
-                  </label>
                   <div class="settings-dialog-activitybar-list">
-                    <For each={settingsStore.state.mainToolbarConfig.order}>
-                      {(commandId, index) => {
-                        const meta = MAIN_TOOLBAR_COMMANDS.find(
-                          (command) => command.id === commandId,
-                        );
-                        if (!meta) return null;
+                    <For each={orderedExplorerSections()}>
+                      {(section, index) => {
                         const isHidden = () =>
-                          settingsStore.state.mainToolbarConfig.hidden.includes(
-                            commandId,
+                          settingsStore.state.explorerSectionConfig.hidden.includes(
+                            section.id,
                           );
+                        const preview = () => explorerSectionDropPreview();
                         return (
-                          <div class="settings-dialog-activitybar-row settings-dialog-toolbar-row">
+                          <div
+                            class="settings-dialog-activitybar-row settings-dialog-explorer-row"
+                            classList={{
+                              "is-dragging":
+                                draggedExplorerSectionId() === section.id,
+                              "is-drop-before":
+                                preview()?.targetId === section.id &&
+                                preview()?.position === "before",
+                              "is-drop-after":
+                                preview()?.targetId === section.id &&
+                                preview()?.position === "after",
+                            }}
+                            data-explorer-section-row={section.id}
+                          >
+                            <button
+                              type="button"
+                              class="settings-dialog-section-drag-handle"
+                              aria-label={`Drag ${section.label} to reorder`}
+                              title={`Drag ${section.label} to reorder`}
+                              onPointerDown={(event) => {
+                                pendingExplorerSectionDrag = {
+                                  sectionId: section.id,
+                                  label: section.label,
+                                  startX: event.clientX,
+                                  startY: event.clientY,
+                                };
+                                event.currentTarget.setPointerCapture(
+                                  event.pointerId,
+                                );
+                                event.preventDefault();
+                              }}
+                              onPointerMove={handleExplorerSectionPointerMove}
+                              onPointerUp={(event) => {
+                                finishExplorerSectionDrag();
+                                if (
+                                  event.currentTarget.hasPointerCapture(
+                                    event.pointerId,
+                                  )
+                                ) {
+                                  event.currentTarget.releasePointerCapture(
+                                    event.pointerId,
+                                  );
+                                }
+                              }}
+                              onPointerCancel={resetExplorerSectionDrag}
+                            >
+                              <ProductIcon icon="grabber" />
+                            </button>
                             <label class="settings-dialog-checkbox">
                               <input
                                 type="checkbox"
                                 checked={!isHidden()}
                                 onChange={() =>
-                                  settingsStore.toggleMainToolbarCommand(
-                                    commandId,
+                                  settingsStore.toggleExplorerSectionHidden(
+                                    section.id,
                                   )
                                 }
                               />
-                              {meta.label}
+                              {section.label}
                             </label>
                             <button
                               type="button"
                               class="settings-dialog-icon-btn"
                               disabled={index() === 0}
-                              aria-label={`Move ${meta.label} up`}
+                              aria-label={`Move ${section.label} up`}
                               onClick={() =>
-                                settingsStore.moveMainToolbarCommand(
-                                  commandId,
+                                settingsStore.moveExplorerSection(
+                                  explorerSectionCatalogIds(),
+                                  section.id,
                                   "up",
                                 )
                               }
@@ -1704,15 +2661,13 @@ export function SettingsDialog(): JSX.Element | null {
                               type="button"
                               class="settings-dialog-icon-btn"
                               disabled={
-                                index() ===
-                                settingsStore.state.mainToolbarConfig.order
-                                  .length -
-                                  1
+                                index() === orderedExplorerSections().length - 1
                               }
-                              aria-label={`Move ${meta.label} down`}
+                              aria-label={`Move ${section.label} down`}
                               onClick={() =>
-                                settingsStore.moveMainToolbarCommand(
-                                  commandId,
+                                settingsStore.moveExplorerSection(
+                                  explorerSectionCatalogIds(),
+                                  section.id,
                                   "down",
                                 )
                               }
@@ -1727,10 +2682,119 @@ export function SettingsDialog(): JSX.Element | null {
                   <button
                     type="button"
                     class="settings-popover-more"
-                    onClick={() => settingsStore.resetMainToolbarConfig()}
+                    onClick={() => settingsStore.resetExplorerSectionConfig()}
                   >
                     Reset to Defaults
                   </button>
+                </section>
+                <Show when={explorerSectionDragGhost()}>
+                  {(ghost) => (
+                    <div
+                      class="settings-dialog-section-drag-ghost"
+                      style={{
+                        left: `${ghost().x + 12}px`,
+                        top: `${ghost().y + 10}px`,
+                      }}
+                    >
+                      <ProductIcon icon="grabber" />
+                      <span>{ghost().label}</span>
+                    </div>
+                  )}
+                </Show>
+              </Show>
+
+              <Show when={activeCategory() === "mainToolbar"}>
+                <MainToolbarSettings />
+              </Show>
+
+              <Show when={activeCategory() === "paneActionBar"}>
+                <PaneActionBarSettings />
+              </Show>
+
+              <Show when={activeCategory() === "comparison"}>
+                <ComparisonSettings />
+              </Show>
+
+              <Show when={activeCategory() === "keyboard"}>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Keyboard</h3>
+                  <p class="settings-dialog-hint">
+                    One keymap supplies every shortcut. Text fields and the
+                    Terminal keep their own keys.
+                  </p>
+                  <fieldset class="lister-default-option-group">
+                    <legend class="visually-hidden">Keymap</legend>
+                    <div class="lister-default-option-copy">
+                      <strong>Keymap</strong>
+                      <span>
+                        VS Code is the default. Commander adds Total Commander
+                        and Directory Opus keys: F5 Copy, F6 Move, Tab for the
+                        other pane, and Insert or Space to mark.
+                      </span>
+                    </div>
+                    <div class="lister-default-toggle-group" role="radiogroup" aria-label="Keymap">
+                      <For each={KEYMAP_OPTIONS}>
+                        {(option) => (
+                          <label class="lister-default-toggle">
+                            <input
+                              type="radio"
+                              name="keyboard-keymap"
+                              value={option.value}
+                              checked={settingsStore.state.keymap === option.value}
+                              onChange={() => settingsStore.setKeymap(option.value)}
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        )}
+                      </For>
+                    </div>
+                  </fieldset>
+                  <fieldset class="lister-default-option-group">
+                    <legend class="visually-hidden">Function-key bar</legend>
+                    <div class="lister-default-option-copy">
+                      <strong>Function-key bar</strong>
+                      <span>
+                        A clickable strip above the status bar that names
+                        each function key. Hold Shift to see its Shift layer.
+                      </span>
+                    </div>
+                    <div
+                      class="lister-default-toggle-group"
+                      role="radiogroup"
+                      aria-label="Function-key bar"
+                    >
+                      <For each={FUNCTION_KEY_BAR_OPTIONS}>
+                        {(option) => (
+                          <label class="lister-default-toggle">
+                            <input
+                              type="radio"
+                              name="keyboard-function-key-bar"
+                              value={option.value}
+                              checked={settingsStore.state.functionKeyBar === option.value}
+                              onChange={() => settingsStore.setFunctionKeyBar(option.value)}
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        )}
+                      </For>
+                    </div>
+                  </fieldset>
+                  <div class="lister-default-option-group">
+                    <div class="lister-default-option-copy">
+                      <strong>Keyboard Shortcuts</strong>
+                      <span>
+                        Search every shortcut, record your own, and reset it
+                        to the keymap's.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class="settings-dialog-secondary-button"
+                      onClick={() => keyboardShortcutsDialogState.open()}
+                    >
+                      Edit Keyboard Shortcuts…
+                    </button>
+                  </div>
                 </section>
               </Show>
 
@@ -1740,9 +2804,9 @@ export function SettingsDialog(): JSX.Element | null {
                     Status Bar Segments
                   </h3>
                   <p class="settings-dialog-hint">
-                    Choose which segments appear in the status bar. Disk
-                    free/used space and git status are not yet implemented
-                    (planned for a later phase).
+                    Choose which segments appear in the status bar. Each file
+                    pane's footer already shows its item count, selection, and
+                    free space; Git status is not yet implemented.
                   </p>
                   <div class="settings-dialog-checkbox-grid">
                     <For each={STATUS_BAR_SEGMENT_IDS}>
@@ -1863,6 +2927,91 @@ export function SettingsDialog(): JSX.Element | null {
               </Show>
 
               <Show when={activeCategory() === "fileLister"}>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">Mouse selection</h3>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settingsStore.state.fileDragFromWholeRow}
+                      onChange={(event) =>
+                        settingsStore.setFileDragFromWholeRow(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                    Start file drags from anywhere on a row
+                  </label>
+                  <p class="settings-dialog-hint">
+                    When off, drag a file by its icon or name; dragging from
+                    other columns or empty space draws a selection rectangle.
+                  </p>
+                </section>
+
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Workspace toolbar
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    Optionally shows the workspace display controls in a row
+                    above both File Listers. The Layout popover and View menu
+                    keep these controls available when this row is hidden.
+                  </p>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={
+                        settingsStore.state.workspaceToolbarConfig.enabled
+                      }
+                      onChange={(event) =>
+                        settingsStore.setWorkspaceToolbarEnabled(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                    Show workspace toolbar row
+                  </label>
+                  <div class="settings-dialog-activitybar-list">
+                    <For each={WORKSPACE_TOOLBAR_GROUPS}>
+                      {(group) => (
+                        <label
+                          class="settings-dialog-checkbox"
+                          classList={{
+                            "is-disabled":
+                              !settingsStore.state.workspaceToolbarConfig
+                                .enabled,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={
+                              !settingsStore.state.workspaceToolbarConfig
+                                .enabled
+                            }
+                            checked={
+                              !settingsStore.state.workspaceToolbarConfig.hidden.includes(
+                                group.id,
+                              )
+                            }
+                            onChange={() =>
+                              settingsStore.toggleWorkspaceToolbarGroup(
+                                group.id as WorkspaceToolbarGroupId,
+                              )
+                            }
+                          />
+                          {group.label}
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                  <button
+                    type="button"
+                    class="settings-popover-more"
+                    onClick={() => settingsStore.resetWorkspaceToolbarConfig()}
+                  >
+                    Reset to Defaults
+                  </button>
+                </section>
+
                 <section class="settings-dialog-section">
                   <h3 class="settings-dialog-section-title">Control layout</h3>
                   <p class="settings-dialog-hint">
@@ -2072,12 +3221,94 @@ export function SettingsDialog(): JSX.Element | null {
                       </div>
                     </fieldset>
                     <fieldset class="lister-default-option-group">
+                      <legend class="visually-hidden">Folder sizes</legend>
+                      <div class="lister-default-option-copy">
+                        <strong>Folder sizes</strong>
+                        <span>
+                          When to calculate folder sizes for the Size column.
+                          Automatic calculation reads every file inside the
+                          folder, which can be slow on network and cloud
+                          drives.
+                        </span>
+                      </div>
+                      <div
+                        class="lister-default-toggle-group"
+                        role="radiogroup"
+                        aria-label="Folder sizes"
+                      >
+                        <For
+                          each={
+                            [
+                              { value: "manual", label: "On request" },
+                              { value: "selection", label: "When selected" },
+                              { value: "hover", label: "When selected or hovered" },
+                            ] as const
+                          }
+                        >
+                          {(option) => (
+                            <label class="lister-default-toggle">
+                              <input
+                                type="radio"
+                                name="file-lister-folder-sizes"
+                                value={option.value}
+                                checked={
+                                  settingsStore.state.folderSizeMode === option.value
+                                }
+                                onChange={() =>
+                                  settingsStore.setFolderSizeMode(option.value)
+                                }
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          )}
+                        </For>
+                      </div>
+                    </fieldset>
+                    <fieldset class="lister-default-option-group">
+                      <legend class="visually-hidden">Date format</legend>
+                      <div class="lister-default-option-copy">
+                        <strong>Date format</strong>
+                        <span>
+                          How Modified, Created, and Accessed dates appear in
+                          file lists, Details, and Search.
+                        </span>
+                      </div>
+                      <div
+                        class="lister-default-toggle-group"
+                        role="radiogroup"
+                        aria-label="Date format"
+                      >
+                        <For each={DATE_FORMATS}>
+                          {(option) => (
+                            <label
+                              class="lister-default-toggle"
+                              title={`Example: ${option.example}`}
+                            >
+                              <input
+                                type="radio"
+                                name="file-lister-date-format"
+                                value={option.value}
+                                checked={
+                                  settingsStore.state.dateFormat === option.value
+                                }
+                                onChange={() =>
+                                  settingsStore.setDateFormat(option.value)
+                                }
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          )}
+                        </For>
+                      </div>
+                    </fieldset>
+                    <fieldset class="lister-default-option-group">
                       <legend class="visually-hidden">Density</legend>
                       <div class="lister-default-option-copy">
                         <strong>Density</strong>
                         <span>
-                          Adjusts row height, icon scale, and hit targets for
-                          new tabs without changing the layout.
+                          Adjusts row height, icon scale, and hit targets
+                          immediately across the app, without changing the
+                          layout.
                         </span>
                       </div>
                       <div
@@ -2257,6 +3488,54 @@ export function SettingsDialog(): JSX.Element | null {
                       }
                     />
                   </label>
+                </section>
+              </Show>
+
+              <Show when={activeCategory() === "diagnostics"}>
+                <section class="settings-dialog-section">
+                  <h3 class="settings-dialog-section-title">
+                    Local diagnostics
+                  </h3>
+                  <p class="settings-dialog-hint">
+                    Tycho stores warning and error event codes locally. Logs are
+                    never uploaded automatically and exclude file paths, names,
+                    commands, credentials, exception messages, and stack traces.
+                  </p>
+                  <Show
+                    when={diagnosticsInfo()}
+                    fallback={
+                      <p class="settings-dialog-hint">
+                        Log details are available in the desktop app.
+                      </p>
+                    }
+                  >
+                    {(info) => (
+                      <div class="settings-dialog-row">
+                        <div>
+                          <strong>{info().level}</strong>
+                          <p class="settings-dialog-hint">
+                            Up to {info().maxFiles} files,{" "}
+                            {Math.round(info().maxFileSizeBytes / 1024 / 1024)}{" "}
+                            MiB each
+                          </p>
+                          <p
+                            class="settings-dialog-hint"
+                            title={info().directory}
+                          >
+                            {info().directory}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          class="settings-dialog-secondary-button"
+                          onClick={() => void handleOpenLogsFolder()}
+                        >
+                          <ProductIcon icon="folder-opened" size={16} />
+                          Open logs folder
+                        </button>
+                      </div>
+                    )}
+                  </Show>
                 </section>
               </Show>
             </div>

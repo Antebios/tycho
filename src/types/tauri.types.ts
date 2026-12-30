@@ -10,6 +10,30 @@ import type {
 
 export type PlatformThemeSource = "omarchy";
 
+export interface WindowPlatformInfo {
+  platform: "linux" | "macos" | "windows" | "other";
+  tiledCompositor: boolean;
+}
+
+/** Only native, session-bound reports can describe cwd and readiness. */
+export type TerminalDirectoryStatus =
+  | { id: string; state: "unsupported" | "exited" | "denied" }
+  | {
+      id: string;
+      state: "verified";
+      cwd: string;
+      idle: boolean;
+      revision: number;
+      /** Expected revision of the originating request; null for shell changes. */
+      replyTo: number | null;
+    };
+
+export interface TerminalSnapshot {
+  output: Array<{ seq: number; data: string }>;
+  exited: boolean;
+  directory: TerminalDirectoryStatus;
+}
+
 export interface PlatformThemeSummary {
   source: PlatformThemeSource;
   available: boolean;
@@ -30,6 +54,231 @@ export interface PlatformThemeChangedEvent {
 
 export interface InstalledThemePack {
   definition: ThemeDefinition;
+}
+
+export interface DiagnosticsInfo {
+  directory: string;
+  level: string;
+  maxFileSizeBytes: number;
+  maxFiles: number;
+  automaticUpload: boolean;
+}
+
+export interface ToolbarActionContext {
+  activePath: string;
+  sourcePath: string;
+  targetPath: string | null;
+  selectedPaths: string[];
+  workspaceName: string;
+  modifierKeys: string[];
+  /** Both panes by position while split (ADR-027 two-pane context). */
+  split?: SplitPaneContext | null;
+}
+
+export interface SplitPaneContext {
+  leftPath: string;
+  rightPath: string;
+  leftSelectedPaths: string[];
+  rightSelectedPaths: string[];
+  focused: "left" | "right";
+}
+
+/** Which toolbar an executable action belongs to; approvals are per surface. */
+export type ToolbarSurface = "mainToolbar" | "paneActionBar";
+
+export interface ToolbarExecutionResult {
+  /** `launched`: a detached tool started; Tycho does not wait for it. */
+  outcome: "completed" | "cancelled" | "failed" | "timedOut" | "launched";
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+  message: string;
+}
+
+export type EntryComparison = "identical" | "different" | "leftOnly" | "rightOnly";
+
+/** One entry of Compare Folders (Alpha UX R22), matched by name. */
+export interface ComparedEntry {
+  name: string;
+  status: EntryComparison;
+  isDirectory: boolean;
+  /** For different files, the side with the later modified time. */
+  newer: "left" | "right" | null;
+}
+
+export interface DirectoryComparison {
+  leftPath: string;
+  rightPath: string;
+  entries: ComparedEntry[];
+  truncated: boolean;
+}
+
+export interface FileComparison {
+  identical: boolean;
+  difference: "size" | "content" | null;
+}
+
+export type ComparisonCounterpart = { kind: "match"; path: string } | { kind: "missing" | "ambiguous" };
+
+export type ComparisonMode = "auto" | "text" | "hex" | "table" | "picture";
+export type HexAlign = "complete" | "fast" | "none";
+
+export interface TableSettings {
+  delimiter: "auto" | "comma" | "tab" | "semicolon" | "pipe";
+  header: boolean;
+  /** Zero-based column indices. An empty list aligns by row content. */
+  keys: number[];
+}
+
+export interface VisualComparisonRequest {
+  comparisonId: string;
+  leftPath: string;
+  rightPath: string;
+  rules: "standard" | "strict";
+  mode: ComparisonMode;
+  align: HexAlign;
+  table: TableSettings;
+}
+
+export type VisualComparisonError =
+  | "invalidRequest" | "invalidKeys" | "invalidPatch" | "unsupportedPicture" | "unavailable" | "unsupported" | "changed"
+  | "tooLarge" | "busy" | "cancelled" | "engine";
+
+export interface HexComparison {
+  leftBase64: string;
+  rightBase64: string;
+  byteIdentical: boolean;
+  alignment: {
+    leftSize: number;
+    rightSize: number;
+    align: HexAlign;
+    /** [kind, length] runs: 0 same, 1 left only, 2 right only, 3 changed. */
+    map: [number, number][];
+    counts: [number, number, number, number];
+  };
+}
+
+export interface TableComparison {
+  byteIdentical: boolean;
+  lossy: boolean;
+  rightHeader: string[];
+  rightDelimiter: string;
+  data: {
+    header: string[];
+    delimiter: string;
+    columns: number;
+    left: string[][];
+    right: string[][];
+    rows: Array<{
+      l?: number;
+      r?: number;
+      k: "same" | "changed" | "unimportant" | "left" | "right";
+      cells?: number[];
+      minor?: number[];
+    }>;
+  };
+}
+
+interface PictureInfo {
+  width: number;
+  height: number;
+  format: string;
+  hasAlpha: boolean;
+}
+
+export interface PictureComparison {
+  byteIdentical: boolean;
+  left: PictureInfo;
+  right: PictureInfo;
+  counts: { same: number; important: number; unimportant: number; leftOrphan: number; rightOrphan: number };
+  scaled: boolean;
+  previews: [string, string, string];
+}
+
+export type VisualComparison =
+  | { kind: "text"; result: TextComparison }
+  | { kind: "picture"; result: PictureComparison }
+  | { kind: "patch"; result: ComparedTextSide }
+  | { kind: "table"; result: TableComparison }
+  | { kind: "hex"; result: HexComparison };
+
+export interface ComparedTextSide {
+  lines: string[];
+  encoding: string;
+  bom: boolean;
+  eol: string;
+  finalNewline: boolean;
+  lossy: boolean;
+}
+
+export interface TextComparison {
+  left: ComparedTextSide;
+  right: ComparedTextSide;
+  byteIdentical: boolean;
+  diff: {
+    rows: Array<{
+      l?: number;
+      r?: number;
+      k: "same" | "unimportant" | "changed" | "left" | "right";
+      h?: number;
+      /** Half-open UTF-16 ranges in the original lines. */
+      ls?: [number, number][];
+      rs?: [number, number][];
+    }>;
+    hunks: Array<{ start: number; end: number; important: boolean }>;
+    important: number;
+    unimportant: number;
+    sameLines: number;
+    /** Line equality only; encoding and line endings may still differ. */
+    identical: boolean;
+  };
+}
+
+export interface PersonalLuaStatus {
+  enabled: boolean;
+  loaded: boolean;
+  commandCount: number;
+  requestedCapabilities: LuaCapability[];
+  approvedCapabilities: LuaCapability[];
+  approvalRequired: boolean;
+}
+
+export type LuaCapability =
+  | "commandsRegister"
+  | "processRun"
+  | "selectionRead"
+  | "toolbarRegister"
+  | "uiNotify";
+
+export interface PersonalLuaCommandDescriptor {
+  id: string;
+  label: string;
+  category: string | null;
+  icon: string | null;
+  hasVisiblePredicate: boolean;
+  hasEnabledPredicate: boolean;
+}
+
+export interface PersonalLuaPredicateContext {
+  revision: number;
+  selectionCount: number;
+  focusedPane: "primary" | "secondary";
+  splitVisible: boolean;
+  workspaceName: string;
+  modifierKeys: Array<"control" | "alt" | "shift" | "meta">;
+}
+
+export interface PersonalLuaPredicateState {
+  id: string;
+  visible: boolean;
+  enabled: boolean;
+}
+
+export interface PersonalLuaNotificationEvent {
+  message: string;
+  level: "info" | "success" | "warning" | "error";
 }
 
 /** A theme contributed by an installed extension. Mirrors the Rust serde shape. */
@@ -187,6 +436,14 @@ export interface DirectoryListing {
   entries: FileEntry[];
 }
 
+export interface DirectoryChangedEvent {
+  paths: string[];
+}
+
+export interface DirectoryWatchSyncResult {
+  unavailablePaths: string[];
+}
+
 export type SidebarLocationKind =
   | "place"
   | "device"
@@ -245,6 +502,16 @@ export interface ExternalFileDragResult {
   message: string | null;
 }
 
+export interface PackagedLuaPluginStatus {
+  id: string;
+  enabled: boolean;
+  loaded: boolean;
+  commandCount: number;
+  requestedCapabilities: LuaCapability[];
+  approvedCapabilities: LuaCapability[];
+  approvalRequired: boolean;
+}
+
 export interface OpenWithApplication {
   id: string;
   name: string;
@@ -282,6 +549,16 @@ export type FilePreview =
   | { kind: "media"; dataUrl: string; mediaKind: "audio" | "video" }
   | { kind: "unsupported"; reason: string };
 
+/** Result of the `get_thumbnail` command; images are at most 256px on the long edge. */
+export type ThumbnailResult =
+  | {
+      kind: "image";
+      dataUrl: string;
+      width: number | null;
+      height: number | null;
+    }
+  | { kind: "unsupported"; reason: string };
+
 export interface DirTreeNode {
   id: string;
   name: string;
@@ -291,6 +568,31 @@ export interface DirTreeNode {
 }
 
 export type ConflictPolicy = "autoRename" | "overwrite" | "skip";
+
+/** Opaque native versions. A missing target never authorizes replacement. */
+export interface ExpectedTransfer {
+  source: string;
+  directory: string;
+  target: string | null;
+}
+
+export interface FileTransferConflict {
+  sourcePath: string;
+  targetPath: string;
+  sourceSize: number | null;
+  targetSize: number | null;
+  sourceModified: number | null;
+  targetModified: number | null;
+  sourceIsDir: boolean;
+  targetIsDir: boolean;
+  sameFile: boolean;
+  overwriteBlocked: boolean;
+  otherSourcePath: string | null;
+}
+
+export type FileTransferInspection =
+  | { expected: ExpectedTransfer; conflict: FileTransferConflict | null }
+  | { error: string };
 
 export type FileOperationRequest =
   | {
@@ -321,12 +623,14 @@ export type FileOperationRequest =
       sourcePath: string;
       targetDirectory: string;
       conflictPolicy?: ConflictPolicy;
+      expected?: ExpectedTransfer;
     }
   | {
       kind: "cut";
       sourcePath: string;
       targetDirectory: string;
       conflictPolicy?: ConflictPolicy;
+      expected?: ExpectedTransfer;
     };
 
 export interface FileOperationResponse {
@@ -342,19 +646,31 @@ export interface FileOperationResponse {
 /** Archive commands are intentionally separate from undo-aware file operations. */
 export type ArchiveConflictPolicy = "keepBoth" | "replace" | "skip";
 
+export interface ArchiveConflict extends Omit<FileTransferConflict, "overwriteBlocked"> {
+  /** ZIP-relative, always slash-separated. A folder precedes its descendants. */
+  relativePath: string;
+}
+
+export interface ArchiveConflictDecision {
+  relativePath: string;
+  /** For two directories, replace means merge, never replace all descendants. */
+  policy: ArchiveConflictPolicy;
+}
+
+interface ArchiveExtractionOptions {
+  archivePath: string;
+  conflictPolicy: "keepBoth";
+  inspectionId: string;
+  decisions: ArchiveConflictDecision[];
+}
+
 export type ArchiveOperationRequest =
-  | {
-      kind: "extractHere";
-      archivePath: string;
-      conflictPolicy: ArchiveConflictPolicy;
-    }
+  | ({ kind: "extractHere" } & ArchiveExtractionOptions)
   | { kind: "extractToFolder"; archivePath: string }
-  | {
+  | ({
       kind: "extractToDirectory";
-      archivePath: string;
       destinationDirectory: string;
-      conflictPolicy: ArchiveConflictPolicy;
-    }
+    } & ArchiveExtractionOptions)
   | {
       kind: "compressToZip";
       sourcePaths: string[];
@@ -369,6 +685,8 @@ export interface ArchiveOperationResponse {
     | "compressToZip";
   targetPath: string;
   entryCount: number;
+  /** Includes empty directory creation; false when every item was skipped. */
+  changed: boolean;
   cancelled: boolean;
 }
 
@@ -382,6 +700,8 @@ export interface ArchiveOperationProgress {
 
 export interface ArchiveConflictInspection {
   conflictNames: string[];
+  inspectionId: string;
+  conflicts: ArchiveConflict[];
 }
 
 /**

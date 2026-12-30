@@ -113,6 +113,8 @@ export type TreeState<T = unknown> = {
   activateNode: (id: string) => void;
   expandAll: () => void;
   collapseAll: () => void;
+  /** Expand the ancestor chain needed to make a node renderable. */
+  expandAncestors: (id: string) => void;
 
   // ---- Queries -------------------------------------------------------------
   getNodeById: (id: string) => TreeNode<T> | undefined;

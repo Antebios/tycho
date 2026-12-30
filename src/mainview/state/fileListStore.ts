@@ -1,12 +1,13 @@
 import { createStore } from "solid-js/store";
-import { createEffect } from "solid-js";
+import { createEffect, createMemo, createRoot } from "solid-js";
 import type { FileEntry } from "../../types/tauri.types";
 import { explorerStore } from "./explorerStore";
 import { directoryTabsStore } from "./directoryTabsStore";
 import { filterOptionsStore } from "./filterOptionsStore";
 import {
   createDefaultListerPresentationState,
-  selectPresentedListerEntries,
+  prepareListerEntries,
+  filterListerEntries,
   type ListerItemSeparation,
   type PresentedListerEntries,
   type ListerPresentationState,
@@ -15,6 +16,7 @@ import {
   sortEntries,
   computeRangeSelection,
   computeToggleSelection,
+  reconcileFileEntries,
   type SortBy,
 } from "../utils/fileListStoreHelpers";
 
@@ -22,9 +24,9 @@ export type { SortBy };
 
 export interface FileListState {
   entries: FileEntry[];
-  /** The focused/active row — target for keyboard nav, rename, and single-item actions. */
+  /** The focused/active row (cursor) — target for keyboard nav, rename, and single-item actions. Usually selected; Ctrl+Arrow can move it off the selection. */
   selectedIndex: number | null;
-  /** Full multi-selection. Always includes `selectedIndex` when it is non-null. */
+  /** Full multi-selection. Includes `selectedIndex` except after a Ctrl+Arrow cursor move. */
   selectedIndices: number[];
   /** Anchor row for Shift range-select; set on plain (non-shift) selection changes. */
   selectionAnchor: number | null;
@@ -49,11 +51,21 @@ export interface FileListController {
   state: FileListState;
   actions: {
     setEntries: (entries: FileEntry[]) => void;
+    reconcileEntries: (entries: FileEntry[]) => void;
     setSortBy: (sortBy: SortBy) => void;
     toggleSortDir: () => void;
     selectEntry: (index: number | null) => void;
     toggleEntrySelection: (index: number) => void;
+    moveCursor: (index: number) => void;
+    toggleCursorSelection: () => void;
     selectRange: (toIndex: number) => void;
+    selectEntries: (indices: number[]) => void;
+    restoreSelection: (
+      entries: readonly FileEntry[],
+      paths: ReadonlySet<string>,
+      cursor: string | null,
+      isVisible: (entry: FileEntry) => boolean,
+    ) => number;
     selectAll: (count: number) => void;
     clearSelection: () => void;
     setLoading: (isLoading: boolean) => void;
@@ -94,13 +106,21 @@ export function createFileListController(
     return presentation.getActivePresentation() ?? createDefaultListerPresentationState();
   }
 
-  function presentedEntries(): PresentedListerEntries {
-    return selectPresentedListerEntries(
-      state.entries,
-      activePresentation(),
-      { filterOptions: filterOptionsStore.state },
+  // Both pane controllers outlive their views. Share a single projection with
+  // the footer, selection commands and side panels, even after a pane remount.
+  const { presentedEntries, filteredAndSortedEntries, treeEntries } = createRoot(() => {
+    const prepared = createMemo(() => prepareListerEntries(state.entries, activePresentation()));
+    const presentedEntries = createMemo(() =>
+      filterListerEntries(prepared(), activePresentation(), filterOptionsStore.state),
     );
-  }
+    const treeEntries = createMemo(() => presentedEntries().mixedEntries.map((item) => item.entry));
+    const filteredAndSortedEntries = createMemo(() =>
+      activePresentation().viewMode === "tree"
+        ? treeEntries()
+        : presentedEntries().flatEntries.map((item) => item.entry),
+    );
+    return { presentedEntries, filteredAndSortedEntries, treeEntries };
+  });
 
   const actions: FileListController["actions"] = {
     setEntries: (entries) => {
@@ -112,6 +132,47 @@ export function createFileListController(
         isLoading: false,
         loadError: null,
       });
+    },
+
+    reconcileEntries: (entries) => {
+      const previousVisibleEntries = filteredAndSortedEntries();
+      const focusedPath =
+        state.selectedIndex === null
+          ? null
+          : previousVisibleEntries[state.selectedIndex]?.path ?? null;
+      const selectedPaths = new Set(
+        state.selectedIndices
+          .map((index) => previousVisibleEntries[index]?.path)
+          .filter((path): path is string => Boolean(path)),
+      );
+      const anchorPath =
+        state.selectionAnchor === null
+          ? null
+          : previousVisibleEntries[state.selectionAnchor]?.path ?? null;
+
+      setState({
+        entries: reconcileFileEntries(state.entries, entries),
+        isLoading: false,
+        loadError: null,
+      });
+
+      const nextVisibleEntries = filteredAndSortedEntries();
+      const indexByPath = new Map(
+        nextVisibleEntries.map((entry, index) => [entry.path, index]),
+      );
+      const selectedIndices = [...selectedPaths]
+        .map((path) => indexByPath.get(path))
+        .filter((index): index is number => index !== undefined)
+        .sort((left, right) => left - right);
+      const selectedIndex =
+        (focusedPath === null ? undefined : indexByPath.get(focusedPath)) ??
+        selectedIndices[selectedIndices.length - 1] ??
+        null;
+      const selectionAnchor =
+        (anchorPath === null ? undefined : indexByPath.get(anchorPath)) ??
+        selectedIndex;
+
+      setState({ selectedIndex, selectedIndices, selectionAnchor });
     },
 
     setSortBy: (sortBy) => {
@@ -154,6 +215,21 @@ export function createFileListController(
       });
     },
 
+    moveCursor: (index) => {
+      setState({ selectedIndex: index });
+    },
+
+    toggleCursorSelection: () => {
+      setState((prev) => {
+        const cursor = prev.selectedIndex;
+        if (cursor === null) return {};
+        const selectedIndices = prev.selectedIndices.includes(cursor)
+          ? prev.selectedIndices.filter((index) => index !== cursor)
+          : [...prev.selectedIndices, cursor].sort((left, right) => left - right);
+        return { selectedIndices, selectionAnchor: cursor };
+      });
+    },
+
     selectRange: (toIndex) => {
       setState((prev) => {
         const anchor = prev.selectionAnchor ?? prev.selectedIndex ?? toIndex;
@@ -163,6 +239,31 @@ export function createFileListController(
           selectionAnchor: anchor,
         };
       });
+    },
+
+    selectEntries: (indices) => {
+      const selectedIndices = [...new Set(indices)].sort((left, right) => left - right);
+      const selectedIndex = selectedIndices[selectedIndices.length - 1] ?? null;
+      setState({
+        selectedIndices,
+        selectedIndex,
+        selectionAnchor: selectedIndex,
+      });
+    },
+
+    restoreSelection(entries, paths, cursor, isVisible) {
+      const selectedIndices: number[] = [];
+      let selectedIndex: number | null = null;
+      entries.forEach((entry, index) => {
+        if (!paths.has(entry.path) && cursor !== entry.path) return;
+        if (!isVisible(entry)) return;
+        if (paths.has(entry.path)) selectedIndices.push(index);
+        if (cursor === entry.path) selectedIndex = index;
+      });
+      // The Commander cursor can be outside the marks.
+      const anchor = selectedIndices[selectedIndices.length - 1] ?? null;
+      setState({ selectedIndices, selectedIndex: selectedIndex ?? anchor, selectionAnchor: anchor });
+      return selectedIndices.length;
     },
 
     selectAll: (count) => {
@@ -270,14 +371,8 @@ export function createFileListController(
         activePresentation().sortBy,
         activePresentation().sortAsc,
       ),
-    filteredAndSortedEntries: () =>
-      presentedEntries().flatEntries.map((item) => item.entry),
-    treeEntries: () =>
-      selectPresentedListerEntries(
-        state.entries,
-        { ...activePresentation(), itemSeparation: "mixed" },
-        { filterOptions: filterOptionsStore.state },
-      ).flatEntries.map((item) => item.entry),
+    filteredAndSortedEntries,
+    treeEntries,
   };
 }
 
@@ -315,7 +410,8 @@ export const filteredAndSortedEntries =
 /** Tree mode deliberately remains ungrouped until synthetic tree groups arrive in Phase 8. */
 export const treeFileListEntries = primaryController.treeEntries;
 
-export { formatSize, formatModified } from "../utils/formatters";
+export { formatSize } from "../utils/formatters";
+export { formatEntryDate as formatModified } from "./dateDisplay";
 export { getNextSelectionIndex } from "../utils/fileListStoreHelpers";
 export { resolveTypeAheadMatch } from "../utils/fileListStoreHelpers";
 

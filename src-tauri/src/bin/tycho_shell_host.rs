@@ -27,6 +27,8 @@ struct ShellMenuItemDescriptor {
 enum TychoMenuCommand {
     Open,
     OpenInNewTab,
+    AddToQuickAccess,
+    RemoveFromQuickAccess,
     Copy,
     Cut,
     Paste,
@@ -41,6 +43,8 @@ impl TychoMenuCommand {
         match id {
             "tycho.open" => Some(Self::Open),
             "tycho.open-in-new-tab" => Some(Self::OpenInNewTab),
+            "tycho.add-to-quick-access" => Some(Self::AddToQuickAccess),
+            "tycho.remove-from-quick-access" => Some(Self::RemoveFromQuickAccess),
             "tycho.copy" => Some(Self::Copy),
             "tycho.cut" => Some(Self::Cut),
             "tycho.paste" => Some(Self::Paste),
@@ -56,6 +60,8 @@ impl TychoMenuCommand {
         match self {
             Self::Open => "tycho.open",
             Self::OpenInNewTab => "tycho.open-in-new-tab",
+            Self::AddToQuickAccess => "tycho.add-to-quick-access",
+            Self::RemoveFromQuickAccess => "tycho.remove-from-quick-access",
             Self::Copy => "tycho.copy",
             Self::Cut => "tycho.cut",
             Self::Paste => "tycho.paste",
@@ -70,6 +76,8 @@ impl TychoMenuCommand {
         match self {
             Self::Open => "Open",
             Self::OpenInNewTab => "Open in New Tab",
+            Self::AddToQuickAccess => "Add to Quick Access",
+            Self::RemoveFromQuickAccess => "Remove from Quick Access",
             Self::Copy => "Copy",
             Self::Cut => "Cut",
             Self::Paste => "Paste",
@@ -193,7 +201,9 @@ fn validate_request_paths(paths: &[String]) -> Result<Vec<std::path::PathBuf>, S
         return Err("At least one selected path is required.".to_string());
     }
     if paths.len() > MAX_PATHS {
-        return Err(format!("A shell menu supports at most {MAX_PATHS} selected paths."));
+        return Err(format!(
+            "A shell menu supports at most {MAX_PATHS} selected paths."
+        ));
     }
 
     let mut canonical = paths
@@ -235,12 +245,12 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
             state.session_id = compatible.then(|| uuid::Uuid::new_v4().to_string());
             (
                 Response::Handshake {
-                protocol_version: PROTOCOL_VERSION,
-                compatible,
-                platform: std::env::consts::OS,
-                session_id: state.session_id.clone(),
-            },
-            false,
+                    protocol_version: PROTOCOL_VERSION,
+                    compatible,
+                    platform: std::env::consts::OS,
+                    session_id: state.session_id.clone(),
+                },
+                false,
             )
         }
         Request::ShowMenu {
@@ -316,13 +326,13 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
                     trace_id.as_deref(),
                 ) {
                     Ok((descriptor, items, requires_native_fallback)) => {
-                    state.descriptor = Some(descriptor);
-                    state.descriptor_paths = Some(canonical_paths);
-                    Response::MenuDescription {
-                    request_id,
-                    items,
-                    requires_native_fallback,
-                    }
+                        state.descriptor = Some(descriptor);
+                        state.descriptor_paths = Some(canonical_paths);
+                        Response::MenuDescription {
+                            request_id,
+                            items,
+                            requires_native_fallback,
+                        }
                     }
                     Err(message) => Response::Error {
                         request_id: Some(request_id),
@@ -355,14 +365,19 @@ fn process_request(request: Request, state: &mut ProtocolState) -> (Response, bo
             let descriptor = state.descriptor.take();
             let descriptor_paths = state.descriptor_paths.take();
             let response = descriptor
-                .ok_or_else(|| "The described Windows Shell actions are no longer available.".to_string())
+                .ok_or_else(|| {
+                    "The described Windows Shell actions are no longer available.".to_string()
+                })
                 .and_then(|descriptor| {
                     let current_paths = validate_request_paths(&paths)?;
                     if !descriptor_paths
                         .as_deref()
                         .is_some_and(|paths| selections_match(paths, &current_paths))
                     {
-                        return Err("The selected files changed before the Windows Shell action could run.".to_string());
+                        return Err(
+                            "The selected files changed before the Windows Shell action could run."
+                                .to_string(),
+                        );
                     }
                     descriptor.invoke(command_offset, trace_id.as_deref())
                 })
@@ -435,16 +450,16 @@ fn run_protocol<R: BufRead, W: Write>(mut reader: R, mut writer: W) -> io::Resul
             RequestLine::Eof => break,
             RequestLine::Line(line) => line,
             RequestLine::TooLarge => {
-            serde_json::to_writer(
-                &mut writer,
-                &Response::Error {
-                    request_id: None,
-                    message: "Request exceeds the 1 MiB protocol limit.".to_string(),
-                },
-            )?;
-            writer.write_all(b"\n")?;
-            writer.flush()?;
-            continue;
+                serde_json::to_writer(
+                    &mut writer,
+                    &Response::Error {
+                        request_id: None,
+                        message: "Request exceeds the 1 MiB protocol limit.".to_string(),
+                    },
+                )?;
+                writer.write_all(b"\n")?;
+                writer.flush()?;
+                continue;
             }
         };
 
@@ -536,29 +551,26 @@ mod platform {
         Win32::{
             Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM},
             System::{
-                Com::{
-                    CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
-                },
+                Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED},
                 LibraryLoader::GetModuleHandleW,
             },
             UI::{
                 Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT},
                 Shell::{
-                    Common::ITEMIDLIST, IContextMenu, IContextMenu2, IContextMenu3,
-                    IShellFolder, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX,
-                    CMF_EXTENDEDVERBS, CMF_NORMAL, CMIC_MASK_PTINVOKE,
-                    CMIC_MASK_SHIFT_DOWN, GCS_VERBA, SHBindToParent, SHObjectProperties,
-                    SHParseDisplayName, SHOP_FILEPATH,
+                    Common::ITEMIDLIST, IContextMenu, IContextMenu2, IContextMenu3, IShellFolder,
+                    SHBindToParent, SHObjectProperties, SHParseDisplayName, CMF_EXTENDEDVERBS,
+                    CMF_NORMAL, CMIC_MASK_PTINVOKE, CMIC_MASK_SHIFT_DOWN, CMINVOKECOMMANDINFO,
+                    CMINVOKECOMMANDINFOEX, GCS_VERBA, SHOP_FILEPATH,
                 },
                 WindowsAndMessaging::{
-                    CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-                    DestroyWindow, GetMenuItemCount, GetMenuItemInfoW, InsertMenuW,
-                    PostMessageW, RegisterClassW, SetForegroundWindow, TrackPopupMenuEx,
-                    MENUITEMINFOW, WNDCLASSW, MF_BYPOSITION, MF_SEPARATOR, MF_STRING,
-                    MFS_CHECKED, MFS_DISABLED, MFS_GRAYED, MFT_OWNERDRAW, MFT_SEPARATOR,
-                    MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU, SW_SHOWNORMAL, TPM_RETURNCMD,
-                    TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DRAWITEM,
-                    WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR, WM_NULL,
+                    CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
+                    GetMenuItemCount, GetMenuItemInfoW, InsertMenuW, PostMessageW, RegisterClassW,
+                    SetForegroundWindow, TrackPopupMenuEx, MENUITEMINFOW, MFS_CHECKED,
+                    MFS_DISABLED, MFS_GRAYED, MFT_OWNERDRAW, MFT_SEPARATOR, MF_BYPOSITION,
+                    MF_SEPARATOR, MF_STRING, MIIM_FTYPE, MIIM_ID, MIIM_STATE, MIIM_STRING,
+                    MIIM_SUBMENU, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE,
+                    WINDOW_STYLE, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM, WM_MENUCHAR,
+                    WM_NULL, WNDCLASSW,
                 },
             },
         },
@@ -576,10 +588,8 @@ mod platform {
             return Ok(());
         }
 
-        unsafe {
-            InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null())
-        }
-        .map_err(|error| format!("Could not add the Tycho menu separator: {error}"))?;
+        unsafe { InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null()) }
+            .map_err(|error| format!("Could not add the Tycho menu separator: {error}"))?;
         for (index, command) in commands.iter().enumerate().rev() {
             let title = command
                 .title()
@@ -606,6 +616,24 @@ mod platform {
 
     fn is_shift_down() -> bool {
         (unsafe { GetAsyncKeyState(VK_SHIFT.0.into()) } as u16 & 0x8000) != 0
+    }
+
+    fn display_menu_title(title: &str) -> String {
+        let mut display = String::with_capacity(title.len());
+        let mut characters = title.chars();
+
+        while let Some(character) = characters.next() {
+            if character == '&' {
+                if matches!(characters.clone().next(), Some('&')) {
+                    display.push('&');
+                    characters.next();
+                }
+            } else {
+                display.push(character);
+            }
+        }
+
+        display
     }
 
     fn describe_menu_items(
@@ -638,8 +666,13 @@ mod platform {
                 || item.wID < ID_FIRST
                 || item.wID > ID_LAST
                 || (item.fType & (MFT_SEPARATOR | MFT_OWNERDRAW)).0 != 0;
-            let length = title.iter().position(|character| *character == 0).unwrap_or(title.len());
-            let text = String::from_utf16_lossy(&title[..length]).trim().to_string();
+            let length = title
+                .iter()
+                .position(|character| *character == 0)
+                .unwrap_or(title.len());
+            let text = display_menu_title(&String::from_utf16_lossy(&title[..length]))
+                .trim()
+                .to_string();
             if unsupported || text.is_empty() {
                 requires_native_fallback = true;
                 continue;
@@ -726,7 +759,9 @@ mod platform {
         fn initialize() -> Result<Self, String> {
             unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
                 .ok()
-                .map_err(|error| format!("Could not initialize the shell COM apartment: {error}"))?;
+                .map_err(|error| {
+                    format!("Could not initialize the shell COM apartment: {error}")
+                })?;
             Ok(Self)
         }
     }
@@ -816,11 +851,20 @@ mod platform {
     }
 
     impl DescriptorSession {
-        pub fn invoke(self, command_offset: u32, trace_id: Option<&str>) -> Result<MenuOutcome, String> {
+        pub fn invoke(
+            self,
+            command_offset: u32,
+            trace_id: Option<&str>,
+        ) -> Result<MenuOutcome, String> {
             if command_offset > ID_LAST - ID_FIRST {
                 return Err("Windows Shell returned an out-of-range command offset.".to_string());
             }
-            let invoke_flags = CMIC_MASK_PTINVOKE | if self.extended { CMIC_MASK_SHIFT_DOWN } else { 0 };
+            let invoke_flags = CMIC_MASK_PTINVOKE
+                | if self.extended {
+                    CMIC_MASK_SHIFT_DOWN
+                } else {
+                    0
+                };
             if let Some(trace_id) = trace_id {
                 eprintln!("[WindowsShellTrace] described-invoke traceId={trace_id} extended={} invokeFlags={invoke_flags:#x}", self.extended);
             }
@@ -857,15 +901,13 @@ mod platform {
             let forwarded = ACTIVE_MENU.with(|active| match active.borrow().as_ref() {
                 Some(MenuForwarder::V3(menu)) => {
                     let mut result = LRESULT::default();
-                    unsafe {
-                        menu.HandleMenuMsg2(message, wparam, lparam, Some(&mut result))
-                    }
-                    .map(|_| result)
+                    unsafe { menu.HandleMenuMsg2(message, wparam, lparam, Some(&mut result)) }
+                        .map(|_| result)
                 }
-                Some(MenuForwarder::V2(menu)) => unsafe {
-                    menu.HandleMenuMsg(message, wparam, lparam)
+                Some(MenuForwarder::V2(menu)) => {
+                    unsafe { menu.HandleMenuMsg(message, wparam, lparam) }
+                        .map(|_| LRESULT::default())
                 }
-                .map(|_| LRESULT::default()),
                 None => Err(windows::core::Error::empty()),
             });
             if let Ok(result) = forwarded {
@@ -878,7 +920,12 @@ mod platform {
     fn shell_path(path: &Path) -> Vec<u16> {
         let display = path.to_string_lossy();
         let normalized = display.strip_prefix(r"\\?\UNC\").map_or_else(
-            || display.strip_prefix(r"\\?\").unwrap_or(&display).to_string(),
+            || {
+                display
+                    .strip_prefix(r"\\?\")
+                    .unwrap_or(&display)
+                    .to_string()
+            },
             |remainder| format!(r"\\{remainder}"),
         );
         std::ffi::OsStr::new(&normalized)
@@ -887,7 +934,9 @@ mod platform {
             .collect()
     }
 
-    fn parse_selection(paths: &[PathBuf]) -> Result<(IShellFolder, Vec<Pidl>, Vec<*const ITEMIDLIST>), String> {
+    fn parse_selection(
+        paths: &[PathBuf],
+    ) -> Result<(IShellFolder, Vec<Pidl>, Vec<*const ITEMIDLIST>), String> {
         let mut pidls = Vec::with_capacity(paths.len());
         let mut children = Vec::with_capacity(paths.len());
         let mut parent = None;
@@ -895,20 +944,15 @@ mod platform {
         for path in paths {
             let wide = shell_path(path);
             let mut absolute = std::ptr::null_mut();
-            unsafe {
-                SHParseDisplayName(
-                    PCWSTR(wide.as_ptr()),
-                    None,
-                    &mut absolute,
-                    0,
-                    None,
-                )
-            }
-            .map_err(|error| format!("Could not resolve {:?} in Windows Shell: {error}", path))?;
+            unsafe { SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut absolute, 0, None) }
+                .map_err(|error| {
+                    format!("Could not resolve {:?} in Windows Shell: {error}", path)
+                })?;
             let pidl = Pidl(absolute);
             let mut child = std::ptr::null_mut();
-            let item_parent: IShellFolder = unsafe { SHBindToParent(absolute, Some(&mut child)) }
-                .map_err(|error| format!("Could not bind the parent Shell folder: {error}"))?;
+            let item_parent: IShellFolder =
+                unsafe { SHBindToParent(absolute, Some(&mut child)) }
+                    .map_err(|error| format!("Could not bind the parent Shell folder: {error}"))?;
             if parent.is_none() {
                 parent = Some(item_parent);
             }
@@ -916,7 +960,11 @@ mod platform {
             pidls.push(pidl);
         }
 
-        Ok((parent.expect("validated selection is non-empty"), pidls, children))
+        Ok((
+            parent.expect("validated selection is non-empty"),
+            pidls,
+            children,
+        ))
     }
 
     pub fn show_shell_menu(
@@ -938,7 +986,9 @@ mod platform {
         let owner = OwnerWindow::create()?;
         let (parent, _pidls, children) = parse_selection(paths)?;
         let context_menu: IContextMenu = unsafe { parent.GetUIObjectOf(owner.0, &children, None) }
-            .map_err(|error| format!("Could not acquire the Windows Shell context menu: {error}"))?;
+            .map_err(|error| {
+                format!("Could not acquire the Windows Shell context menu: {error}")
+            })?;
         let menu = MenuHandle(
             unsafe { CreatePopupMenu() }
                 .map_err(|error| format!("Could not create the Windows Shell popup: {error}"))?,
@@ -1029,7 +1079,9 @@ mod platform {
         let owner = OwnerWindow::create()?;
         let (parent, pidls, children) = parse_selection(paths)?;
         let context_menu: IContextMenu = unsafe { parent.GetUIObjectOf(owner.0, &children, None) }
-            .map_err(|error| format!("Could not acquire the Windows Shell context menu: {error}"))?;
+            .map_err(|error| {
+                format!("Could not acquire the Windows Shell context menu: {error}")
+            })?;
         let menu = MenuHandle(
             unsafe { CreatePopupMenu() }
                 .map_err(|error| format!("Could not create the Windows Shell popup: {error}"))?,
@@ -1083,6 +1135,13 @@ mod platform {
             assert!(!is_translatable_verb("Properties"));
             assert!(is_translatable_verb("open"));
         }
+
+        #[test]
+        fn display_menu_title_removes_accelerator_markers() {
+            assert_eq!(display_menu_title("&Open"), "Open");
+            assert_eq!(display_menu_title("Save && &Close"), "Save & Close");
+            assert_eq!(display_menu_title("Rock && Roll"), "Rock & Roll");
+        }
     }
 }
 
@@ -1110,7 +1169,10 @@ mod tests {
         run_protocol(Cursor::new(b"not-json\n"), &mut output).unwrap();
         let response: serde_json::Value = serde_json::from_slice(&output).unwrap();
         assert_eq!(response["type"], "error");
-        assert!(response["message"].as_str().unwrap().starts_with("Invalid request:"));
+        assert!(response["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Invalid request:"));
     }
 
     #[test]
@@ -1226,18 +1288,35 @@ mod tests {
     fn tycho_menu_commands_are_allowlisted_and_bounded() {
         let commands = parse_tycho_menu_commands(&[
             "tycho.open".to_string(),
+            "tycho.add-to-quick-access".to_string(),
             "tycho.delete".to_string(),
         ])
         .expect("known commands should be accepted");
-        assert_eq!(commands, vec![TychoMenuCommand::Open, TychoMenuCommand::Delete]);
+        assert_eq!(
+            commands,
+            vec![
+                TychoMenuCommand::Open,
+                TychoMenuCommand::AddToQuickAccess,
+                TychoMenuCommand::Delete,
+            ]
+        );
         assert!(parse_tycho_menu_commands(&["tycho.unknown".to_string()]).is_err());
         assert!(parse_tycho_menu_commands(&vec!["tycho.open".to_string(); 9]).is_err());
     }
 
     #[test]
     fn menu_outcomes_use_protocol_names() {
-        assert_eq!(serde_json::to_string(&MenuOutcome::Invoked).unwrap(), "\"invoked\"");
-        assert_eq!(serde_json::to_string(&MenuOutcome::Cancelled).unwrap(), "\"cancelled\"");
-        assert_eq!(serde_json::to_string(&MenuOutcome::TychoCommand).unwrap(), "\"tychoCommand\"");
+        assert_eq!(
+            serde_json::to_string(&MenuOutcome::Invoked).unwrap(),
+            "\"invoked\""
+        );
+        assert_eq!(
+            serde_json::to_string(&MenuOutcome::Cancelled).unwrap(),
+            "\"cancelled\""
+        );
+        assert_eq!(
+            serde_json::to_string(&MenuOutcome::TychoCommand).unwrap(),
+            "\"tychoCommand\""
+        );
     }
 }

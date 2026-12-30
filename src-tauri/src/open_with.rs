@@ -82,11 +82,8 @@ pub fn open_with_application(path: &str, application_id: Option<&str>) -> Result
     let path = canonical_file_path(path)?;
 
     if application_id.is_none_or(|id| id.trim().is_empty()) {
-        return tauri_plugin_opener::open_path(
-            path.display().to_string(),
-            None::<String>,
-        )
-        .map_err(|error| format!("Could not open the file with the system default: {error}"));
+        return tauri_plugin_opener::open_path(path.display().to_string(), None::<String>)
+            .map_err(|error| format!("Could not open the file with the system default: {error}"));
     }
 
     #[cfg(target_os = "linux")]
@@ -98,10 +95,17 @@ pub fn open_with_application(path: &str, application_id: Option<&str>) -> Result
         let application = gio::AppInfo::all_for_type(&content_type)
             .into_iter()
             .find(|candidate| candidate.id().as_deref() == Some(application_id))
-            .ok_or_else(|| "The selected application is no longer available for this file type.".to_string())?;
+            .ok_or_else(|| {
+                "The selected application is no longer available for this file type.".to_string()
+            })?;
         application
             .launch(&[gio::File::for_path(path)], gio::AppLaunchContext::NONE)
-            .map_err(|error| format!("Could not open the file with {}: {error}", application.display_name()))
+            .map_err(|error| {
+                format!(
+                    "Could not open the file with {}: {error}",
+                    application.display_name()
+                )
+            })
     }
 
     #[cfg(not(target_os = "linux"))]

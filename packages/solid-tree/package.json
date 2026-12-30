@@ -2,6 +2,7 @@
   "name": "@tycho/solid-tree",
   "version": "0.2.0",
   "type": "module",
+  "license": "MIT",
   "description": "Headless, virtualized, accessible tree view component for SolidJS",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 02 - dual rail</title>
+  <desc id="desc">A compact split-pane file browser with an activity rail.</desc>
+  <defs>
+    <linearGradient id="bg" x1="34" y1="20" x2="220" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242c36" />
+      <stop offset="0.65" stop-color="#0f1319" />
+      <stop offset="1" stop-color="#090a0d" />
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="9" flood-color="#000000" flood-opacity="0.36" />
+    </filter>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <g filter="url(#shadow)">
+    <rect x="48" y="54" width="160" height="148" rx="14" fill="#151a21" stroke="#3d4856" stroke-width="6" />
+    <rect x="48" y="54" width="34" height="148" rx="14" fill="#0f1319" />
+    <path d="M82 57v142" stroke="#333d49" stroke-width="5" />
+    <circle cx="65" cy="84" r="7" fill="#d49a27" />
+    <circle cx="65" cy="113" r="7" fill="#4ea1ff" />
+    <circle cx="65" cy="142" r="7" fill="#657284" />
+    <path d="M102 88h78" stroke="#d49a27" stroke-width="10" stroke-linecap="round" />
+    <path d="M102 118h62" stroke="#34404d" stroke-width="10" stroke-linecap="round" />
+    <path d="M102 148h78" stroke="#34404d" stroke-width="10" stroke-linecap="round" />
+    <path d="M141 75v106" stroke="#29313b" stroke-width="5" />
+    <rect x="151" y="106" width="36" height="48" rx="7" fill="#1f8fff" opacity="0.92" />
+  </g>
+</svg>

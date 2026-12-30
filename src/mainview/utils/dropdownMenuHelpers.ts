@@ -36,3 +36,33 @@ export function clampHighlightIndex(
   }
   return Math.min(Math.max(currentIndex, 0), itemCount - 1);
 }
+
+/**
+ * Moves a highlight to the next enabled item, wrapping and skipping disabled
+ * ones. `direction` 0 picks the first enabled item, `"end"` the last.
+ * Returns `null` when no item is enabled.
+ */
+export function moveEnabledHighlightIndex(
+  enabled: readonly boolean[],
+  currentIndex: number | null,
+  direction: 1 | -1 | 0 | "end",
+): number | null {
+  const count = enabled.length;
+  if (!enabled.some(Boolean)) {
+    return null;
+  }
+  if (direction === 0) {
+    return enabled.indexOf(true);
+  }
+  if (direction === "end") {
+    return enabled.lastIndexOf(true);
+  }
+  let index = currentIndex ?? (direction === 1 ? -1 : count);
+  for (let step = 0; step < count; step += 1) {
+    index = (index + direction + count) % count;
+    if (enabled[index]) {
+      return index;
+    }
+  }
+  return null;
+}

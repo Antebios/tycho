@@ -1,8 +1,8 @@
 # Tycho GitLab CI/CD pipeline
 #
 # Self-hosted, home-lab GitLab instance (gitlab.cosmiklab.com). Frontend tests
-# and the Linux build run automatically; the Windows build remains manual until
-# its runner is available. See docs/CI_CD_PIPELINE.md for the full write-up and
+# and the Windows build run automatically once their tagged runners are
+# available. See docs/CI_CD_PIPELINE.md for the full write-up and
 # docs/GITLAB_SETUP.md for runner registration.
 #
 # Stages:
@@ -32,9 +32,12 @@ variables:
 test:frontend:
   stage: test
   # tags: [docker]
-  image: oven/bun:1
+  image: node:22
+  before_script:
+    - npm install --global bun@1.4.5
   script:
     - bun install --frozen-lockfile
+    - bun run comparecraft:check
     - bun run typecheck
     - bun run test:ts
   cache:
@@ -74,7 +77,7 @@ build:linux:
   before_script:
     # Tauri's Linux bundler needs webkit2gtk/gtk3/appindicator/librsvg at
     # build time; patchelf + file are used by the AppImage bundler step.
-    - pacman -Syu --noconfirm --needed base-devel curl unzip webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg gdk-pixbuf2 patchelf file openssl xdg-utils fuse2
+    - pacman -Syu --noconfirm --needed base-devel curl unzip nodejs npm webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg gdk-pixbuf2 patchelf file openssl xdg-utils fuse2
     # Modern gdk-pixbuf2 (2.42.9+) on Arch compiles its loaders directly
     # into libgdk_pixbuf-2.0.so and no longer ships this directory at all.
     # linuxdeploy-plugin-gtk still hardcodes a `cp` from this (now-missing)
@@ -114,24 +117,109 @@ build:linux:
 build:windows:
   stage: build
   tags: [windows]
-  when: manual
   needs:
     - job: get_unique_semversion
       artifacts: true
     - job: test:frontend
   before_script:
-    # Assumes a Windows 11 GitLab Runner (shell executor, PowerShell) that
-    # does not exist yet — see docs/GITLAB_SETUP.md for one-time setup.
-    # WebView2 (required by the built app at runtime) ships with Windows 11
-    # by default, so it isn't installed here.
-    - if (!(Get-Command rustup -ErrorAction SilentlyContinue)) { Invoke-WebRequest -Uri https://win.rustup.rs/x86_64 -OutFile rustup-init.exe; ./rustup-init.exe -y --default-host x86_64-pc-windows-msvc }
-    - if (!(Get-Command bun -ErrorAction SilentlyContinue)) { irm bun.sh/install.ps1 | iex }
-    - $env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\.bun\bin;$env:Path"
+    # Assumes a Windows 11 GitLab Runner (shell executor, PowerShell). The
+    # runner process does not inherit Visual Studio's Developer PowerShell
+    # environment, so load the MSVC variables before Cargo links the app.
+    - |
+      $ErrorActionPreference = "Stop"
+
+      if (!(Get-Command rustup -ErrorAction SilentlyContinue)) {
+        Invoke-WebRequest `
+          -Uri "https://win.rustup.rs/x86_64" `
+          -OutFile "$env:TEMP\rustup-init.exe"
+        & "$env:TEMP\rustup-init.exe" -y `
+          --default-host x86_64-pc-windows-msvc
+      }
+
+      if (!(Get-Command bun -ErrorAction SilentlyContinue)) {
+        irm bun.sh/install.ps1 | iex
+      }
+
+      $env:Path = `
+        "$env:USERPROFILE\.cargo\bin;" +
+        "$env:USERPROFILE\.bun\bin;" +
+        "$env:Path"
+
+      rustup toolchain install stable-x86_64-pc-windows-msvc
+      rustup default stable-x86_64-pc-windows-msvc
+
+      $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+      if (!(Test-Path $vswhere)) {
+        throw "Visual Studio Build Tools with vswhere.exe was not found"
+      }
+
+      $vsInstall = & $vswhere `
+        -latest `
+        -products * `
+        -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+        -property installationPath
+      if ([string]::IsNullOrWhiteSpace($vsInstall)) {
+        throw "MSVC C++ build tools were not found"
+      }
+
+      $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
+      if (!(Test-Path $vsDevCmd)) {
+        throw "VsDevCmd.bat was not found at $vsDevCmd"
+      }
+
+      $comspec = [Environment]::GetEnvironmentVariable("ComSpec", "Process")
+      if ([string]::IsNullOrWhiteSpace($comspec)) {
+        $comspec = Join-Path $env:windir "System32\cmd.exe"
+      }
+      if (!(Test-Path $comspec)) {
+        throw "Windows command interpreter was not found at $comspec"
+      }
+
+      $msvcEnvironment = & $comspec /s /c `
+        "`"$vsDevCmd`" -arch=x64 -host_arch=x64 >nul && set"
+      foreach ($line in $msvcEnvironment) {
+        if ($line -match "^(.*?)=(.*)$") {
+          [Environment]::SetEnvironmentVariable(
+            $matches[1],
+            $matches[2],
+            "Process"
+          )
+        }
+      }
+
+      if (!(Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+        throw "MSVC cl.exe is unavailable"
+      }
+      if (!(Get-Command link.exe -ErrorAction SilentlyContinue)) {
+        throw "MSVC link.exe is unavailable"
+      }
+      if (!(Get-Command cargo -ErrorAction SilentlyContinue)) {
+        throw "cargo is unavailable"
+      }
+      if (!(Get-Command bun -ErrorAction SilentlyContinue)) {
+        throw "bun is unavailable"
+      }
+
+      Write-Host "MSVC, Rust, and Bun environment verified"
+      rustc -vV
+      cargo -V
+      bun --version
   script:
     - bun install --frozen-lockfile
+    - bun run typecheck
+    - bun run test:ts
+    - cargo test --manifest-path src-tauri/Cargo.toml
     - if ([string]::IsNullOrWhiteSpace($env:GitVersion_SemVer)) { throw "GitVersion_SemVer is missing" }
-    - $tauriConfig = @{ version = $env:GitVersion_SemVer } | ConvertTo-Json -Compress
-    - bun run tauri build --config $tauriConfig
+    - $env:LOCALAPPDATA = Join-Path $env:CI_PROJECT_DIR ".localappdata"
+    - New-Item -Path $env:LOCALAPPDATA -ItemType Directory -Force | Out-Null
+    - '$env:RUST_BACKTRACE = "1"; $env:RUST_LOG = "tauri_bundler=debug,tauri_cli=debug"; Write-Host "Runner identity:"; whoami; Write-Host "PowerShell: $($PSVersionTable.PSVersion)"; Write-Host "OS: $([Environment]::OSVersion.VersionString)"; Write-Host "Working directory: $(Get-Location)"; Write-Host "CI_PROJECT_DIR: $env:CI_PROJECT_DIR"; Write-Host "USERPROFILE: $env:USERPROFILE"; Write-Host "LOCALAPPDATA: $env:LOCALAPPDATA"; Write-Host "TEMP: $env:TEMP"; Write-Host "Path entries:"; $env:Path -split ";" | ForEach-Object { Write-Host "  $_" }'
+    - '$cacheProbe = Join-Path $env:LOCALAPPDATA "tauri"; New-Item -Path $cacheProbe -ItemType Directory -Force | Out-Null; $probeFile = Join-Path $cacheProbe ".gitlab-write-probe"; [IO.File]::WriteAllText($probeFile, "ok"); Write-Host "Cache write probe: $probeFile ($(Get-Item $probeFile).Length bytes)"; Remove-Item $probeFile -Force'
+    - 'Write-Host "Tauri cache contents before build:"; if (Test-Path $cacheProbe) { Get-ChildItem -Path $cacheProbe -Force -Recurse | Select-Object FullName,Length,Attributes | Format-Table -AutoSize | Out-String -Width 240 | Write-Host } else { Write-Host "  cache directory does not exist" }'
+    - $tauriConfigPath = Join-Path $env:CI_PROJECT_DIR ".gitlab-tauri-config.json"
+    - '$versionMatch = [regex]::Match($env:GitVersion_SemVer, "^(\d+)\.(\d+)\.(\d+)"); if (!$versionMatch.Success) { throw "GitVersion_SemVer is not a valid SemVer: $env:GitVersion_SemVer" }; $tauriVersion = "$($versionMatch.Groups[1].Value).$($versionMatch.Groups[2].Value).$($versionMatch.Groups[3].Value)"; $tauriConfigJson = @{ version = $tauriVersion } | ConvertTo-Json -Compress; [IO.File]::WriteAllBytes($tauriConfigPath, [Text.Encoding]::UTF8.GetBytes($tauriConfigJson)); Write-Host "Using MSI-compatible Tauri version $tauriVersion (GitVersion: $env:GitVersion_SemVer)"'
+    - 'Write-Host "Tauri config:"; Get-Content -Path $tauriConfigPath -Raw | Write-Host; Write-Host "Tool locations:"; Get-Command bun,rustc,cargo,cl,link | Select-Object Name,Source,Version | Format-Table -AutoSize | Out-String | Write-Host'
+    - bun run tauri build --config $tauriConfigPath --verbose
+    - 'Write-Host "Tauri cache contents after build:"; if (Test-Path $cacheProbe) { Get-ChildItem -Path $cacheProbe -Force -Recurse | Select-Object FullName,Length,Attributes | Format-Table -AutoSize | Out-String -Width 240 | Write-Host }'
   artifacts:
     name: "tycho-windows-$GitVersion_SemVer"
     paths:

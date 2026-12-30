@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fitListColumns } from "../../src/mainview/utils/columnLayoutController";
 import {
   ALL_COLUMN_KEYS,
   createDefaultFileListColumns,
@@ -8,6 +9,41 @@ import {
 } from "../../src/mainview/utils/fileListColumnsHelpers";
 
 describe("fileListColumnsHelpers", () => {
+  describe("fitted columns", () => {
+    it("fits Name and Size first, then Modified and Type without mutating the tab", () => {
+      const order = createDefaultFileListColumns();
+      const narrow = fitListColumns(order, 249.5);
+      expect(narrow.order).toEqual(["name", "size"]);
+      expect(narrow.widths.name + narrow.widths.size).toBe(249 - 12);
+      const inspectorLibrary = fitListColumns(order, 403);
+      expect(inspectorLibrary.order).toEqual(["name", "size"]);
+      expect(inspectorLibrary.widths).toMatchObject({ name: 311, size: 80 });
+      expect(fitListColumns(order, 417).order).toEqual(["name", "size"]);
+      expect(fitListColumns(order, 418).order).toEqual(["name", "size", "modified"]);
+      expect(fitListColumns(order, 437).widths).toMatchObject({ name: 197, modified: 148 });
+      expect(fitListColumns(order, 563).order).toEqual(["name", "size", "modified"]);
+      const wide = fitListColumns(order, 597);
+      expect(wide.order).toEqual(["name", "size", "modified", "type"]);
+      expect(wide.widths).toMatchObject({ name: 281, size: 80, modified: 148, type: 76 });
+      expect(order).toEqual(createDefaultFileListColumns());
+    });
+
+    it("retains configured order, opt-in fields and explicit hides", () => {
+      expect(fitListColumns(["size", "modified", "created", "name"], 390).order)
+        .toEqual(["size", "created", "name"]);
+      expect(fitListColumns(["type", "accessed"], 500).order).toEqual(["type", "accessed"]);
+      expect(fitListColumns(["modified", "attributes"], 90).order).toEqual(["modified"]);
+      expect(fitListColumns(["type", "size", "name", "modified"], 597).order)
+        .toEqual(["type", "size", "name", "modified"]);
+    });
+
+    it("allows overflow rather than hiding Size at an extreme ratio", () => {
+      const narrow = fitListColumns(createDefaultFileListColumns(), 150);
+      expect(narrow.order).toEqual(["name", "size"]);
+      expect(narrow.widths.name + narrow.widths.size).toBeGreaterThan(150);
+    });
+  });
+
   describe("createDefaultFileListColumns", () => {
     it("returns the MVP1 baseline four columns", () => {
       expect(createDefaultFileListColumns()).toEqual([

@@ -1,5 +1,28 @@
+import { isDateFormat, type DateFormat } from "./dateFormat";
+import { defaultComparisonSettings, normalizeComparisonSettings, type ComparisonSettings } from "./comparisonActions";
+import type { SidebarFit } from "../state/panelStoreHelpers";
+import {
+  isFunctionKeyBarMode,
+  isKeymapPresetId,
+  normalizeKeybindingOverrides,
+  type FunctionKeyBarMode,
+} from "./keybindings/keyboardSettings";
+import type { UserKeyBinding } from "./keybindings/keymap";
+import type { KeymapPresetId } from "./keybindings/presets";
+import {
+  isExplorerTreeFollowMode,
+  type ExplorerTreeFollowMode,
+} from "./explorerNavigationHelpers";
+import {
+  createDefaultExplorerSectionConfig,
+  normalizeExplorerSectionConfig,
+  type ExplorerSectionConfig,
+} from "./explorerSectionConfigHelpers";
+
 export type DensityPreset = "compact" | "comfortable" | "spacious";
-export type ViewMode = "list" | "tree" | "icon" | "grid";
+export type ViewMode = "list" | "tree" | "icon" | "grid" | "thumbnail";
+export type MainToolbarPlacement = "separate" | "titlebar";
+export type WindowControlsMode = "auto" | "show" | "hide";
 
 export interface TerminalProfile {
   id: string;
@@ -19,9 +42,16 @@ import {
 } from "./fileListColumnsHelpers";
 import {
   createDefaultMainToolbarConfig,
+  createDefaultPaneActionBarConfig,
   normalizeMainToolbarConfig,
+  normalizePaneActionBarConfig,
   type MainToolbarConfig,
 } from "./mainToolbarConfigHelpers";
+import {
+  createDefaultWorkspaceToolbarConfig,
+  normalizeWorkspaceToolbarConfig,
+  type WorkspaceToolbarConfig,
+} from "./workspaceToolbarConfigHelpers";
 import type { ColumnKey } from "./columnLayoutController";
 import {
   DEFAULT_LISTER_CONTROL_LAYOUT,
@@ -69,6 +99,12 @@ export interface ExtensionRegistrySettings {
   url: string;
 }
 
+export interface GoToAnythingSourceSettings {
+  favorites: boolean;
+  libraries: boolean;
+  tabGroups: boolean;
+}
+
 export interface OpenWithAssociation {
   applicationId: string;
   applicationName: string;
@@ -97,8 +133,63 @@ export interface ContextMenuSettings {
 export const DEFAULT_DENSITY: DensityPreset = "compact";
 export const DEFAULT_VIEW_MODE: ViewMode = "list";
 
+/** When folder sizes are calculated automatically (Alpha UX R17). */
+export type FolderSizeMode = "manual" | "selection" | "hover";
+
+export function isFolderSizeMode(value: unknown): value is FolderSizeMode {
+  return value === "manual" || value === "selection" || value === "hover";
+}
+
+export interface PanelVisibility {
+  sidebarFit: SidebarFit;
+  collect: "active" | "visible";
+  diamonds: "active" | "visible" | "never";
+  tuckedIndicator: boolean;
+}
+
+export type DockTabLabels = "auto" | "icons" | "text" | "both";
+
+export const DOCK_TAB_LABEL_OPTIONS: readonly {
+  value: DockTabLabels;
+  label: string;
+  description: string;
+}[] = [
+  { value: "auto", label: "Automatic", description: "Text when every tab fits; icons when the panel is narrow." },
+  { value: "icons", label: "Icons", description: "Icons only; hover a tab to see its name." },
+  { value: "text", label: "Text", description: "Names only." },
+  { value: "both", label: "Icons and text", description: "An icon beside each name." },
+];
+
+export function isDockTabLabels(value: unknown): value is DockTabLabels {
+  return value === "auto" || value === "icons" || value === "text" || value === "both";
+}
+
 export interface SettingsSnapshot {
   version: number;
+  /** How Secondary and Panel dock tabs show each module. */
+  dockTabLabels: DockTabLabels;
+  panelVisibility: PanelVisibility;
+  /** Folder sizes: only on request, or also when a folder is selected or hovered. */
+  folderSizeMode: FolderSizeMode;
+  /** How file listings show Modified, Created, and Accessed dates. */
+  dateFormat: DateFormat;
+  /** Keyboard shortcut preset (ADR-030). */
+  keymap: KeymapPresetId;
+  /** Shortcut overrides applied over the preset; exported with the profile. */
+  keybindingOverrides: UserKeyBinding[];
+  /** Function-key bar visibility; `auto` shows it with the Commander keymap. */
+  functionKeyBar: FunctionKeyBarMode;
+  /** Where the profile's main toolbar is rendered. */
+  mainToolbarPlacement: MainToolbarPlacement;
+  /** Linux custom window-control visibility preference. */
+  windowControlsMode: WindowControlsMode;
+  /** Per-profile visibility of source types shown by the Go to Anything @ prefix. */
+  goToAnythingSources: GoToAnythingSourceSettings;
+  explorerTreeFollowMode: ExplorerTreeFollowMode;
+  /** Scrolls source-following Explorer highlights into the visible tree area. */
+  explorerTreeScrollIntoView: boolean;
+  /** Profile-owned visibility and ordering overrides for platform sections. */
+  explorerSectionConfig: ExplorerSectionConfig;
   density: DensityPreset;
   /** Arrangement of the shared file-lister controls; never changes tab state. */
   listerControlLayout: ListerControlLayout;
@@ -122,12 +213,10 @@ export interface SettingsSnapshot {
   contextMenu: ContextMenuSettings;
   /** Per-directory-tab view mode, keyed by directory path (mirrors workspaceStore.tabViewState). */
   viewModeByPath: Record<string, ViewMode>;
-  /**
-   * Whether the "Copy Path" / "Edit Path" action buttons are shown next to
-   * the breadcrumb trail, in both the primary pane and any split panes.
-   * Defaults to on (matches the pre-existing primary-pane behavior).
-   */
-  showPathActionButtons: boolean;
+  /** Thumbnail view tile edge in CSS pixels, shared by every pane. */
+  thumbnailSize: number;
+  /** Shows the Tab actions ellipsis in both primary and secondary tab bars. */
+  showTabActionsButton: boolean;
   /**
    * Whether the "✕ Close split" button is shown on split panes. Defaults to
    * off — closing a split is available via the global split toggle buttons,
@@ -141,6 +230,8 @@ export interface SettingsSnapshot {
    * lister is split. It is never rendered in single-pane mode.
    */
   paneFeedbackEnabled: boolean;
+  /** Legacy mode: any part of a table row starts a file drag instead of a marquee. */
+  fileDragFromWholeRow: boolean;
   /** Custom feedback color. `null` follows the active theme accent. */
   paneFeedbackColor: string | null;
   /**
@@ -182,11 +273,20 @@ export interface SettingsSnapshot {
    * hide/unhide, reorder, and icon override.
    */
   activityBarConfig: ActivityBarConfig;
-  /** Main-toolbar visibility, command selection, ordering, and display mode. */
+  /** Profile-owned schema-v1 toolbar tree, actions, visibility, and display mode. */
   mainToolbarConfig: MainToolbarConfig;
+  /** Pane Action Bar (Alpha UX R22): the same schema, shown between split panes. */
+  paneActionBarConfig: MainToolbarConfig;
+  comparison: ComparisonSettings;
+  /**
+   * Shell-level workspace display toolbar above both File Listers: Control
+   * Layout, Control Visibility, New-tab Organization, Density, and Split.
+   * Master enable plus independent group visibility; no reordering.
+   */
+  workspaceToolbarConfig: WorkspaceToolbarConfig;
   /**
    * Individually toggleable status-bar segments (MVP2 Phase 5, §13).
-   * Missing keys default to visible (see `DEFAULT_STATUS_BAR_SEGMENTS`).
+   * Missing keys use `DEFAULT_STATUS_BAR_SEGMENTS`.
    */
   statusBarSegments: StatusBarSegmentVisibility;
   /**
@@ -201,26 +301,43 @@ export interface SettingsSnapshot {
 export type StatusBarSegmentId =
   | "selection"
   | "sortView"
+  | "profile"
+  | "operations"
+  | "keymap"
+  | "goTo"
   | "activity"
   | "git";
 
 export type StatusBarSegmentVisibility = Record<StatusBarSegmentId, boolean>;
 
 export const STATUS_BAR_SEGMENT_IDS: StatusBarSegmentId[] = [
+  "profile",
+  "operations",
+  "keymap",
+  "goTo",
+  "activity",
   "selection",
   "sortView",
-  "activity",
   "git",
 ];
 
+// Pane footers carry per-pane counts (Alpha UX R9), so the status bar is
+// global by default (render 02); stored choices still win, and segments added
+// later start with these defaults.
 export const DEFAULT_STATUS_BAR_SEGMENTS: StatusBarSegmentVisibility = {
-  selection: true,
-  sortView: true,
+  selection: false,
+  sortView: false,
+  profile: true,
+  operations: true,
+  // Shown only while a keymap other than the default is active (render 04).
+  keymap: true,
+  goTo: true,
   activity: true,
-  git: true,
+  // Off until the MVP3 Git plugin provides real data.
+  git: false,
 };
 
-export const SETTINGS_STATE_VERSION = 16;
+export const SETTINGS_STATE_VERSION = 25;
 export const DEFAULT_EXTENSION_REGISTRY_URL = "https://open-vsx.org";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const DEFAULT_TERMINAL_FONT_FAMILY: string | null = null;
@@ -232,6 +349,24 @@ export const TERMINAL_DEFAULT_FONT_STACK =
 export const DEFAULT_ACTIVITY_HISTORY_RETENTION = 50;
 export const MIN_ACTIVITY_HISTORY_RETENTION = 5;
 export const MAX_ACTIVITY_HISTORY_RETENTION = 500;
+export const DEFAULT_THUMBNAIL_SIZE = 128;
+export const DEFAULT_MAIN_TOOLBAR_PLACEMENT: MainToolbarPlacement = "separate";
+export const DEFAULT_WINDOW_CONTROLS_MODE: WindowControlsMode = "auto";
+export const DEFAULT_GO_TO_ANYTHING_SOURCES: GoToAnythingSourceSettings = {
+  favorites: true,
+  libraries: true,
+  tabGroups: true,
+};
+export const MIN_THUMBNAIL_SIZE = 64;
+export const MAX_THUMBNAIL_SIZE = 256;
+
+export function clampThumbnailSize(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_THUMBNAIL_SIZE;
+  return Math.min(
+    Math.max(Math.round(value), MIN_THUMBNAIL_SIZE),
+    MAX_THUMBNAIL_SIZE,
+  );
+}
 
 const REMOVED_WINDOWS_PRESET_PROFILE_IDS = new Set([
   "azure-cloud-shell",
@@ -250,7 +385,8 @@ function isViewMode(value: unknown): value is ViewMode {
     value === "list" ||
     value === "tree" ||
     value === "icon" ||
-    value === "grid"
+    value === "grid" ||
+    value === "thumbnail"
   );
 }
 
@@ -467,6 +603,19 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
   const terminalProfiles = createDefaultTerminalProfiles();
   return {
     version: SETTINGS_STATE_VERSION,
+    dockTabLabels: "auto",
+    panelVisibility: { sidebarFit: "last", collect: "active", diamonds: "active", tuckedIndicator: true },
+    folderSizeMode: "manual",
+    dateFormat: "locale",
+    keymap: "vscode",
+    keybindingOverrides: [],
+    functionKeyBar: "auto",
+    mainToolbarPlacement: DEFAULT_MAIN_TOOLBAR_PLACEMENT,
+    windowControlsMode: DEFAULT_WINDOW_CONTROLS_MODE,
+    goToAnythingSources: { ...DEFAULT_GO_TO_ANYTHING_SOURCES },
+    explorerTreeFollowMode: "keep-following",
+    explorerTreeScrollIntoView: true,
+    explorerSectionConfig: createDefaultExplorerSectionConfig(),
     density: DEFAULT_DENSITY,
     listerControlLayout: DEFAULT_LISTER_CONTROL_LAYOUT,
     listerControlVisibility: DEFAULT_LISTER_CONTROL_VISIBILITY,
@@ -483,10 +632,12 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     openWithAssociations: {},
     contextMenu: createDefaultContextMenuSettings(),
     viewModeByPath: {},
-    showPathActionButtons: true,
+    thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
+    showTabActionsButton: true,
     showSplitCloseButton: false,
     restoreSplitWorkspace: true,
     paneFeedbackEnabled: true,
+    fileDragFromWholeRow: false,
     paneFeedbackColor: null,
     terminalShellPath: null,
     terminalProfiles,
@@ -498,6 +649,9 @@ export function createDefaultSettingsSnapshot(): SettingsSnapshot {
     activityHistoryRetention: DEFAULT_ACTIVITY_HISTORY_RETENTION,
     activityBarConfig: createDefaultActivityBarConfig(),
     mainToolbarConfig: createDefaultMainToolbarConfig(),
+    paneActionBarConfig: createDefaultPaneActionBarConfig(),
+    comparison: defaultComparisonSettings(),
+    workspaceToolbarConfig: createDefaultWorkspaceToolbarConfig(),
     statusBarSegments: { ...DEFAULT_STATUS_BAR_SEGMENTS },
     fileListColumns: createDefaultFileListColumns(),
   };
@@ -603,6 +757,27 @@ function normalizeContextMenuSettings(value: unknown): ContextMenuSettings {
   };
 }
 
+function normalizeGoToAnythingSources(value: unknown): GoToAnythingSourceSettings {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ...DEFAULT_GO_TO_ANYTHING_SOURCES };
+  }
+  const candidate = value as Partial<GoToAnythingSourceSettings>;
+  return {
+    favorites:
+      typeof candidate.favorites === "boolean"
+        ? candidate.favorites
+        : DEFAULT_GO_TO_ANYTHING_SOURCES.favorites,
+    libraries:
+      typeof candidate.libraries === "boolean"
+        ? candidate.libraries
+        : DEFAULT_GO_TO_ANYTHING_SOURCES.libraries,
+    tabGroups:
+      typeof candidate.tabGroups === "boolean"
+        ? candidate.tabGroups
+        : DEFAULT_GO_TO_ANYTHING_SOURCES.tabGroups,
+  };
+}
+
 export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   const fallback = createDefaultSettingsSnapshot();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -610,6 +785,7 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   }
 
   const candidate = value as Partial<SettingsSnapshot>;
+  const visibility = candidate.panelVisibility;
   if (
     typeof candidate.version === "number" &&
     Number.isFinite(candidate.version) &&
@@ -620,6 +796,15 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   const density = isDensityPreset(candidate.density)
     ? candidate.density
     : fallback.density;
+  const explorerTreeFollowMode = isExplorerTreeFollowMode(
+    candidate.explorerTreeFollowMode,
+  )
+    ? candidate.explorerTreeFollowMode
+    : fallback.explorerTreeFollowMode;
+  const explorerTreeScrollIntoView =
+    typeof candidate.explorerTreeScrollIntoView === "boolean"
+      ? candidate.explorerTreeScrollIntoView
+      : fallback.explorerTreeScrollIntoView;
   const listerControlLayout = isListerControlLayout(
     candidate.listerControlLayout,
   )
@@ -675,10 +860,14 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
   );
   const contextMenu = normalizeContextMenuSettings(candidate.contextMenu);
   const viewModeByPath = normalizeViewModeByPath(candidate.viewModeByPath);
-  const showPathActionButtons =
-    typeof candidate.showPathActionButtons === "boolean"
-      ? candidate.showPathActionButtons
-      : fallback.showPathActionButtons;
+  const thumbnailSize =
+    typeof candidate.thumbnailSize === "number"
+      ? clampThumbnailSize(candidate.thumbnailSize)
+      : fallback.thumbnailSize;
+  const showTabActionsButton =
+    typeof candidate.showTabActionsButton === "boolean"
+      ? candidate.showTabActionsButton
+      : fallback.showTabActionsButton;
   const showSplitCloseButton =
     typeof candidate.showSplitCloseButton === "boolean"
       ? candidate.showSplitCloseButton
@@ -691,6 +880,10 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     typeof candidate.paneFeedbackEnabled === "boolean"
       ? candidate.paneFeedbackEnabled
       : fallback.paneFeedbackEnabled;
+  const fileDragFromWholeRow =
+    typeof candidate.fileDragFromWholeRow === "boolean"
+      ? candidate.fileDragFromWholeRow
+      : fallback.fileDragFromWholeRow;
   const paneFeedbackColor = normalizeHexColor(candidate.paneFeedbackColor);
   const terminalShellPath =
     typeof candidate.terminalShellPath === "string" &&
@@ -736,6 +929,46 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
 
   return {
     version: SETTINGS_STATE_VERSION,
+    dockTabLabels: isDockTabLabels(candidate.dockTabLabels)
+      ? candidate.dockTabLabels
+      : fallback.dockTabLabels,
+    panelVisibility: {
+      sidebarFit: visibility?.sidebarFit === "both" || visibility?.sidebarFit === "folders"
+        ? visibility.sidebarFit : fallback.panelVisibility.sidebarFit,
+      collect: visibility?.collect === "visible" ? "visible" : fallback.panelVisibility.collect,
+      diamonds: visibility?.diamonds === "visible" || visibility?.diamonds === "never"
+        ? visibility.diamonds : fallback.panelVisibility.diamonds,
+      tuckedIndicator: typeof visibility?.tuckedIndicator === "boolean"
+        ? visibility.tuckedIndicator : fallback.panelVisibility.tuckedIndicator,
+    },
+    folderSizeMode: isFolderSizeMode(candidate.folderSizeMode)
+      ? candidate.folderSizeMode
+      : fallback.folderSizeMode,
+    dateFormat: isDateFormat(candidate.dateFormat) ? candidate.dateFormat : fallback.dateFormat,
+    keymap: isKeymapPresetId(candidate.keymap) ? candidate.keymap : fallback.keymap,
+    keybindingOverrides: normalizeKeybindingOverrides(candidate.keybindingOverrides),
+    functionKeyBar: isFunctionKeyBarMode(candidate.functionKeyBar)
+      ? candidate.functionKeyBar
+      : fallback.functionKeyBar,
+    mainToolbarPlacement:
+      candidate.mainToolbarPlacement === "titlebar" ||
+      candidate.mainToolbarPlacement === "separate"
+        ? candidate.mainToolbarPlacement
+        : fallback.mainToolbarPlacement,
+    windowControlsMode:
+      candidate.windowControlsMode === "show" ||
+      candidate.windowControlsMode === "hide" ||
+      candidate.windowControlsMode === "auto"
+        ? candidate.windowControlsMode
+        : fallback.windowControlsMode,
+    goToAnythingSources: normalizeGoToAnythingSources(
+      candidate.goToAnythingSources,
+    ),
+    explorerTreeFollowMode,
+    explorerTreeScrollIntoView,
+    explorerSectionConfig: normalizeExplorerSectionConfig(
+      candidate.explorerSectionConfig,
+    ),
     density,
     listerControlLayout,
     listerControlVisibility,
@@ -746,10 +979,12 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     openWithAssociations,
     contextMenu,
     viewModeByPath,
-    showPathActionButtons,
+    thumbnailSize,
+    showTabActionsButton,
     showSplitCloseButton,
     restoreSplitWorkspace,
     paneFeedbackEnabled,
+    fileDragFromWholeRow,
     paneFeedbackColor,
     terminalShellPath,
     terminalProfiles,
@@ -761,6 +996,11 @@ export function normalizeSettingsSnapshot(value: unknown): SettingsSnapshot {
     activityHistoryRetention,
     activityBarConfig: normalizeActivityBarConfig(candidate.activityBarConfig),
     mainToolbarConfig: normalizeMainToolbarConfig(candidate.mainToolbarConfig),
+    paneActionBarConfig: normalizePaneActionBarConfig(candidate.paneActionBarConfig),
+    comparison: normalizeComparisonSettings(candidate.comparison),
+    workspaceToolbarConfig: normalizeWorkspaceToolbarConfig(
+      candidate.workspaceToolbarConfig,
+    ),
     statusBarSegments: normalizeStatusBarSegments(candidate.statusBarSegments),
     fileListColumns: normalizeFileListColumns(candidate.fileListColumns),
   };

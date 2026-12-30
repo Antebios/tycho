@@ -3,12 +3,20 @@ import { validateLeafName } from "./fileListViewHelpers";
 
 export type BatchRenameCase = "preserve" | "upper" | "lower" | "title";
 export type BatchRenameNumberPosition = "prefix" | "suffix";
+export type BatchRenameInsertionPosition =
+  | "prefix"
+  | "beforeExtension"
+  | "suffix";
 
 export interface BatchRenameOptions {
   find: string;
   replace: string;
   useRegex: boolean;
   caseTransform: BatchRenameCase;
+  insertion: {
+    text: string;
+    position: BatchRenameInsertionPosition;
+  };
   numbering: {
     enabled: boolean;
     start: number;
@@ -29,11 +37,21 @@ export interface BatchRenamePlan {
   hasChanges: boolean;
 }
 
+export interface BatchRenameChangedParts {
+  prefix: string;
+  changed: string;
+  suffix: string;
+}
+
 export const DEFAULT_BATCH_RENAME_OPTIONS: BatchRenameOptions = {
   find: "",
   replace: "",
   useRegex: false,
   caseTransform: "preserve",
+  insertion: {
+    text: "",
+    position: "beforeExtension",
+  },
   numbering: {
     enabled: false,
     start: 1,
@@ -42,6 +60,40 @@ export const DEFAULT_BATCH_RENAME_OPTIONS: BatchRenameOptions = {
     separator: "",
   },
 };
+
+export function getBatchRenameChangedParts(
+  original: string,
+  next: string,
+): BatchRenameChangedParts {
+  if (original === next) {
+    return { prefix: next, changed: "", suffix: "" };
+  }
+
+  let prefixLength = 0;
+  while (
+    prefixLength < original.length &&
+    prefixLength < next.length &&
+    original[prefixLength] === next[prefixLength]
+  ) {
+    prefixLength += 1;
+  }
+
+  let suffixLength = 0;
+  while (
+    suffixLength < original.length - prefixLength &&
+    suffixLength < next.length - prefixLength &&
+    original[original.length - suffixLength - 1] ===
+      next[next.length - suffixLength - 1]
+  ) {
+    suffixLength += 1;
+  }
+
+  return {
+    prefix: next.slice(0, prefixLength),
+    changed: next.slice(prefixLength, next.length - suffixLength),
+    suffix: suffixLength > 0 ? next.slice(-suffixLength) : "",
+  };
+}
 
 function toTitleCase(value: string): string {
   return value.replace(
@@ -61,6 +113,23 @@ function applyCaseTransform(value: string, transform: BatchRenameCase): string {
     default:
       return value;
   }
+}
+
+function applyTextInsertion(
+  value: string,
+  text: string,
+  position: BatchRenameInsertionPosition,
+  isDirectory: boolean,
+): string {
+  if (!text) return value;
+  if (position === "prefix") return `${text}${value}`;
+  if (position === "suffix" || isDirectory) return `${value}${text}`;
+
+  const extensionSeparator = value.lastIndexOf(".");
+  if (extensionSeparator <= 0 || extensionSeparator === value.length - 1) {
+    return `${value}${text}`;
+  }
+  return `${value.slice(0, extensionSeparator)}${text}${value.slice(extensionSeparator)}`;
 }
 
 function normalizeNumber(
@@ -119,6 +188,12 @@ export function createBatchRenamePlan(
       }
     }
     nextName = applyCaseTransform(nextName, options.caseTransform);
+    nextName = applyTextInsertion(
+      nextName,
+      options.insertion.text,
+      options.insertion.position,
+      entry.isDirectory,
+    );
     if (options.numbering.enabled) {
       const number = String(start + index).padStart(padding, "0");
       nextName =

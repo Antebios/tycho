@@ -5,6 +5,7 @@ import type {
   ArchiveOperationRequest,
   ArchiveOperationResponse,
 } from "../../types/tauri.types";
+import { fileOperationActivity, fileOperationActivityKind } from "./fileOperationActivity";
 
 export function inspectArchiveConflicts(
   archivePath: string,
@@ -33,10 +34,17 @@ export function executeArchiveOperation(
   operation: ArchiveOperationRequest,
   requestId: string,
 ): Promise<ArchiveOperationResponse> {
-  return invoke<ArchiveOperationResponse>("execute_archive_operation", {
-    operation,
-    requestId,
-  });
+  if (operation.kind === "extractHere" || operation.kind === "extractToDirectory") {
+    if (!operation.inspectionId || !Array.isArray(operation.decisions)) {
+      return Promise.reject(new Error("Incomplete archive conflict decisions."));
+    }
+  }
+  return fileOperationActivity.track(fileOperationActivityKind(operation), () =>
+    invoke<ArchiveOperationResponse>("execute_archive_operation", {
+      operation,
+      requestId,
+    }),
+  );
 }
 
 export function cancelArchiveOperation(requestId: string): Promise<void> {

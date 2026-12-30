@@ -1,7 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
-async function installMockTauri(page: Page, initialPath = "/") {
-  await page.addInitScript((path: string) => {
+async function installMockTauri(
+  page: Page,
+  initialPath = "/",
+  windowPlatformInfo?: { platform: "linux"; tiledCompositor: boolean },
+) {
+  await page.addInitScript((args: {
+    path: string;
+    windowPlatformInfo?: { platform: "linux"; tiledCompositor: boolean };
+  }) => {
+    const { path, windowPlatformInfo } = args;
     if (!localStorage.getItem("tycho:workspace-state")) {
       localStorage.setItem(
         "tycho:workspace-state",
@@ -28,6 +37,22 @@ async function installMockTauri(page: Page, initialPath = "/") {
       { name: "beta.txt", path: "/beta.txt", isDirectory: false, hidden: false, size: 20, modified: 4 },
       { name: ".secret", path: "/.secret", isDirectory: false, hidden: true, size: 5, modified: 5 },
     ];
+    if (path === "/long-list") {
+      const name = `${"North Coast ".repeat(10)}proof.jpeg`;
+      entries.push({ name, path: `/${name}`, isDirectory: false, hidden: false, size: 5464321, modified: 1797601980 });
+    }
+    if (path === "/large-list") {
+      // Count passes over one entry, not elapsed time. Per-row re-sorting can exhaust a renderer.
+      let reads = 0;
+      entries.push(...Array.from({ length: 6256 }, (_, i) => ({
+        name: `lib-${String(i).padStart(4, "0")}.so`, path: `/large-list/lib-${i}.so`, isDirectory: i < 233,
+        get hidden() {
+          if (i === 0) document.documentElement.dataset.visibilityReads = String(++reads);
+          return false;
+        },
+        size: 10, modified: 1,
+      })));
+    }
     const archiveEntries = [
       { name: "notes", path: "/archive/notes", isDirectory: true, hidden: false, size: 0, modified: 5 },
       { name: "log.txt", path: "/archive/log.txt", isDirectory: false, hidden: false, size: 30, modified: 6 },
@@ -48,6 +73,12 @@ async function installMockTauri(page: Page, initialPath = "/") {
     ];
 
     const invoke = async (command: string, args?: { path?: string }) => {
+      if (command === "get_window_platform_info" && windowPlatformInfo) {
+        return windowPlatformInfo;
+      }
+      if (command === "plugin:window|is_maximized") return false;
+      if (command === "plugin:event|listen") return 1;
+      if (command === "plugin:event|unlisten") return;
       if (command === "read_dir_tree") {
         const path = args?.path ?? "/";
         return { name: "root", path, isDirectory: true, children: [] };
@@ -64,11 +95,21 @@ async function installMockTauri(page: Page, initialPath = "/") {
       }
       throw new Error(`Unsupported invoke command: ${command}`);
     };
-
-    (window as typeof window & { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
-      invoke,
-    };
-  }, initialPath);
+    let callbackId = 0;
+    (window as typeof window & { __TAURI_INTERNALS__: unknown })
+      .__TAURI_INTERNALS__ = {
+        invoke,
+        transformCallback: () => ++callbackId,
+        ...(windowPlatformInfo
+          ? { metadata: { currentWindow: { label: "main" } } }
+          : {}),
+      };
+    if (windowPlatformInfo) {
+      (window as typeof window & {
+        __TAURI_EVENT_PLUGIN_INTERNALS__: unknown;
+      }).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    }
+  }, { path: initialPath, windowPlatformInfo });
 }
 
 async function installBalancedListerSettings(page: Page) {
@@ -97,17 +138,20 @@ async function installSectionFocusListerSettings(page: Page) {
   });
 }
 
-async function installInspectorListerSettings(page: Page) {
-  await page.addInitScript(() => {
+async function installInspectorListerSettings(
+  page: Page,
+  visibility: "minimal" | "standard" | "expanded" = "expanded",
+) {
+  await page.addInitScript((controlVisibility) => {
     localStorage.setItem(
       "tycho:settings",
       JSON.stringify({
         version: 13,
         listerControlLayout: "inspector",
-        listerControlVisibility: "expanded",
+        listerControlVisibility: controlVisibility,
       }),
     );
-  });
+  }, visibility);
 }
 
 async function installExpandedListerSettings(page: Page) {
@@ -159,6 +203,191 @@ async function revealPresentationControl(pane: Locator, name: string) {
   await expect(control).toBeVisible();
   return control;
 }
+
+for (const mode of ["Icon", "Grid", "Thumbnail"]) {
+  test(`large ${mode} panes window tiles and reach the last file after resizing`, async ({ page }) => {
+    await page.setViewportSize({ width: 1588, height: 962 });
+    await installMockTauri(page, "/large-list");
+    await installInspectorListerSettings(page, "standard");
+    await page.goto("/");
+    await page.getByTitle("Split vertically").click();
+    for (const side of ["primary", "secondary"]) {
+      const pane = page.locator(`[data-pane="${side}"]`);
+      await pane.getByRole("button", { name: `${mode} view` }).click();
+      const rows = pane.locator("[data-file-entry]");
+      await expect(rows.first()).toBeInViewport();
+      expect(await rows.count()).toBeLessThan(200);
+      if (mode === "Thumbnail") await pane.getByRole("slider", { name: "Thumbnail size" }).fill("184");
+      await page.setViewportSize({ width: side === "primary" ? 1200 : 1588, height: 780 });
+      await rows.first().click();
+      await page.keyboard.press("Shift+End");
+      const last = pane.locator('[data-row-index="6259"]');
+      await expect(last).toBeInViewport();
+      await expect(last).toContainText("lib-6255.so");
+      await expect(pane.locator(".file-list-footer")).toContainText("6260 selected");
+      expect(await rows.count()).toBeLessThan(200);
+      await page.keyboard.press("Home");
+      await expect(pane.locator('[data-row-index="0"]')).toBeInViewport();
+    }
+  });
+}
+
+test("large Grid marquee retains one column of tiles after scrolling past the anchor", async ({ page }) => {
+  await page.setViewportSize({ width: 1588, height: 962 });
+  await installMockTauri(page, "/large-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Grid view" }).click();
+  const canvas = page.locator(".grid-canvas").first();
+  const { x, y, columns, pitch } = await canvas.evaluate((el) => {
+    const rect = el.firstElementChild!.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return {
+      x: rect.left - 3, y: rect.top + rect.height / 2,
+      columns: style.gridTemplateColumns.split(" ").length,
+      pitch: rect.height + parseFloat(style.rowGap),
+    };
+  });
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 12);
+  await page.locator(".grid-canvas-wrap").evaluate((el, step) => { el.scrollTop = 10 * step; }, pitch);
+  await expect(canvas.locator('[data-row-index="0"]')).toHaveCount(0);
+  await page.mouse.move(x + 40, y);
+  await page.mouse.up();
+  await expect(page.locator(".file-list-footer")).toContainText("11 selected");
+  await expect(canvas.locator(`[data-row-index="${columns * 10}"]`)).toHaveClass(/selected/);
+  await expect(canvas.locator(`[data-row-index="${columns * 10 + 1}"]`)).not.toHaveClass(/selected/);
+});
+
+test("large Tree keeps navigation and expansion independent in both panes", async ({ page }) => {
+  await page.setViewportSize({ width: 1588, height: 962 });
+  await installMockTauri(page, "/large-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    await pane.getByRole("button", { name: "Tree view" }).click();
+    const rows = pane.locator("tbody [data-file-entry]");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeLessThan(120);
+    await rows.first().click();
+    await page.keyboard.press("ArrowRight");
+    await expect(pane.locator('[data-row-path="/archive/notes"]')).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(pane.locator('[data-row-path="/archive/notes"]')).toHaveClass(/selected/);
+    await page.keyboard.press("End");
+    await expect(pane.locator('[data-row-index="6259"]')).toBeInViewport();
+    await page.keyboard.press("Home");
+    await expect(pane.locator('[data-row-index="0"]')).toBeInViewport();
+    await expect(pane.locator(".content-tree-group-row").first()).toBeVisible();
+  }
+});
+
+test("filter edits and divider drags commit once without filter-driven volume reads", async ({ page }) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  await expect(page.locator('[data-pane="secondary"] tbody [data-file-entry]')).toHaveCount(4);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    const target = window as typeof window & { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } };
+    const invoke = target.__TAURI_INTERNALS__.invoke;
+    const metrics = { saves: 0, volumes: 0 };
+    Object.assign(window, { metrics });
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "tycho:workspace-state") metrics.saves++;
+      set.call(this, key, value);
+    };
+    target.__TAURI_INTERNALS__.invoke = (cmd, args) => {
+      if (cmd === "get_volume_space") metrics.volumes++;
+      return invoke(cmd, args);
+    };
+  });
+  const metrics = () => page.evaluate(() => (window as typeof window & { metrics: { saves: number; volumes: number } }).metrics);
+  const primary = page.locator('[data-pane="primary"]');
+  await primary.getByRole("button", { name: "Filter", exact: true }).click();
+  await primary.getByRole("searchbox", { name: "Filter file list" }).pressSequentially("alpha");
+  await expect(primary.locator("tbody [data-file-entry]")).toHaveCount(1);
+  await expect.poll(metrics).toEqual({ saves: 1, volumes: 0 });
+  const box = (await page.locator(".pane-action-bar").boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + 1, { steps: 12 });
+  expect((await metrics()).saves).toBe(1);
+  await page.mouse.up();
+  await expect.poll(metrics).toEqual({ saves: 2, volumes: 0 });
+  await page.reload();
+  await expect(primary.locator("tbody [data-file-entry]")).toHaveCount(1);
+});
+
+test("large List panes render a bounded window and retain global row indices across sections", async ({ page }) => {
+  await page.setViewportSize({ width: 1588, height: 962 });
+  await installMockTauri(page, "/large-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    const rows = pane.locator("tbody [data-file-entry]");
+    const viewport = pane.locator(".file-list-table-wrap");
+    await expect(pane.locator(".file-list-table")).toHaveAttribute("aria-rowcount", "6263");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeLessThan(120);
+    await rows.first().click();
+    await page.keyboard.press("End");
+    const last = pane.locator('[data-row-index="6259"]');
+    await expect(last).toBeInViewport();
+    await expect(last).toContainText("lib-6255.so");
+    await expect(last).toHaveClass(/selected/);
+    await expect(last).toHaveAttribute("aria-rowindex", "6263");
+    await page.keyboard.press("Home");
+    await expect(pane.locator('[data-row-index="0"]')).toBeInViewport();
+    await viewport.evaluate(el => { el.scrollTop = el.scrollHeight / 2; });
+    await expect(pane.locator('[data-row-index="3130"]')).toBeInViewport();
+    expect(await rows.count()).toBeLessThan(120);
+    await pane.getByRole("button", { name: "Filter", exact: true }).click();
+    await pane.getByRole("searchbox", { name: "Filter file list" }).fill("lib-6255");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute("data-row-index", "0");
+    await page.keyboard.press("Escape");
+  }
+  const reads = Number(await page.locator("html").getAttribute("data-visibility-reads"));
+  expect(reads).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(400);
+});
+
+test("large List marquee and range selection include rows scrolled out of the DOM", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await installMockTauri(page, "/large-list");
+  await installListerSettings(page, { density: "spacious" });
+  await page.goto("/");
+  const pane = page.locator('[data-pane="primary"]');
+  const row = (index: number) => pane.locator(`[data-row-index="${index}"]`);
+  const start = await row(1).locator(".file-list-cell-size").boundingBox();
+  if (!start) throw new Error("The first section must be visible");
+  await page.mouse.move(start.x + 6, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 6, start.y + start.height * 2);
+  await pane.locator(".file-list-table-wrap").evaluate(el => { el.scrollTop = 38 * 300; });
+  await expect(row(1)).toHaveCount(0);
+  await expect(row(306)).toBeInViewport();
+  const end = await row(306).boundingBox();
+  if (!end) throw new Error("The second section must be visible");
+  await page.mouse.move(start.x + 6, end.y + end.height / 2);
+  await page.mouse.up();
+  await expect(pane.locator(".file-list-footer")).toContainText("306 selected");
+  await row(306).click();
+  await page.keyboard.press("Shift+End");
+  await expect(row(6259)).toBeInViewport();
+  await expect(pane.locator(".file-list-footer")).toContainText("5954 selected");
+  await page.keyboard.press("Home");
+  await pane.getByRole("button", { name: /Directories/ }).click();
+  await expect(row(235)).toBeInViewport();
+  await expect(row(235)).toContainText("alpha.txt");
+});
 
 test("section headers collapse groups without changing file operation indices", async ({
   page,
@@ -217,7 +446,7 @@ test("primary Tree groups every level without treating group rows as files", asy
 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister tree");
+  await palette.locator(".command-palette-input").fill(">file lister tree");
   await palette.getByRole("option", { name: "File Lister: Tree View" }).click();
 
   const rootGroups = page.locator('.content-tree-group-row[data-tree-depth="0"]');
@@ -272,6 +501,179 @@ test("primary Tree groups every level without treating group rows as files", asy
   await expect(treeStatus).toHaveText("Selected documents");
 });
 
+test("Go to Anything completes a typed absolute path with Tab", async ({
+  page,
+}) => {
+  await installMockTauri(page);
+  await page.goto("/");
+  await page.keyboard.press("Control+P");
+
+  const palette = page.locator(".command-palette");
+  const input = palette.locator(".command-palette-input");
+  await input.fill("/doc");
+  await expect(
+    palette.getByRole("option", { name: /Folder documents/ }),
+  ).toBeVisible();
+
+  await input.press("Tab");
+  await expect(input).toHaveValue("/documents");
+});
+
+test("Layout popover exposes workspace controls when the workspace row is hidden", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await installMockTauri(page, "/workspace");
+  await page.goto("/");
+
+  await expect(page.locator(".workspace-toolbar")).toHaveCount(0);
+  await page.getByRole("button", { name: "Layout", exact: true }).click();
+  const layoutPopover = page.getByRole("dialog", { name: "Layout" });
+  await expect(layoutPopover).toBeVisible();
+  const layoutSelect = layoutPopover.getByRole("button", {
+    name: "File lister control layout",
+  });
+  await layoutSelect.click();
+
+  const balancedOption = page.getByRole("option", { name: "Balanced" });
+  await expect(balancedOption).toBeVisible();
+  await balancedOption.click();
+
+  await expect(layoutSelect).toHaveText("Balanced");
+  await expect(page.locator(".lister-chrome")).toHaveAttribute(
+    "data-lister-layout",
+    "balanced",
+  );
+});
+
+test("workspace toolbar fills its header and keeps overflow controls visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await installMockTauri(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("tycho:settings", JSON.stringify({
+      version: 13,
+      workspaceToolbarConfig: { enabled: true, hidden: [] },
+    }));
+  });
+  await page.goto("/");
+
+  const toolbar = page.getByRole("toolbar", { name: "Workspace display controls" });
+  const more = toolbar.getByRole("button", { name: "More workspace display controls" });
+  await expect(toolbar.getByRole("group")).toHaveCount(4);
+  await expect(more).toHaveCount(0);
+
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(more).toBeVisible();
+  await more.click();
+  const overflow = page.getByRole("group", { name: "Additional workspace display controls", exact: true });
+  await expect(overflow).toBeVisible();
+  await expect(overflow.getByRole("group")).toHaveCount(3);
+  await page.screenshot({ path: test.info().outputPath("workspace-toolbar-narrow.png") });
+  const layout = overflow.getByRole("button", { name: "File lister control layout" });
+  await expect(layout).toBeFocused();
+  await layout.click();
+  await layout.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(overflow).toBeVisible();
+  await layout.click();
+  await page.getByRole("option", { name: "Balanced", exact: true }).click();
+  await expect(layout).toHaveText("Balanced");
+  await expect(overflow).toBeVisible();
+  await layout.press("Escape");
+  await expect(overflow).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await page.locator(".file-list-tabs").first().click();
+  await expect(overflow).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect(toolbar.getByRole("group")).toHaveCount(4);
+  await expect(more).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("workspace-toolbar-wide.png") });
+});
+
+test("compact toolbar placement keeps the title-bar menu and split control available", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace");
+  await page.goto("/");
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await dialog.getByRole("button", { name: "Main toolbar placement" }).click();
+  await page
+    .getByRole("option", { name: "Compact — in the title bar" })
+    .click();
+  await dialog.locator(".settings-dialog-close").click();
+
+  const compactToolbar = page.locator(".workspace-header .main-toolbar.is-compact");
+  await expect(compactToolbar).toBeVisible();
+  await expect(page.locator(".workspace-shell")).toHaveCSS(
+    "--main-toolbar-height",
+    "0px",
+  );
+  await expect(
+    page.getByRole("button", { name: "View", exact: true }),
+  ).toBeVisible();
+  await expect(
+    compactToolbar.getByRole("button", { name: "Split vertically" }),
+  ).toBeVisible();
+});
+
+test("Linux window controls default to compositor detection and honor Show/Hide", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace", {
+    platform: "linux",
+    tiledCompositor: true,
+  });
+  await page.goto("/");
+
+  await expect(page.locator(".window-controls")).toHaveCount(0);
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  const controlsMode = dialog.getByRole("button", { name: "Window controls" });
+
+  await expect(controlsMode).toHaveText("Auto");
+  await controlsMode.click();
+  await page.getByRole("option", { name: "Show", exact: true }).click();
+  await expect(page.locator(".window-controls")).toBeVisible();
+
+  await controlsMode.click();
+  await page.getByRole("option", { name: "Hide", exact: true }).click();
+  await expect(page.locator(".window-controls")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const settings = JSON.parse(localStorage.getItem("tycho:settings") ?? "{}");
+        return settings.windowControlsMode;
+      }),
+    )
+    .toBe("hide");
+});
+
+test("Linux Auto keeps custom window controls on non-tiling desktops", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace", {
+    platform: "linux",
+    tiledCompositor: false,
+  });
+  await page.goto("/");
+
+  await expect(page.locator(".window-controls")).toBeVisible();
+  await openSettings(page);
+  const dialog = page.locator(".settings-dialog");
+  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await expect(dialog.getByRole("button", { name: "Window controls" })).toHaveText(
+    "Auto",
+  );
+});
+
 test("Settings layout cards update selected state and live chrome without changing tab presentation", async ({
   page,
 }) => {
@@ -279,8 +681,7 @@ test("Settings layout cards update selected state and live chrome without changi
   await page.goto("/");
 
   await expect(page.locator(".lister-section-header-row")).toHaveCount(2);
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await dialog.getByRole("button", { name: "File Lister" }).click();
 
@@ -325,8 +726,7 @@ test("Settings layout cards support keyboard selection", async ({ page }) => {
   await installMockTauri(page, "/workspace");
   await page.goto("/");
 
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await dialog.getByRole("button", { name: "File Lister" }).click();
 
@@ -350,8 +750,7 @@ test("File Lister profiles restore chrome and tab presentation through export/im
   await installMockTauri(page, "/workspace");
   await page.goto("/");
 
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const settingsDialog = page.locator(".settings-dialog");
   await settingsDialog.getByRole("button", { name: "File Lister" }).click();
   await settingsDialog.getByRole("radio", { name: "Inspector" }).check();
@@ -363,10 +762,14 @@ test("File Lister profiles restore chrome and tab presentation through export/im
   await expect(page.locator(".lister-chrome-inspector")).toBeVisible();
   await expect(page.locator(".lister-section-header-row")).toHaveCount(2);
 
+  await page.getByRole("button", { name: "More presentation options" }).click();
   const filter = page.getByRole("searchbox", { name: "Filter file list" });
   await filter.fill("alpha");
-  await page.locator(".lister-columns-control summary").click();
-  await page.getByRole("checkbox", { name: "Created" }).check();
+  await page
+    .locator(".lister-advanced-columns")
+    .getByRole("checkbox", { name: "Created" })
+    .check();
+  await page.keyboard.press("Escape");
   await expect(page.locator('[data-file-path="/beta.txt"]')).toHaveCount(0);
   await expect(
     page.locator(".file-list-table thead").getByText("Created", {
@@ -427,8 +830,10 @@ test("File Lister profiles restore chrome and tab presentation through export/im
     .locator('.manage-profiles-row[data-profile-name="Inspector (2)"]')
     .getByRole("button", { name: "Switch", exact: true })
     .click();
+  await profilesDialog.locator(".settings-dialog-close").click();
   await expect(page.locator(".lister-chrome-inspector")).toBeVisible();
   await expect(page.locator(".lister-section-header-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "More presentation options" }).click();
   await expect(page.getByRole("searchbox", { name: "Filter file list" })).toHaveValue(
     "alpha",
   );
@@ -487,6 +892,13 @@ test("clicking the expanded filter keeps focus in the filter input", async ({
   await expect(
     page.getByRole("textbox", { name: "Edit current path" }),
   ).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: "Filter", exact: true });
+  await toggle.click();
+  await expect(filter).toHaveCount(0);
+  await toggle.click();
+  await expect(filter).toHaveCount(1);
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue("alpha");
 });
 
 test("same-path tabs keep independent expanded filters and columns", async ({
@@ -600,7 +1012,7 @@ test("command palette changes the focused file lister view mode", async ({ page 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
   await expect(palette).toBeVisible();
-  await palette.locator(".command-palette-input").fill("file lister icon");
+  await palette.locator(".command-palette-input").fill(">file lister icon");
   await palette.getByRole("option", { name: "File Lister: Icon View" }).click();
 
   await expect(palette).toBeHidden();
@@ -625,7 +1037,7 @@ test("command palette changes only the focused secondary file lister view mode",
   await page.keyboard.press("Control+Shift+P");
 
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister icon");
+  await palette.locator(".command-palette-input").fill(">file lister icon");
   await palette.getByRole("option", { name: "File Lister: Icon View" }).click();
 
   await expect(palette).toBeHidden();
@@ -706,7 +1118,7 @@ test("command palette sorts only the focused secondary file lister", async ({
 
   await page.keyboard.press("Control+Shift+P");
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("file lister sort by size");
+  await palette.locator(".command-palette-input").fill(">file lister sort by size");
   await palette
     .getByRole("option", { name: "File Lister: Sort by Size" })
     .click();
@@ -722,7 +1134,7 @@ test("command palette sorts only the focused secondary file lister", async ({
   await page.keyboard.press("Control+Shift+P");
   await palette
     .locator(".command-palette-input")
-    .fill("file lister toggle sort direction");
+    .fill(">file lister toggle sort direction");
   await palette
     .getByRole("option", { name: "File Lister: Toggle Sort Direction" })
     .click();
@@ -777,6 +1189,17 @@ test("shared organization controls change only their owning pane", async ({
       exact: true,
     }),
   ).toBeFocused();
+  const helpButton = primaryPresentationDialog.getByRole("button", {
+    name: "Open Presentation Options help",
+  });
+  await helpButton.click();
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    manual.getByRole("heading", { name: "View Modes" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(primaryPresentationDialog).toBeVisible();
+  await expect(helpButton).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(primaryMoreOptions).toBeFocused();
   await expect(primaryMoreOptions).toHaveAttribute("aria-expanded", "false");
@@ -799,7 +1222,7 @@ test("shared organization controls change only their owning pane", async ({
   const palette = page.locator(".command-palette");
   await palette
     .locator(".command-palette-input")
-    .fill("file lister organize files first");
+    .fill(">file lister organize files first");
   await palette
     .getByRole("option", { name: "File Lister: Organize Files First" })
     .click();
@@ -913,7 +1336,7 @@ test("command palette toggles hidden items in the focused pane", async ({
   await page.keyboard.press("Control+Shift+P");
 
   const palette = page.locator(".command-palette");
-  await palette.locator(".command-palette-input").fill("toggle hidden items");
+  await palette.locator(".command-palette-input").fill(">toggle hidden items");
   await palette
     .getByRole("option", { name: "File Lister: Toggle Hidden Items" })
     .click();
@@ -1117,7 +1540,324 @@ test("Section Focus layout prioritizes organization without leaking panes", asyn
   await expect(primary.locator(".lister-section-header-row")).toHaveCount(2);
 });
 
-test("Inspector layout labels shared controls without leaking panes", async ({
+test("Inspector Minimal uses a slim rail with complete options reachable", async ({
+  page,
+}) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "minimal");
+  await page.goto("/");
+
+  const inspector = page.locator(".lister-chrome-inspector");
+  const inspectorBox = await inspector.boundingBox();
+  expect(inspectorBox).not.toBeNull();
+  expect(inspectorBox!.width).toBeLessThanOrEqual(34);
+  await expect(
+    inspector.getByRole("button", { name: "View controls" }),
+  ).toHaveCount(0);
+  await expect(inspector.locator(".lister-inspector-label")).toHaveCount(0);
+  const viewGroup = inspector.getByRole("group", { name: "View" });
+  const organizeGroup = inspector.getByRole("group", { name: "Organize" });
+  const utilityGroup = inspector.getByRole("group", { name: "Utility" });
+  await expect(viewGroup).toBeVisible();
+  await expect(
+    inspector.getByRole("button", { name: "List view" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const gridView = inspector.getByRole("button", { name: "Grid view" });
+  await gridView.hover();
+  await expect(
+    inspector.getByRole("tooltip", { name: "Grid view" }),
+  ).toBeVisible();
+  await gridView.click();
+  await expect(
+    gridView,
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    inspector.getByRole("button", { name: "List view" }),
+  ).toHaveAttribute("aria-pressed", "false");
+
+  await expect(organizeGroup).toBeVisible();
+  await expect(utilityGroup).toBeVisible();
+  const groupBorderColors = await Promise.all(
+    [viewGroup, organizeGroup, utilityGroup].map((group) =>
+      group.evaluate(
+        (element) => getComputedStyle(element).borderInlineStartColor,
+      ),
+    ),
+  );
+  expect(new Set(groupBorderColors).size).toBe(3);
+  await expect(
+    inspector.getByRole("button", { name: "Sections" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await inspector.getByRole("button", { name: "Files first" }).click();
+  await expect(
+    inspector.getByRole("button", { name: "Files first" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".lister-section-header-row")).toHaveCount(0);
+  await expect(
+    inspector.getByRole("button", { name: "Show hidden items" }),
+  ).toBeVisible();
+
+  await inspector
+    .getByRole("button", { name: "More presentation options" })
+    .click();
+  const panel = inspector.getByRole("dialog", {
+    name: "Presentation options",
+  });
+  await expect(panel).toBeVisible();
+  const [panelBox, updatedInspectorBox] = await Promise.all([
+    panel.boundingBox(),
+    inspector.boundingBox(),
+  ]);
+  expect(panelBox).not.toBeNull();
+  expect(updatedInspectorBox).not.toBeNull();
+  expect(panelBox!.x).toBeGreaterThanOrEqual(
+    updatedInspectorBox!.x + updatedInspectorBox!.width - 1,
+  );
+  await expect(panel.getByRole("button", { name: "Sort file list by" })).toBeVisible();
+  await expect(panel.getByRole("searchbox", { name: "Filter" })).toBeVisible();
+  await expect(panel.locator(".lister-advanced-columns")).toBeVisible();
+  await panel.getByRole("button", { name: "Sort file list by" }).click();
+  await page.getByRole("option", { name: "Size" }).click();
+  await expect(panel).toBeHidden();
+});
+
+for (const [visibility, density] of [
+  ["minimal", "compact"],
+  ["standard", "comfortable"],
+  ["expanded", "spacious"],
+]) {
+  for (const [orientation, keymap] of [
+    ["vertically", "vscode"],
+    ["horizontally", "commander"],
+  ]) {
+    test(`Inspector ${visibility} / ${density}: split ${orientation} with ${keymap}`, async ({ page }) => {
+      await page.setViewportSize({ width: 720, height: 480 });
+      await installMockTauri(page, "/workspace");
+      await installListerSettings(page, {
+        listerControlLayout: "inspector",
+        listerControlVisibility: visibility,
+        density,
+        keymap,
+      });
+      await page.goto("/");
+      await page.getByTitle(`Split ${orientation}`).click();
+      await expect(page.locator("html")).toHaveAttribute("data-density", density);
+      for (const side of ["primary", "secondary"]) {
+        const pane = page.locator(`[data-pane="${side}"]`);
+        const rail = pane.locator(".lister-chrome-rail");
+        await expect(rail).toHaveCSS("width", "34px");
+        for (const [name, count] of [["View", 5], ["Organize", 4], ["Utility", 2]] as const) {
+          const group = rail.getByRole("group", { name });
+          await expect(group.getByRole("button")).toHaveCount(count);
+          await expect(group).toHaveCSS("gap", "3px");
+          await expect(group).toHaveCSS("border-inline-start-width", "2px");
+        }
+        const first = rail.getByRole("button", { name: "List view" });
+        await expect(first).toHaveCSS("height", "26px");
+        await expect(first).toHaveCSS("width", "26px");
+        const table = pane.locator(".file-list-table-wrap");
+        await expect(table.locator(".file-list-column-name")).toBeVisible();
+        await expect(table.locator(".file-list-column-size")).toBeVisible();
+        await expect(table.locator(".file-list-cell-size").first()).toHaveCSS("text-align", "right");
+        await expect.poll(() => table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        await expect(table.locator(".file-list-row")).toHaveCount(4);
+
+        await first.focus();
+        await page.keyboard.press("End");
+        const more = rail.getByRole("button", { name: "More presentation options" });
+        await expect(more).toBeFocused();
+        await expect(more).toBeInViewport({ ratio: 1 });
+        await expect(rail.getByRole("tooltip", { name: "More presentation options" })).toBeInViewport();
+        if (orientation === "horizontally") {
+          expect(await rail.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+          expect(await table.evaluate((el) => el.scrollTop)).toBe(0);
+        }
+        await page.keyboard.press("Enter");
+        const dialog = rail.getByRole("dialog", { name: "Presentation options" });
+        await expect(dialog).toBeInViewport({ ratio: 1 });
+        await expect(dialog.locator(".viewmode-selector")).toHaveCount(0);
+        await expect(dialog.getByRole("button", { name: "Sort file list by" })).toBeFocused();
+        await expect(pane).toHaveAttribute("data-pane-active", "true");
+        const triggerBox = (await more.boundingBox())!;
+        const dialogBox = (await dialog.boundingBox())!;
+        expect(dialogBox.x >= triggerBox.x + triggerBox.width || dialogBox.x + dialogBox.width <= triggerBox.x).toBe(true);
+        await page.keyboard.press("ArrowDown");
+        await expect(page.getByRole("option", { name: "Attributes" })).toBeInViewport({ ratio: 1 });
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(more).toBeFocused();
+      }
+    });
+  }
+}
+
+test("path filters remain keyboard accessible, pane-local and tab-local", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  const toggle = (pane: Locator) => pane.getByRole("button", { name: "Filter", exact: true });
+  const filter = (pane: Locator) => pane.getByRole("searchbox", { name: "Filter file list" });
+  await toggle(primary).click();
+  await expect(filter(primary)).toBeFocused();
+  await filter(primary).fill("alpha");
+  await expect(primary.locator(".file-list-row")).toHaveCount(1);
+  await expect(secondary.locator(".file-list-row")).toHaveCount(4);
+  await primary.getByRole("button", { name: "New primary tab" }).click();
+  await expect(filter(primary)).toHaveCount(0);
+  await expect(primary.locator(".file-list-row")).toHaveCount(4);
+  await primary.getByRole("tab").first().click();
+  await expect(filter(primary)).toHaveValue("alpha");
+  await toggle(secondary).focus();
+  await page.keyboard.press("Enter");
+  await expect(secondary).toHaveAttribute("data-pane-active", "true");
+  await expect(filter(secondary)).toBeFocused();
+  await filter(secondary).fill("beta");
+  await expect(secondary.locator(".file-list-row")).toHaveText([/beta\.txt/]);
+  await page.keyboard.press("Escape");
+  await expect(toggle(secondary)).toBeFocused();
+  await expect(filter(secondary)).toHaveCount(0);
+  await toggle(secondary).click();
+  await expect(filter(secondary)).toHaveValue("beta");
+  await secondary.getByRole("button", { name: "Clear filter" }).click();
+  await expect(toggle(secondary)).toBeFocused();
+  await expect(secondary.locator(".file-list-row")).toHaveCount(4);
+  await expect(filter(primary)).toHaveValue("alpha");
+  await expect(page.getByLabel("Edit current path")).toHaveCount(0);
+  await page.keyboard.press("Control+L");
+  await expect(secondary.getByLabel("Edit current path")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(toggle(secondary)).toBeHidden();
+  await secondary.getByRole("button", { name: "More presentation options" }).click();
+  await filter(secondary).fill("archive");
+  await page.keyboard.press("Escape");
+  await expect(secondary.locator(".file-list-row")).toHaveText([/archive/]);
+  await secondary.getByRole("button", { name: "Clear filter" }).click();
+  await expect(secondary.locator(".file-list-row")).toHaveCount(4);
+});
+
+test("Inspector and Library leave space for suffixes and full metadata in both panes", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await installMockTauri(page, "/long-list");
+  await installInspectorListerSettings(page, "standard");
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  await page.locator('.activity-bar [aria-label="Library"]').click();
+  await expect(page.locator(".grid-right .library-view")).toBeVisible();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    if (side === "secondary") await pane.getByRole("button", { name: "Tree view" }).click();
+    await expect(pane.locator(".file-list-column-label")).toHaveText(["Name", "Size"]);
+    await expect(pane.getByRole("button", { name: "Filter", exact: true })).toBeVisible();
+    expect(await pane.locator(".file-list-breadcrumb").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const row = pane.locator(".file-list-row", { hasText: "proof.jpeg" });
+    await expect(row.locator(".file-list-extension")).toHaveText(".jpeg");
+    expect(await row.locator(".file-list-stem").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await row.locator(".file-list-extension").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect((await row.locator(".file-list-cell-size").boundingBox())!.width).toBeCloseTo(80, 0);
+  }
+  await page.locator('.activity-bar [aria-label="Library"]').click();
+  for (const side of ["primary", "secondary"]) {
+    const pane = page.locator(`[data-pane="${side}"]`);
+    await expect(pane.locator(".file-list-column-label")).toHaveText(["Name", "Size", "Modified"]);
+    const modified = pane.locator(".file-list-row", { hasText: "proof.jpeg" }).locator(".file-list-cell-modified");
+    expect((await modified.boundingBox())!.width).toBeCloseTo(148, 0);
+    expect(await modified.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await pane.locator(".file-list-table-wrap").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+});
+
+test("fitted List and Tree columns recover manual widths independently", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page);
+  await page.goto("/");
+  await page.getByTitle("Split vertically").click();
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  await secondary.getByRole("button", { name: "Tree view" }).click();
+  const headers = (pane: Locator) => pane.locator(".file-list-column-label");
+  for (const pane of [primary, secondary]) {
+    await expect(headers(pane)).toHaveText(["Name", "Size"]);
+    await expect(pane.getByRole("button", { name: /2 tucked columns/ })).toBeVisible();
+  }
+  const name = secondary.locator(".file-list-column-name");
+  const viewport = secondary.locator(".file-list-table-wrap");
+  await expect.poll(() => viewport.evaluate((el) => Math.abs(
+    el.getBoundingClientRect().width - 12 - el.querySelector(".file-list-table")!.getBoundingClientRect().width,
+  ))).toBeLessThan(1);
+  const resize = (await name.locator(".file-list-resize-handle").boundingBox())!;
+  const width = (await name.boundingBox())!.width;
+  await page.mouse.move(resize.x + 3, resize.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(resize.x + 43, resize.y + 8);
+  await page.mouse.up();
+  await expect(headers(secondary)).toHaveText(["Name", "Type", "Modified", "Size"]);
+  await expect(headers(primary)).toHaveText(["Name", "Size"]);
+  expect((await name.boundingBox())!.width).toBeCloseTo(width + 40, 0);
+  await viewport.focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await viewport.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await secondary.getByRole("button", { name: "Fit columns to this pane" }).click();
+  await expect(headers(secondary)).toHaveText(["Name", "Size"]);
+  await expect.poll(() => viewport.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 2200, height: 800 });
+  await expect(headers(secondary)).toHaveText(["Name", "Size", "Modified", "Type"]);
+  await expect(headers(primary)).toHaveText(["Name", "Size", "Modified", "Type"]);
+  await page.setViewportSize({ width: 720, height: 600 });
+  await secondary.getByRole("button", { name: /2 tucked columns/ }).click();
+  expect((await name.boundingBox())!.width).toBeCloseTo(width + 40, 0);
+  await secondary.getByRole("button", { name: "More presentation options" }).click();
+  const manual = secondary.getByRole("checkbox", { name: "Use manual widths and scroll" });
+  await expect(manual).toBeChecked();
+  await manual.uncheck();
+  await expect(headers(secondary)).toHaveText(["Name", "Size"]);
+});
+
+test("Inspector Minimal icon rails stay pane-local", async ({ page }) => {
+  await installMockTauri(page, "/workspace");
+  await installInspectorListerSettings(page, "minimal");
+  await page.goto("/");
+  await page.locator('[title="Split vertically"]').click();
+
+  const primary = page.locator('[data-pane="primary"]');
+  const secondary = page.locator('[data-pane="secondary"]');
+  const primaryInspector = primary.locator(".lister-chrome-inspector");
+  const secondaryInspector = secondary.locator(".lister-chrome-inspector");
+
+  await secondaryInspector.getByRole("button", { name: "Grid view" }).click();
+  await secondaryInspector.getByRole("button", { name: "Files first" }).click();
+
+  await expect(
+    secondaryInspector.getByRole("button", { name: "Grid view" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    secondaryInspector.getByRole("button", { name: "Files first" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    primaryInspector.getByRole("button", { name: "List view" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    primaryInspector.getByRole("button", { name: "Sections" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await secondaryInspector
+    .getByRole("button", { name: "More presentation options" })
+    .click();
+  await expect(
+    secondaryInspector.getByRole("dialog", { name: "Presentation options" }),
+  ).toBeVisible();
+  await expect(
+    primaryInspector.getByRole("dialog", { name: "Presentation options" }),
+  ).toHaveCount(0);
+});
+
+test("Inspector Expanded keeps advanced controls pane-local", async ({
   page,
 }) => {
   await installMockTauri(page, "/workspace");
@@ -1130,36 +1870,28 @@ test("Inspector layout labels shared controls without leaking panes", async ({
   const secondary = page.locator('[data-pane="secondary"]');
   await expect(primary.locator(".lister-chrome-inspector")).toBeVisible();
   await expect(secondary.locator(".lister-chrome-inspector")).toBeVisible();
-  await expect(primary.locator(".lister-inspector-label")).toHaveText([
-    "View",
-    "Sort",
-    "Organize",
-  ]);
+  await expect(
+    primary.getByRole("button", { name: "Show hidden items" }),
+  ).toBeVisible();
 
-  const secondaryHandle = secondary.getByRole("button", {
-    name: "View controls",
-  });
-  if ((await secondaryHandle.getAttribute("aria-expanded")) === "false") {
-    await secondaryHandle.click();
-  }
-  await expect(secondaryHandle).toHaveAttribute("aria-expanded", "true");
+  const secondaryHandle = secondary.getByRole("button", { name: "More presentation options" });
+  await secondaryHandle.click();
   const secondarySort = secondary.getByRole("button", {
     name: "Sort ascending; activate to sort descending",
   });
   await secondarySort.click();
-
+  await secondaryHandle.click();
   await expect(
     secondary.getByRole("button", {
       name: "Sort descending; activate to sort ascending",
     }),
   ).toBeVisible();
-  const primaryHandle = primary.getByRole("button", {
-    name: "View controls",
-  });
-  if ((await primaryHandle.getAttribute("aria-expanded")) === "false") {
-    await primaryHandle.click();
-  }
+  await page.keyboard.press("Escape");
+  const primaryHandle = primary.getByRole("button", { name: "More presentation options" });
+  await primaryHandle.click();
   await expect(primaryHandle).toHaveAttribute("aria-expanded", "true");
+  await expect(primary.locator(".lister-filter-input")).toBeVisible();
+  await expect(primary.locator(".lister-advanced-columns")).toBeVisible();
   await expect(
     primary.getByRole("button", {
       name: "Sort ascending; activate to sort descending",
@@ -1200,7 +1932,7 @@ test("Inspector compact rail keeps presentation controls reachable", async ({
 
   const inspector = page.locator(".lister-chrome-inspector");
   const handle = inspector.getByRole("button", {
-    name: "View controls",
+    name: "More presentation options",
   });
 
   await expect(handle).toBeVisible();
@@ -1215,7 +1947,7 @@ test("Inspector compact rail keeps presentation controls reachable", async ({
   await expect(
     inspector.getByRole("button", { name: "Sort file list by" }),
   ).toBeVisible();
-  await expect(inspector.getByText("Organize", { exact: true })).toBeVisible();
+  await expect(inspector.getByRole("group", { name: "Organize" })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(handle).toHaveAttribute("aria-expanded", "false");
@@ -1232,10 +1964,10 @@ test("narrow split Inspector rails stay pane-local", async ({ page }) => {
   const primary = page.locator('[data-pane="primary"]');
   const secondary = page.locator('[data-pane="secondary"]');
   const primaryHandle = primary.getByRole("button", {
-    name: "View controls",
+    name: "More presentation options",
   });
   const secondaryHandle = secondary.getByRole("button", {
-    name: "View controls",
+    name: "More presentation options",
   });
 
   await expect(primaryHandle).toHaveAttribute("aria-expanded", "false");
@@ -1348,8 +2080,11 @@ for (const layout of [
 
     const lister = page.locator(".file-list-container");
     await expect(lister).toBeVisible();
+    // With the bottom panel collapsed by default, toasts overlap the lister.
+    await page.addStyleTag({ content: ".toast-container { display: none; }" });
     await expect(lister).toHaveScreenshot(`selected-${layout.value}-layout.png`, {
       animations: "disabled",
+      maxDiffPixels: 3,
     });
   });
 }

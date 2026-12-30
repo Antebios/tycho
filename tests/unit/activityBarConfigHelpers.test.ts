@@ -6,7 +6,9 @@ import {
   visibleActivityBarModules,
   toggleActivityBarModuleHidden,
   setActivityBarIcon,
+  groupActivityBarModules,
   moveActivityBarModule,
+  moveActivityBarModuleAmong,
   ACTIVITY_BAR_MODULE_META,
 } from "../../src/mainview/utils/activityBarConfigHelpers";
 
@@ -18,18 +20,30 @@ const DEFAULT_ORDER = [
   "preview",
   "tasks",
   "history",
+  "help",
+  "library",
 ];
 
 describe("createDefaultActivityBarConfig", () => {
-  it("returns every module id in default order, nothing hidden, no icon overrides", () => {
+  it("returns every module id in default order, only Git hidden, no icon overrides", () => {
     const config = createDefaultActivityBarConfig();
     expect(config.order).toEqual(DEFAULT_ORDER);
-    expect(config.hidden).toEqual([]);
+    expect(config.hidden).toEqual(["git"]);
     expect(config.icons).toEqual({});
   });
 });
 
 describe("normalizeActivityBarConfig", () => {
+  it("appends Library to a legacy order without losing visibility or icon choices", () => {
+    const config = toggleActivityBarModuleHidden(createDefaultActivityBarConfig(), "library");
+    config.order = config.order.filter((id) => id !== "library");
+    const restored = normalizeActivityBarConfig(setActivityBarIcon(config, "library", "bookmark"));
+    expect(restored.order).toEqual(DEFAULT_ORDER);
+    expect(restored.hidden).toContain("library");
+    expect(resolveActivityBarIcon(restored, "library")).toBe("bookmark");
+    expect(resolveActivityBarIcon(createDefaultActivityBarConfig(), "library")).toBe("library");
+  });
+
   it("falls back to defaults for non-object input", () => {
     expect(normalizeActivityBarConfig(null)).toEqual(
       createDefaultActivityBarConfig(),
@@ -54,6 +68,8 @@ describe("normalizeActivityBarConfig", () => {
       "preview",
       "tasks",
       "history",
+      "help",
+      "library",
     ]);
   });
 
@@ -69,6 +85,8 @@ describe("normalizeActivityBarConfig", () => {
       "preview",
       "tasks",
       "history",
+      "help",
+      "library",
     ]);
   });
 
@@ -77,6 +95,10 @@ describe("normalizeActivityBarConfig", () => {
       hidden: ["search", "not-a-module", 42],
     });
     expect(result.hidden).toEqual(["search"]);
+  });
+
+  it("keeps a stored empty hidden list, so Git stays visible for existing profiles", () => {
+    expect(normalizeActivityBarConfig({ hidden: [] }).hidden).toEqual([]);
   });
 
   it("keeps only valid icon overrides (valid module id + valid icon choice)", () => {
@@ -135,9 +157,9 @@ describe("resolveActivityBarIcon", () => {
 });
 
 describe("visibleActivityBarModules", () => {
-  it("returns all modules in order when none are hidden", () => {
+  it("returns all modules except the default-hidden Git, in order", () => {
     expect(visibleActivityBarModules(createDefaultActivityBarConfig())).toEqual(
-      DEFAULT_ORDER,
+      DEFAULT_ORDER.filter((id) => id !== "git"),
     );
   });
 
@@ -148,11 +170,12 @@ describe("visibleActivityBarModules", () => {
     );
     expect(visibleActivityBarModules(config)).toEqual([
       "file-tree",
-      "git",
       "details",
       "preview",
       "tasks",
       "history",
+      "help",
+      "library",
     ]);
   });
 });
@@ -161,17 +184,16 @@ describe("toggleActivityBarModuleHidden", () => {
   it("hides a visible module", () => {
     const config = toggleActivityBarModuleHidden(
       createDefaultActivityBarConfig(),
-      "git",
+      "search",
     );
-    expect(config.hidden).toEqual(["git"]);
+    expect(config.hidden).toEqual(["git", "search"]);
   });
 
   it("unhides a hidden module", () => {
-    const hidden = toggleActivityBarModuleHidden(
+    const shown = toggleActivityBarModuleHidden(
       createDefaultActivityBarConfig(),
       "git",
     );
-    const shown = toggleActivityBarModuleHidden(hidden, "git");
     expect(shown.hidden).toEqual([]);
   });
 });
@@ -202,6 +224,8 @@ describe("moveActivityBarModule", () => {
       "preview",
       "tasks",
       "history",
+      "help",
+      "library",
     ]);
   });
 
@@ -219,6 +243,8 @@ describe("moveActivityBarModule", () => {
       "preview",
       "tasks",
       "history",
+      "help",
+      "library",
     ]);
   });
 
@@ -234,7 +260,7 @@ describe("moveActivityBarModule", () => {
   it("is a no-op moving the last module down", () => {
     const config = moveActivityBarModule(
       createDefaultActivityBarConfig(),
-      "history",
+      "library",
       "down",
     );
     expect(config.order).toEqual(DEFAULT_ORDER);
@@ -248,5 +274,53 @@ describe("moveActivityBarModule", () => {
       "up",
     );
     expect(result).toBe(config);
+  });
+});
+
+describe("groupActivityBarModules (Alpha UX R19)", () => {
+  const docks = {
+    "file-tree": "left",
+    search: "left",
+    git: "left",
+    details: "right",
+    preview: "right",
+    help: "right",
+    library: "right",
+    tasks: "bottom",
+    history: "bottom",
+  } as const;
+
+  it("groups by dock in Primary, Secondary, Bottom order and keeps order within groups", () => {
+    const groups = groupActivityBarModules(
+      ["tasks", "preview", "file-tree", "details", "search"],
+      docks,
+    );
+    expect(groups.map((group) => group.dock)).toEqual(["left", "right", "bottom"]);
+    expect(groups[0].modules).toEqual(["file-tree", "search"]);
+    expect(groups[1].modules).toEqual(["preview", "details"]);
+    expect(groups[2].modules).toEqual(["tasks"]);
+  });
+
+  it("omits empty groups and follows a module moved to another dock", () => {
+    const groups = groupActivityBarModules(["file-tree", "details"], {
+      ...docks,
+      details: "left",
+    });
+    expect(groups).toHaveLength(1);
+    expect(groups[0].modules).toEqual(["file-tree", "details"]);
+  });
+});
+
+describe("moveActivityBarModuleAmong", () => {
+  it("swaps with the neighbor in the group even when other modules sit between them", () => {
+    const config = createDefaultActivityBarConfig();
+    const base = { ...config, order: ["file-tree", "details", "search"] as typeof config.order };
+    const moved = moveActivityBarModuleAmong(base, "search", "up", ["file-tree", "search"]);
+    expect(moved.order).toEqual(["search", "details", "file-tree"]);
+  });
+
+  it("is a no-op at the edge of the group", () => {
+    const config = createDefaultActivityBarConfig();
+    expect(moveActivityBarModuleAmong(config, "file-tree", "up", ["file-tree", "search"])).toBe(config);
   });
 });

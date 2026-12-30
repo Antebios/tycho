@@ -1,6 +1,12 @@
 import { createEffect } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import { commandRegistry } from "./commandRegistry";
 import { paneCommandHandlers } from "./paneCommandHandlers";
+import { paneNavigationHandlers } from "./paneNavigationHandlers";
+import { selectByPatternDialogState } from "./selectByPatternDialogState";
+import { transferDialogState } from "./transferDialogState";
+import { openInVSCode, vscodePath } from "../utils/developerTools";
+import { toastStore } from "./toastStore";
 import { panelStore } from "./panelStore";
 import { paneStore } from "./paneStore";
 import { explorerStore } from "./explorerStore";
@@ -8,6 +14,8 @@ import { settingsStore } from "./settingsStore";
 import { settingsDialogState } from "./settingsDialogState";
 import { commandPaletteState } from "./commandPaletteState";
 import { keyboardShortcutsDialogState } from "./keyboardShortcutsDialogState";
+import { aboutDialogState } from "./aboutDialogState";
+import { userManualDialogState } from "./userManualDialogState";
 import { terminalStore } from "./terminalStore";
 import { activityHistoryStore } from "./activityHistoryStore";
 import { workspaceStore } from "./workspaceStore";
@@ -15,10 +23,54 @@ import { workspaceProfileActions } from "./workspaceProfileActions";
 import { manageProfilesDialogState } from "./manageProfilesDialogState";
 import { isTauriRuntime } from "../utils/tauri";
 import { appearanceStore } from "./appearanceStore";
+import { tabGroupUiState } from "./tabGroupUiState";
+import { layoutPopoverState } from "./layoutPopoverState";
+import { focusedSelectedEntries } from "./focusedPaneSelection";
+import { folderSizeStore } from "./folderSizeStore";
+import { getPathLeaf } from "../utils/fileListViewHelpers";
+import { openColorThemePicker, openIconThemePicker } from "./themePickers";
+import { paneKeyActions } from "./paneKeyActions";
+import { folderComparisonStore } from "./folderComparisonStore";
+import { selectionReview } from "./selectionReview";
+import { comparisonCommands } from "./comparisonCommands";
+import {
+  activateFocusedTab,
+  closeFocusedTab,
+  cycleFocusedTabs,
+  focusedPaneTabCount,
+  newTabInFocusedPane,
+} from "./tabCommands";
 
 let registered = false;
 let profileCommandsWired = false;
 const PROFILE_SWITCH_COMMAND_PREFIX = "profile.switchTo:";
+
+/** Focuses the secondary pane once a new split has rendered it. */
+function focusSecondaryWhenMounted(attempt = 0): void {
+  const handlers = paneCommandHandlers.handlers();
+  if (handlers?.isSplit() && document.querySelector('[data-pane="secondary"]')) {
+    handlers.focusPane("secondary");
+    return;
+  }
+  if (attempt < 20) requestAnimationFrame(() => focusSecondaryWhenMounted(attempt + 1));
+}
+
+async function goHome(): Promise<void> {
+  const navigation = paneNavigationHandlers.focused();
+  if (!navigation) return;
+  if (!isTauriRuntime()) {
+    navigation.navigate("/");
+    return;
+  }
+  try {
+    navigation.navigate(await invoke<string>("get_home_directory"));
+  } catch (error) {
+    toastStore.show({
+      message: `Couldn't find the home folder: ${String(error)}`,
+      variant: "error",
+    });
+  }
+}
 
 /**
  * Registers MVP2's default command set into the shared `commandRegistry`
@@ -35,6 +87,38 @@ export function registerDefaultCommands(): void {
   registered = true;
 
   const pane = () => paneCommandHandlers.handlers();
+  const openTransferDialog = (kind: "copy" | "cut") => {
+    const handlers = pane();
+    const sourcePaths = handlers?.selectedPaths() ?? [];
+    if (!handlers || sourcePaths.length === 0) return;
+    const entries = new Map(
+      (paneKeyActions.focused()?.selectedEntries() ?? focusedSelectedEntries()).map((entry) => [
+        entry.path,
+        entry,
+      ]),
+    );
+    transferDialogState.open({
+      kind,
+      sourcePaths,
+      sources: sourcePaths.map((path) => {
+        const entry = entries.get(path);
+        const isDirectory = entry?.isDirectory ?? false;
+        return {
+          name: entry?.name ?? getPathLeaf(path),
+          isDirectory,
+          size: isDirectory ? folderSizeStore.size(path) : entry?.size,
+        };
+      }),
+      destination: handlers.transferDestination() ?? "",
+    });
+  };
+  const focusedPane = () =>
+    paneStore.state.orientation !== "single" &&
+    paneStore.state.focusedPane === "secondary"
+      ? "secondary" as const
+      : "primary" as const;
+  const sideSelection = (side: "primary" | "secondary") =>
+    paneKeyActions.forPane(side)?.selectedEntries() ?? [];
 
   commandRegistry.registerAll([
     // ---- File ----
@@ -42,7 +126,6 @@ export function registerDefaultCommands(): void {
       id: "file.newFile",
       label: "New File",
       category: "File",
-      keybinding: "Ctrl+N",
       when: () => pane() !== null,
       handler: () => pane()?.newFile(),
     },
@@ -50,7 +133,6 @@ export function registerDefaultCommands(): void {
       id: "file.newFolder",
       label: "New Folder",
       category: "File",
-      keybinding: "Ctrl+Shift+N",
       when: () => pane() !== null,
       handler: () => pane()?.newFolder(),
     },
@@ -58,15 +140,51 @@ export function registerDefaultCommands(): void {
       id: "file.refresh",
       label: "Refresh",
       category: "File",
-      keybinding: "F5",
       when: () => pane() !== null,
-      handler: () => pane()?.refresh(),
+      handler: () => {
+        folderComparisonStore.clear();
+        pane()?.refresh();
+      },
+    },
+    {
+      id: "list.open",
+      label: "Open",
+      category: "File",
+      when: () => paneKeyActions.focused() !== undefined,
+      handler: () => paneKeyActions.focused()?.openCursor(),
+    },
+    {
+      // Commander F3 keeps its docked Preview binding.
+      id: "file.view",
+      label: "View",
+      category: "File",
+      handler: () => panelStore.openModule("preview"),
+    },
+    {
+      id: "file.reviewSelection",
+      label: "Review selection",
+      category: "File",
+      when: selectionReview.canOpen,
+      handler: () => selectionReview.open(),
+    },
+    {
+      id: "file.openWith",
+      label: "Open With...",
+      category: "File",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.openWithFocused(),
+    },
+    {
+      id: "file.edit",
+      label: "Edit",
+      category: "File",
+      when: () => paneKeyActions.focused() !== undefined,
+      handler: () => paneKeyActions.focused()?.editCursor(),
     },
     {
       id: "file.quit",
       label: "Quit",
       category: "File",
-      keybinding: "Alt+F4",
       handler: () => {
         if (isTauriRuntime()) {
           return void import("@tauri-apps/api/window").then(
@@ -82,7 +200,6 @@ export function registerDefaultCommands(): void {
       id: "edit.undo",
       label: "Undo",
       category: "Edit",
-      keybinding: "Ctrl+Z",
       when: () => activityHistoryStore.canUndo(),
       handler: () => void activityHistoryStore.undo(),
     },
@@ -90,7 +207,6 @@ export function registerDefaultCommands(): void {
       id: "edit.redo",
       label: "Redo",
       category: "Edit",
-      keybinding: "Ctrl+Shift+Z",
       when: () => activityHistoryStore.canRedo(),
       handler: () => void activityHistoryStore.redo(),
     },
@@ -98,23 +214,32 @@ export function registerDefaultCommands(): void {
       id: "edit.rename",
       label: "Rename",
       category: "Edit",
-      keybinding: "F2",
       when: () => pane()?.hasSelection() ?? false,
-      handler: () => pane()?.renameFocused(),
+      // Several items open Batch Rename, as render 04's Edit menu shows.
+      handler: () => {
+        const handlers = pane();
+        if ((handlers?.selectedPaths().length ?? 0) > 1) handlers?.batchRenameSelected();
+        else handlers?.renameFocused();
+      },
     },
     {
       id: "edit.delete",
       label: "Delete",
       category: "Edit",
-      keybinding: "Delete",
       when: () => pane()?.hasSelection() ?? false,
       handler: () => pane()?.deleteSelected(),
+    },
+    {
+      id: "edit.deletePermanently",
+      label: "Delete Permanently",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.deleteSelectedPermanently(),
     },
     {
       id: "edit.copy",
       label: "Copy",
       category: "Edit",
-      keybinding: "Ctrl+C",
       when: () => pane()?.hasSelection() ?? false,
       handler: () => pane()?.copySelected(),
     },
@@ -122,7 +247,6 @@ export function registerDefaultCommands(): void {
       id: "edit.cut",
       label: "Cut",
       category: "Edit",
-      keybinding: "Ctrl+X",
       when: () => pane()?.hasSelection() ?? false,
       handler: () => pane()?.cutSelected(),
     },
@@ -130,15 +254,44 @@ export function registerDefaultCommands(): void {
       id: "edit.paste",
       label: "Paste",
       category: "Edit",
-      keybinding: "Ctrl+V",
       when: () => pane()?.canPaste() ?? false,
       handler: () => pane()?.paste(),
+    },
+    {
+      id: "edit.copyTo",
+      label: "Copy To...",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => openTransferDialog("copy"),
+    },
+    {
+      id: "edit.moveTo",
+      label: "Move To...",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => openTransferDialog("cut"),
+    },
+    {
+      // Commander Shift+F5: copies into the same folder under Keep Both names.
+      id: "edit.duplicate",
+      label: "Duplicate",
+      category: "Edit",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => {
+        const handlers = pane();
+        const directory = handlers?.focusedDirectory();
+        const paths = handlers?.selectedPaths() ?? [];
+        if (handlers && directory && paths.length > 0) {
+          void handlers.transferTo("copy", paths, directory, "autoRename");
+        }
+      },
     },
     {
       id: "edit.copyPath",
       label: "Copy Path",
       category: "Edit",
-      when: () => pane()?.hasSelection() ?? false,
+      // With nothing selected, the pane copies its own folder.
+      when: () => pane() !== null,
       handler: () => pane()?.copyPath("absolute"),
     },
     {
@@ -161,7 +314,6 @@ export function registerDefaultCommands(): void {
       id: "selection.selectAll",
       label: "Select All",
       category: "Selection",
-      keybinding: "Ctrl+A",
       when: () => pane() !== null,
       handler: () => pane()?.selectAll(),
     },
@@ -170,10 +322,181 @@ export function registerDefaultCommands(): void {
       label: "Clear Selection",
       category: "Selection",
       when: () => pane()?.hasSelection() ?? false,
-      handler: () => pane()?.clearSelection(),
+      handler: () => {
+        const actions = paneKeyActions.focused();
+        if (actions) actions.clearSelection();
+        else pane()?.clearSelection();
+      },
+    },
+    {
+      id: "selection.invert",
+      label: "Invert Selection",
+      category: "Selection",
+      when: () => pane()?.hasEntries() ?? false,
+      handler: () => pane()?.invertSelection(),
+    },
+    {
+      id: "selection.sameExtension",
+      label: "Select Same Extension",
+      category: "Selection",
+      when: () => pane()?.hasSelection() ?? false,
+      handler: () => pane()?.selectSameExtension(),
+    },
+    {
+      id: "selection.restore",
+      label: "Restore selection",
+      category: "Selection",
+      when: selectionReview.canRestore,
+      handler: () => void selectionReview.restore(),
+    },
+    {
+      id: "selection.byPattern",
+      label: "Select by Pattern...",
+      category: "Selection",
+      when: () => pane()?.hasEntries() ?? false,
+      handler: () => selectByPatternDialogState.open(),
+    },
+    {
+      id: "selection.toggleCursor",
+      label: "Toggle Cursor Item",
+      category: "Selection",
+      when: () => paneKeyActions.focused() !== undefined,
+      handler: () => paneKeyActions.focused()?.toggleCursor(),
+    },
+    {
+      id: "selection.markAndMoveDown",
+      label: "Mark and Move Down",
+      category: "Selection",
+      when: () => paneKeyActions.focused() !== undefined,
+      handler: () => paneKeyActions.focused()?.markAndMoveDown(),
+    },
+
+    // ---- Go (Alpha UX R4): act on the focused pane ----
+    {
+      id: "go.toAnything",
+      label: "Go to Anything...",
+      category: "Go",
+      handler: () => commandPaletteState.open(),
+    },
+    {
+      id: "go.back",
+      label: "Back",
+      category: "Go",
+      when: () => paneNavigationHandlers.focused()?.canGoBack() ?? false,
+      handler: () => paneNavigationHandlers.focused()?.back(),
+    },
+    {
+      id: "go.forward",
+      label: "Forward",
+      category: "Go",
+      when: () => paneNavigationHandlers.focused()?.canGoForward() ?? false,
+      handler: () => paneNavigationHandlers.focused()?.forward(),
+    },
+    {
+      id: "go.up",
+      label: "Up",
+      category: "Go",
+      when: () => paneNavigationHandlers.focused()?.canGoUp() ?? false,
+      handler: () => paneNavigationHandlers.focused()?.up(),
+    },
+    {
+      id: "go.home",
+      label: "Home",
+      category: "Go",
+      when: () => paneNavigationHandlers.focused() !== undefined,
+      handler: () => void goHome(),
+    },
+    {
+      id: "go.toPath",
+      label: "Go to Path...",
+      category: "Go",
+      when: () => paneNavigationHandlers.focused() !== undefined,
+      handler: () => paneNavigationHandlers.focused()?.editPath(),
+    },
+    {
+      id: "go.openFolderList",
+      label: "Show Subfolders",
+      category: "Go",
+      when: () => paneKeyActions.focused() !== undefined,
+      handler: () => paneKeyActions.focused()?.openFolderList(),
+    },
+
+    // ---- Panes (Alpha UX R22): absolute directions, whatever pane has focus ----
+    ...(
+      [
+        ["panes.copyForward", "Copy →", "copy", "forward"],
+        ["panes.copyBack", "Copy ←", "copy", "back"],
+        ["panes.moveForward", "Move →", "cut", "forward"],
+        ["panes.moveBack", "Move ←", "cut", "back"],
+      ] as const
+    ).map(([id, label, kind, direction]) => ({
+      id,
+      label,
+      category: "Panes",
+      when: () => (pane()?.isSplit() ?? false) && sideSelection(direction === "forward" ? "primary" : "secondary").length > 0,
+      handler: () => pane()?.transferBetweenPanes(kind, direction),
+    })),
+    ...comparisonCommands(),
+    {
+      id: "panes.exitComparison",
+      label: "Exit Folder Comparison",
+      category: "Panes",
+      when: () => folderComparisonStore.result() !== null,
+      handler: () => folderComparisonStore.clear(),
+    },
+    {
+      id: "panes.selectSameNames",
+      label: "Select Same Names",
+      category: "Panes",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.selectSameNames(),
+    },
+    {
+      id: "panes.customizeActionBar",
+      label: "Customize Pane Action Bar…",
+      category: "Panes",
+      handler: () => settingsDialogState.open("paneActionBar"),
+    },
+    {
+      // Waits for the MVP4 File Operation Queue; shown so the bar's layout is stable.
+      id: "panes.synchronize",
+      label: "Synchronize… (MVP4)",
+      category: "Panes",
+      when: () => false,
+      handler: () => {},
     },
 
     // ---- Terminal (§2) ----
+    {
+      id: "terminal.openHere",
+      label: "Terminal Here",
+      category: "Terminal",
+      when: () => Boolean(pane()?.focusedDirectory()),
+      handler: () => {
+        const directory = pane()?.focusedDirectory();
+        if (!directory) return;
+        const profile = settingsStore.getActiveTerminalProfile();
+        void terminalStore
+          .openTab(directory, { shellPath: profile.shellPath, shellArgs: profile.shellArgs })
+          .then(() => {
+            panelStore.openModule("tasks");
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLElement>(".xterm-helper-textarea")?.focus(),
+            );
+          });
+      },
+    },
+    {
+      id: "developer.openInVSCode",
+      label: "Open in VS Code",
+      category: "Developer",
+      when: () => vscodePath() !== null && Boolean(pane()?.focusedDirectory()),
+      visible: () => vscodePath() !== null,
+      handler: () => {
+        const directory = pane()?.focusedDirectory();
+        if (directory) void openInVSCode(directory);
+      },
+    },
     {
       id: "terminal.new",
       label: "New Terminal",
@@ -187,12 +510,68 @@ export function registerDefaultCommands(): void {
       },
     },
 
+    // ---- Tab Groups ----
+    {
+      id: "tabs.saveGroup",
+      label: "Save Tab Group...",
+      category: "Tabs",
+      handler: () => tabGroupUiState.openDialog("save", focusedPane()),
+    },
+    {
+      id: "tabs.saveGroupAndClose",
+      label: "Save Tab Group and Close...",
+      category: "Tabs",
+      handler: () =>
+        tabGroupUiState.openDialog("save-and-close", focusedPane()),
+    },
+    {
+      id: "tabs.openGroup",
+      label: "Open Saved Tab Group...",
+      category: "Tabs",
+      when: () => workspaceStore.state.tabGroups.length > 0,
+      handler: () => tabGroupUiState.openDialog("open", focusedPane()),
+    },
+    {
+      id: "tabs.reopenClosed",
+      label: "Reopen Closed Tab",
+      category: "Tabs",
+      handler: () => paneStore.reopenClosedTab(focusedPane()),
+    },
+    { id: "tabs.new", label: "New Tab", category: "Tabs", handler: newTabInFocusedPane },
+    { id: "tabs.close", label: "Close Tab", category: "Tabs", handler: closeFocusedTab },
+    {
+      id: "tabs.next",
+      label: "Next Tab",
+      category: "Tabs",
+      when: () => focusedPaneTabCount() > 1,
+      handler: () => cycleFocusedTabs(1),
+    },
+    {
+      id: "tabs.previous",
+      label: "Previous Tab",
+      category: "Tabs",
+      when: () => focusedPaneTabCount() > 1,
+      handler: () => cycleFocusedTabs(-1),
+    },
+    ...Array.from({ length: 9 }, (_, index) => ({
+      id: `tabs.goTo${index + 1}`,
+      label: `Go to Tab ${index + 1}`,
+      category: "Tabs",
+      when: () => focusedPaneTabCount() > index,
+      handler: () => activateFocusedTab(index),
+    })),
+
     // ---- View ----
+    {
+      id: "view.toggleLibraryPanel",
+      label: "Toggle Library Panel",
+      category: "View",
+      handler: () => panelStore.toggleModule("library"),
+    },
     {
       id: "view.toggleLeftPanel",
       label: "Toggle Primary Side Bar",
       category: "View",
-      keybinding: "Ctrl+B",
       handler: () => panelStore.toggleCollapse("left-sidebar"),
     },
     {
@@ -202,11 +581,29 @@ export function registerDefaultCommands(): void {
       handler: () => panelStore.toggleCollapse("right-sidebar"),
     },
     {
+      id: "view.openLayoutPopover",
+      label: "Layout…",
+      category: "View",
+      handler: () => layoutPopoverState.open(),
+    },
+    {
       id: "view.toggleBottomPanel",
       label: "Toggle Panel",
       category: "View",
-      keybinding: "Ctrl+J",
       handler: () => panelStore.toggleCollapse("bottom"),
+    },
+    {
+      id: "view.toggleTerminal",
+      label: "Toggle Terminal",
+      category: "View",
+      handler: () => {
+        panelStore.toggleModule("tasks");
+        requestAnimationFrame(() =>
+          document
+            .querySelector<HTMLElement>(".xterm-helper-textarea")
+            ?.focus(),
+        );
+      },
     },
     {
       id: "view.toggleSplit",
@@ -216,6 +613,65 @@ export function registerDefaultCommands(): void {
         paneStore.state.orientation === "single"
           ? paneStore.splitVertical(explorerStore.state.selectedPath)
           : paneStore.closeSplit(),
+    },
+    {
+      id: "view.calculateFolderSizes",
+      label: "File Lister: Calculate Folder Sizes",
+      category: "View",
+      when: () => pane()?.hasEntries() ?? false,
+      handler: () => pane()?.calculateFolderSizes(),
+    },
+    {
+      id: "view.swapPanes",
+      label: "Swap Panes",
+      category: "View",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.swapPanes(),
+    },
+    {
+      id: "view.mirrorPane",
+      label: "Mirror Folder to Other Pane",
+      category: "View",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.mirrorToOtherPane(),
+    },
+    {
+      id: "view.focusOtherPane",
+      label: "Focus Other Pane",
+      category: "View",
+      when: () => pane()?.isSplit() ?? false,
+      handler: () => pane()?.focusOtherPane(),
+    },
+    {
+      id: "view.focusPrimaryPane",
+      label: "Focus First Pane",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.focusPane("primary"),
+    },
+    {
+      // Like VS Code's Ctrl+2, it splits first when there is one pane.
+      id: "view.focusSecondaryPane",
+      label: "Focus Second Pane",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => {
+        if (pane()?.isSplit()) {
+          pane()?.focusPane("secondary");
+          return;
+        }
+        paneStore.splitVertical(explorerStore.state.selectedPath);
+        focusSecondaryWhenMounted();
+      },
+    },
+    {
+      id: "view.toggleMainToolbar",
+      label: "Toggle Main Toolbar",
+      category: "View",
+      handler: () =>
+        settingsStore.setMainToolbarEnabled(
+          !settingsStore.state.mainToolbarConfig.enabled,
+        ),
     },
     {
       id: "view.fileLister.list",
@@ -244,6 +700,13 @@ export function registerDefaultCommands(): void {
       category: "View",
       when: () => pane() !== null,
       handler: () => pane()?.setViewMode("grid"),
+    },
+    {
+      id: "view.fileLister.thumbnail",
+      label: "File Lister: Thumbnail View",
+      category: "View",
+      when: () => pane() !== null,
+      handler: () => pane()?.setViewMode("thumbnail"),
     },
     {
       id: "view.fileLister.sortByName",
@@ -333,7 +796,6 @@ export function registerDefaultCommands(): void {
       id: "view.fileLister.toggleHiddenItems",
       label: "File Lister: Toggle Hidden Items",
       category: "View",
-      keybinding: "Ctrl+H",
       when: () => pane() !== null,
       handler: () => pane()?.toggleShowHidden(),
     },
@@ -356,10 +818,75 @@ export function registerDefaultCommands(): void {
       handler: () => settingsStore.setDensity("spacious"),
     },
     {
+      id: "view.controlLayout.clean",
+      label: "Control Layout: Clean",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("clean"),
+    },
+    {
+      id: "view.controlLayout.balanced",
+      label: "Control Layout: Balanced",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("balanced"),
+    },
+    {
+      id: "view.controlLayout.sectionFocus",
+      label: "Control Layout: Section Focus",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("section-focus"),
+    },
+    {
+      id: "view.controlLayout.inspector",
+      label: "Control Layout: Inspector",
+      category: "View",
+      handler: () => settingsStore.setListerControlLayout("inspector"),
+    },
+    {
+      id: "view.controlVisibility.minimal",
+      label: "Control Visibility: Minimal",
+      category: "View",
+      handler: () => settingsStore.setListerControlVisibility("minimal"),
+    },
+    {
+      id: "view.controlVisibility.standard",
+      label: "Control Visibility: Standard",
+      category: "View",
+      handler: () => settingsStore.setListerControlVisibility("standard"),
+    },
+    {
+      id: "view.controlVisibility.expanded",
+      label: "Control Visibility: Expanded",
+      category: "View",
+      handler: () => settingsStore.setListerControlVisibility("expanded"),
+    },
+    {
+      id: "view.newTabs.sections",
+      label: "New-tab Organization: Sections",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("sections"),
+    },
+    {
+      id: "view.newTabs.foldersFirst",
+      label: "New-tab Organization: Folders First",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("folders-first"),
+    },
+    {
+      id: "view.newTabs.mixed",
+      label: "New-tab Organization: Mixed",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("mixed"),
+    },
+    {
+      id: "view.newTabs.filesFirst",
+      label: "New-tab Organization: Files First",
+      category: "View",
+      handler: () => settingsStore.setNewTabItemSeparation("files-first"),
+    },
+    {
       id: "view.openSettings",
       label: "Open Settings",
       category: "View",
-      keybinding: "Ctrl+,",
       handler: () => settingsDialogState.open(),
     },
     {
@@ -367,6 +894,24 @@ export function registerDefaultCommands(): void {
       label: "Open Appearance Settings",
       category: "View",
       handler: () => settingsDialogState.open("appearance"),
+    },
+    {
+      id: "appearance.pickColorTheme",
+      label: "Select Color Theme…",
+      category: "View",
+      handler: () => openColorThemePicker(),
+    },
+    {
+      id: "appearance.pickFileIconTheme",
+      label: "Select File Icon Theme…",
+      category: "View",
+      handler: () => openIconThemePicker("file"),
+    },
+    {
+      id: "appearance.pickProductIconTheme",
+      label: "Select Product Icon Theme…",
+      category: "View",
+      handler: () => openIconThemePicker("product"),
     },
     {
       id: "appearance.nextTheme",
@@ -385,14 +930,25 @@ export function registerDefaultCommands(): void {
       id: "view.openCommandPalette",
       label: "Show All Commands",
       category: "View",
-      keybinding: "Ctrl+Shift+P",
-      handler: () => commandPaletteState.open(),
+      handler: () => commandPaletteState.open(">"),
+    },
+    {
+      id: "help.userManual",
+      label: "User Manual",
+      category: "Help",
+      handler: () => userManualDialogState.open(),
     },
     {
       id: "help.keyboardShortcuts",
       label: "Keyboard Shortcuts",
       category: "Help",
       handler: () => keyboardShortcutsDialogState.open(),
+    },
+    {
+      id: "help.about",
+      label: "About",
+      category: "Help",
+      handler: () => aboutDialogState.open(),
     },
 
     // ---- Workspace Profiles (§4) ----

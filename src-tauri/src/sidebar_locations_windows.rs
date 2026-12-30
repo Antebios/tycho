@@ -436,7 +436,9 @@ pub(crate) fn parse_library_ms(xml: &str) -> Option<String> {
 /// than guessed at.
 pub(crate) fn known_folder_guid(url: &str) -> Option<String> {
     let token = url.strip_prefix("knownfolder:")?;
-    let guid = token.trim_matches(|c| c == '{' || c == '}').to_ascii_uppercase();
+    let guid = token
+        .trim_matches(|c| c == '{' || c == '}')
+        .to_ascii_uppercase();
     Some(guid)
 }
 
@@ -670,7 +672,10 @@ fn wide(value: &str) -> Vec<u16> {
 /// and does not always report the written length, so truncating here is the
 /// only reliable option.
 fn from_wide(buffer: &[u16]) -> String {
-    let end = buffer.iter().position(|unit| *unit == 0).unwrap_or(buffer.len());
+    let end = buffer
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(buffer.len());
     String::from_utf16_lossy(&buffer[..end])
 }
 
@@ -692,7 +697,10 @@ mod tests {
             format_drive_label("", 'E', DriveKind::Removable),
             "Removable Disk (E:)"
         );
-        assert_eq!(format_drive_label("", 'F', DriveKind::Cdrom), "DVD Drive (F:)");
+        assert_eq!(
+            format_drive_label("", 'F', DriveKind::Cdrom),
+            "DVD Drive (F:)"
+        );
     }
 
     #[test]

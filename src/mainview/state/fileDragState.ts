@@ -249,7 +249,8 @@ function isVerticallyScrollable(node: HTMLElement): boolean {
 /**
  * Nearest scrolling ancestor of `element`, searching no further than the pane
  * it belongs to. Every view mode wraps its content in its own scroller
- * (`.file-list-table-wrap`, `.icon-canvas-wrap`, `.grid-canvas-wrap`), so
+ * (`.file-list-table-wrap`, `.icon-canvas-wrap`, `.grid-canvas-wrap`,
+ * `.thumbnail-canvas-wrap`), so
  * walking the tree keeps this working without each view opting in. The pane
  * boundary stops a drag over one pane from scrolling the shell around it.
  */

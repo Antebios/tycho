@@ -1,13 +1,19 @@
 import type { TreeNode } from "@tycho/solid-tree";
+import { isAncestorPath } from "@tycho/solid-tree";
 import type {
   ExplorerLocation,
   ExplorerSectionId,
 } from "../state/explorerStore";
-import { VIRTUAL_TRASH_PATH } from "./virtualLocations";
+import { isVirtualPath, VIRTUAL_TRASH_PATH } from "./virtualLocations";
 import {
   mergeLibrarySection,
   type LibraryEntry,
 } from "./explorerLibrariesHelpers";
+import {
+  createDefaultExplorerSectionConfig,
+  resolveExplorerSectionOrder,
+  type ExplorerSectionConfig,
+} from "./explorerSectionConfigHelpers";
 import type {
   SidebarLocation,
   SidebarLocationsSnapshot,
@@ -34,13 +40,6 @@ export type ExplorerNodeData = {
   libraryId?: string;
   /** Member paths of an editable library row, used to fetch its children. */
   libraryMembers?: string[];
-  /**
-   * True when a rebuild dropped the row's cached children because its library
-   * membership changed, so they must be re-fetched even though the node is
-   * already expanded. Also set when a pre-defined library is adopted or reset,
-   * because its children switch between a folder listing and a member listing.
-   */
-  libraryMembersStale?: boolean;
   /** True for a platform-discovered library row, which the user can hide. */
   platformLibrary?: boolean;
 };
@@ -53,7 +52,7 @@ export type DirTreeNodeDto = {
 };
 
 /** Must match the `maxDepth` passed to the `read_dir_tree` Tauri command. */
-export const TREE_FETCH_MAX_DEPTH = 4;
+export const TREE_FETCH_MAX_DEPTH = 1;
 
 /**
  * Maps a `read_dir_tree` DTO into `@tycho/solid-tree`'s `TreeNode` shape,
@@ -74,13 +73,20 @@ export function mapDirTreeDtoToTreeNode(
   depth = 0,
   maxDepth: number = TREE_FETCH_MAX_DEPTH,
   idPrefix = "",
+  sectionId?: ExplorerSectionId,
 ): TreeNode<ExplorerNodeData> {
   const isDirectory = dto.isDirectory;
   const directoryChildren = (dto.children ?? []).filter(
     (child) => child.isDirectory,
   );
   const children = directoryChildren.map((child) =>
-    mapDirTreeDtoToTreeNode(child, depth + 1, maxDepth, idPrefix),
+    mapDirTreeDtoToTreeNode(
+      child,
+      depth + 1,
+      maxDepth,
+      idPrefix,
+      sectionId,
+    ),
   );
 
   const atFetchBoundary = isDirectory && depth >= maxDepth;
@@ -93,6 +99,7 @@ export function mapDirTreeDtoToTreeNode(
       isDirectory,
       kind: "directory",
       idPrefix,
+      sectionId,
     },
     isLeaf: !isDirectory,
     childrenLoaded: isDirectory && !atFetchBoundary,
@@ -118,6 +125,16 @@ export type ExplorerItem = ExplorerLocation &
 /** Location kinds a user can pin into Favorites / Quick Access. */
 const PINNABLE_KINDS = new Set(["place", "cloud", "library"]);
 
+type ListingSource = Pick<ExplorerNodeData, "path" | "target" | "libraryId" | "libraryMembers">;
+
+/** A stable row ID does not guarantee the same folder, mount or Library. */
+export function sameExplorerListing(a: ListingSource, b: ListingSource): boolean {
+  return a.path === b.path &&
+    a.target === b.target &&
+    a.libraryId === b.libraryId &&
+    membersKey(a.libraryMembers) === membersKey(b.libraryMembers);
+}
+
 function locationNode(
   sectionId: ExplorerSectionId,
   item: ExplorerItem,
@@ -131,15 +148,12 @@ function locationNode(
   const isLibrary = item.libraryId !== undefined;
   const isLeaf = isTrash;
   const members = item.members ?? [];
-  // Cached children only stay valid while the membership is unchanged; a newly
-  // added folder has to show up without the user collapsing the row first.
-  const membersUnchanged =
-    membersKey(previous?.data.libraryMembers) === membersKey(members);
-  // Cached children survive a rebuild only while they still describe the same
-  // thing. Membership edits — including adopting or resetting a pre-defined
-  // library, which swaps a folder listing for a member listing — invalidate
-  // them.
-  const reusePrevious = previous?.childrenLoaded === true && membersUnchanged;
+  const reusePrevious = previous?.childrenLoaded === true && sameExplorerListing(previous.data, {
+    path: item.path,
+    target: item.target ?? undefined,
+    libraryId: item.libraryId,
+    libraryMembers: members,
+  });
   return {
     id,
     data: {
@@ -156,9 +170,6 @@ function locationNode(
       ...(item.kind && PINNABLE_KINDS.has(item.kind) ? { pinnable: true } : {}),
       ...(item.libraryId ? { libraryId: item.libraryId } : {}),
       ...(isLibrary ? { libraryMembers: members } : {}),
-      ...(previous?.childrenLoaded === true && !membersUnchanged
-        ? { libraryMembersStale: true }
-        : {}),
       ...(sectionId === "libraries" && (!isLibrary || item.adopted)
         ? { platformLibrary: true }
         : {}),
@@ -181,6 +192,7 @@ function membersKey(members: string[] | undefined): string {
 export function mapLibraryMembersToTreeNodes(
   entries: { name: string; path: string; isDirectory: boolean }[],
   idPrefix: string,
+  sectionId?: ExplorerSectionId,
 ): TreeNode<ExplorerNodeData>[] {
   return entries
     .filter((entry) => entry.isDirectory)
@@ -192,6 +204,7 @@ export function mapLibraryMembersToTreeNodes(
         isDirectory: true,
         kind: "directory" as const,
         idPrefix,
+        sectionId,
       },
       isLeaf: false,
       childrenLoaded: false,
@@ -239,6 +252,8 @@ export type BuildExplorerTreeInput = {
   libraries?: LibraryEntry[];
   /** Platform library ids the user removed from the sidebar. */
   hiddenLibraryIds?: string[];
+  /** Profile-owned presentation overrides for the platform catalog. */
+  explorerSectionConfig?: ExplorerSectionConfig;
   previousRoot?: TreeNode<ExplorerNodeData>;
 };
 
@@ -265,8 +280,9 @@ const EMPTY_SECTION_MESSAGES: Record<string, string> = {
 /**
  * Builds the single synthetic-root tree rendered by the explorer sidebar.
  *
- * The section list, labels and order all come from the platform catalog in
- * `snapshot.sections`; this function only substitutes items for the sections
+ * The section catalog, labels, and default order come from the platform in
+ * `snapshot.sections`; a profile may override visibility and presentation
+ * order. This function also substitutes items for the sections
  * the platform declared as workspace-owned (Favorites/Quick Access, Recent,
  * and the virtual Trash/Recycle Bin entry), overlays the user's edits onto the
  * Libraries section, and drops `hideWhenEmpty` platform sections that ended up
@@ -278,6 +294,7 @@ export function buildExplorerTree({
   recent,
   libraries = [],
   hiddenLibraryIds = [],
+  explorerSectionConfig = createDefaultExplorerSectionConfig(),
   previousRoot,
 }: BuildExplorerTreeInput): TreeNode<ExplorerNodeData> {
   const previousById = collectNodes(previousRoot);
@@ -305,7 +322,7 @@ export function buildExplorerTree({
     }
   };
 
-  const sections = snapshot.sections
+  const preparedSections = snapshot.sections
     .map((section) => ({
       ...section,
       items:
@@ -314,8 +331,22 @@ export function buildExplorerTree({
           : section.source === "workspace"
             ? workspaceItems(section)
             : section.items.map((item) => ({ ...item })),
-    }))
-    .filter((section) => !(section.hideWhenEmpty && section.items.length === 0));
+    }));
+  const sectionsById = new Map(
+    preparedSections.map((section) => [section.id, section]),
+  );
+  const hiddenSections = new Set(explorerSectionConfig.hidden);
+  const sections = resolveExplorerSectionOrder(
+    explorerSectionConfig,
+    preparedSections.map((section) => section.id),
+  )
+    .map((sectionId) => sectionsById.get(sectionId))
+    .filter(
+      (section): section is (typeof preparedSections)[number] =>
+        section !== undefined &&
+        !hiddenSections.has(section.id) &&
+        !(section.hideWhenEmpty && section.items.length === 0),
+    );
 
   return {
     id: "explorer-root",
@@ -346,17 +377,95 @@ export function buildExplorerTree({
   };
 }
 
+/**
+ * True when `path` is a sidebar root itself or lies beneath one. Unlike the
+ * strict `isAncestorPath`, an exact root (for example `/` or `C:\`) counts.
+ */
+export function isWithinSidebarRoot(rootPath: string, path: string): boolean {
+  const normalize = (value: string) =>
+    value.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = normalize(rootPath);
+  const target = normalize(path);
+  const samePath = /^[a-z]:/i.test(root)
+    ? root.toLowerCase() === target.toLowerCase()
+    : root === target;
+  return samePath || isAncestorPath(rootPath, path);
+}
+
 export function findExplorerNodeByPath(
   root: TreeNode<ExplorerNodeData>,
   path: string,
+  sectionId?: ExplorerSectionId,
 ): TreeNode<ExplorerNodeData> | undefined {
+  const searchRoot = sectionId
+    ? root.children?.find((node) => node.id === `section:${sectionId}`)
+    : root;
+  if (!searchRoot) return undefined;
   let exact: TreeNode<ExplorerNodeData> | undefined;
   const visit = (node: TreeNode<ExplorerNodeData>) => {
-    if (!exact && node.data.path === path && !node.data.disabled) exact = node;
+    if (
+      !exact &&
+      node.data.path &&
+      !node.data.disabled &&
+      isWithinSidebarRoot(node.data.path, path) &&
+      isWithinSidebarRoot(path, node.data.path)
+    ) {
+      exact = node;
+    }
     node.children?.forEach(visit);
   };
-  visit(root);
+  visit(searchRoot);
   return exact;
+}
+
+export function findDeepestLoadedExplorerAncestor(
+  root: TreeNode<ExplorerNodeData>,
+  path: string,
+  sectionId: ExplorerSectionId,
+): TreeNode<ExplorerNodeData> | undefined {
+  const section = root.children?.find(
+    (node) => node.id === `section:${sectionId}`,
+  );
+  if (!section) return undefined;
+
+  let best: TreeNode<ExplorerNodeData> | undefined;
+  const visit = (node: TreeNode<ExplorerNodeData>) => {
+    if (
+      node.data.path &&
+      isAncestorPath(node.data.path, path) &&
+      (!best || node.data.path.length > best.data.path.length)
+    ) {
+      best = node;
+    }
+    node.children?.forEach(visit);
+  };
+  visit(section);
+  return best;
+}
+
+/** Leaving Libraries transfers following to a visible, containing This PC drive. */
+export function resolveExplorerRevealSource(
+  root: TreeNode<ExplorerNodeData>,
+  path: string,
+  sectionId: ExplorerSectionId,
+): ExplorerSectionId {
+  if (sectionId !== "libraries" || isVirtualPath(path)) return sectionId;
+  const libraries = root.children?.find((node) => node.id === "section:libraries");
+  if (!libraries) return sectionId;
+  const withinLibrary = libraries.children?.some((node) =>
+    (node.data.libraryMembers ?? [node.data.path]).some(
+      (member) => member && isWithinSidebarRoot(member, path),
+    ),
+  );
+  if (withinLibrary) return sectionId;
+  const drives = root.children?.find((node) => node.id === "section:this-pc");
+  const withinDrive = drives?.children?.some(
+    (node) =>
+      !node.data.disabled &&
+      node.data.path &&
+      isWithinSidebarRoot(node.data.path, path),
+  );
+  return withinDrive ? "this-pc" : sectionId;
 }
 
 /**

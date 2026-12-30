@@ -2,7 +2,8 @@
 name = "tycho-tauri"
 version = "0.1.0"
 description = "A Tauri App"
-authors = ["you"]
+authors = ["Richard Nunez"]
+license = "GPL-3.0-only"
 edition = "2021"
 default-run = "tycho-tauri"
 
@@ -19,14 +20,23 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "tycho-shell-host"
 path = "src/bin/tycho_shell_host.rs"
 
+[[bin]]
+name = "tycho-lua-host"
+path = "src/bin/tycho_lua_host.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 # Used only by build.rs on macOS to compile the target-gated AppKit bridge.
 cc = "1"
 
 [dependencies]
+comparecraft = { git = "https://github.com/Antebios/comparecraft.git", rev = "0a9670b53d74962e07b6ab5cade50e76cb2a1d06", default-features = false, features = ["reports"] }
+sha2 = "0.10"
+tempfile = "3"
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
+tauri-plugin-log = "2"
+log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "5"
@@ -46,6 +56,14 @@ ureq = { version = "3.1", default-features = false, features = ["rustls", "platf
 # backend and skip the bzip2/zstd/lzma/aes C dependencies.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tauri-plugin-dialog = "2"
+# File Lister Thumbnail view: pure-Rust decoders only, no C codecs or rayon.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+# ADR-026 spike: vendored Lua 5.4 runs only in the isolated tycho-lua-host
+# process. No Lua state is created inside the Tauri application process.
+mlua = { version = "0.12.1", features = ["lua54", "vendored"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 # Matches Tauri's Windows projection minor version and is only linked in

@@ -41,7 +41,12 @@ function setTauriRuntime(enabled: boolean) {
 
 describe("windowsShellProvider", () => {
   it("keeps path-free tracing disabled unless a development session opts in", () => {
-    localStorage.removeItem("tycho.windowsShellTrace");
+    if (
+      typeof localStorage !== "undefined" &&
+      typeof localStorage.removeItem === "function"
+    ) {
+      localStorage.removeItem("tycho.windowsShellTrace");
+    }
     expect(
       createWindowsShellTrace(
         { shift: true, pointerDownShift: true, clickShift: false },
@@ -99,6 +104,15 @@ describe("windowsShellProvider", () => {
         rankEligible: false,
       },
       {
+        id: "tycho.add-to-quick-access",
+        providerId: "tycho",
+        title: "Add to Quick Access",
+        kind: "command",
+        enabled: true,
+        pinEligible: false,
+        rankEligible: false,
+      },
+      {
         id: "tycho.open-with",
         providerId: "tycho",
         title: "Open With...",
@@ -111,6 +125,7 @@ describe("windowsShellProvider", () => {
 
     expect(getWindowsNativeTychoActions(actions).map((action) => action.id)).toEqual([
       "tycho.copy",
+      "tycho.add-to-quick-access",
     ]);
   });
 

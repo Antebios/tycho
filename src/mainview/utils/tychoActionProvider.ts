@@ -23,6 +23,8 @@ export interface TychoRowActionOptions {
   canExtractZip?: boolean;
   canCompress?: boolean;
   generatedExtractFolderName?: string;
+  quickAccessLabel?: string;
+  isInQuickAccess?: boolean;
 }
 
 function command(
@@ -54,6 +56,8 @@ export function createTychoRowActions({
   canExtractZip,
   canCompress,
   generatedExtractFolderName,
+  quickAccessLabel,
+  isInQuickAccess,
 }: TychoRowActionOptions): ActionDescriptor[] {
   if (isTrashed) {
     return [command("tycho.restore", "Restore")];
@@ -68,6 +72,16 @@ export function createTychoRowActions({
   }
   if (isDirectory && isSingleSelection) {
     actions.push(command("tycho.open-in-new-tab", "Open in New Tab"));
+    if (quickAccessLabel) {
+      actions.push(
+        command(
+          isInQuickAccess
+            ? "tycho.remove-from-quick-access"
+            : "tycho.add-to-quick-access",
+          `${isInQuickAccess ? "Remove from" : "Add to"} ${quickAccessLabel}`,
+        ),
+      );
+    }
   }
   if (canExtractZip) {
     actions.push(
@@ -96,6 +110,9 @@ export function createTychoRowActions({
 
   if (isDirectory) {
     actions.push(command("tycho.paste-into-folder", "Paste Into Folder", { enabled: canPaste }));
+    actions.push(
+      command("tycho.calculate-size", selectedCount > 1 ? "Calculate Folder Sizes" : "Calculate Size"),
+    );
   }
 
   actions.push(command("tycho.rename", "Rename", { enabled: isSingleSelection }));

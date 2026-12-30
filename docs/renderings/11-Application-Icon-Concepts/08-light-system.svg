@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 08 - light system</title>
+  <desc id="desc">A high-contrast light icon with a folder and active pane.</desc>
+  <defs>
+    <linearGradient id="bg" x1="44" y1="20" x2="214" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f7f9fc" />
+      <stop offset="0.62" stop-color="#cfd8e6" />
+      <stop offset="1" stop-color="#8896aa" />
+    </linearGradient>
+    <linearGradient id="folder" x1="58" y1="82" x2="202" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e7a92d" />
+      <stop offset="1" stop-color="#8c5d15" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <rect x="34" y="34" width="188" height="188" rx="31" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.65" />
+  <path d="M56 90c0-10 8-18 18-18h42l18 18h48c10 0 18 8 18 18v64c0 10-8 18-18 18H74c-10 0-18-8-18-18Z" fill="url(#folder)" />
+  <rect x="74" y="112" width="108" height="54" rx="9" fill="#111820" opacity="0.92" />
+  <path d="M90 130h50" stroke="#4ea1ff" stroke-width="8" stroke-linecap="round" />
+  <path d="M90 150h76" stroke="#cfe3ff" stroke-width="8" stroke-linecap="round" />
+  <path d="M180 76v107" stroke="#0d2138" stroke-width="7" stroke-linecap="round" />
+</svg>

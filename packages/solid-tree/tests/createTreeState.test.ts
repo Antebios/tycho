@@ -442,8 +442,24 @@ describe("createTreeState — queries", () => {
 });
 
 // ---------------------------------------------------------------------------
-// scrollToNode (partial — only ancestor expansion; DOM scroll not tested here)
+// Ancestor expansion and scroll helpers
 // ---------------------------------------------------------------------------
+
+describe("createTreeState — expandAncestors", () => {
+  it("makes the target visible without requesting DOM scroll", () => {
+    createRoot((dispose) => {
+      const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+      const tree = createTreeState<string>({ rootNode: makeRoot });
+
+      tree.expandAncestors("a1");
+
+      expect(tree.isExpanded("a")).toBe(true);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      scrollIntoView.mockRestore();
+      dispose();
+    });
+  });
+});
 
 describe("createTreeState — scrollToNode", () => {
   it("expands ancestors needed to make the target visible", () => {

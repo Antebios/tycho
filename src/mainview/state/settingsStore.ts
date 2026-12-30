@@ -1,5 +1,12 @@
+import type { DockTabLabels, FolderSizeMode } from "../utils/settingsStoreHelpers";
+import type { DateFormat } from "../utils/dateFormat";
+import { normalizeComparisonSettings, type ComparisonSettings } from "../utils/comparisonActions";
+import type { FunctionKeyBarMode } from "../utils/keybindings/keyboardSettings";
+import type { UserKeyBinding } from "../utils/keybindings/keymap";
+import type { KeymapPresetId } from "../utils/keybindings/presets";
 import { createStore, reconcile } from "solid-js/store";
 import {
+  clampThumbnailSize,
   createDefaultSettingsSnapshot,
   createDefaultIconThemeSettings,
   getViewModeForPath,
@@ -9,6 +16,9 @@ import {
   MAX_ACTIVITY_HISTORY_RETENTION,
   MIN_ACTIVITY_HISTORY_RETENTION,
   type DensityPreset,
+  type MainToolbarPlacement,
+  type WindowControlsMode,
+  type GoToAnythingSourceSettings,
   type SettingsSnapshot,
   type ViewMode,
   type OpenWithAssociation,
@@ -20,6 +30,14 @@ import type {
   ListerControlVisibility,
   ListerItemSeparation,
 } from "../utils/listerPresentationHelpers";
+import type { ExplorerTreeFollowMode } from "../utils/explorerNavigationHelpers";
+import {
+  createDefaultExplorerSectionConfig,
+  dropExplorerSection,
+  moveExplorerSection,
+  toggleExplorerSectionHidden,
+  type ExplorerSectionDropPosition,
+} from "../utils/explorerSectionConfigHelpers";
 import type {
   AppearanceSettings,
   RadiusPreset,
@@ -28,6 +46,7 @@ import type {
 import { normalizeHexColor } from "../utils/themeHelpers";
 import {
   moveActivityBarModule,
+  moveActivityBarModuleAmong,
   setActivityBarIcon,
   toggleActivityBarModuleHidden,
   createDefaultActivityBarConfig,
@@ -39,12 +58,24 @@ import {
   moveFileListColumn,
 } from "../utils/fileListColumnsHelpers";
 import {
+  addMainToolbarItem,
   createDefaultMainToolbarConfig,
-  moveMainToolbarCommand,
-  toggleMainToolbarCommand,
-  type MainToolbarCommandId,
+  createDefaultPaneActionBarConfig,
+  duplicateMainToolbarItem,
+  moveMainToolbarItem,
+  normalizeMainToolbarConfig,
+  normalizePaneActionBarConfig,
+  removeMainToolbarItem,
+  updateMainToolbarItem,
+  type MainToolbarConfig,
   type MainToolbarDisplayMode,
+  type MainToolbarItem,
 } from "../utils/mainToolbarConfigHelpers";
+import {
+  createDefaultWorkspaceToolbarConfig,
+  toggleWorkspaceToolbarGroup,
+  type WorkspaceToolbarGroupId,
+} from "../utils/workspaceToolbarConfigHelpers";
 import type { ColumnKey } from "../utils/columnLayoutController";
 import type { ModuleId } from "./panelStoreHelpers";
 
@@ -114,6 +145,11 @@ export const settingsStore = {
 
   setNewTabItemSeparation(newTabItemSeparation: ListerItemSeparation) {
     setState({ newTabItemSeparation });
+    persist();
+  },
+
+  setShowTabActionsButton(showTabActionsButton: boolean) {
+    setState({ showTabActionsButton });
     persist();
   },
 
@@ -248,11 +284,6 @@ export const settingsStore = {
     persist();
   },
 
-  setShowPathActionButtons(value: boolean) {
-    setState({ showPathActionButtons: value });
-    persist();
-  },
-
   setShowSplitCloseButton(value: boolean) {
     setState({ showSplitCloseButton: value });
     persist();
@@ -265,6 +296,11 @@ export const settingsStore = {
 
   setPaneFeedbackEnabled(value: boolean) {
     setState({ paneFeedbackEnabled: value });
+    persist();
+  },
+
+  setFileDragFromWholeRow(value: boolean) {
+    setState({ fileDragFromWholeRow: value });
     persist();
   },
 
@@ -379,6 +415,11 @@ export const settingsStore = {
     persist();
   },
 
+  setThumbnailSize(value: number) {
+    setState({ thumbnailSize: clampThumbnailSize(value) });
+    persist();
+  },
+
   setCloseTerminalPanelWhenEmpty(value: boolean) {
     setState({ closeTerminalPanelWhenEmpty: value });
     persist();
@@ -415,13 +456,15 @@ export const settingsStore = {
     persist();
   },
 
-  moveActivityBarModule(moduleId: ModuleId, direction: "up" | "down") {
+  moveActivityBarModule(
+    moduleId: ModuleId,
+    direction: "up" | "down",
+    peers?: readonly ModuleId[],
+  ) {
     setState({
-      activityBarConfig: moveActivityBarModule(
-        state.activityBarConfig,
-        moduleId,
-        direction,
-      ),
+      activityBarConfig: peers
+        ? moveActivityBarModuleAmong(state.activityBarConfig, moduleId, direction, peers)
+        : moveActivityBarModule(state.activityBarConfig, moduleId, direction),
     });
     persist();
   },
@@ -447,30 +490,116 @@ export const settingsStore = {
     persist();
   },
 
+  setPanelVisibility(changes: Partial<SettingsSnapshot["panelVisibility"]>) {
+    setState("panelVisibility", changes);
+    persist();
+  },
+
+  setDockTabLabels(dockTabLabels: DockTabLabels) {
+    setState({ dockTabLabels });
+    persist();
+  },
+
+  setFolderSizeMode(folderSizeMode: FolderSizeMode) {
+    setState({ folderSizeMode });
+    persist();
+  },
+
+  setDateFormat(dateFormat: DateFormat) {
+    setState({ dateFormat });
+    persist();
+  },
+
+  setKeymap(keymap: KeymapPresetId) {
+    setState({ keymap });
+    persist();
+  },
+
+  setKeybindingOverrides(keybindingOverrides: UserKeyBinding[]) {
+    setState("keybindingOverrides", reconcile(keybindingOverrides));
+    persist();
+  },
+
+  setFunctionKeyBar(functionKeyBar: FunctionKeyBarMode) {
+    setState({ functionKeyBar });
+    persist();
+  },
+
+  setMainToolbarPlacement(placement: MainToolbarPlacement) {
+    setState("mainToolbarPlacement", placement);
+    persist();
+  },
+
+  setWindowControlsMode(windowControlsMode: WindowControlsMode) {
+    setState({ windowControlsMode });
+    persist();
+  },
+
+  setGoToAnythingSourceEnabled(
+    source: keyof GoToAnythingSourceSettings,
+    enabled: boolean,
+  ) {
+    setState("goToAnythingSources", source, enabled);
+    persist();
+  },
+
   setMainToolbarDisplayMode(displayMode: MainToolbarDisplayMode) {
     setState("mainToolbarConfig", "displayMode", displayMode);
     persist();
   },
 
-  toggleMainToolbarCommand(commandId: MainToolbarCommandId) {
+  setMainToolbarConfig(config: MainToolbarConfig) {
+    setState({ mainToolbarConfig: normalizeMainToolbarConfig(config) });
+    persist();
+  },
+
+  addMainToolbarItem(parentId: string | null, item: MainToolbarItem) {
     setState({
-      mainToolbarConfig: toggleMainToolbarCommand(
+      mainToolbarConfig: addMainToolbarItem(state.mainToolbarConfig, parentId, item),
+    });
+    persist();
+  },
+
+  updateMainToolbarItem(
+    itemId: string,
+    updater: (item: MainToolbarItem) => MainToolbarItem,
+  ) {
+    setState({
+      mainToolbarConfig: updateMainToolbarItem(
         state.mainToolbarConfig,
-        commandId,
+        itemId,
+        updater,
       ),
     });
     persist();
   },
 
-  moveMainToolbarCommand(
-    commandId: MainToolbarCommandId,
-    direction: "up" | "down",
-  ) {
+  moveMainToolbarItem(itemId: string, direction: "up" | "down") {
     setState({
-      mainToolbarConfig: moveMainToolbarCommand(
+      mainToolbarConfig: moveMainToolbarItem(
         state.mainToolbarConfig,
-        commandId,
+        itemId,
         direction,
+      ),
+    });
+    persist();
+  },
+
+  duplicateMainToolbarItem(itemId: string) {
+    setState({
+      mainToolbarConfig: duplicateMainToolbarItem(
+        state.mainToolbarConfig,
+        itemId,
+      ),
+    });
+    persist();
+  },
+
+  removeMainToolbarItem(itemId: string) {
+    setState({
+      mainToolbarConfig: removeMainToolbarItem(
+        state.mainToolbarConfig,
+        itemId,
       ),
     });
     persist();
@@ -478,6 +607,110 @@ export const settingsStore = {
 
   resetMainToolbarConfig() {
     setState({ mainToolbarConfig: createDefaultMainToolbarConfig() });
+    persist();
+  },
+
+  setComparison(value: ComparisonSettings) {
+    setState("comparison", reconcile(normalizeComparisonSettings(value)));
+    persist();
+  },
+
+  setPaneActionBarConfig(config: MainToolbarConfig) {
+    setState({ paneActionBarConfig: normalizePaneActionBarConfig(config) });
+    persist();
+  },
+
+  setPaneActionBarEnabled(enabled: boolean) {
+    setState("paneActionBarConfig", "enabled", enabled);
+    persist();
+  },
+
+  setPaneActionBarDisplayMode(displayMode: MainToolbarDisplayMode) {
+    setState("paneActionBarConfig", "displayMode", displayMode);
+    persist();
+  },
+
+  resetPaneActionBarConfig() {
+    setState({ paneActionBarConfig: createDefaultPaneActionBarConfig() });
+    persist();
+  },
+
+  setWorkspaceToolbarEnabled(enabled: boolean) {
+    setState("workspaceToolbarConfig", "enabled", enabled);
+    persist();
+  },
+
+  toggleWorkspaceToolbarGroup(groupId: WorkspaceToolbarGroupId) {
+    setState({
+      workspaceToolbarConfig: toggleWorkspaceToolbarGroup(
+        state.workspaceToolbarConfig,
+        groupId,
+      ),
+    });
+    persist();
+  },
+
+  resetWorkspaceToolbarConfig() {
+    setState({ workspaceToolbarConfig: createDefaultWorkspaceToolbarConfig() });
+    persist();
+  },
+
+  setExplorerTreeFollowMode(mode: ExplorerTreeFollowMode) {
+    setState({ explorerTreeFollowMode: mode });
+    persist();
+  },
+
+  setExplorerTreeScrollIntoView(enabled: boolean) {
+    setState({ explorerTreeScrollIntoView: enabled });
+    persist();
+  },
+
+  toggleExplorerSectionHidden(sectionId: string) {
+    setState({
+      explorerSectionConfig: toggleExplorerSectionHidden(
+        state.explorerSectionConfig,
+        sectionId,
+      ),
+    });
+    persist();
+  },
+
+  moveExplorerSection(
+    catalogIds: readonly string[],
+    sectionId: string,
+    direction: "up" | "down",
+  ) {
+    setState({
+      explorerSectionConfig: moveExplorerSection(
+        state.explorerSectionConfig,
+        catalogIds,
+        sectionId,
+        direction,
+      ),
+    });
+    persist();
+  },
+
+  dropExplorerSection(
+    catalogIds: readonly string[],
+    sectionId: string,
+    targetSectionId: string,
+    position: ExplorerSectionDropPosition,
+  ) {
+    setState({
+      explorerSectionConfig: dropExplorerSection(
+        state.explorerSectionConfig,
+        catalogIds,
+        sectionId,
+        targetSectionId,
+        position,
+      ),
+    });
+    persist();
+  },
+
+  resetExplorerSectionConfig() {
+    setState({ explorerSectionConfig: createDefaultExplorerSectionConfig() });
     persist();
   },
 
@@ -533,3 +766,4 @@ export type {
   ListerControlVisibility,
   ListerItemSeparation,
 } from "../utils/listerPresentationHelpers";
+export type { WorkspaceToolbarGroupId } from "../utils/workspaceToolbarConfigHelpers";

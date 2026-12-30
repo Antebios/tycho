@@ -145,6 +145,17 @@ export function createTreeState<T>(config: TreeConfig<T>): TreeState<T> {
     setExpandedIds(new Set<string>());
   }
 
+  function expandAncestors(id: string): void {
+    const found = findNodeById(config.rootNode(), id, config);
+    if (!found) return;
+
+    for (const ancestorId of found.ancestorIds) {
+      if (!expandedIds().has(ancestorId)) {
+        expandNode(ancestorId);
+      }
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Selection actions (thin wrappers — selection module owns the logic)
   // -------------------------------------------------------------------------
@@ -200,12 +211,7 @@ export function createTreeState<T>(config: TreeConfig<T>): TreeState<T> {
     const found = findNodeById(config.rootNode(), id, config);
     if (!found) return;
 
-    // Expand every ancestor so the node is in the visible list.
-    for (const ancestorId of found.ancestorIds) {
-      if (!expandedIds().has(ancestorId)) {
-        expandNode(ancestorId);
-      }
-    }
+    expandAncestors(id);
 
     // Attempt to scroll the DOM element into view.  This works without a ref
     // because each rendered `treeitem` is expected to carry `data-tree-id`.
@@ -234,6 +240,7 @@ export function createTreeState<T>(config: TreeConfig<T>): TreeState<T> {
     toggleNode,
     expandAll,
     collapseAll,
+    expandAncestors,
 
     // Selection / focus actions
     selectNode,

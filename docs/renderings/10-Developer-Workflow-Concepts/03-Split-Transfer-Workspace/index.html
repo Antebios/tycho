@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho - Split Transfer Workspace</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <main class="demo prototype">
+      <header class="demo-controls">
+        <strong class="demo-title"
+          >Developer Workflow · Split Transfer Workspace</strong
+        ><button class="state-button" data-state="platform">Windows</button
+        ><button class="state-button" data-state="hidden">Hidden items</button
+        ><button class="state-button" data-state="narrow">Narrow pane</button
+        ><button class="state-button" data-state="review" aria-pressed="false">
+          Transfer review</button
+        ><span class="demo-note"
+          >Independent panes, explicit direction, no implied sync engine.</span
+        >
+      </header>
+      <section class="app-shell">
+        <header class="titlebar">
+          <strong class="brand">Tycho</strong
+          ><span class="menus">File Edit Selection View Go Terminal Help</span
+          ><span class="window-actions">- □ ×</span>
+        </header>
+        <div class="toolbar">
+          <button class="tool">←</button><button class="tool">→</button
+          ><button class="tool">↻</button>
+        </div>
+        <div class="workspace">
+          <nav class="activity">
+            <button class="active">▤</button><button>⌕</button
+            ><button>›_</button>
+          </nav>
+          <aside class="sidebar">
+            <h2>Explorer</h2>
+            <div class="side-group">
+              <div class="side-heading">Workspace</div>
+              <div class="side-row active">◆ tycho-tauri</div>
+              <div class="side-row">▣ dist</div>
+              <div class="side-row">■ releases</div>
+            </div>
+          </aside>
+          <div class="split-workspace">
+            <section class="lister">
+              <div class="tabs">
+                <button class="tab active">source</button
+                ><span class="pane-label">Primary</span>
+              </div>
+              <div class="navrow">
+                <button class="nav">←</button>
+                <div class="breadcrumb" data-platform-path></div>
+                <button class="capsule">List ▾</button>
+              </div>
+              <div class="pair-context">
+                <span class="match">SOURCE</span
+                ><span>3 selected · 18.4 MB</span>
+              </div>
+              <div class="list">
+                <div class="columns">
+                  <div>Name ↑</div>
+                  <div>Type</div>
+                  <div>Modified</div>
+                  <div>Size</div>
+                  <div>Attributes</div>
+                </div>
+                <div class="section-title">
+                  ⌄ Directories <span>8 visible</span>
+                </div>
+                <div data-directory-list></div>
+                <div class="section-title">⌄ Files <span>6 visible</span></div>
+                <div data-file-list></div>
+              </div>
+            </section>
+            <div class="splitter"></div>
+            <section class="lister">
+              <div class="tabs">
+                <button class="tab active">release-staging</button
+                ><span class="pane-label">Secondary</span>
+              </div>
+              <div class="navrow">
+                <button class="nav">←</button>
+                <div class="breadcrumb">release-staging / artifacts</div>
+                <button class="capsule">List ▾</button>
+              </div>
+              <div class="pair-context">
+                <span class="match">DESTINATION</span
+                ><span>Free space 312 GB</span>
+              </div>
+              <div class="list">
+                <div class="columns">
+                  <div>Name ↑</div>
+                  <div>Type</div>
+                  <div>Modified</div>
+                  <div>Size</div>
+                  <div>Attributes</div>
+                </div>
+                <div class="section-title">
+                  ⌄ Directories <span>3 visible</span>
+                </div>
+                <div class="entry directory">
+                  <div class="name"><span class="icon">■</span>linux-x64</div>
+                  <div>Folder</div>
+                  <div class="mono">Today, 09:40</div>
+                  <div class="mono">--</div>
+                  <div></div>
+                </div>
+                <div class="entry directory">
+                  <div class="name"><span class="icon">■</span>windows-x64</div>
+                  <div>Folder</div>
+                  <div class="mono">Today, 09:40</div>
+                  <div class="mono">--</div>
+                  <div></div>
+                </div>
+                <div class="section-title">⌄ Files <span>2 visible</span></div>
+                <div class="entry">
+                  <div class="name">
+                    <span class="icon">◆</span>release-notes.md
+                  </div>
+                  <div>Markdown</div>
+                  <div class="mono">Yesterday</div>
+                  <div class="mono">4.2 KB</div>
+                  <div></div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+        <footer class="statusbar">
+          <span>Focused: primary lister</span
+          ><span>Copy to secondary requires review</span>
+        </footer>
+        <div class="transfer-review" data-review hidden>
+          <section
+            class="review-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Review transfer"
+          >
+            <header>
+              <h2>Copy 3 items to secondary pane?</h2>
+              <p>Confirm direction before file operations begin.</p>
+            </header>
+            <div class="review-route">
+              <div class="review-path" data-platform-path></div>
+              <div class="review-arrow">→</div>
+              <div class="review-path">release-staging / artifacts</div>
+            </div>
+            <div class="review-summary">
+              18.4 MB selected · 1 potential name collision · destination free
+              space 312 GB
+            </div>
+            <footer class="review-actions">
+              <button class="button" data-dismiss="[data-review]">Cancel</button
+              ><button class="button primary" data-dismiss="[data-review]">
+                Review conflicts
+              </button>
+            </footer>
+          </section>
+        </div>
+      </section>
+    </main>
+    <script src="../concepts.js"></script>
+    <script>
+      document
+        .querySelector('[data-state="review"]')
+        .addEventListener("click", (event) => {
+          const review = document.querySelector("[data-review]");
+          review.hidden = !review.hidden;
+          event.currentTarget.setAttribute(
+            "aria-pressed",
+            String(!review.hidden),
+          );
+        });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          document.querySelector("[data-review]")?.setAttribute("hidden", "");
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tycho — Alpha UX Review — 03 Go to Anything</title>
+    <link rel="stylesheet" href="../concepts.css" />
+  </head>
+  <body>
+    <div id="demo"></div>
+    <script src="../concepts.js"></script>
+    <script>
+      const { icon, folderIcon, PLATFORMS } = TychoAlpha;
+
+      const item = (iconHtml, label, where, tag, highlighted) =>
+        `<div class="qo-item${highlighted ? " hl" : ""}">${iconHtml}<span>${label}</span><span class="where">${where || ""}</span><span class="tag">${tag || ""}</span></div>`;
+      const group = (label) => `<div class="qo-group">${label}</div>`;
+      const typed = (text, mode) =>
+        `<div class="qo-input">${icon("search", 15)}<span>${text}</span><span class="caret" style="margin-left:-6px"></span>${mode ? `<span class="mode kbd">${mode}</span>` : ""}</div>`;
+      const footer =
+        '<div class="qo-foot"><span><kbd>↑↓</kbd>Navigate</span><span><kbd>Enter</kbd>Open in focused pane</span><span><kbd>Ctrl+Enter</kbd>New tab</span><span><kbd>Alt+Enter</kbd>Other pane</span><span><kbd>Tab</kbd>Complete path</span><span><kbd>Esc</kbd>Close</span></div>';
+
+      function under(platform, parts) {
+        return platform.join(parts);
+      }
+
+      function quickOpen(platform, mode) {
+        const repo = platform.crumbs.components.slice(0, -3);
+        const path = (...rest) => under(platform, [...repo, ...rest]);
+        let body;
+        if (mode === "fuzzy") {
+          body =
+            typed("solid") +
+            group("Folders · ranked by frecency") +
+            item(icon("clock", 15), "src", path("packages", "<mark>solid</mark>-tree", "src"), "Recent · 9 visits", true) +
+            item(folderIcon(15), "<mark>solid</mark>-tree", path("packages", "<mark>solid</mark>-tree"), "Recent · 4 visits") +
+            item(folderIcon(15), "tests", path("packages", "<mark>solid</mark>-tree", "tests"), "Recent · 2 visits") +
+            group("Tab groups") +
+            item(icon("tabs", 15), "<mark>Solid</mark> tree review", "3 tabs", "Add or Replace") +
+            group("Search") +
+            item(icon("search", 15), "Find “solid” in names and contents…", path(), "Opens the Search module");
+        } else if (mode === "commands") {
+          body =
+            typed("&gt; split", "Commands") +
+            group("Commands") +
+            item(icon("split-v", 15), '<span class="note">View:</span> Toggle <mark>Split</mark> Pane', "", "", true) +
+            item(icon("split-v", 15), '<span class="note">View:</span> <mark>Split</mark> Vertical') +
+            item(icon("split-h", 15), '<span class="note">View:</span> <mark>Split</mark> Horizontal') +
+            item(icon("single", 15), '<span class="note">View:</span> Close <mark>Split</mark>') +
+            item(icon("swap", 15), '<span class="note">Panes:</span> Swap <mark>Split</mark> Panes', "", "Commander: Ctrl+U") +
+            '<div class="menu-note" style="padding:6px 14px">Ctrl+Shift+P opens this list with “&gt;” already typed.</div>';
+        } else if (mode === "favorites") {
+          const libraries =
+            platform.id === "windows"
+              ? group("Libraries") +
+                item(icon("library", 15), "Documents", "Windows library · 3 folders") +
+                item(icon("library", 15), "Repos", "Tycho library · 5 folders")
+              : "";
+          body =
+            typed("@", "Favorites") +
+            group(platform.favorites) +
+            item(icon("star", 15), "tycho-tauri", path(), "<kbd>Ctrl+Alt+T</kbd>", true) +
+            item(icon("star", 15), "docs", path("docs"), "<kbd>Ctrl+Alt+D</kbd>") +
+            item(icon("star", 15), "scratch", under(platform, platform.crumbs.scratch.slice(0, -1)), "<kbd>Ctrl+Alt+S</kbd>") +
+            libraries +
+            group("Saved tab groups") +
+            item(icon("tabs", 15), "UI review", "3 tabs", "Add or Replace") +
+            item(icon("tabs", 15), "Release checklist", "2 tabs", "Add or Replace");
+        } else if (mode === "path") {
+          const sep = platform.id === "windows" ? "\\" : "/";
+          const partial = `${under(platform, repo)}${sep}<mark>src-t</mark>`;
+          body =
+            typed(partial, "Path") +
+            group("Completions") +
+            item(folderIcon(15), "<mark>src-t</mark>auri", path("src-tauri"), "<kbd>Tab</kbd> completes", true) +
+            group("Inside src-tauri") +
+            ["capabilities", "gen", "icons", "src", "target", "tests"]
+              .map((name) => item(folderIcon(15), name, path("src-tauri", name), ""))
+              .join("");
+        } else {
+          body =
+            '<div class="qo-input">' +
+            icon("search", 15) +
+            '<span class="caret"></span><span class="placeholder">Go to a folder, tab, favorite, or command…</span></div>' +
+            '<div class="qo-prefixes"><span><b>&gt;</b> commands</span><span><b>@</b> favorites and tab groups</span><span><b>' +
+            (platform.id === "windows" ? "C:\\" : "~/") +
+            "</b> path with Tab completion</span></div>" +
+            group("Open tabs") +
+            item(folderIcon(15), "components", path("src", "mainview", "components"), "Active tab", true) +
+            item(folderIcon(15), "tycho-tauri", path(), "Open tab") +
+            item(folderIcon(15), "docs", path("docs"), "Open tab") +
+            group(platform.favorites) +
+            item(icon("star", 15), "tycho-tauri", path(), "<kbd>Ctrl+Alt+T</kbd>") +
+            item(icon("star", 15), "docs", path("docs"), "<kbd>Ctrl+Alt+D</kbd>") +
+            group("Recent") +
+            item(icon("clock", 15), "src", path("src-tauri", "src"), "14 visits") +
+            item(icon("clock", 15), "src", path("packages", "solid-tree", "src"), "9 visits") +
+            item(icon("clock", 15), "PLANS", path("docs", "PLANS"), "6 visits") +
+            group("Places") +
+            item(icon("home", 15), "Home", "") +
+            item(icon("download", 15), "Downloads", "");
+        }
+        return `<div class="quick-open" role="dialog" aria-label="Go to Anything">${body}${footer}</div>`;
+      }
+
+      function goMenu() {
+        const row = (label, shortcut, extra = "") =>
+          `<div class="menu-row${extra}">${label}${shortcut ? `<span class="short">${shortcut}</span>` : ""}</div>`;
+        return `<div class="menu-pop" style="top:29px;left:236px">${row("Back", "Alt+←")}${row("Forward", "Alt+→", " disabled")}${row("Up", "Alt+↑")}${row("Home", "")}<div class="menu-sep"></div>${row("Go to Anything…", "Ctrl+P", " hl")}${row("Go to Path…", "Ctrl+L")}<div class="menu-sep"></div><div class="menu-row">Recent<span class="chev">${icon("chev-right", 12)}</span></div><div class="menu-row">Favorites<span class="chev">${icon("chev-right", 12)}</span></div><div class="menu-sep"></div>${row("Focus Other Pane", "")}<div class="menu-note">Unavailable items stay visible and greyed out — Forward has no history yet.</div></div>`;
+      }
+
+      TychoAlpha.mount({
+        title: "03 · Go to Anything",
+        note: "Proposed Ctrl+P quick open and Go menu — design only, not implemented.",
+        platforms: true,
+        states: [
+          { id: "empty", label: "Empty" },
+          { id: "fuzzy", label: "Fuzzy folders" },
+          { id: "commands", label: "> Commands" },
+          { id: "favorites", label: "@ Favorites" },
+          { id: "path", label: "Path completion" },
+          { id: "go-menu", label: "Go menu" },
+        ],
+        render: (context) => {
+          const platform = PLATFORMS[context.platform];
+          if (context.state === "go-menu") {
+            return TychoAlpha.compactShell(context, { openMenu: "Go", overlay: goMenu() });
+          }
+          return TychoAlpha.compactShell(context, {
+            ccActive: true,
+            overlay: quickOpen(platform, context.state),
+          });
+        },
+      });
+    </script>
+  </body>
+</html>

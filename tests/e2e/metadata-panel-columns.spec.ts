@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { openSettings } from "./helpers/settings";
 
 /**
  * MVP2 Phase 7: Metadata Panel (§6) + Extra File List Columns (§19).
@@ -99,14 +100,13 @@ test("Details panel shows file metadata for a single selection", async ({
 });
 
 test("Attributes column renders native display attributes", async ({ page }) => {
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await dialog.getByRole("button", { name: "File List Columns" }).click();
   await dialog.getByRole("checkbox", { name: "Attributes" }).check();
   await dialog.locator(".settings-dialog-close").click({ force: true });
 
-  await page.locator(".file-list-tab-add").click();
+  await page.getByRole("button", { name: "New primary tab" }).click();
   await expect(page.locator("thead th", { hasText: "Attributes" })).toBeVisible();
   await expect(
     page
@@ -169,8 +169,7 @@ test("Settings > File List Columns toggles a column on/off", async ({
   await expect(primary.locator(".file-list-table")).toBeVisible();
   await expect(secondary.locator(".file-list-table")).toBeVisible();
 
-  await page.locator('.activity-btn[aria-label="Settings"]').click();
-  await page.getByText("More settings…").click();
+  await openSettings(page);
   const dialog = page.locator(".settings-dialog");
   await expect(dialog).toBeVisible();
 
@@ -184,6 +183,9 @@ test("Settings > File List Columns toggles a column on/off", async ({
   ).toBeVisible();
 
   await dialog.getByRole("button", { name: "Move Created up" }).click();
+  // Widen after the reorder: both tables should recover the full configured
+  // sequence, including fields that were tucked at the original split width.
+  await page.setViewportSize({ width: 2100, height: 900 });
   await expect(
     primary.locator(".file-list-table:visible thead th"),
   ).toHaveText([/^Name/, "Type", "Modified", "Created", "Size"]);

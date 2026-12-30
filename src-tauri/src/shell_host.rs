@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(any(windows, test))]
-use std::{collections::HashMap, time::{Duration, Instant}};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 #[cfg(windows)]
 const PROTOCOL_VERSION: u32 = 1;
@@ -621,12 +624,21 @@ impl ShellHostInner {
             MENU_RESPONSE_TIMEOUT,
         );
         self.clear_tokens();
-        let result = response
-            .and_then(|response| match parse_menu_response(&response, &request_id)? {
-                ParsedMenuResponse::Result(result) if result.outcome == ShellMenuOutcome::Invoked => Ok(result),
-                ParsedMenuResponse::Result(_) => Err("Windows Shell host returned an invalid described command result.".to_string()),
-                ParsedMenuResponse::RequestError(error) => Err(error),
-            });
+        let result =
+            response.and_then(
+                |response| match parse_menu_response(&response, &request_id)? {
+                    ParsedMenuResponse::Result(result)
+                        if result.outcome == ShellMenuOutcome::Invoked =>
+                    {
+                        Ok(result)
+                    }
+                    ParsedMenuResponse::Result(_) => Err(
+                        "Windows Shell host returned an invalid described command result."
+                            .to_string(),
+                    ),
+                    ParsedMenuResponse::RequestError(error) => Err(error),
+                },
+            );
         stop_client(&mut client);
         if result.is_ok() {
             self.record_success();
@@ -988,13 +1000,15 @@ fn parse_menu_response(
                 (ShellMenuOutcome::TychoCommand, Some(_))
                     | (
                         ShellMenuOutcome::Invoked
-                        | ShellMenuOutcome::Cancelled
-                        | ShellMenuOutcome::Unavailable,
+                            | ShellMenuOutcome::Cancelled
+                            | ShellMenuOutcome::Unavailable,
                         None,
                     )
             );
             if !command_shape_is_valid {
-                return Err("Windows Shell host returned a malformed Tycho command result.".to_string());
+                return Err(
+                    "Windows Shell host returned a malformed Tycho command result.".to_string(),
+                );
             }
             Ok(ParsedMenuResponse::Result(ShellMenuResult {
                 outcome,
@@ -1042,10 +1056,12 @@ fn parse_menu_description_response(
             {
                 return Err("Windows Shell host returned an unsafe menu descriptor.".to_string());
             }
-            Ok(ParsedMenuDescriptionResponse::Result(HelperMenuDescription {
-                items,
-                requires_native_fallback,
-            }))
+            Ok(ParsedMenuDescriptionResponse::Result(
+                HelperMenuDescription {
+                    items,
+                    requires_native_fallback,
+                },
+            ))
         }
         MenuResponse::MenuDescription { .. } => {
             Err("Windows Shell host returned a stale menu description.".to_string())
@@ -1056,9 +1072,9 @@ fn parse_menu_description_response(
         } if request_id == expected_request_id => {
             Ok(ParsedMenuDescriptionResponse::RequestError(message))
         }
-        MenuResponse::Error { .. } => Err(
-            "Windows Shell host returned a stale or malformed description error.".to_string(),
-        ),
+        MenuResponse::Error { .. } => {
+            Err("Windows Shell host returned a stale or malformed description error.".to_string())
+        }
         MenuResponse::MenuResult { .. } => Err(
             "Windows Shell host returned a menu result where a description was expected."
                 .to_string(),
@@ -1151,8 +1167,7 @@ mod tests {
 
     #[test]
     fn menu_response_rejects_a_stale_request_id() {
-        let response =
-            r#"{"type":"menuResult","requestId":"old","outcome":"cancelled","message":null,"tychoCommandId":null}"#;
+        let response = r#"{"type":"menuResult","requestId":"old","outcome":"cancelled","message":null,"tychoCommandId":null}"#;
         let error = parse_menu_response(response, "current").unwrap_err();
         assert!(error.contains("stale"), "{error}");
     }
@@ -1214,8 +1229,8 @@ mod tests {
     fn menu_description_keeps_matching_request_errors_nonfatal() {
         let response =
             r#"{"type":"error","requestId":"current","message":"selected path is unavailable"}"#;
-        let parsed = parse_menu_description_response(response, "current")
-            .expect("matching response");
+        let parsed =
+            parse_menu_description_response(response, "current").expect("matching response");
         assert!(matches!(
             parsed,
             ParsedMenuDescriptionResponse::RequestError(message) if message.contains("unavailable")
@@ -1232,8 +1247,8 @@ mod tests {
     #[test]
     fn menu_description_keeps_a_matching_safe_item() {
         let response = r#"{"type":"menuDescription","requestId":"current","items":[{"commandOffset":7,"title":"Open","enabled":true,"checked":false}],"requiresNativeFallback":true}"#;
-        let parsed = parse_menu_description_response(response, "current")
-            .expect("matching description");
+        let parsed =
+            parse_menu_description_response(response, "current").expect("matching description");
         assert!(matches!(
             parsed,
             ParsedMenuDescriptionResponse::Result(HelperMenuDescription {

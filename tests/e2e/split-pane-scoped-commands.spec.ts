@@ -213,7 +213,7 @@ const paneRow = (page: Page, pane: "primary" | "secondary", name: string) =>
     .filter({ hasText: name })
     .first();
 
-const visibleMenuItem = (page: Page, label: string) =>
+const visibleMenuItem = (page: Page, label: string | RegExp) =>
   page
     .locator(".tree-context-menu:visible [role='menuitem']")
     .filter({ hasText: label })
@@ -247,6 +247,39 @@ test("secondary pane rows expose the same context menu commands as the primary p
   }
 });
 
+test("secondary pane can add and remove a directory from Quick Access", async ({
+  page,
+}) => {
+  await openSplitWorkspace(page);
+
+  const row = secondaryRow(page, "docs");
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 640,
+    clientY: 260,
+  });
+  await visibleMenuItem(page, /Add to (?:Quick Access|Favorites)/).click();
+
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 640,
+    clientY: 260,
+  });
+  await expect(
+    visibleMenuItem(page, /Remove from (?:Quick Access|Favorites)/),
+  ).toBeVisible();
+  await visibleMenuItem(page, /Remove from (?:Quick Access|Favorites)/).click();
+
+  await row.dispatchEvent("contextmenu", {
+    button: 2,
+    clientX: 640,
+    clientY: 260,
+  });
+  await expect(
+    visibleMenuItem(page, /Add to (?:Quick Access|Favorites)/),
+  ).toBeVisible();
+});
+
 test("secondary pane routes batch rename and Open With through shared dialogs", async ({
   page,
 }) => {
@@ -264,10 +297,89 @@ test("secondary pane routes batch rename and Open With through shared dialogs", 
     clientY: 260,
   });
   await visibleMenuItem(page, "Rename 2 Items").click();
-  await expect(page.locator(".file-list-operation-dialog")).toContainText(
-    "Batch Rename",
+  const batchDialog = page.locator(".file-list-operation-dialog");
+  await expect(batchDialog).toContainText("Batch Rename");
+  const insertInput = batchDialog.getByLabel("Text to insert");
+  await expect(insertInput).toBeFocused();
+  const beforeExtension = batchDialog.getByRole("radio", {
+    name: "Before extension",
+  });
+  await expect(beforeExtension).toBeChecked();
+  const selectedPosition = beforeExtension.locator("+ span");
+  await expect(selectedPosition).toHaveCSS("border-left-width", "1px");
+  const selectedBorderColors = await selectedPosition.evaluate((element) => {
+    const styles = getComputedStyle(element);
+    return [
+      styles.borderTopColor,
+      styles.borderRightColor,
+      styles.borderBottomColor,
+      styles.borderLeftColor,
+    ];
+  });
+  expect(new Set(selectedBorderColors).size).toBe(1);
+  await expect(batchDialog).toContainText("notes.txt → notes_text.txt");
+
+  const initialBox = await batchDialog.boundingBox();
+  expect(initialBox).not.toBeNull();
+  if (!initialBox) return;
+  await page.mouse.move(
+    initialBox.x + initialBox.width - 2,
+    initialBox.y + initialBox.height - 2,
   );
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.mouse.down();
+  await page.mouse.move(
+    initialBox.x + initialBox.width + 80,
+    initialBox.y + initialBox.height - 2,
+  );
+  await page.mouse.up();
+  const resizedBox = await batchDialog.boundingBox();
+  expect(resizedBox?.width).toBeGreaterThan(initialBox.width + 40);
+
+  await page
+    .locator(".file-list-operation-dialog-overlay-batch-rename")
+    .click({ position: { x: 4, y: 4 } });
+  await expect(batchDialog).toBeVisible();
+
+  await insertInput.fill("_help-draft");
+  const helpButton = batchDialog.getByRole("button", {
+    name: "Open Batch Rename help",
+  });
+  await helpButton.focus();
+  await page.keyboard.press("Enter");
+  const manual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(manual).toBeVisible();
+  await expect(
+    manual.getByRole("heading", { name: "Working with Files" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(manual).toBeHidden();
+  await expect(batchDialog).toBeVisible();
+  await expect(insertInput).toHaveValue("_help-draft");
+  await expect(helpButton).toBeFocused();
+
+  await insertInput.fill("_processed");
+  await expect(
+    batchDialog.locator(".file-list-batch-rename-preview strong"),
+  ).toHaveText(["notes_processed.txt", "todo_processed.txt"]);
+  await expect(
+    batchDialog.locator(".file-list-batch-rename-preview mark"),
+  ).toHaveText(["_processed", "_processed"]);
+  await expect(
+    batchDialog.getByRole("button", { name: "Rename Items" }),
+  ).toBeEnabled();
+
+  await batchDialog.getByLabel("Use regular expression").check();
+  await expect(batchDialog).toContainText("Parentheses capture text");
+  const replaceInput = batchDialog.getByLabel("Replace with");
+  await replaceInput.fill("before-after");
+  await replaceInput.evaluate((element: HTMLInputElement) =>
+    element.setSelectionRange(7, 12),
+  );
+  await batchDialog.getByRole("button", { name: "$1", exact: true }).click();
+  await expect(replaceInput).toHaveValue("before-$1");
+  await expect(replaceInput).toBeFocused();
+
+  await batchDialog.getByRole("button", { name: "Cancel" }).click();
 
   // Open With is a single-file action, so collapse the batch selection first.
   await notes.click();
@@ -280,6 +392,56 @@ test("secondary pane routes batch rename and Open With through shared dialogs", 
   const dialog = page.locator(".file-list-operation-dialog");
   await expect(dialog).toContainText("Open With");
   await expect(dialog).toContainText("Mock Editor");
+  await dialog.locator("..").click({ position: { x: 4, y: 4 } });
+  await expect(dialog).toBeVisible();
+  const openWithHelpButton = dialog.getByRole("button", {
+    name: "Open Open With help",
+  });
+  await openWithHelpButton.click();
+  const openWithManual = page.getByRole("dialog", { name: "User Manual" });
+  await expect(
+    openWithManual.getByRole("heading", { name: "Working with Files" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(openWithHelpButton).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("secondary pane selects files by dragging a selection area", async ({ page }) => {
+  await openSplitWorkspace(page);
+
+  const secondary = page.locator('[data-pane="secondary"]');
+  const wrap = secondary.locator(".file-list-table-wrap");
+  const docs = secondaryRow(page, "docs");
+  const todo = secondaryRow(page, "todo.txt");
+  const firstRowBox = await docs.boundingBox();
+  const lastRowBox = await todo.boundingBox();
+
+  if (!firstRowBox || !lastRowBox) {
+    throw new Error("Secondary file-list rows must be visible before marquee selection");
+  }
+
+  await wrap.dispatchEvent("pointerdown", {
+    button: 0,
+    clientX: firstRowBox.x + 2,
+    clientY: firstRowBox.y - 3,
+  });
+  await page.evaluate(
+    ({ clientX, clientY }) => {
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY }));
+      window.dispatchEvent(new PointerEvent("pointerup", { clientX, clientY }));
+    },
+    {
+      clientX: lastRowBox.x + lastRowBox.width - 2,
+      clientY: lastRowBox.y + lastRowBox.height - 2,
+    },
+  );
+
+  await expect(docs).toHaveClass(/selected/);
+  await expect(secondaryRow(page, "notes.txt")).toHaveClass(/selected/);
+  await expect(todo).toHaveClass(/selected/);
 });
 
 test("secondary pane launches a selected file through its GIO Open With provider", async ({

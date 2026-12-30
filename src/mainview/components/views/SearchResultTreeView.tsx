@@ -3,12 +3,13 @@ import type { JSX } from "solid-js";
 import type { SearchMode } from "../../../types/tauri.types";
 import type { SearchTreeNode } from "../../utils/searchResultTree";
 import { formatResultSize } from "../../utils/searchFilterHelpers";
-import { formatModified } from "../../utils/formatters";
+import { formatEntryDate as formatModified } from "../../state/dateDisplay";
 import { FileIcon } from "../FileIcon";
 
 interface SearchResultTreeViewProps {
   nodes: SearchTreeNode[];
   mode: SearchMode;
+  checkbox: (path: string) => JSX.Element;
   onOpenResult: (path: string, isDirectory: boolean) => void;
 }
 
@@ -39,6 +40,7 @@ export function SearchResultTreeView(props: SearchResultTreeViewProps): JSX.Elem
       return (
         <li class="search-tree-dir">
           <div class="search-tree-dir-row" style={indent}>
+            <Show when={node.isMatch}>{props.checkbox(node.path)}</Show>
             <button
               type="button"
               class="search-tree-caret-btn"
@@ -88,6 +90,7 @@ export function SearchResultTreeView(props: SearchResultTreeViewProps): JSX.Elem
       return (
         <li class="search-tree-file" style={indent}>
           <div class="search-result-group-header" title={node.path}>
+            {props.checkbox(node.path)}
             <FileIcon name={node.name} class="search-result-icon" />
             <span class="search-result-name">{node.name}</span>
           </div>
@@ -122,11 +125,11 @@ export function SearchResultTreeView(props: SearchResultTreeViewProps): JSX.Elem
     }
 
     return (
-      <li>
+      <li class="search-selectable-result" style={indent}>
+        {props.checkbox(node.path)}
         <button
           type="button"
           class="search-result-item"
-          style={indent}
           title={node.path}
           onClick={() => props.onOpenResult(node.path, false)}
         >

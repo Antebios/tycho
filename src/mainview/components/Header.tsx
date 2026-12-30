@@ -1,26 +1,40 @@
-import { JSX, createSignal, onMount, onCleanup } from "solid-js";
+import { JSX, Show, createSignal, onMount, onCleanup } from "solid-js";
 import { DropdownMenu } from "./DropdownMenu";
 import { WindowControls } from "./WindowControls";
 import { ProductIcon } from "./ProductIcon";
+import type { ProductIconId } from "../utils/productIconIds";
 import { isTauriRuntime } from "../utils/tauri";
+import { layoutPopoverState } from "../state/layoutPopoverState";
+import { LayoutPopover } from "./LayoutPopover";
+import { windowPlatformStore } from "../state/windowPlatformStore";
+import { commandRegistry } from "../state/commandRegistry";
+import { panelStore } from "../state/panelStore";
+import { settingsStore } from "../state/settingsStore";
+import type { PanelId } from "../state/panelStoreHelpers";
+import { CommandCenter } from "./CommandCenter";
 
 interface HeaderProps {
-  onPanelToggle?: (panel: "left" | "right" | "bottom") => void;
+  compactToolbar?: JSX.Element;
 }
 
-/**
- * "Find in project..." bar next to the app menu is a non-functional stub
- * (no search actually wired up yet) — hidden until it can be gated behind
- * a real user setting. Flip to `true` once that setting exists.
- */
-const SHOW_FIND_IN_PROJECT = false;
+/** Label plus the registered shortcut, e.g. "Toggle Panel (Ctrl+J)". */
+function commandTitle(commandId: string, fallbackLabel: string): string {
+  const command = commandRegistry.get(commandId);
+  const label = command?.label ?? fallbackLabel;
+  return command?.keybinding ? `${label} (${command.keybinding})` : label;
+}
 
 export function Header(props: HeaderProps): JSX.Element {
-  const [searchQuery, setSearchQuery] = createSignal("");
+  let layoutButtonRef: HTMLButtonElement | undefined;
   const [activeMenu, setActiveMenu] = createSignal<string | null>(null);
   const [collapsedMenuOpen, setCollapsedMenuOpen] = createSignal(false);
 
   const menuItems = ["File", "Edit", "Selection", "View", "Go", "Help"];
+
+  // The compact toolbar shares the title bar, so the Command Center shrinks to its icon.
+  const compactToolbarShown = () =>
+    settingsStore.state.mainToolbarPlacement === "titlebar" &&
+    settingsStore.state.mainToolbarConfig.enabled;
 
   onMount(() => {
     const closeMenu = () => {
@@ -35,10 +49,35 @@ export function Header(props: HeaderProps): JSX.Element {
     setActiveMenu(activeMenu() === item ? null : item);
   };
 
+  const dockToggle = (
+    commandId: string,
+    label: string,
+    panelId: PanelId,
+    icon: ProductIconId,
+  ) => (
+    <button
+      type="button"
+      class="header-action-btn"
+      aria-label={label}
+      aria-pressed={panelStore.isDockOpen(panelId)}
+      title={commandTitle(commandId, label)}
+      onClick={() => commandRegistry.execute(commandId)}
+    >
+      <ProductIcon icon={icon} />
+    </button>
+  );
+
   // Double-clicking empty space in the header (the native title-bar
   // convention) toggles maximize/restore, matching OS window behavior
   // now that the native title bar is gone (decorations: false).
-  const handleHeaderDblClick = () => {
+  const handleHeaderDblClick = (event: MouseEvent) => {
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest("button, input, [role='toolbar']")
+    ) {
+      return;
+    }
     if (!isTauriRuntime()) return;
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
       getCurrentWindow().toggleMaximize(),
@@ -46,7 +85,13 @@ export function Header(props: HeaderProps): JSX.Element {
   };
 
   return (
-    <header class="workspace-header" onDblClick={handleHeaderDblClick}>
+    <header
+      class="workspace-header"
+      classList={{
+        "workspace-header-macos": windowPlatformStore.info?.platform === "macos",
+      }}
+      onDblClick={handleHeaderDblClick}
+    >
       {/* Always-draggable top strip so click-hold on the very top edge
           reliably moves the window on Windows. */}
       <div class="window-drag-strip" data-tauri-drag-region />
@@ -121,48 +166,51 @@ export function Header(props: HeaderProps): JSX.Element {
         )}
       </div>
 
-      {/* Search Bar — hidden until gated behind a real user setting; see SHOW_FIND_IN_PROJECT */}
-      {SHOW_FIND_IN_PROJECT && (
-        <div class="header-search">
-          <ProductIcon icon="search" class="header-search-icon" />
-          <input
-            type="text"
-            class="header-search-input"
-            placeholder="Find in project..."
-            value={searchQuery()}
-            onInput={(e) => setSearchQuery(e.currentTarget.value)}
-          />
-        </div>
-      )}
+      {props.compactToolbar}
 
-      {/* Flexible spacer: grows to fill remaining space between the menu
-          bar and the right-aligned action/window-control groups. Reserved
-          for future header content (e.g. a search box, status indicator). */}
+      {/* Empty drag regions on both sides center the Command Center and keep
+          the title bar draggable, including after the compact toolbar. */}
       <div class="header-spacer" data-tauri-drag-region />
+      <Show when={!compactToolbarShown()}>
+        <CommandCenter />
+        <div class="header-spacer" data-tauri-drag-region />
+      </Show>
 
       {/* Action Buttons */}
       <div class="header-actions">
-        <button
-          class="header-action-btn"
-          title="Toggle left panel"
-          onClick={() => props.onPanelToggle?.("left")}
-        >
-          <ProductIcon icon="layout-sidebar-left" />
-        </button>
-        <button
-          class="header-action-btn"
-          title="Toggle bottom panel"
-          onClick={() => props.onPanelToggle?.("bottom")}
-        >
-          <ProductIcon icon="layout-panel" />
-        </button>
-        <button
-          class="header-action-btn"
-          title="Toggle right panel"
-          onClick={() => props.onPanelToggle?.("right")}
-        >
-          <ProductIcon icon="layout-sidebar-right" />
-        </button>
+        <Show when={compactToolbarShown()}>
+          <CommandCenter iconOnly />
+        </Show>
+        {dockToggle("view.toggleLeftPanel", "Toggle Primary Side Bar", "left-sidebar", "layout-sidebar-left")}
+        {dockToggle("view.toggleBottomPanel", "Toggle Panel", "bottom", "layout-panel")}
+        {dockToggle("view.toggleRightPanel", "Toggle Secondary Side Bar", "right-sidebar", "layout-sidebar-right")}
+        <div class="header-layout-control">
+          <button
+            ref={(element) => (layoutButtonRef = element)}
+            type="button"
+            class="header-action-btn"
+            aria-label="Layout"
+            title="Layout"
+            aria-haspopup="dialog"
+            aria-expanded={layoutPopoverState.isOpen()}
+            onClick={(event) => {
+              event.stopPropagation();
+              layoutPopoverState.toggle();
+            }}
+          >
+            <ProductIcon icon="layout" />
+          </button>
+          <Show when={layoutPopoverState.isOpen()}>
+            <LayoutPopover
+              onClose={(restoreFocus = false) => {
+                layoutPopoverState.close();
+                if (restoreFocus) {
+                  layoutButtonRef?.focus({ preventScroll: true });
+                }
+              }}
+            />
+          </Show>
+        </div>
       </div>
 
       <WindowControls />

@@ -23,6 +23,7 @@ export function ListerTableSectionHeader(
   return (
     <tr
       class="lister-section-header-row"
+      aria-rowindex={props.section.startIndex + (props.section.kind === "directories" ? 2 : 3)}
       classList={{ "is-prominent": props.prominent }}
     >
       <th

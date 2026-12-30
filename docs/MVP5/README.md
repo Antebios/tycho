@@ -1,7 +1,6 @@
 # MVP5: Remote & Device Support
 
 **Status:** 📋 PLANNED  
-**Estimated Timeline:** 8 weeks (Q4 2026+)  
 **Entry Criteria:** MVP4 complete; not met yet
 
 ## Goals

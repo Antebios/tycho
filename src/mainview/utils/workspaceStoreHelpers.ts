@@ -13,6 +13,11 @@ import {
   normalizeListerPresentationState,
   type ListerPresentationState,
 } from "./listerPresentationHelpers";
+import { normalizeExplorerSourceId } from "./explorerNavigationHelpers";
+import {
+  normalizeSavedTabGroups,
+  type SavedTabGroup,
+} from "./tabGroupHelpers";
 
 /** Legacy path-keyed state retained only as a v0-v4 migration input. */
 export interface TabViewState {
@@ -31,6 +36,7 @@ export interface SerializedDirectoryTab {
   id: string;
   path: string;
   presentation: ListerPresentationState;
+  explorerSourceId: string | null;
 }
 
 export interface SerializedSplitWorkspace {
@@ -50,7 +56,10 @@ export interface WorkspaceSnapshot {
   recentLocations: string[];
   libraries: LibraryEntry[];
   hiddenLibraryIds: string[];
+  /** enabled is only a migration hint for pre-docking v9 workspaces. */
+  libraryPanel: { enabled: boolean; selectedId: string | null };
   split: SerializedSplitWorkspace | null;
+  tabGroups: SavedTabGroup[];
 }
 
 export interface WorkspaceNormalizationOptions {
@@ -58,7 +67,7 @@ export interface WorkspaceNormalizationOptions {
   createTabPresentation?: (path: string) => ListerPresentationState;
 }
 
-export const WORKSPACE_STATE_VERSION = 6;
+export const WORKSPACE_STATE_VERSION = 9;
 
 const MIN_SPLIT_RATIO = 0.15;
 const MAX_SPLIT_RATIO = 0.85;
@@ -165,6 +174,7 @@ function normalizeSerializedTabs(
         candidate.presentation,
         defaultPresentation(path, options),
       ),
+      explorerSourceId: normalizeExplorerSourceId(candidate.explorerSourceId),
     });
   }
   return tabs;
@@ -246,6 +256,7 @@ function normalizeLegacyTabs(
           : seed,
         seed,
       ),
+      explorerSourceId: null,
     };
   });
 }
@@ -294,7 +305,9 @@ export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshot {
     recentLocations: [],
     libraries: [],
     hiddenLibraryIds: [],
+    libraryPanel: { enabled: false, selectedId: null },
     split: null,
+    tabGroups: [],
   };
 }
 
@@ -331,6 +344,9 @@ export function normalizeWorkspaceSnapshot(
       : (tabs[0]?.id ?? null);
   const activePath = tabs.find((tab) => tab.id === activeTabId)?.path ?? null;
   const selectedPath = normalizePath(candidate.selectedPath) ?? activePath;
+  const hiddenLibraryIds = normalizeHiddenLibraryIds(candidate.hiddenLibraryIds);
+  const panel = candidate.libraryPanel as Partial<WorkspaceSnapshot["libraryPanel"]> | null;
+  const selectedId = normalizeId(panel?.selectedId);
 
   return {
     version: WORKSPACE_STATE_VERSION,
@@ -340,10 +356,16 @@ export function normalizeWorkspaceSnapshot(
     favorites: normalizeFavorites(candidate.favorites),
     recentLocations: normalizeRecentLocations(candidate.recentLocations),
     libraries: normalizeLibraries(candidate.libraries),
-    hiddenLibraryIds: normalizeHiddenLibraryIds(candidate.hiddenLibraryIds),
+    hiddenLibraryIds,
+    // Platform IDs may not be discoverable until the Explorer catalog loads.
+    libraryPanel: {
+      enabled: panel?.enabled === true,
+      selectedId: selectedId && !hiddenLibraryIds.includes(selectedId) ? selectedId : null,
+    },
     split:
       initialVersion < 6
         ? null
         : normalizeSplitWorkspace(candidate.split, tabs, options),
+    tabGroups: normalizeSavedTabGroups(candidate.tabGroups, options),
   };
 }

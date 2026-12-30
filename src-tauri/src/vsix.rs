@@ -150,9 +150,7 @@ fn extract_vsix_with_limits(
             .by_ref()
             .take(limits.max_entry_bytes + 1)
             .read_to_end(&mut buffer)
-            .map_err(|error| {
-                format!("Could not decompress '{}': {error}", relative.display())
-            })?;
+            .map_err(|error| format!("Could not decompress '{}': {error}", relative.display()))?;
         if buffer.len() as u64 > limits.max_entry_bytes {
             return Err(format!(
                 "Archive entry '{}' overran its declared size.",
@@ -336,10 +334,7 @@ mod tests {
         let dir = TempDir::new();
         let vsix = write_vsix(
             &dir.path,
-            &[
-                ("extension/a.json", b"{}"),
-                ("extension/b.json", b"{}"),
-            ],
+            &[("extension/a.json", b"{}"), ("extension/b.json", b"{}")],
         );
         let out = dir.path.join("out");
         fs::create_dir_all(&out).unwrap();
@@ -405,8 +400,7 @@ mod tests {
             .add_symlink(
                 "extension/icons/link.svg",
                 "target.svg",
-                SimpleFileOptions::default()
-                    .compression_method(zip::CompressionMethod::Stored),
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
             )
             .unwrap();
         writer.finish().unwrap();

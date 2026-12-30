@@ -60,16 +60,22 @@ function readStoredDialogPosition(): SettingsDialogPosition | null {
 const [isOpen, setIsOpen] = createSignal(false);
 export type SettingsCategory =
   | "general"
+  | "keyboard"
+  | "comparison"
   | "appearance"
   | "terminal"
   | "fileOps"
+  | "explorer"
   | "activityBar"
   | "mainToolbar"
+  | "paneActionBar"
   | "statusBar"
   | "fileListColumns"
   | "fileLister"
+  | "tabGroups"
   | "contextMenu"
-  | "extensions";
+  | "extensions"
+  | "diagnostics";
 
 const [activeCategory, setActiveCategory] =
   createSignal<SettingsCategory>("general");

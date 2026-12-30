@@ -1,0 +1,235 @@
+.panel-body:has(> .library-view) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.library-view {
+  background: var(--dpu-panel);
+  color: var(--on-surface);
+  font-size: var(--dpu-font-body);
+  overflow: auto;
+}
+
+.library-view > :not(.library-members) {
+  flex-shrink: 0;
+}
+
+.library-view button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: min(4px, var(--dpu-radius));
+  cursor: pointer;
+}
+
+.library-view button:focus-visible {
+  outline: 1px solid var(--theme-focus);
+  outline-offset: -1px;
+}
+
+.library-view button:disabled {
+  cursor: default;
+}
+
+.library-view button:enabled:hover,
+.library-view button[aria-expanded="true"] {
+  background: var(--dpu-row-hover);
+  color: var(--on-surface);
+}
+
+.library-heading {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--outline);
+  color: var(--dpu-text-dim);
+}
+
+.library-heading h2 {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .075em;
+}
+
+.library-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  display: grid;
+  padding: 4px;
+  background: var(--surface-container-high);
+  border: 1px solid var(--outline);
+  border-radius: var(--dpu-radius);
+  box-shadow: 0 8px 24px var(--theme-shadow);
+}
+
+.library-menu button {
+  padding: 4px 10px;
+  justify-content: flex-start;
+  white-space: nowrap;
+  color: var(--on-surface);
+}
+
+.library-picker {
+  padding: 13px 13px 5px;
+  gap: 6px;
+  color: var(--dpu-green);
+}
+
+.library-picker .app-select {
+  flex: 1;
+}
+
+.library-picker .app-select-trigger {
+  justify-content: flex-start;
+  padding: 0 3px;
+  background: transparent;
+  border: 0;
+  font-size: 15px;
+  font-weight: 650;
+  gap: 9px;
+}
+
+.library-count {
+  color: var(--dpu-text-dim);
+  font-size: var(--dpu-font-ui);
+  font-weight: 400;
+}
+
+.library-tools,
+.library-scope {
+  padding: 8px 12px;
+}
+
+.library-tools,
+.library-members li {
+  color: var(--dpu-text-dim);
+}
+
+.library-view .library-add {
+  background: color-mix(in srgb, var(--dpu-status) 75%, var(--theme-accent));
+  color: var(--theme-status-foreground);
+  border: 1px solid color-mix(in srgb, var(--dpu-status) 45%, var(--theme-accent));
+}
+
+.library-view .library-add:enabled:hover {
+  background: color-mix(in srgb, var(--dpu-status) 60%, var(--theme-accent));
+  color: var(--theme-status-foreground);
+}
+
+.library-view .library-add:disabled {
+  opacity: .55;
+}
+
+.library-members {
+  padding: 5px 8px 0;
+  min-height: 64px;
+}
+
+.library-members.is-windowed {
+  overflow-anchor: none;
+}
+
+.library-members.is-windowed::before,
+.library-members.is-windowed::after {
+  content: "";
+  display: block;
+  height: var(--before);
+}
+
+.library-members.is-windowed::after {
+  height: var(--after);
+}
+
+.library-members.is-windowed li {
+  height: 72px;
+}
+
+.library-members.is-windowed small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grid-bottom .library-view {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(64px, 1fr) auto;
+}
+
+.grid-bottom .library-view > :is(.library-members, p, .library-scope, .library-footer) {
+  grid-column: 1 / -1;
+}
+
+.grid-bottom .library-view > :is(.library-heading, .library-picker, .library-tools, .library-scope) {
+  padding-block: 3px;
+  border-bottom: 0;
+}
+
+.library-members li {
+  padding-block: 5px;
+  border-radius: min(4px, var(--dpu-radius));
+  border-bottom: 1px solid var(--outline);
+}
+
+.library-members li.is-selected {
+  background: var(--dpu-row-selected);
+}
+
+.library-members .library-member {
+  min-width: 0;
+  padding: 5px 4px;
+  gap: 10px;
+  color: var(--on-surface);
+}
+
+.library-members .thumbnail-preview {
+  flex: none;
+  width: 61px;
+  height: 42px;
+  border-radius: min(4px, var(--dpu-radius));
+  color: var(--dpu-text-dim);
+  background: var(--dpu-panel-2);
+}
+
+.library-members .thumbnail-preview-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.library-origin {
+  direction: rtl;
+  margin-top: 3px;
+  color: var(--dpu-text-dim);
+  font-size: var(--dpu-font-ui);
+}
+
+.library-members small {
+  color: var(--dpu-yellow);
+}
+
+.library-scope {
+  background: var(--dpu-panel-2);
+}
+
+.library-scope button {
+  padding-inline: 5px;
+}
+
+.library-footer {
+  min-height: 24px;
+  padding-inline: 10px;
+  color: var(--dpu-text-dim);
+  font: 11px var(--font-mono);
+  border-top: 1px solid var(--outline);
+}
+
+.library-view p {
+  padding: 8px 12px;
+  color: var(--dpu-text-dim);
+  overflow-wrap: anywhere;
+}

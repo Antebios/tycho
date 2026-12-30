@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 05 - terminal grid</title>
+  <desc id="desc">A file grid with a small terminal cursor accent.</desc>
+  <defs>
+    <linearGradient id="bg" x1="42" y1="20" x2="216" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#26303b" />
+      <stop offset="0.65" stop-color="#10151c" />
+      <stop offset="1" stop-color="#08090c" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <rect x="51" y="55" width="154" height="146" rx="16" fill="#141920" stroke="#3c4755" stroke-width="6" />
+  <g fill="#d49a27">
+    <rect x="72" y="78" width="34" height="30" rx="6" />
+    <rect x="116" y="78" width="34" height="30" rx="6" opacity="0.9" />
+    <rect x="160" y="78" width="24" height="30" rx="6" opacity="0.76" />
+  </g>
+  <g fill="#263140">
+    <rect x="72" y="119" width="34" height="30" rx="6" />
+    <rect x="116" y="119" width="34" height="30" rx="6" />
+    <rect x="160" y="119" width="24" height="30" rx="6" />
+  </g>
+  <path d="M78 171h36" stroke="#4ea1ff" stroke-width="10" stroke-linecap="round" />
+  <path d="m150 166 16 11-16 11" fill="none" stroke="#dfefff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M170 188h19" stroke="#69b58c" stroke-width="8" stroke-linecap="round" />
+</svg>

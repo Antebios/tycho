@@ -2,6 +2,864 @@
 
 This log documents major architectural and technology decisions made during Tycho development and the rationale behind each.
 
+## ADR-032: Host CompareCraft inside Tycho
+
+**Status:** DECIDED (December 22, 2026; [integration plan](PLANS/COMPARECRAFT-INTEGRATION.md))
+
+Link the pinned MIT-licensed Rust engine without CompareCraft's desktop
+runtime. Share reusable SolidJS views upstream rather than forking the
+editors, requiring an installed application or executing a VSIX. Tycho
+owns resource access, command dispatch, settings and window lifecycle.
+Use typed, bounded operations, never a generic engine or Tauri dispatcher.
+The initial native contract only reads local text pairs. Preserve the
+existing exact byte check and one-level folder marks.
+
+Integration level is a presentation preference, not a capability grant.
+This work does not enable plugins, synchronization, remote
+transports or external launches. A future MVP3 Diff Provider can reuse
+the service without duplicating its engine.
+
+**Reports amendment (December 23, 2026).** The owner chose reports from
+the displayed result and inspection/re-export of existing `.ccsnap`
+inventories. Only separately confirmed, new local export files may be
+created. Native dialogs own destinations and printing. Folder capture and
+comparison against inventories wait for deep folder comparison.
+
+**Desktop tools amendment (owner, December 23).** Full opens new docked
+file comparisons in CompareCraft's actual Solid desktop app by default,
+with a per-profile opt-out and the previous simplified viewer preserved.
+Allow file-pair reports from explicitly reread inputs alongside snapshot
+reports. Host the app in an isolated document with a private typed bridge;
+do not link its Tauri desktop, shell, folder mutation or script runtime.
+Only Tycho can approve native writes. Editing stays docked, with explicit
+confirmation, version checks, backups and unsaved-work review. Merge starts
+with a new output file. Standard remains the recommended preview level.
+
+**Distribution amendment (December 25, updated December 29).** Ship Standard
+by default, with explicit Light and Full choices. Pin UI and Rust together.
+Starting with v0.7.0, use the embedded archive attached to CompareCraft's
+stable `vX.Y.Z` GitHub Release and the same tag's Rust commit. Desktop
+installers and VSIX files are not Tycho dependencies. A scheduled GitHub
+Action can propose a tested dependency PR, never auto-merge it.
+
+## ADR-031: Adaptive dual-pane workspace and scoped native operations
+
+**Status:** DECIDED (December 22, 2026; [implementation plan](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md))
+
+**Docking amendment (owner, December 22).** Library is a normal movable
+module, initially in Secondary. It uses ADR-014 references, not a second
+catalog. This supersedes the Series 13 strip and dismissible overlays:
+browsing files never dismisses a dock or changes the selected module.
+The active collection and panel feedback preferences belong to the profile;
+dock placement and activation use the normal shared panel state.
+
+Budget 320 CSS px per vertical pane including Inspector, plus the divider.
+By default keep the last explicitly opened sidebar when both cannot fit.
+Profiles can prefer both requested sidebars or folder space instead. Tucking
+never changes saved widths, orientation, ratio or visibility. Restore tucked
+panels on widening. Default to a hollow dot and tooltip (tooltip alone is
+optional), Collect and membership diamonds for the active collection.
+Either Library cue can require a visible Library; diamonds can also be disabled.
+Fit default columns by priority (Name, Size, Modified, Type) without writing
+responsive choices back to the tab; manual widths and scrolling remain available.
+
+Native boundary approved by the owner: Rust validates paths, item identity
+and expected destinations for conflict inspection and destructive writes,
+including typed per-entry archive decisions. A choice for one item never
+becomes a batch overwrite implicitly. Keep previews bounded. The temporary
+selection viewer covers the inspection use case of R18 without adopting its
+shortcut changes, Git decorations or nesting. Preserve Space and F3.
+
+**Terminal capability gate.** A terminal's initial cwd is not a subscription.
+Pairing requires a verified, local, bidirectional shell integration reporting
+readiness and confirmed cwd changes for a specific live session. No PTY text
+inference, input injection or interruption of foreground jobs. Unsupported
+shells must explain why pairing is unavailable. Links are opt-in and ephemeral.
+
+## ADR-030: One Keybinding Service Dispatches Commands By Context
+
+**Status:** DECIDED (November 26, 2026), with the Unreleased Keymap Amendment
+below. Proposed November 5, 2026. Implemented November 26, 2026 (see the
+Implementation Notes).
+**Date:** 2026-11-05
+**Affected Components:** command registry, WorkspaceShell key routing, both
+file panes, the Keyboard Shortcuts dialog, settings and profiles
+
+### Problem
+
+Command `keybinding` strings are display-only. Real dispatch is hand-written in
+`WorkspaceShell`, the shared pane key handler (Alpha UX R20), the terminal, and
+dialogs, so a shortcut can disagree with its menu label, cannot be rebound,
+and cannot change by context. Alpha UX R15 asks for keymap presets (VS Code
+default; Commander with F3 View, F4 Edit, F5 Copy, F6 Move, Shift+F6 Rename,
+F7 New Folder, F8 Delete, Tab to switch pane, Ctrl+U to swap, Insert/Space to
+select, and Ctrl+R to refresh), an optional function-key bar, and user
+rebinding.
+
+### Decision
+
+1. **One service.** A frontend `keybindingService` owns global keydown
+   dispatch. Each binding maps a normalized chord (`Ctrl+Shift+P`, `F5`,
+   `Alt+ArrowUp`; `Mod` means Ctrl on Windows and Linux and Cmd on macOS) to a
+   command ID plus an optional `when` context expression. The command registry
+   remains the single source of command handlers and labels; menus, the
+   palette, toolbars, and the Keyboard Shortcuts dialog display the effective
+   binding from the service.
+2. **Contexts, not components.** Focus owners publish context keys such as
+   `paneFocus` (`primary` or `secondary`), `listFocus`, `treeView`,
+   `textInputFocus`, `terminalFocus`, `dialogOpen`, and `splitView`. A `when`
+   expression supports `&&`, `||`, `!`, and equality. The most specific
+   enabled binding wins, and user bindings beat preset bindings. Text inputs
+   and the terminal keep their native keys unless a binding explicitly
+   targets that context.
+3. **Pane keys become commands.** The R20 pane key handler's actions
+   (navigation, selection, clipboard, rename, delete, and path edit) become
+   pane-scoped commands routed through `paneCommandHandlers`, so a preset can
+   rebind them. The handler remains the dispatcher for unbound cursor
+   movement inside the list.
+4. **Presets.** Built-in keymaps are **VS Code** (the current bindings, which
+   stay the default) and **Commander**. A preset is data: a list of bindings,
+   not code. Switching presets never deletes user overrides.
+5. **User rebinding.** Overrides are stored per profile in settings as
+   `{ command, key, when?, remove? }` entries, exported with the profile, and
+   edited in the Keyboard Shortcuts dialog with conflict warnings. Reserved
+   chords cannot be rebound: `Escape` dialog close, IME composition, and the
+   operating system's own shortcuts.
+6. **Function-key bar.** An optional bottom strip, off by default, shows the
+   active preset's F1–F10 labels and runs the same commands.
+7. **Platform safety.** Bindings that collide with known compositor or IME
+   defaults (for example Hyprland `Super` chords, or fcitx5 and IBus
+   `Ctrl+Space`) are flagged in the dialog, not silently overridden.
+
+### Consequences
+
+- `WorkspaceShell` loses its hand-written shortcut chains; regression tests
+  move to the service with table-driven unit tests per preset.
+- Every existing default shortcut keeps working under the VS Code preset; this
+  is the migration gate.
+- The Keyboard Shortcuts dialog gains search, rebinding, reset, and conflict
+  display.
+- macOS `Mod` handling and the Commander preset need real-Mac acceptance
+  before a macOS release.
+
+### Unreleased Keymap Amendment (November 26, 2026)
+
+Tycho has not been released, so no user depends on today's shortcuts. The
+owner approved ADR-030 with these changes:
+
+- **Decision 4:** the **VS Code** preset is a redesigned VS Code-style keymap
+  that the owner approves. It replaces "the current bindings, which stay the
+  default". R15's first step inventories every shortcut and proposes the
+  VS Code and Commander tables, listing each current and proposed chord with
+  a reason. The owner approves the tables before dispatch moves to the
+  service.
+- **Migration gate:** "every existing default shortcut keeps working under
+  the VS Code preset" is replaced. The approved keymap tables must pass as
+  table-driven tests, and every action that has a shortcut today keeps one
+  unless the owner drops it.
+- **Evidence:** `Ctrl+B` (Primary side bar), `Ctrl+J` (bottom panel), and
+  `F5` (Refresh) appear in menus, tooltips, and the User Manual, but no
+  handler exists. The service makes every displayed binding real, so this
+  can't recur.
+- **Webview defaults:** the service also owns the webview's built-in
+  accelerators that conflict with Tycho commands. Examples on WebView2 are
+  `F5` and `Ctrl+R` reload, `Ctrl+F` find, `Ctrl+P` print, and `F7` caret
+  browsing; WebKitGTK has its own. Tycho consumes or neutralizes them so a
+  keypress never reloads or prints the application.
+
+This latitude covers shortcuts only. Stored settings, workspace data, and
+local approvals still migrate as their ADRs require.
+
+### Implementation Notes (November 26, 2026)
+
+Implemented the same day; Windows and Linux acceptance passed December 21, 2026. Choices
+made within the decision:
+
+- **Tables:** the owner was unavailable at the checkpoint and delegated the
+  choice. The proposed VS Code and Commander tables were adopted for review
+  before commit; they live as data in `utils/keybindings/presets.ts`.
+- **Decision 6:** the function-key bar has an **Auto** mode, the default. It
+  shows the bar with the Commander keymap and hides it with VS Code, so the
+  default keymap still has no bar.
+- **Contexts:** `inputFocus` (a text field or the Terminal) and
+  `controlFocus` (a focused button or crumb, which keeps Enter and Space)
+  join the listed context keys.
+- **Commander:** plain arrows move only the cursor; commands act on the
+  marks, or on the cursor item when nothing is marked.
+
+---
+
+## ADR-029: Go to Anything Is a Local, Profile-Scoped Quick-Open Surface
+
+**Status:** DECIDED (October 16, 2026)
+**Date:** 2026-10-16
+**Affected Components:** command palette, Go menu, directory navigation,
+workspace profiles, saved tab groups, Search module
+
+### Problem
+
+Tycho exposes commands, open directory tabs, Favorites/Quick Access, Recent,
+Places, Libraries, and saved tab groups through separate surfaces. A quick
+switcher should unify navigation without creating a recursive filesystem
+index, leaking visited paths, or replacing the central command registry.
+
+### Decision
+
+`Ctrl+P` and the title-bar Command Center open one Go to Anything overlay.
+The existing `Ctrl+Shift+P` entry point opens that same overlay in command
+mode (`>`); it no longer opens a separate command-only surface. `Ctrl+P` is
+reserved for Go to Anything even while the terminal has focus, so the shortcut
+does not send a control character to the shell.
+
+The overlay composes typed candidates from live application-owned sources:
+
+1. Open tabs in both panes.
+2. Favorites/Quick Access (including assigned hotkey labels).
+3. Recent folders, ordered by local frecency.
+4. Places.
+5. Platform Libraries where available.
+6. Saved tab groups.
+7. Commands from `commandRegistry`, only in command mode or when a command
+   query is explicitly requested.
+
+The `>` prefix scopes results to enabled commands. The `@` prefix scopes to
+Favorites, Libraries, and saved tab groups, filtered by per-profile source
+preferences in **Settings → General → Go to Anything**; each source is enabled
+by default. A query beginning with a
+platform-style absolute path (`C:\`, `\\`, `/`, or `~/`) enters path mode;
+the overlay may offer debounced, bounded directory completion using the
+existing directory-listing IPC. Other input fuzzy-matches location candidates.
+An explicit search hand-off opens the existing Search module; Go to Anything
+does not enumerate or index arbitrary filesystem contents.
+
+For location results, matching uses the shared subsequence matcher with
+contiguous and word-start bonuses. Label matches outrank path/detail-only
+matches. When a query is present, match score is primary, then a bounded
+frecency contribution, then the stable source order above. Without a query,
+the source order is the default presentation order. Commands continue to use
+the command registry's current enablement and execution rules.
+
+Folder visits update a bounded history within the active workspace profile.
+Each entry records a normalized path, a saturating visit count, and last-visit
+time. Frecency decays with a 30-day half-life; exact/prefix and word-start
+matches remain stronger than a history-only boost. Keep at most 200 unique
+folder entries, evicting the least-frecently-used entry. Existing Recent
+remains a bounded MRU list and is the migration/fallback source for candidates
+without visit records. The profile visit history is local-only: do not send it
+to a network service, telemetry, or the shared Search index, and do not include
+it in exported profile files. Import starts with an empty visit history.
+
+Enter opens or activates a location in the focused pane; an already-open tab
+for that folder is activated rather than duplicated. `Ctrl+Enter` opens a
+location in a new tab in the focused pane. `Alt+Enter` targets the other pane,
+creating a split when needed. Selecting a saved tab group restores it into the
+target pane using the existing group restoration behavior. Commands execute
+through `commandRegistry`. Tab completes a path segment in path mode; Escape
+closes the overlay and restores focus.
+
+The overlay follows the accessible combobox/listbox pattern, including
+`aria-activedescendant`, labelled result groups, a polite result-count
+announcement, and a visible active option.
+
+### Consequences
+
+- The overlay is the single quick-open and command-search presentation; it
+  consumes existing navigation, profile, command, and group stores rather
+  than duplicating them.
+- Workspace profile normalization must bound and validate visit data. A
+  workspace-format migration adds the optional history without invalidating
+  old snapshots; profile export/import omits it.
+- Folder completion remains an explicit, bounded navigation aid and must not
+  broaden Rust filesystem capabilities or perform recursive indexing.
+- Search hand-off reuses the Search module and its existing search boundary.
+
+### Deferred
+
+Configurable ranking, fuzzy matching of file contents, recursive filesystem
+indexing, cross-device history synchronization, and user-editable keybindings
+are out of scope.
+
+---
+
+## ADR-028: File Lister Thumbnails Are Rust-Decoded Data URLs
+
+**Status:** DECIDED (implemented October 12, 2026)
+**Date:** 2026-10-12
+**Affected Components:** File Lister view modes, `thumbnails.rs`, settings
+
+### Problem
+
+Users need image previews in the File Lister. Options were full-size
+`read_file_preview` data URLs, widening the asset-protocol scope to arbitrary
+files, OS shell thumbnail services, or decoding in Rust.
+
+### Decision
+
+Add a fifth per-tab view mode, `thumbnail`, as a separate File Lister
+enhancement that does not reopen ADR-018. The Rust `get_thumbnail` command
+decodes PNG, JPEG, GIF (first frame), WebP, BMP, and ICO with the pure-Rust
+`image` crate under explicit limits, downscales to at most 256 px, and returns
+a data URL; SVG up to 1 MB passes through for `<img>`-only rendering. Caching
+is an in-memory, session-only LRU. The asset-protocol scope stays limited to
+extension assets. Tile size is one profile setting (64–256 px).
+
+### Deferred
+
+Video, PDF, and document thumbnails; OS thumbnail caches; a persistent disk
+cache; and list virtualization for very large folders.
+
+## ADR-027: Application Toolbar Actions Use One Migrated Surface And Rust-Owned Process Execution
+
+**Status:** DECIDED (MVP3 Phase 0 completed September 10, 2026; Detached Launch Amendment October 15, 2026; Pane Action Bar Amendment November 5, 2026, implemented November 26, 2026)
+**Date:** 2026-09-10
+**Affected Components:** main toolbar, workspace profiles, template expansion,
+process execution, capability grants, imported configuration
+
+### Problem
+
+The configurable application toolbar must extend the delivered MVP2 main
+toolbar without creating two competing command rows. Executable actions also
+need portable argument behavior, cancellation, bounded output, and an explicit
+trust boundary for profile imports and Lua callers.
+
+### Decision
+
+Tycho has one application-level main toolbar. The recursive schema replaces the
+flat `MainToolbarConfig` when Phase 1 lands; it does not render a second toolbar.
+Migration preserves enabled/display settings and converts each ordered,
+non-hidden legacy command into a schema-v1 command button. Until migration is
+implemented, the existing toolbar remains authoritative. Schema version 1 is
+limited to 256 total items and three menu levels.
+
+Rust alone expands templates and starts processes. The frontend or Lua caller
+sends an action identity and a current context snapshot, never an assembled
+command line. Rust revalidates the executable, working directory, grants, and
+live selection context, then uses a direct process API with an executable plus
+argument vector. No shell, command-string parsing, alias lookup, redirection,
+or implicit `PATH` discovery is involved.
+
+Scalar `${variable}` expressions expand inside one argument and may use the
+`${variable:-literal}` fallback. List variables occupy one complete argument
+and expand to zero or more argument entries. `$${` emits a literal `${`.
+Working-directory templates must be scalar. Expansion preserves typed path
+values until native boundary validation and never reparses expanded text as a
+command line.
+
+The first process contract supports discard or bounded-capture output. Capture
+has fixed byte ceilings for stdout and stderr and reports truncation; it never
+buffers unbounded output. Timeout is optional and bounded when present.
+Explicit cancellation kills and reaps the contained process tree. Phase 3 uses
+a kill-on-close Windows Job Object and a Unix process group for descendant-tree
+termination.
+
+Locally created executable actions become trusted only through an explicit
+executable selection/approval flow. Imported actions are disabled until the
+user approves their resolved executable identity. Trust grants are local,
+profile-scoped, excluded from export, and revoked when the executable mapping
+or resolved identity changes. A Lua caller additionally needs its own process
+capability grant; toolbar trust never grants Lua ambient process access.
+
+### Evidence
+
+The `toolbar_process_spike` integration test compiles a standalone Rust fixture
+outside the application's Cargo binary targets and launches it without a shell.
+On Windows it preserves empty arguments, spaces, embedded quotes, trailing
+backslashes, Unicode, and the selected working directory exactly. A second
+test proves that the owned child can be killed and reaped within a bounded
+deadline. The same harness is portable for Linux and macOS CI; full three-OS
+acceptance was originally a Phase 4 requirement (amended below).
+
+Phase 3 production tests additionally exercise direct completion, bounded
+capture, cancellation, and timeout through the application runner. Frontend
+unit and Edge tests cover local approval IPC, current-platform mapping, and
+nested-menu routing. The original three-OS packaged Phase 4 gate is amended
+below.
+
+### Acceptance Gate Amendment (September 28, 2026)
+
+Phase 4 requires recorded native release-app toolbar/helper acceptance on both
+Windows and Linux, plus Windows screen-reader and narrow/256-item UI evidence.
+The release executable is sufficient on Windows; installing the MSI or NSIS is
+not an additional requirement. Portable runner tests do not replace either
+native app run. Phase 4 stays open until both platform matrices pass.
+
+Real-Mac release-app process/helper acceptance and VoiceOver traversal and
+focus acceptance move to a separate **blocking MVP3 macOS release gate**. They
+are deferred from Phase 4, not waived or inferred from Windows/Linux results;
+no macOS release may pass that gate without recorded results on a real Mac.
+Toolbar actions inherit the app environment and discard output by default;
+the minimal environment, separated captured streams, and 64 KiB truncation
+flags belong to the distinct Lua/capture runner contracts, not toolbar toasts.
+
+### Detached Launch Amendment (October 15, 2026)
+
+The contained runner fits actions that finish: it times out and kills the
+process tree when the action ends. A GUI editor such as VS Code becomes a
+long-lived process when it is not already running, so the runner would close
+it. Alpha UX R10 therefore adds one **detached launch** path, limited to the
+suggested **Open in VS Code** toolbar item:
+
+- Rust alone detects the editor (Windows: the per-user
+  `%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`, then the machine-wide
+  `%ProgramFiles%` install; Linux and macOS: an executable `code` in an
+  absolute `PATH` directory, then the macOS application bundle). The frontend
+  never supplies the executable path to launch.
+- Trust uses the existing local approval store, keyed by profile, the fixed
+  item ID `suggested.openInVSCode`, and the canonical executable identity, so
+  a moved or replaced editor asks again. Profile export never carries it.
+- The only argument is the canonicalized focused folder; there is no shell,
+  template expansion, or user-configured argument list.
+- The process is started with null standard streams, outside the Job Object
+  or process group, with no timeout or cancellation; Tycho reaps the launcher
+  but does not own the editor.
+
+User-configured executable buttons still use the contained runner. Extending
+detached launch to configured items needs a further amendment.
+
+### Pane Action Bar And Detached Executable Amendment (November 5, 2026)
+
+Adopted with Alpha UX R22 ([Pane Action Bar](manual/04-tabs-and-split-panes.md#pane-action-bar)).
+
+- **Second surface.** In addition to the main toolbar, Tycho may render one
+  **pane action bar** between the two file panes while the view is split. It
+  uses schema version 1 unchanged (the same item kinds, validation, menu
+  depth, and Tycho-command, plugin-command, and executable actions) with its
+  own limit of 64 items. It is stored per profile beside the main toolbar
+  configuration and is never rendered in single-pane view. Any other toolbar
+  surface needs a further amendment.
+- **Trust is per surface.** Local approvals are keyed by profile, surface
+  (`mainToolbar` or `paneActionBar`), item ID, launch mode, and canonical
+  executable identity. Existing approvals migrate as `mainToolbar` and
+  `contained`. Profile export still excludes all approvals.
+- **Two-pane context.** The action context gains the other pane's folder and
+  selection. Rust revalidates that each pane's selected paths belong to that
+  pane's folder. It adds these template variables: `leftPath`, `rightPath`,
+  `otherSelectedPath`, `otherSelectedPaths`, `leftSelectedPaths`, and
+  `rightSelectedPaths`. They expand only while the view is split; otherwise an
+  action that uses them is unavailable.
+- **Detached launch for configured executables.** An executable action may
+  declare `launch: "detached"` (the default is `"contained"`). A detached
+  action still uses Rust-owned template expansion, a direct process API
+  without a shell, revalidated paths, and local approval. It runs with null
+  standard streams, outside the Job Object or process group, and without a
+  timeout or cancellation; Tycho reaps only the launcher. Changing the launch
+  mode revokes the approval. Lua callers may not request detached launch.
+- **Consequences.** `toolbar_contracts` gains the surface, launch mode, and
+  two-pane context. The frontend reuses one toolbar editor for both
+  surfaces. The Open in VS Code Detached Launch Amendment above becomes a
+  special case of this rule.
+- **Implementation notes (November 26, 2026).**
+  - `toolbar_contracts.rs` adds `LaunchMode` (`contained` by default) and an
+    optional `SplitPaneContext`. A two-pane variable without that context is
+    a missing value, so the action does not run.
+  - `toolbar_execution.rs` adds `ToolbarSurface`. Approval records gain
+    `surface` and `launch` fields whose serde defaults (`mainToolbar`,
+    `contained`) migrate existing records as they load. Invocation enforces
+    each surface's item limit.
+  - `process_execution::spawn_detached` is the one detached runner: no
+    shell, null standard streams, a new process group
+    (`CREATE_NEW_PROCESS_GROUP` on Windows), no timeout, and a thread that
+    reaps only the launcher. Its outcome is `launched`. Open in VS Code now
+    calls it, with unchanged flags. Lua's process access maps `launched` to
+    a failure, and Lua callers cannot request it.
+  - `folder_compare.rs` adds the read-only `compare_directories`,
+    `cancel_directory_comparison`, and `compare_files` commands for the
+    bar's built-in Compare buttons. They run no external tools.
+
+### Consequences
+
+- Phase 1 owns an idempotent migration from the flat toolbar configuration.
+- Phase 3 implements the production runner, typed outcomes, output ceilings, timeout,
+  cancellation registry, and platform process-group behavior.
+- Profile import/export carries action configuration but never local trust.
+- Existing command-registry enablement remains authoritative for migrated
+  Tycho-command buttons.
+- (Detached Launch Amendment) `developer_tools.rs` owns detection and calls
+  the shared detached runner; `toolbar_execution.rs` exposes only an
+  approval check.
+
+---
+
+## ADR-026: Lua Is Tycho's Native Customization Language
+
+**Status:** DECIDED (MVP3 foundation selected September 10, 2026)
+**Date:** 2026-09-10
+**Affected Components:** plugin runtime, commands, toolbar/menu contributions,
+native capabilities, Open VSX compatibility
+
+### Problem
+
+Tycho needs a customization layer suitable for both small personal workflows
+and installable plugins. Dynamic toolbars require predicates and handlers that
+cannot be represented by static command metadata alone. At the same time,
+Open VSX is a registry of VS Code-compatible artifacts, not a runtime or a
+security boundary; many registry extensions require Node or unsupported VS
+Code APIs and cannot run safely inside Tycho's webview.
+
+### Decision
+
+Lua 5.4 is Tycho's primary native customization and plugin language. Personal
+scripts and packaged Tycho plugins share one versioned `tycho.*` API. Rust owns
+all privileged filesystem, process, Git, network, clipboard, and native UI
+operations behind explicit capabilities and typed requests.
+
+Downloaded or shareable Lua executes in a dedicated `tycho-lua-host` helper
+process. It is not loaded into `tycho-tauri.exe`. The host exposes no generic
+Tauri IPC, shell, filesystem, process, network, native-module, or environment
+access. The main process validates capability grants and current invocation
+context before performing privileged work. Runtime limits and helper
+termination contain infinite loops, memory exhaustion, malformed protocol
+traffic, and crashes.
+
+Lua toolbar and menu APIs publish normalized contribution descriptors. They do
+not mutate SolidJS UI directly. App-owned renderers retain ownership of
+accessibility, focus, overflow, menu depth, and visual behavior. Dynamic
+visibility and enablement predicates are pure, snapshot-bound, resource-limited
+functions; privileged or asynchronous APIs are unavailable while predicates
+run.
+
+API v1 exposes structured process execution with an executable, argument
+array, optional working directory, bounded output policy, timeout, and
+cancellation. It does not expose arbitrary shell command strings. A future
+shell API would require a separate high-risk capability and ADR.
+
+Open VSX remains the source for declarative VSIX themes and a future curated
+VS Code web-extension compatibility lane. `@codingame/monaco-vscode-api` is an
+adapter into Tycho's shared command, contribution, and Rust capability brokers;
+it is no longer the primary Tycho plugin API. Tycho will advertise only tested
+web-extension/API compatibility. Node and native extensions remain
+unsupported unless a later decision adds an isolated host.
+
+### Initial Delivery
+
+1. Prove a versioned, bounded JSON-lines Lua helper with dangerous standard
+  libraries absent, script-size and execution limits, and process-level
+  restart containment.
+2. Define language-neutral capability, lifecycle, command, and contribution
+  contracts shared by Lua and the future VS Code adapter.
+3. Deliver an explicitly enabled personal `init.lua` workflow with commands,
+  dynamic toolbar contributions, selection reads, notifications, and
+  structured process execution.
+4. Add manifest-based packaged Lua plugins only after the personal API and
+  permission model stabilize.
+5. Add curated executable VSIX compatibility after the shared broker and Rust
+  capability boundary are proven.
+
+Phase 5 implements `ProcessRun` for personal Lua and manifest-based packages.
+Approval is local, plugin-scoped, and bound to the exact requested capability
+set. The API exists only during command invocation, permits at most eight calls
+and five minutes of aggregate process time, starts direct children with a
+minimal environment, bounds each captured stream to 64 KiB, and contains the
+process tree. Cancellation is correlated by invocation ID. Revocation or helper
+failure removes live contributions immediately; recovery starts a fresh helper
+on the next explicit operation and never replays the failed command.
+
+### Consequences
+
+- Users can customize Tycho without writing or recompiling Rust.
+- Tycho owns and versions a product-specific Lua API, documentation, packaging
+  format, compatibility policy, and security model.
+- Lua and VS Code compatibility do not become competing UI systems: both
+  publish the same normalized contributions and commands.
+- Open VSX availability does not imply Tycho runtime compatibility.
+- The MVP2 declarative-extension boundary in ADR-017 remains in force until an
+  executable workstream passes its security gates.
+
+### Relationship To ADR-012
+
+This ADR supersedes ADR-012 only where ADR-012 makes
+`@codingame/monaco-vscode-api` the primary plugin strategy or broadly implies
+that registry extensions run unchanged. ADR-012 continues to govern the
+implementation of the curated VS Code web-extension compatibility adapter.
+
+---
+
+## ADR-025: Saved Tab Groups Are Profile-Owned Snapshots
+
+**Status:** DECIDED (post-MVP2 tab workflow enhancement)
+**Date:** 2026-09-10
+**Affected Components:** directory tabs, split panes, workspace profiles,
+Settings
+
+### Context
+
+Users need to capture a pane's multi-directory working set and reopen it later,
+including repeated restores and restores into either split pane. Persisted
+runtime tab IDs would collide, while recently closed tabs have different,
+short-lived recovery semantics.
+
+### Decision
+
+Store named tab groups in workspace schema v8 as profile-owned ordered tab
+snapshots. Persist path, lister presentation, Explorer source, and active tab
+index; exclude runtime IDs and navigation history. Every Add or Replace restore
+allocates fresh IDs. `paneStore` owns atomic restore and close invariants, while
+the workspace store mirrors only group mutations into the active profile so an
+unrelated live layout is not implicitly saved. Recently closed history remains
+session-only and bounded to ten entries per pane. Settings schema v21 owns the
+visible-by-default tab-actions ellipsis preference.
+
+### Consequences
+
+- One group may be restored repeatedly or into both panes without ID clashes.
+- Add is non-destructive; Replace records displaced tabs for session recovery.
+- A lone primary pane retains one tab; split promotion and closure reuse the
+  existing pane invariants.
+- Hiding the ellipsis cannot remove right-click, command, or Settings access.
+
+## ADR-024: Explorer Section Presentation Is Profile-Owned
+
+**Status:** DECIDED (post-MVP2 Explorer customization)
+**Date:** 2026-09-10
+**Affected Components:** Explorer tree, Settings, workspace profiles
+
+### Context
+
+ADR-016 correctly makes section discovery, identity, labels, contents, and
+default order platform-owned. Users also need to remove irrelevant sections
+from their working view and arrange the remaining catalog for their workflow.
+Persisting a copied Windows or Linux catalog would make profiles brittle when
+moved between platforms or when a later release adds a section.
+
+### Decision
+
+Store an `explorerSectionConfig` in each normalized Settings snapshot with an
+ordered list of open-string section IDs and a hidden-ID list. Rust continues to
+publish the complete live catalog. The frontend places configured IDs that are
+available first, appends newly discovered IDs in platform order, and then
+filters hidden or platform-empty sections when building the tree. Unknown and
+temporarily unavailable IDs remain in the profile so cross-platform profile
+use does not discard preferences.
+
+Settings provides a dedicated Explorer category with show/hide checkboxes,
+pointer reordering, accessible up/down controls, and reset to platform
+defaults. Every section may be hidden. Visibility remains independent from the
+global collapsed-section record, so showing a section restores its previous
+expanded or collapsed state. A hidden section remains a valid per-tab source;
+source-constrained reveal simply has no visible branch to target and does not
+fall back to another duplicate path.
+
+### Consequences
+
+- Settings schema v20 carries Explorer section presentation with workspace
+  profiles; the active global Settings record remains only the session cache.
+- New platform sections appear visible by default without a frontend allowlist.
+- Renaming sections, changing their contents, custom section registration, and
+  moving collapse state into profiles remain outside this decision.
+
+## ADR-023: Shell-Level Workspace Toolbar Owns Cross-Pane Display Controls
+
+**Status:** DECIDED (post-MVP2 shell/UX enhancement)
+**Date:** 2026-09-09
+**Affected Components:** Center panel header, `WorkspaceShell`, `Panel`,
+settings persistence
+
+### Context
+
+Density and Split controls lived in an unlabeled `.global-toolbar` row inside
+the file lister, duplicated per pane region, while the center panel's header
+only showed a decorative "Workspace" title. Control Layout, Control
+Visibility, and New-tab Organization were only reachable through the full
+Settings dialog, with no quick, discoverable access above the panes they
+affect.
+
+### Decision
+
+A single `WorkspaceDisplayToolbar` renders as the center panel's header
+content, replacing the "Workspace" title, and hosts Control Layout, Control
+Visibility, New-tab Organization, Density, and Split as labeled, accessible
+controls spanning both File Listers. A `workspaceToolbarConfig` profile
+setting (master `enabled` flag plus a `hidden` group list, mirroring the main
+toolbar's config pattern) lets users disable the toolbar entirely — removing
+the header row rather than leaving empty space — or hide individual groups
+while keeping them configurable from Settings. Lower-priority groups collapse
+into an accessible overflow menu under container-width pressure. Per ADR-018,
+each pane's own view mode, sort, filter, columns, hidden-items toggle, and
+active-tab organization remain in `ListerChrome`; this ADR only relocates
+settings that already applied identically to both panes or seeded new tabs.
+
+### Consequences
+
+- One toolbar location for cross-pane display defaults instead of two
+  disconnected areas (an unlabeled per-pane row and the Settings dialog).
+- Settings schema v19 added `workspaceToolbarConfig`; its original
+  missing-value default was enabled, later changed by the R7 amendment below.
+- The four committed Playwright lister-layout baselines were intentionally
+  refreshed because removing the old in-pane toolbar changes captured pixels;
+  this is expected and does not indicate a `ListerChrome` regression.
+- Does not reopen or modify ADR-018's per-tab presentation contract.
+
+### Layout Popover Amendment (October 16, 2026)
+
+The Alpha UX R7 Layout Popover keeps the cross-pane controls and their
+profile-owned settings from this ADR, but changes how users reach them:
+
+- A fresh profile hides the workspace display toolbar row. Existing profiles
+  with an explicit `workspaceToolbarConfig.enabled` value retain that choice;
+  a missing value normalizes to the new hidden-by-default value.
+- Control Layout, Control Visibility, New-tab Organization, and Density remain
+  available in the View menu and in a **Layout** popover. The popover is
+  reachable from a title-bar button and **Manage → Layout…**; hiding the
+  workspace row does not remove access to these settings.
+- Split orientation moves to a Single / Vertical / Horizontal segmented
+  control at the end of the main toolbar.
+- Main-toolbar placement is a profile setting: **Separate row** remains the
+  default; **Compact — in the title bar** places the main toolbar in the
+  draggable title-bar spacer and removes its separate 32 px row. Menu access
+  and window dragging must remain available in compact mode.
+- `Ctrl+Alt+B` toggles the Secondary side bar. The `B` key is reserved by the
+  Directory Hotlist and cannot be assigned to a conflicting hotkey. Existing
+  conflicting `B` assignments are cleared during normalization.
+
+This amendment does not change ADR-018's per-tab presentation state or ADR-027's
+application-toolbar process and trust contracts.
+
+## ADR-022: Explorer Following Is Per Tab and Source-Constrained
+
+**Status:** DECIDED (post-MVP2 Explorer navigation enhancement)
+**Date:** 2026-09-03
+**Affected Components:** Explorer tree, directory tabs, split panes, workspace
+and settings persistence
+
+### Context
+
+The same directory can appear under Places, Favorites, Recent, and other
+platform sections. Path-only tree reveal selected the first duplicate and
+could reopen Recent whenever navigation added a new MRU entry.
+
+### Decision
+
+Persist one open-string `explorerSourceId` on each primary and secondary
+directory tab. Normal navigation preserves it, selecting another path-backed
+Explorer section replaces it, new tabs inherit it, and Recent or Trash clears
+it. Exact and lazy-ancestor reveal is constrained to that source branch.
+Platform-owned labels and tree nodes remain live and are not persisted.
+
+**Windows Libraries handoff amendment (owner decision, November 7, 2026):**
+when a Libraries-bound tab navigates to a physical path outside every rendered
+Library root or collection member, switch that tab's persisted source to
+`this-pc` if a visible This PC drive contains the path. This includes breadcrumb
+ancestors, new tabs, and both panes. Subsequent navigation and restart keep
+This PC; selecting a Library again explicitly restores Libraries. Virtual
+Library paths and paths inside Library roots retain their source. This is a
+narrow exception to normal source preservation, not a general duplicate-branch
+fallback; absent or hidden This PC drives and other sources are unchanged.
+
+Collapse state remains global. A profile setting either reopens the source on
+the next navigation or respects manual collapse until the user expands it.
+An independent, default-on profile setting controls whether a followed
+highlight scrolls into the visible tree area. Disabling it retains source
+expansion, lazy loading, and selection while leaving the viewport stationary.
+Tree reads fetch one level per request; deep reveal explicitly awaits each
+missing ancestor and defers optional scrolling until the exact row is rendered.
+Legacy collapse records migrate once with Recent forced closed; later explicit
+Recent expansion is preserved.
+
+### Consequences
+
+- Recent continues receiving navigation history without hijacking reveal.
+- Primary and secondary tabs follow independently across restart and profile
+  save/load.
+- Future path-backed platform sections work without a frontend allowlist;
+  only Recent and Trash are excluded.
+
+---
+
+## ADR-021: Visible Physical Directories Use Debounced Native Invalidation
+
+**Status:** DECIDED (post-MVP2 file-lister enhancement)
+**Date:** 2026-09-02
+**Affected Components:** Rust filesystem observation, primary and secondary
+file listers, directory loading
+
+### Context
+
+Files created, renamed, modified, or removed by Tycho's terminal or another
+process left a visible file lister stale until manual Refresh. Parsing terminal
+commands would be shell-specific, would miss editors and other applications,
+and would cross the terminal privacy boundary.
+
+### Decision
+
+Watch only physical directories currently visible in the primary and secondary
+listers. Reconcile the complete desired set atomically in Rust, canonicalize
+and deduplicate native watches, and retain frontend aliases for routing when
+symlinks or equivalent paths resolve to the same directory. Use `notify`
+non-recursively and debounce create, modify/rename, and remove events for
+250 ms. Ignore access events.
+
+Watcher events carry invalidated path aliases rather than directory contents.
+Matching panes reload through `list_directory`, with per-controller request
+generations preventing stale responses from winning. Watch failures are
+non-fatal and preserve manual Refresh. Virtual Trash and libraries, inactive
+tabs, recursive subtree changes, the Explorer tree, search indexes, and
+terminal current-directory synchronization are excluded.
+
+This app-level behavior does not implement the MVP3 extension runtime or its
+future plugin-facing filesystem watch API.
+
+### Consequences
+
+- Terminal, editor, Git, script, and other external changes converge through
+  one source-independent path.
+- At most one native watch exists per canonical visible directory, including
+  when both panes display aliases of the same directory.
+- App-owned file operations retain immediate explicit refreshes; watcher
+  events provide eventual consistency for external changes.
+- Explicit and watcher-driven background refreshes reconcile entries by path,
+  keep existing rows mounted, and preserve surviving selection. Blocking
+  loading presentation remains reserved for initial loads and navigation.
+- Manual Refresh remains the recovery path for unavailable or missed native
+  events.
+
+---
+
+## ADR-020: Production Diagnostics Are Local, Bounded, and Data-Minimized
+
+**Status:** DECIDED (post-MVP2 hardening)
+**Date:** 2026-09-01
+**Affected Components:** Tauri startup, native failure boundaries, frontend
+runtime error handling, Settings, support workflows
+
+### Context
+
+Release builds previously reduced most failures to transient user-facing
+toasts. Browser console output and stderr were not a durable diagnostic source,
+especially for packaged Windows builds without a console. A file manager also
+handles sensitive paths, filenames, commands, clipboard data, and future
+credentials, so indiscriminate message or stack logging would create a privacy
+risk.
+
+### Decision
+
+Use the official Tauri v2 logging plugin for local warning/error files in the
+platform-standard application log directory. Retain at most one active file
+and four archives, each limited to 1 MiB. The logger accepts only Tycho's
+dedicated diagnostics target, preventing dependency messages from entering the
+persistent files.
+
+Persistent records contain stable, allowlisted event codes. They must not
+contain raw filesystem paths, filenames, terminal commands or output,
+clipboard contents, shell descriptors, environment values, credentials,
+exception messages, or stack traces. The frontend can report only a closed set
+of event identifiers through a typed IPC command. Rust panic capture likewise
+records only a fixed event code before delegating to the existing panic hook.
+
+Logs are enabled locally by default and are never uploaded automatically.
+Settings exposes the retention policy and an **Open logs folder** action, but
+does not read, display, export, or transmit log contents.
+
+### Consequences
+
+- Packaged failures retain a small cross-platform support trail.
+- The maximum managed log footprint is approximately 5 MiB.
+- Expected user-level filesystem errors remain transient unless they indicate
+  an internal failure boundary worth a stable diagnostic event.
+- Rich crash reporting, telemetry, analytics, and support-bundle export remain
+  separate opt-in product decisions.
+
+---
+
 ## ADR-019: File Actions Use Providers With Native-Menu Escape Hatches
 
 **Status:** DECIDED (post-MVP2 action-provider workstream)
@@ -80,6 +938,14 @@ The phased implementation and acceptance gates are maintained in
 **Affected Components:** file-list tabs and presentation state, primary and
 split listers, Settings, workspace/profile persistence
 
+### Adaptive workspace amendment (December 22, 2026)
+
+ADR-031 supersedes the variable-width Inspector presentation below. All
+three visibility levels retain Minimal's full-height 34 px View, Organize
+and Utility groups (5/4/2 buttons), with independent scrolling on short
+panes. Keep advanced controls available and pane-local. This does not
+change Clean as the default or migrate existing layout preferences.
+
 ### Lister Context
 
 The file-lister UX exploration produced four useful but different control
@@ -108,7 +974,12 @@ active tab shows hidden items. Every layout reaches the same complete
 advanced-options body. Clean opens it from either capsule, Balanced keeps
 common controls inline, Section Focus gives its section headers a shared
 sort-direction action, and Inspector also exposes expanded controls directly
-in a sibling rail beside the pane content.
+in a sibling rail beside the pane content. Inspector Minimal uses a slim tool
+rail with direct View and Organize icon toggles followed by hidden-item and
+complete-options access instead of reserving an empty labelled surface.
+Standard directly groups View, Sort, and Organize. Expanded adds Filter and
+Columns in a sectioned, scrolling body, while the hidden-item state and
+complete-options action remain pinned in the footer.
 
 `listerControlLayout` and `listerControlVisibility` are profile settings.
 Control visibility (`minimal`, `standard`, `expanded`) is independent from
@@ -223,20 +1094,26 @@ response caching, and pagination are deferred.
 **Affected Components:** Explorer sidebar, `sidebar_locations` Tauri module, `FileTreeView`
 
 ### Decision
-The backend, not the frontend, decides which sections the Explorer sidebar
-shows, what they are called, and in what order they appear.
+The backend, not the frontend, decides which sections are available, what they
+are called, and their default order. ADR-024 permits a profile-owned frontend
+presentation override for visibility and order without changing that catalog.
 `get_sidebar_locations` returns a `SidebarLocationsSnapshot { platform,
 sections[], warning }` where every section carries `id`, `label`, `source`
 (`platform` or `workspace`) and `hideWhenEmpty`. The frontend renders the list
-verbatim.
+after reconciling that optional presentation override.
 
 Each platform declares its own catalog:
 
 | Platform | Sections |
 | --- | --- |
-| Linux | Places · Favorites · Devices · Network · Recent · Trash |
+| Linux | Places · Favorites · Devices · Network · Recent · Trash · Libraries |
 | Windows | Places · Quick Access · This PC · Network · Cloud Storage · Libraries · Linux · Recent · Recycle Bin |
-| Other (fallback) | Places · Favorites · Recent · Trash |
+| Other (fallback) | Places · Favorites · Recent · Trash · Libraries |
+
+Series 13 amendment: Linux and the generic fallback provide the same
+`hideWhenEmpty` Libraries slot as Windows, without OS-discovered items.
+This lets the existing ADR-014 overlay expose collections created in the
+new panel. No native Library files are written.
 
 `source: "workspace"` marks the sections whose contents come from Tycho state
 rather than the OS (Favorites/Quick Access, Recent, Trash/Recycle Bin); the

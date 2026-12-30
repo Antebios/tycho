@@ -55,7 +55,16 @@ describe("finishStartupSplash", () => {
 });
 
 describe("scheduleStartupSplashCompletion", () => {
-  it("uses the next animation frame when the hidden renderer supplies one", async () => {
+  it("does not schedule native work when the shell starts in a browser", async () => {
+    vi.useFakeTimers();
+    setTauriRuntime(false);
+    scheduleStartupSplashCompletion();
+    setTauriRuntime(true);
+    await vi.runAllTimersAsync();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("gives the shell a paint opportunity before revealing the window", async () => {
     setTauriRuntime(true);
     invoke.mockResolvedValue(undefined);
     let frameCallback: FrameRequestCallback | undefined;
@@ -66,8 +75,24 @@ describe("scheduleStartupSplashCompletion", () => {
 
     scheduleStartupSplashCompletion();
     frameCallback?.(0);
+    expect(invoke).not.toHaveBeenCalled();
+    frameCallback?.(16);
     await Promise.resolve();
 
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let a pending icon load block startup beyond the hidden-window fallback", async () => {
+    vi.useFakeTimers();
+    setTauriRuntime(true);
+    invoke.mockResolvedValue(undefined);
+    let ready!: () => void;
+    const icons = new Promise<void>((resolve) => { ready = resolve; });
+    scheduleStartupSplashCompletion(icons);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    ready();
+    await vi.runAllTimersAsync();
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 

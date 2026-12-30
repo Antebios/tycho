@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "compare",
+  "description": "Comparison-only renderer. No plugin, filesystem, shell or window permissions.",
+  "windows": ["compare"],
+  "permissions": []
+}

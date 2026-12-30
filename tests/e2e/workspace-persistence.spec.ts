@@ -244,7 +244,7 @@ test("restores split geometry, secondary tabs, focus, and close state", async ({
   await expect(splitZone).toHaveClass(/horizontal/);
   await expect(splitZone).toHaveCSS(
     "grid-template-rows",
-    /(?:0\.3fr|30%|[0-9.]+px) 6px/,
+    /(?:0\.3fr|30%|[0-9.]+px) 32px/,
   );
   await expect(secondary).toHaveAttribute("data-pane-active", "true");
   await expect(secondary.locator(".file-list-tab")).toHaveCount(2);
@@ -260,7 +260,15 @@ test("restores split geometry, secondary tabs, focus, and close state", async ({
     "docs",
   );
 
+  await page.getByTitle("Split vertically").click();
+  await expect(splitZone).toHaveClass(/vertical/);
+  await expect(secondary).toBeVisible();
+
   await page.getByTitle("Split horizontally").click();
+  await expect(splitZone).toHaveClass(/horizontal/);
+  await expect(secondary).toBeVisible();
+
+  await page.getByTitle("Single pane").click();
   await expect(secondary).toHaveCount(0);
   expect(
     await page.evaluate(() => {

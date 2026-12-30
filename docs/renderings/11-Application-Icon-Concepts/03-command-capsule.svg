@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Tycho icon concept 03 - command capsule</title>
+  <desc id="desc">A dense file lister with a command capsule control.</desc>
+  <defs>
+    <linearGradient id="bg" x1="44" y1="22" x2="212" y2="234" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a3038" />
+      <stop offset="0.62" stop-color="#12161c" />
+      <stop offset="1" stop-color="#08090c" />
+    </linearGradient>
+    <linearGradient id="capsule" x1="64" y1="63" x2="194" y2="99" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2d6ea9" />
+      <stop offset="1" stop-color="#4ea1ff" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="42" fill="url(#bg)" />
+  <rect x="45" y="54" width="166" height="148" rx="16" fill="#151922" stroke="#3a4451" stroke-width="6" />
+  <rect x="63" y="70" width="130" height="32" rx="16" fill="url(#capsule)" />
+  <circle cx="82" cy="86" r="6" fill="#dfefff" />
+  <path d="M101 86h62" stroke="#dfefff" stroke-width="7" stroke-linecap="round" opacity="0.88" />
+  <path d="M72 126h112" stroke="#d49a27" stroke-width="9" stroke-linecap="round" />
+  <path d="M72 151h94" stroke="#384453" stroke-width="9" stroke-linecap="round" />
+  <path d="M72 176h112" stroke="#384453" stroke-width="9" stroke-linecap="round" />
+  <path d="M190 124v55" stroke="#4ea1ff" stroke-width="5" stroke-linecap="round" />
+</svg>

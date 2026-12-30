@@ -1,0 +1,93 @@
+name: Propose CompareCraft update
+
+on:
+  schedule:
+    - cron: '17 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable embedded version (X.Y.Z); leave blank for latest
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: comparecraft-update
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      version: ${{ steps.update.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve the stable release and pin both dependencies
+        id: update
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          bun scripts/comparecraft.mjs update "$VERSION"
+          if ! git diff --quiet -- package.json; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(node -p 'require("./package.json").comparecraft.version')" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify the candidate without write permissions
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev
+          bun install --frozen-lockfile
+          bun run comparecraft:build
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- file_compare:: compare_window:: thumbnails:: folder_compare::
+          bunx playwright install --with-deps chromium
+          export PLAYWRIGHT_EXECUTABLE_PATH="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          bunx playwright test --project=edge --workers=2 tests/e2e/dual-pane-commands.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: steps.update.outputs.changed == 'true'
+        with:
+          name: comparecraft-pins
+          path: |
+            package.json
+            bun.lock
+            src-tauri/Cargo.toml
+            src-tauri/Cargo.lock
+
+  propose:
+    needs: verify
+    if: needs.verify.outputs.changed == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: comparecraft-pins
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/comparecraft
+          title: "Update CompareCraft to ${{ needs.verify.outputs.version }}"
+          commit-message: "deps: update CompareCraft UI and Rust engine to ${{ needs.verify.outputs.version }}"
+          body: |
+            Review both lockfiles and the [CompareCraft release](https://github.com/Antebios/comparecraft/releases/tag/v${{ needs.verify.outputs.version }}).
+            Linux build, native comparison checks and browser tests ran in the proposing workflow.
+            Run Build Tycho on this branch for all three platforms before merging.
+          add-paths: |
+            package.json
+            bun.lock
+            src-tauri/Cargo.toml
+            src-tauri/Cargo.lock

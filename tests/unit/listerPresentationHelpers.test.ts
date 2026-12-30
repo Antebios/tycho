@@ -201,6 +201,11 @@ describe("selectPresentedListerEntries", () => {
     );
 
     expect(result.flatEntries.map(({ entry }) => entry.name)).toEqual(names);
+    for (const section of result.sections) {
+      section.entries.forEach((item, index) => {
+        expect(result.flatEntries[section.startIndex + index]).toBe(item);
+      });
+    }
     expect(result.sections.map((section) => section.kind)).toEqual(
       itemSeparation === "sections" ? ["directories", "files"] : ["items"],
     );
@@ -248,6 +253,7 @@ describe("createListerTreeItems", () => {
       },
     ]);
     expect(entries).toEqual(["zeta", ".cache", "alpha.txt"]);
+    expect(items.flatMap((item) => item.type === "entry" ? [item.entryIndex] : [])).toEqual([0, 2, 1]);
   });
 
   it("keeps synthetic IDs distinct from entry paths and identifies only group items", () => {

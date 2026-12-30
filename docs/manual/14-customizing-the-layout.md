@@ -25,8 +25,11 @@
 
 Settings open with `Ctrl+,`. Everything here is stored per profile.
 Check the profile name in the header. **Jump to section** navigates within
-long categories. Main Toolbar and Pane Action Bar show separate draft
-previews. The previews neither run commands nor grant executable approval.
+long categories. **Toolbars** groups Main, Workspace and Pane. The Workspace
+row is off by default. Reorder or hide its four display groups alongside
+custom actions without changing the Layout popover. All tabs share a draft;
+[preview and apply changes](13-commands-and-menus.md#customize-a-toolbar)
+without running commands or approving programs.
 
 To find a setting, type in **Search settings** at the top of the category
 list. The list keeps the categories whose name or settings match, and a

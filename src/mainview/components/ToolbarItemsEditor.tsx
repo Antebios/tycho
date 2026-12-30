@@ -1,355 +1,560 @@
-import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
-import { settingsStore } from "../state/settingsStore";
-import type { ToolbarSurface } from "../../types/tauri.types";
-import { isTauriRuntime } from "../utils/tauri";
-import {
-  addMainToolbarItem,
-  duplicateMainToolbarItem,
-  isValidMainToolbarConfig,
-  MAIN_TOOLBAR_COMMANDS,
-  MAX_MAIN_TOOLBAR_ITEMS,
-  MAX_PANE_ACTION_BAR_ITEMS,
-  moveMainToolbarItem,
-  normalizeMainToolbarConfig,
-  normalizePaneActionBarConfig,
-  PANE_ACTION_BAR_COMMANDS,
-  paneActionBarItemCount,
-  removeMainToolbarItem,
-  updateMainToolbarItem,
-  validateMainToolbarConfig,
-  type MainToolbarAction,
-  type MainToolbarConfig,
-  type MainToolbarItem,
-  type MainToolbarMenuItem,
-} from "../utils/mainToolbarConfigHelpers";
-import {
-  approveToolbarExecutable,
-  executableForCurrentPlatform,
-} from "../utils/toolbarExecutableActions";
-import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
-import { ProductIcon, ToolbarIcon } from "./ProductIcon";
+import { For, Show, createMemo, createSignal, createEffect, on } from "solid-js";
+import { editor } from "../state/toolbarEditorState";
+import { paneStore } from "../state/paneStore";
+import { settingsDialogState } from "../state/settingsDialogState";
+import { workspaceStore } from "../state/workspaceStore";
+import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import { findRow, flatten, limit, surfaces, titles } from "../utils/toolbarLayout";
+import { saveWorkspaceLayout, workspaceGroup } from "../utils/workspaceToolbarConfigHelpers";
 import { ProductIconPicker } from "./ProductIconPicker";
+import { Select } from "./Select";
+import { ProductIcon, ToolbarIcon } from "./ProductIcon";
+import { ToolbarButtonFields } from "./ToolbarButtonFields";
 
-/** One toolbar surface for the shared editor (ADR-027: main toolbar and Pane Action Bar). */
-export interface ToolbarSurfaceBinding {
-  surface: ToolbarSurface;
-  /** Names the surface in messages, e.g. "Main Toolbar". */
-  title: string;
-  config: () => MainToolbarConfig;
-  setConfig: (config: MainToolbarConfig) => void;
-  reset: () => void;
-  normalize: (value: unknown) => MainToolbarConfig;
-  maxItems: number;
-  /** Tycho commands this toolbar offers. */
-  commands: readonly { id: string; label: string; icon: string }[];
-}
+const label = (item: MainToolbarItem) => (item.kind === "separator" ? "Separator" : item.label || "Untitled");
+const selected = () => editor.selected()?.item;
 
-export const mainToolbarBinding: ToolbarSurfaceBinding = {
-  surface: "mainToolbar",
-  title: "Main Toolbar",
-  config: () => settingsStore.state.mainToolbarConfig,
-  setConfig: (config) => settingsStore.setMainToolbarConfig(config),
-  reset: () => settingsStore.resetMainToolbarConfig(),
-  normalize: normalizeMainToolbarConfig,
-  maxItems: MAX_MAIN_TOOLBAR_ITEMS,
-  commands: MAIN_TOOLBAR_COMMANDS,
-};
-
-export const paneActionBarBinding: ToolbarSurfaceBinding = {
-  surface: "paneActionBar",
-  title: "Pane Action Bar",
-  config: () => settingsStore.state.paneActionBarConfig,
-  setConfig: (config) => settingsStore.setPaneActionBarConfig(config),
-  reset: () => settingsStore.resetPaneActionBarConfig(),
-  normalize: normalizePaneActionBarConfig,
-  maxItems: MAX_PANE_ACTION_BAR_ITEMS,
-  commands: PANE_ACTION_BAR_COMMANDS,
-};
-
-function findItem(items: MainToolbarItem[], id: string): MainToolbarItem | null {
-  for (const item of items) {
-    if (item.id === id) return item;
-    if (item.kind === "menu") {
-      const child = findItem(item.children, id);
-      if (child) return child;
-    }
-  }
-  return null;
-}
-
-function replaceItem(items: MainToolbarItem[], itemId: string, replacement: MainToolbarItem): MainToolbarItem[] {
-  return items.map((item) => {
-    if (item.id === itemId) return replacement;
-    return item.kind === "menu"
-      ? { ...item, children: replaceItem(item.children, itemId, replacement) }
-      : item;
-  });
-}
-
-function freshItemId(items: MainToolbarItem[], kind: MainToolbarItem["kind"]): string {
-  const existing = new Set<string>();
-  const collect = (list: MainToolbarItem[]) => {
-    for (const item of list) {
-      existing.add(item.id);
-      if (item.kind === "menu") collect(item.children);
-    }
+export function ToolbarControls() {
+  let done: HTMLButtonElement | undefined;
+  const full = () => editor.mode() === "settings";
+  const cancel = () => {
+    const inSettings = full();
+    editor.end();
+    if (inSettings) settingsDialogState.close();
   };
-  collect(items);
-  let suffix = 1;
-  let id = `custom.${kind}`;
-  while (existing.has(id)) id = `custom.${kind}.${++suffix}`;
-  return id;
-}
-
-function ToolbarTree(props: {
-  binding: ToolbarSurfaceBinding;
-  items: MainToolbarItem[];
-  depth?: number;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}): JSX.Element {
-  const depth = () => props.depth ?? 0;
-  const move = (itemId: string, direction: "up" | "down") =>
-    props.binding.setConfig(moveMainToolbarItem(props.binding.config(), itemId, direction));
+  const apply = async () => {
+    if (!(await editor.apply())) {
+      if (editor.issues().length && !full()) openFull();
+      queueMicrotask(() => document.querySelector<HTMLElement>(".toolbar-issue")?.focus());
+    } else if (editor.mode() === "customize" && !editor.pendingScripts()) editor.end();
+    else done?.focus({ preventScroll: true });
+  };
   return (
-    <div class="settings-toolbar-tree" role={depth() === 0 ? "tree" : "group"}>
-      <For each={props.items}>
-        {(item, index) => (
-          <>
-            <div
-              class={`settings-toolbar-tree-row${props.selectedId === item.id ? " is-selected" : ""}`}
-              style={{ "padding-left": `${depth() * 18 + 6}px` }}
-              role="treeitem"
-              aria-level={depth() + 1}
-              aria-selected={props.selectedId === item.id}
-              onClick={() => props.onSelect(item.id)}
-            >
-              <span class="settings-toolbar-tree-kind">
-                {item.kind === "menu" ? "Menu" : item.kind === "button" ? "Button" : "Divider"}
-              </span>
-              <span class="settings-toolbar-tree-label">
-                {item.kind === "separator" ? item.id : item.label}
-              </span>
-              <button
-                type="button"
-                class="settings-dialog-icon-btn"
-                title="Move up"
-                aria-label={`Move ${item.id} up`}
-                disabled={index() === 0}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  move(item.id, "up");
-                }}
-              ><ProductIcon icon="arrow-up" /></button>
-              <button
-                type="button"
-                class="settings-dialog-icon-btn"
-                title="Move down"
-                aria-label={`Move ${item.id} down`}
-                disabled={index() === props.items.length - 1}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  move(item.id, "down");
-                }}
-              ><ProductIcon icon="arrow-down" /></button>
-            </div>
-            <Show when={item.kind === "menu" && item.children.length > 0}>
-              <ToolbarTree
-                binding={props.binding}
-                items={(item as MainToolbarMenuItem).children}
-                depth={depth() + 1}
-                selectedId={props.selectedId}
-                onSelect={props.onSelect}
-              />
-            </Show>
-          </>
+    <div class="toolbar-controls">
+      <span>
+        {workspaceStore.getActiveProfileName() ?? "Default"}
+        {editor.dirty() ? " · Unsaved" : ""}
+      </span>
+      <button
+        type="button"
+        class="settings-dialog-btn"
+        disabled={!editor.canUndo() || editor.busy()}
+        onClick={() => editor.history()}
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        class="settings-dialog-btn"
+        disabled={!editor.canRedo() || editor.busy()}
+        onClick={() => editor.history(true)}
+      >
+        Redo
+      </button>
+      <button ref={done} type="button" class="settings-dialog-btn" disabled={editor.busy()} onClick={cancel}>
+        {editor.dirty() || editor.pendingScripts() ? "Cancel" : "Done"}
+      </button>
+      <Show when={editor.pendingScripts()}>
+        <span>Unsaved scripts: {editor.pendingScripts()} · Save Script separately</span>
+      </Show>
+      <button
+        type="button"
+        class="settings-dialog-btn toolbar-apply"
+        disabled={editor.busy() || !editor.dirty() || editor.issues().length > 0}
+        onClick={() => void apply()}
+      >
+        Apply
+      </button>
+      <Show when={editor.issues()[0]}>
+        {(issue) => (
+          <button
+            type="button"
+            class="toolbar-issue"
+            onClick={() => {
+              editor.begin(issue().surface, "settings", issue().itemId ?? "");
+              openFull();
+              queueMicrotask(() =>
+                document.querySelector<HTMLElement>(".settings-toolbar-inspector input")?.focus(),
+              );
+            }}
+          >
+            {titles[issue().surface]}: {issue().message}
+          </button>
         )}
-      </For>
+      </Show>
+      <Show when={editor.message()}>
+        <span role="status">{editor.message()}</span>
+      </Show>
     </div>
   );
 }
 
-/**
- * The toolbar editor shared by Main Toolbar and Pane Action Bar settings
- * (ADR-027): the item tree, the item inspector with approval, and JSON
- * import, export, and reset.
- */
-export function ToolbarItemsEditor(props: { binding: ToolbarSurfaceBinding }): JSX.Element {
-  const binding = props.binding;
-  const [selectedId, setSelectedId] = createSignal<string | null>(null);
-  const [draftItem, setDraftItem] = createSignal<MainToolbarItem | null>(null);
-  const [transferText, setTransferText] = createSignal("");
-  const [transferError, setTransferError] = createSignal("");
-  const [itemStatus, setItemStatus] = createSignal("");
-  const selectedButton = createMemo(() => {
-    const item = draftItem();
-    return item?.kind === "button" ? item : null;
-  });
-  const executableAction = createMemo(() => {
-    const action = selectedButton()?.action;
-    return action?.kind === "executable" ? action : null;
-  });
-  const draftConfig = createMemo(() => {
-    const item = draftItem();
-    const id = selectedId();
-    return item && id
-      ? { ...binding.config(), items: replaceItem(binding.config().items, id, item) }
-      : binding.config();
-  });
-  const selectedIssues = createMemo(() => validateMainToolbarConfig(draftConfig()).filter((issue) => issue.itemId === selectedId()));
-  const selectedParent = () => draftItem()?.kind === "menu" ? selectedId() : null;
-  const full = () => paneActionBarItemCount(binding.config()) >= binding.maxItems;
+export function openFull() {
+  const key = editor.surface();
+  settingsDialogState.open("mainToolbar");
+  editor.begin(key, "settings");
+}
 
-  const selectItem = (id: string) => {
-    setSelectedId(id);
-    setDraftItem(findItem(binding.config().items, id));
-    setItemStatus("");
+export function ToolbarInspector() {
+  const row = editor.selected;
+  const current = () => row()!.item;
+  const details = () => {
+    const item = current();
+    return item.kind !== "separator" ? item : undefined;
   };
-
-  const addItem = (kind: MainToolbarItem["kind"]) => {
-    if (full()) return;
-    const id = freshItemId(binding.config().items, kind);
-    const action: MainToolbarAction = { kind: "tychoCommand", commandId: binding.commands[0].id };
-    const item: MainToolbarItem = kind === "separator"
-      ? { kind, id }
-      : kind === "menu"
-        ? { kind, id, label: "New menu", icon: "list-tree", enabled: true, children: [] }
-        : { kind, id, label: "New action", icon: "tools", enabled: true, action };
-    binding.setConfig(addMainToolbarItem(binding.config(), selectedParent(), item));
-    setSelectedId(id);
-    setDraftItem(item);
+  const button = () => {
+    const item = current();
+    return item.kind === "button" && !workspaceGroup(item) ? item : undefined;
   };
-
-  const updateSelected = (updater: (item: MainToolbarItem) => MainToolbarItem) => {
-    setDraftItem((item) => item ? updater(item) : item);
+  const source = () => ({ surface: editor.surface(), id: current().id });
+  const destinations = createMemo(() =>
+    surfaces.flatMap((surface) => [
+      { surface, id: "", name: titles[surface] },
+      ...flatten(editor.current().layout[surface].items)
+        .filter((item) => item.kind === "menu")
+        .map((item) => ({ surface, id: item.id, name: `${titles[surface]} / ${label(item)}` })),
+    ]),
+  );
+  const [target, setTarget] = createSignal(0);
+  createEffect(
+    on(
+      () => selected()?.id,
+      () => {
+        setTarget(destinations().findIndex((dest) => dest.surface === editor.surface() && !dest.id));
+      },
+    ),
+  );
+  const transfer = (copy: boolean) => {
+    const dest = destinations()[target()];
+    if (dest)
+      editor.place(source(), { surface: dest.surface, id: dest.id || undefined, position: "inside" }, copy);
   };
+  return (
+    <div class="settings-toolbar-inspector">
+      <Show
+        when={selected()?.id}
+        keyed
+        fallback={<p class="settings-dialog-hint">Select an item or add a button to get started.</p>}
+      >
+        {(_id) => (
+          <>
+            <div class="settings-toolbar-inspector-heading">
+              <strong>{label(current())}</strong>
+              <Show when={!workspaceGroup(current())}>
+                <button
+                  type="button"
+                  class="settings-dialog-btn"
+                  aria-label="Duplicate selected toolbar item"
+                  onClick={() => {
+                    const sibling = row()!.siblings[row()!.index + 1];
+                    editor.place(
+                      source(),
+                      sibling
+                        ? { ...source(), id: sibling.id, position: "before" }
+                        : { ...source(), id: row()!.parent, position: "inside" },
+                      true,
+                    );
+                  }}
+                >
+                  Duplicate
+                </button>
+                <button
+                  type="button"
+                  class="settings-dialog-btn"
+                  aria-label="Remove selected toolbar item"
+                  onClick={() => editor.edit(null)}
+                >
+                  Remove
+                </button>
+              </Show>
+            </div>
+            <Show when={details()}>
+              {(item) => (
+                <>
+                  <label class="settings-dialog-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={item().enabled}
+                      onChange={(event) => editor.edit({ ...item(), enabled: event.currentTarget.checked })}
+                    />
+                    {workspaceGroup(item()) ? "Show group" : "Enabled"}
+                  </label>
+                  <Show when={!workspaceGroup(item())}>
+                    <label class="settings-dialog-field">
+                      <span>Label</span>
+                      <input
+                        value={item().label}
+                        onInput={(event) => editor.edit({ ...item(), label: event.currentTarget.value })}
+                      />
+                    </label>
+                    <div class="settings-dialog-field">
+                      <span>Product icon</span>
+                      <ProductIconPicker
+                        allowRawIcons
+                        value={item().icon}
+                        onChange={(icon) => editor.edit({ ...item(), icon })}
+                      />
+                    </div>
+                  </Show>
+                </>
+              )}
+            </Show>
+            <Show when={button()}>
+              {(item) => (
+                <ToolbarButtonFields
+                  item={item()}
+                  surface={editor.surface()}
+                  saved={editor.saved(item())}
+                  onChange={editor.edit}
+                  onStatusChange={editor.setMessage}
+                />
+              )}
+            </Show>
+            <Show when={!workspaceGroup(current())}>
+              <div class="toolbar-controls">
+                <label class="settings-dialog-field">
+                  <span>Destination</span>
+                  <Select
+                    ariaLabel="Destination"
+                    value={String(target())}
+                    onChange={(value) => setTarget(Number(value))}
+                    options={destinations().map((dest, index) => ({
+                      value: String(index),
+                      label: dest.name,
+                    }))}
+                  />
+                </label>
+                <button type="button" class="settings-dialog-btn" onClick={() => transfer(false)}>
+                  Move to
+                </button>
+                <button type="button" class="settings-dialog-btn" onClick={() => transfer(true)}>
+                  Copy to
+                </button>
+              </div>
+            </Show>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
 
-  const applyDraft = async () => {
-    const id = selectedId();
-    const item = draftItem();
-    if (!id || !item || selectedIssues().length > 0) return;
-    if (item.kind === "button" && item.action.kind === "executable" && isTauriRuntime()) {
-      const executable = executableForCurrentPlatform(item.action.executables);
-      if (executable) {
-        try {
-          await approveToolbarExecutable(id, executable, {
-            surface: binding.surface,
-            launch: item.action.launch ?? "contained",
-          });
-        } catch (error) {
-          setItemStatus(error instanceof Error ? error.message : String(error));
-          return;
-        }
-      }
+export function ToolbarItemsEditor() {
+  const [collapsed, setCollapsed] = createSignal<string[]>([]);
+  const [json, setJson] = createSignal("");
+  const [reset, setReset] = createSignal(false);
+  const key = editor.surface;
+  const config = editor.config;
+  const list = createMemo(() => {
+    function visit(
+      items: MainToolbarItem[],
+      depth = 0,
+    ): Array<{
+      id: string;
+      depth: number;
+      item: MainToolbarItem;
+      index: number;
+      siblings: MainToolbarItem[];
+    }> {
+      return items.flatMap((item, index) => [
+        { id: item.id, depth, item, index, siblings: items },
+        ...(item.kind === "menu" && !collapsed().includes(`${key()}:${item.id}`)
+          ? visit(item.children, depth + 1)
+          : []),
+      ]);
     }
-    binding.setConfig(updateMainToolbarItem(binding.config(), id, () => item));
-    setDraftItem(item);
-    setItemStatus(item.kind === "button" && item.action.kind === "executable"
-      ? `Changes applied. The executable is approved for this profile and ${binding.title} item.`
-      : "Item changes applied.");
+    return visit(config().items);
+  });
+  const rows = createMemo(() => new Map(list().map((row) => [row.id, row])));
+  const tabStop = createMemo(() => rows().get(selected()?.id ?? "")?.id ?? list()[0]?.id);
+  const count = () => flatten(config().items).length - (key() === "workspaceToolbar" ? 4 : 0);
+  const toggle = (id: string) => {
+    const name = `${key()}:${id}`;
+    setCollapsed((ids) => (ids.includes(name) ? ids.filter((entry) => entry !== name) : [...ids, name]));
   };
-
-  const importConfiguration = () => {
-    try {
-      const parsed = JSON.parse(transferText()) as unknown;
-      if (!parsed || typeof parsed !== "object" || (parsed as { schemaVersion?: unknown }).schemaVersion !== 1) {
-        throw new Error("Import must contain a schema-version 1 toolbar configuration.");
+  const [details, setDetails] = createSignal(Boolean(selected()));
+  createEffect(
+    on(
+      key,
+      () => {
+        setReset(false);
+        setJson("");
+        setDetails(Boolean(selected()));
+      },
+      { defer: true },
+    ),
+  );
+  const reveal = () => {
+    setDetails(true);
+    queueMicrotask(() =>
+      document
+        .querySelector<HTMLElement>(".toolbar-details .settings-toolbar-inspector input:not([type=checkbox])")
+        ?.focus(),
+    );
+  };
+  const activate = (id: string) => {
+    editor.select(id);
+    reveal();
+  };
+  const move = (id: string, by: number) => {
+    const row = findRow(config().items, id)!;
+    const target = row.siblings[row.index + by];
+    if (target)
+      editor.place(
+        { surface: key(), id },
+        { surface: key(), id: target.id, position: by < 0 ? "before" : "after" },
+      );
+  };
+  const handleKey = (event: KeyboardEvent, id: string, index: number) => {
+    const row = findRow(config().items, id)!;
+    const isMenu = row.item.kind === "menu";
+    const closed = collapsed().includes(`${key()}:${id}`);
+    let next = index;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp": {
+        const by = event.key === "ArrowUp" ? -1 : 1;
+        if (event.altKey) move(id, by);
+        else next += by;
+        break;
       }
-      if (!isValidMainToolbarConfig(parsed)) {
-        throw new Error("Import contains invalid or unsupported toolbar fields.");
-      }
-      if (paneActionBarItemCount(parsed) > binding.maxItems) {
-        throw new Error(`The ${binding.title} holds up to ${binding.maxItems} items.`);
-      }
-      binding.setConfig(binding.normalize(parsed));
-      setSelectedId(null);
-      setDraftItem(null);
-      setTransferError("");
-    } catch (error) {
-      setTransferError(error instanceof Error ? error.message : "Toolbar JSON is invalid.");
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = list().length - 1;
+        break;
+      case "ArrowLeft":
+        if (event.altKey && row.parent)
+          editor.place({ surface: key(), id }, { surface: key(), id: row.parent, position: "after" });
+        else if (isMenu && !closed) toggle(id);
+        else if (row.parent) next = list().findIndex((entry) => entry.id === row.parent);
+        break;
+      case "ArrowRight":
+        if (event.altKey && row.siblings[row.index - 1]?.kind === "menu")
+          editor.place(
+            { surface: key(), id },
+            { surface: key(), id: row.siblings[row.index - 1].id, position: "inside" },
+          );
+        else if (isMenu && closed) toggle(id);
+        else if (row.item.kind === "menu" && row.item.children.length) next++;
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        event.stopPropagation();
+        activate(id);
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const dest = event.altKey ? id : list()[next]?.id;
+    if (dest) {
+      if (!event.altKey) editor.select(dest);
+      document
+        .querySelector<HTMLElement>(`.settings-toolbar-tree [data-toolbar-item-id="${CSS.escape(dest)}"]`)
+        ?.focus();
     }
   };
-
+  const vertical = () => key() === "paneActionBar" && paneStore.state.orientation === "vertical";
+  const labels = () =>
+    config().displayMode === "iconAndLabel" &&
+    !vertical() &&
+    !(key() === "mainToolbar" && editor.current().mainToolbarPlacement === "titlebar");
+  const previewItems = (items: MainToolbarItem[]) => (
+    <For each={items}>
+      {(item) =>
+        item.kind === "separator" ? (
+          <span class="toolbar-preview-divider" />
+        ) : item.kind === "menu" ? (
+          <details>
+            <summary>
+              <ToolbarIcon icon={item.icon} />
+              {item.label}
+            </summary>
+            {previewItems(item.children)}
+          </details>
+        ) : (
+          <span classList={{ "is-disabled": !item.enabled }} title={item.label}>
+            <ToolbarIcon icon={item.icon} />
+            {(labels() || workspaceGroup(item)) && item.label}
+          </span>
+        )
+      }
+    </For>
+  );
   return (
     <>
-      <div class="settings-toolbar-preview" role="group" aria-label={`${binding.title} draft preview`}>
-        <span>{binding.title} · Preview</span>
-        <For each={draftConfig().items}>
-          {(item) => item.kind === "separator" ? <span class="toolbar-preview-divider" /> : (
-            <span title={item.label} classList={{ "is-disabled": !item.enabled }}>
-              <ToolbarIcon icon={item.icon} />
-              <Show when={draftConfig().displayMode === "iconAndLabel"}>{item.label}</Show>
-              <Show when={item.kind === "menu"}><ProductIcon icon="chevron-down" /></Show>
-            </span>
-          )}
-        </For>
-        <Show when={draftItem()} keyed>
-          {(item) => <strong>{item.kind === "separator" ? "Divider" : item.label}</strong>}
-        </Show>
+      <div
+        class="settings-toolbar-preview toolbar-strip"
+        role="group"
+        aria-label={`${titles[key()]} draft preview`}
+        classList={{ "is-vertical": vertical() }}
+      >
+        <span>
+          {config().enabled ? "Preview" : "Hidden"} · {count()}/{limit(key())}
+        </span>
+        {previewItems(config().items)}
+        <Show when={selected()}>{(item) => <strong>{label(item())}</strong>}</Show>
       </div>
-      <div class="settings-toolbar-layout">
-        <div>
+      <div class="settings-toolbar-layout" classList={{ "show-details": details() && Boolean(selected()) }}>
+        <div class="toolbar-list">
           <div class="settings-toolbar-actions" role="toolbar" aria-label="Add toolbar item">
-            <button type="button" class="settings-dialog-btn" disabled={full()} onClick={() => addItem("button")}><ProductIcon icon="add" /> Button</button>
-            <button type="button" class="settings-dialog-btn" disabled={full()} onClick={() => addItem("menu")}><ProductIcon icon="list-tree" /> Menu</button>
-            <button type="button" class="settings-dialog-btn" disabled={full()} onClick={() => addItem("separator")}>Separator</button>
+            <For each={["button", "menu", "separator"] as const}>
+              {(kind) => (
+                <button
+                  type="button"
+                  class="settings-dialog-btn"
+                  disabled={count() >= limit(key())}
+                  onClick={() => {
+                    const parent = selected();
+                    if (parent?.kind === "menu" && collapsed().includes(`${key()}:${parent.id}`))
+                      toggle(parent.id);
+                    editor.add(kind);
+                    reveal();
+                  }}
+                >
+                  <ProductIcon icon="add" />
+                  {kind[0].toUpperCase() + kind.slice(1)}
+                </button>
+              )}
+            </For>
           </div>
-          <Show when={full()}>
-            <p class="settings-dialog-hint">The {binding.title} holds up to {binding.maxItems} items.</p>
-          </Show>
-          <ToolbarTree binding={binding} items={binding.config().items} selectedId={selectedId()} onSelect={selectItem} />
+          <p class="settings-dialog-hint">Drag to move, Ctrl-drag to copy. Alt + arrows reorder or nest.</p>
+          <div
+            role="tree"
+            aria-label="Toolbar items"
+            class="settings-toolbar-tree"
+            data-editor-surface={key()}
+          >
+            <For each={list().map((row) => row.id)}>
+              {(id, index) => {
+                const row = () => rows().get(id)!;
+                const item = () => row().item;
+                const expanded = () =>
+                  item().kind === "menu" ? !collapsed().includes(`${key()}:${id}`) : undefined;
+                return (
+                  <div
+                    role="treeitem"
+                    data-toolbar-item-id={id}
+                    aria-level={(list()[index()]?.depth ?? 0) + 1}
+                    aria-label={label(item())}
+                    aria-selected={selected()?.id === id}
+                    aria-expanded={expanded()}
+                    tabIndex={tabStop() === id ? 0 : -1}
+                    class="settings-toolbar-tree-row"
+                    classList={{ "is-selected": selected()?.id === id }}
+                    style={{ "padding-left": `${(list()[index()]?.depth ?? 0) * 14 + 4}px` }}
+                    onKeyDown={(event) => handleKey(event, id, index())}
+                    onClick={() => activate(id)}
+                  >
+                    <span class="toolbar-grip" aria-hidden="true">
+                      ⠿
+                    </span>
+                    <span class="settings-toolbar-tree-label">
+                      <Show when={expanded() !== undefined}>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-label="Toggle menu"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggle(id);
+                          }}
+                        >
+                          <ProductIcon icon={expanded() ? "chevron-down" : "chevron-right"} />
+                        </button>
+                      </Show>
+                      {label(item())}
+                    </span>
+                    <For each={[-1, 1]}>
+                      {(by) => (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          class="settings-dialog-icon-btn"
+                          aria-label={`Move ${label(item())} ${by < 0 ? "up" : "down"}`}
+                          disabled={!row().siblings[row().index + by]}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            move(id, by);
+                          }}
+                        >
+                          <ProductIcon icon={by < 0 ? "arrow-up" : "arrow-down"} />
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
         </div>
-        <div class="settings-toolbar-inspector">
-          <Show when={draftItem()} fallback={<p class="settings-dialog-hint">Select an item to edit its details.</p>}>
-            {(item) => (
-              <>
-                <div class="settings-toolbar-inspector-heading">
-                  <strong>{draftItem()?.kind === "separator" ? "Separator" : (draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).label}</strong>
-                  <div>
-                    <button type="button" class="settings-dialog-icon-btn" title="Duplicate" aria-label="Duplicate selected toolbar item" disabled={full()} onClick={() => binding.setConfig(duplicateMainToolbarItem(binding.config(), item().id))}><ProductIcon icon="copy" /></button>
-                    <button type="button" class="settings-dialog-icon-btn" title="Remove" aria-label="Remove selected toolbar item" onClick={() => { binding.setConfig(removeMainToolbarItem(binding.config(), item().id)); setSelectedId(null); setDraftItem(null); }}><ProductIcon icon="trash" /></button>
-                  </div>
-                </div>
-                <Show when={item().kind !== "separator"}>
-                  <label class="settings-dialog-checkbox"><input type="checkbox" checked={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).enabled} onChange={(event) => updateSelected((current) => current.kind === "separator" ? current : { ...current, enabled: event.currentTarget.checked })} />Enabled</label>
-                  <label class="settings-dialog-field"><span>Label</span><input value={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).label} onInput={(event) => updateSelected((current) => current.kind === "separator" ? current : { ...current, label: event.currentTarget.value })} /></label>
-                  <div class="settings-dialog-field">
-                    <span>Product icon</span>
-                    <ProductIconPicker
-                      value={(draftItem() as Exclude<MainToolbarItem, { kind: "separator" }>).icon ?? null}
-                      onChange={(icon) => updateSelected((current) => current.kind === "separator" ? current : { ...current, icon })}
-                      allowRawIcons
-                    />
-                  </div>
-                </Show>
-                <Show when={selectedButton()}>
-                  {(button) => (
-                    <MainToolbarActionEditor
-                      item={button()}
-                      commands={binding.commands}
-                      onChange={(updated) => setDraftItem(updated)}
-                      onStatusChange={setItemStatus}
-                      approvalInstruction={`Choose Apply and Approve Executable below. Approval is remembered for this profile, the ${binding.title}, this item, and its launch mode.`}
-                    />
-                  )}
-                </Show>
-                <For each={selectedIssues()}>{(issue) => <p class="settings-toolbar-error" role="alert">{issue.message}</p>}</For>
-                <button type="button" class="settings-dialog-btn" disabled={selectedIssues().length > 0} onClick={() => void applyDraft()}>{executableAction() && isTauriRuntime() && executableForCurrentPlatform(executableAction()!.executables) ? "Apply and Approve Executable" : "Apply Item Changes"}</button>
-                <Show when={itemStatus()}><p class="settings-dialog-hint" role="status">{itemStatus()}</p></Show>
-              </>
-            )}
-          </Show>
+        <div class="toolbar-details">
+          <button
+            type="button"
+            class="settings-popover-more toolbar-back"
+            onClick={() => {
+              setDetails(false);
+              queueMicrotask(() =>
+                document.querySelector<HTMLElement>('.settings-toolbar-tree [tabindex="0"]')?.focus(),
+              );
+            }}
+          >
+            Back to items
+          </button>
+          <ToolbarInspector />
         </div>
       </div>
-      <div class="settings-toolbar-transfer">
-        <label class="settings-dialog-field"><span>Toolbar configuration JSON</span><textarea value={transferText()} onInput={(event) => setTransferText(event.currentTarget.value)} /></label>
+      <details class="settings-toolbar-transfer">
+        <summary>Advanced · Toolbar configuration JSON and reset</summary>
+        <label class="settings-dialog-field">
+          <span>Toolbar configuration JSON</span>
+          <textarea value={json()} onInput={(event) => setJson(event.currentTarget.value)} />
+        </label>
         <div class="settings-toolbar-actions">
-          <button type="button" class="settings-dialog-btn" onClick={() => { setTransferText(JSON.stringify(binding.config(), null, 2)); setTransferError(""); }}>Export</button>
-          <button type="button" class="settings-dialog-btn" onClick={importConfiguration}>Import</button>
-          <button type="button" class="settings-popover-more" onClick={() => { binding.reset(); setSelectedId(null); setDraftItem(null); }}>Reset to Defaults</button>
+          <button
+            type="button"
+            class="settings-dialog-btn"
+            onClick={() =>
+              setJson(
+                JSON.stringify(
+                  key() === "workspaceToolbar" ? saveWorkspaceLayout(config()) : config(),
+                  null,
+                  2,
+                ),
+              )
+            }
+          >
+            Export
+          </button>
+          <button
+            type="button"
+            class="settings-dialog-btn"
+            onClick={() => {
+              try {
+                editor.replaceLayout(JSON.parse(json()));
+              } catch (error) {
+                editor.problem(error);
+              }
+            }}
+          >
+            Import
+          </button>
+          <button
+            type="button"
+            class="settings-popover-more"
+            onClick={() => {
+              if (reset()) editor.replaceLayout();
+              setReset(!reset());
+            }}
+          >
+            {reset() ? "Confirm reset" : "Reset to Defaults"}
+          </button>
         </div>
-        <Show when={transferError()}><p class="settings-toolbar-error" role="alert">{transferError()}</p></Show>
-      </div>
+      </details>
     </>
   );
 }

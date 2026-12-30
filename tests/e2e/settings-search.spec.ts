@@ -64,8 +64,7 @@ test("every indexed setting is rendered in its category", async ({ page }) => {
     appearance: "Appearance",
     activityBar: "Activity Bar",
     explorer: "Explorer",
-    mainToolbar: "Main Toolbar",
-    paneActionBar: "Pane Action Bar",
+    mainToolbar: "Toolbars",
     statusBar: "Status Bar",
     fileListColumns: "File List Columns",
     fileLister: "File Lister",
@@ -79,6 +78,8 @@ test("every indexed setting is rendered in its category", async ({ page }) => {
 
   for (const entry of SETTINGS_SEARCH_INDEX) {
     await rail.getByRole("button", { name: categoryLabels[entry.category], exact: true }).click();
+    if (entry.id.startsWith("paneActionBar.")) await content.getByRole("tab",{name:"Pane"}).click();
+    if (entry.id==="fileLister.workspaceToolbar") await content.getByRole("tab",{name:"Workspace"}).click();
     await expect(
       content.getByText(entry.label).filter({ visible: true }).first(),
       `${entry.id} should render "${entry.label}"`,

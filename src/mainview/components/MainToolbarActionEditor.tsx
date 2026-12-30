@@ -1,124 +1,229 @@
-import { For, Show, createMemo, createUniqueId, type JSX } from "solid-js";
+import { Show, createMemo, createSignal, type JSX } from "solid-js";
+import type { ToolbarSurface } from "../../types/tauri.types";
+import { commandRegistry } from "../state/commandRegistry";
 import { packagedLuaStore } from "../state/packagedLuaStore";
 import { personalLuaStore } from "../state/personalLuaStore";
+import type { Command } from "../utils/commandRegistryHelpers";
 import {
   MAIN_TOOLBAR_COMMANDS,
-  MAIN_TOOLBAR_TEMPLATE_VARIABLES,
-  previewMainToolbarTemplate,
+  PANE_ACTION_BAR_COMMANDS,
   type MainToolbarAction,
-  type MainToolbarButtonItem,
 } from "../utils/mainToolbarConfigHelpers";
-import { isTauriRuntime } from "../utils/tauri";
-import { currentToolbarPlatform } from "../utils/toolbarExecutableActions";
-import { insertLuaSnippet } from "../utils/luaEditorHelpers";
-import { ProductIcon } from "./ProductIcon";
+import { toolbarLuaCommandId, toolbarLuaItemId } from "../utils/toolbarLuaActions";
 import { Select } from "./Select";
+import { ToolbarPathField, ToolbarProgramFields } from "./ToolbarProgramFields";
+import { ToolbarScriptFields } from "./ToolbarScriptFields";
+
+function suggested(command: Command, surface: ToolbarSurface): boolean {
+  if (surface === "workspaceToolbar")
+    return /^view\.(fileLister\.|density|controlLayout\.|controlVisibility\.)/.test(command.id);
+  const suggestions = surface === "paneActionBar" ? PANE_ACTION_BAR_COMMANDS : MAIN_TOOLBAR_COMMANDS;
+  return suggestions.some(({ id }) => id === command.id);
+}
+
+function unavailable(command: Command): string {
+  if (command.when?.() !== false) return "";
+  if (/^panes\.(copy|move)/.test(command.id)) return "Split the view and select items in the source pane.";
+  if (/^(view\.(swapPanes|mirrorPane|focusOtherPane)|panes\.selectSameNames)$/.test(command.id))
+    return "Requires split view.";
+  if (/^edit\.(copy|moveTo|cut|delete|duplicate|rename)/.test(command.id))
+    return "Check the focused pane selection.";
+  return "Unavailable in the current context.";
+}
+
+function pluginCommands() {
+  return [
+    ...(personalLuaStore.status().loaded ? personalLuaStore.commands() : []),
+    ...packagedLuaStore
+      .plugins()
+      .filter((plugin) => plugin.loaded)
+      .flatMap((plugin) => packagedLuaStore.descriptors()[plugin.id] ?? []),
+  ];
+}
+
+function CommandFields(props: {
+  surface: ToolbarSurface;
+  commandId: string;
+  onChange: (id: string) => void;
+}): JSX.Element {
+  const [search, setSearch] = createSignal("");
+  const commands = createMemo(() => {
+    const plugins = new Set(pluginCommands().map(({ id }) => id));
+    return commandRegistry
+      .commands()
+      .filter(
+        ({ id, label, visible }) =>
+          /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id) &&
+          label.trim() &&
+          !id.startsWith("internal.") &&
+          !plugins.has(id) &&
+          visible?.() !== false,
+      )
+      .map((command) => ({
+        ...command,
+        suggested: suggested(command, props.surface),
+        reason: unavailable(command),
+      }))
+      .sort((a, b) => Number(b.suggested) - Number(a.suggested) || a.label.localeCompare(b.label));
+  });
+  const selected = createMemo(() => commands().find(({ id }) => id === props.commandId));
+  const matches = createMemo(() => {
+    const query = search().trim().toLowerCase();
+    return commands().filter(({ label, category, id }) =>
+      `${label} ${category} ${id}`.toLowerCase().includes(query),
+    );
+  });
+  const choose = (id: string) => {
+    props.onChange(id);
+    setSearch("");
+  };
+  const options = createMemo(() => {
+    const choices = matches().map((command) => ({
+      value: command.id,
+      label: [
+        command.suggested ? "Suggested" : null,
+        command.category,
+        command.label,
+        command.keybinding,
+        command.reason ? "Unavailable now" : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    }));
+    return choices.some(({ value }) => value === props.commandId)
+      ? choices
+      : [
+          {
+            value: props.commandId,
+            disabled: true,
+            label: choices.length ? "Choose a command" : "No matching commands",
+          },
+          ...choices,
+        ];
+  });
+  return (
+    <>
+      <label class="settings-dialog-field">
+        <span>Search commands</span>
+        <input
+          value={search()}
+          placeholder="Label, category or command ID"
+          onInput={(event) => setSearch(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (!event.isComposing && event.key === "Enter" && search().trim()) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (matches().length) choose(matches()[0].id);
+            }
+          }}
+        />
+      </label>
+      <Show when={search().trim()}>
+        <span class="settings-dialog-hint" role="status">
+          {matches().length
+            ? `${matches().length} matches · Enter selects ${matches()[0].label}`
+            : "No matching commands"}
+        </span>
+      </Show>
+      <label class="settings-dialog-field">
+        <span>Command</span>
+        <Select ariaLabel="Tycho command" value={props.commandId} options={options()} onChange={choose} />
+      </label>
+      <Show when={props.commandId}>
+        <span class="settings-dialog-hint">
+          {props.commandId} ·{" "}
+          {selected()?.reason || (selected() ? "Available" : "Command is hidden or not registered.")}
+        </span>
+      </Show>
+    </>
+  );
+}
+
+function PluginFields(props: {
+  commandId: string;
+  onChange: (id: string) => void;
+  onStatusChange: (message: string) => void;
+}): JSX.Element {
+  const options = createMemo(() =>
+    pluginCommands().map(({ id, label }) => ({ value: id, label: `${label} · ${id}` })),
+  );
+  const managed = createMemo(() => toolbarLuaItemId(props.commandId));
+  const status = createMemo(() => {
+    if (!props.commandId) return "";
+    const command = commandRegistry.get(props.commandId);
+    if (!command || !options().some(({ value }) => value === props.commandId)) {
+      return "This command is not loaded. Enable or reload its provider to use it.";
+    }
+    return [command.keybinding, unavailable(command)].filter(Boolean).join(" · ");
+  });
+  return (
+    <>
+      <label class="settings-dialog-field">
+        <span>Plugin command ID</span>
+        <input value={props.commandId} onInput={(event) => props.onChange(event.currentTarget.value)} />
+      </label>
+      <Show when={options().length}>
+        <label class="settings-dialog-field">
+          <span>Loaded plugin command</span>
+          <Select
+            ariaLabel="Loaded plugin command"
+            value=""
+            options={[{ value: "", label: "Select a loaded plugin command", disabled: true }, ...options()]}
+            onChange={props.onChange}
+          />
+        </label>
+      </Show>
+      <Show when={status()}>
+        <p class="settings-dialog-hint">{status()}</p>
+      </Show>
+      <Show when={managed()} keyed>
+        {(originalId) => (
+          <ToolbarScriptFields originalId={originalId} onStatusChange={props.onStatusChange} />
+        )}
+      </Show>
+    </>
+  );
+}
 
 export function MainToolbarActionEditor(props: {
-  item: MainToolbarButtonItem;
-  onChange: (item: MainToolbarButtonItem) => void;
-  onStatusChange?: (status: string) => void;
-  defaultPluginCommandId?: string;
-  approvalInstruction?: string;
-  /** Tycho commands this toolbar offers; the main toolbar's by default. */
-  commands?: readonly { id: string; label: string }[];
+  itemId: string;
+  surface: ToolbarSurface;
+  saved: boolean;
+  slot: string;
+  action: MainToolbarAction;
+  onChange: (action: MainToolbarAction) => void;
+  onStatusChange: (message: string) => void;
 }): JSX.Element {
-  const commands = () => props.commands ?? MAIN_TOOLBAR_COMMANDS;
-  const defaultAction = (): MainToolbarAction => ({ kind: "tychoCommand", commandId: commands()[0].id });
-  const argumentsId = createUniqueId();
-  const workingDirectoryId = createUniqueId();
-  let argumentsRef: HTMLTextAreaElement | undefined;
-  let workingDirectoryRef: HTMLInputElement | undefined;
-  const tychoAction = createMemo(() => props.item.action.kind === "tychoCommand" ? props.item.action : null);
-  const pluginAction = createMemo(() => props.item.action.kind === "pluginCommand" ? props.item.action : null);
-  const executableAction = createMemo(() => props.item.action.kind === "executable" ? props.item.action : null);
-  const pluginCommandOptions = createMemo(() => [
-    { value: "", label: "Select a loaded plugin command" },
-    ...personalLuaStore.status().loaded
-      ? personalLuaStore.commands().map((command) => ({ value: command.id, label: command.label }))
-      : [],
-    ...Object.values(packagedLuaStore.plugins())
-      .filter((plugin) => plugin.loaded)
-      .flatMap((plugin) => packagedLuaStore.descriptors()[plugin.id] ?? [])
-      .map((command) => ({ value: command.id, label: command.label })),
-  ]);
-
-  const updateAction = (action: MainToolbarAction) => {
-    props.onChange({ ...props.item, action });
-  };
-
-  const setActionKind = (kind: MainToolbarAction["kind"]) => {
-    const action: MainToolbarAction = kind === "executable"
-      ? { kind, executables: {}, arguments: [], workingDirectory: null }
-      : kind === "pluginCommand"
-        ? { kind, commandId: props.defaultPluginCommandId ?? "plugin.command" }
-        : defaultAction();
-    updateAction(action);
-    props.onStatusChange?.("");
-  };
-
-  const chooseExecutable = async (platform: "windows" | "linux" | "macos") => {
-    if (!isTauriRuntime()) return;
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ multiple: false, directory: false, title: `Choose ${platform} executable` });
-      if (typeof selected !== "string" || props.item.action.kind !== "executable") return;
-      updateAction({
-        ...props.item.action,
-        executables: { ...props.item.action.executables, [platform]: selected },
-      });
-      props.onStatusChange?.("Executable selected. Save changes to approve it.");
-    } catch {
-      props.onStatusChange?.("The executable could not be selected.");
+  const command = createMemo(() => (props.action.kind === "tychoCommand" ? props.action : null));
+  const plugin = createMemo(() => (props.action.kind === "pluginCommand" ? props.action : null));
+  const program = createMemo(() => (props.action.kind === "executable" ? props.action : null));
+  const path = createMemo(() =>
+    props.action.kind === "folder" || props.action.kind === "document" ? props.action : null,
+  );
+  const target = () => (toolbarLuaItemId(plugin()?.commandId ?? "") ? "script" : props.action.kind);
+  const chooseTarget = (kind: string) => {
+    if (kind === target()) return;
+    props.onStatusChange("");
+    switch (kind) {
+      case "tychoCommand":
+      case "pluginCommand":
+        props.onChange({ kind, commandId: "" });
+        break;
+      case "folder":
+      case "document":
+        props.onChange({ kind, path: "" });
+        break;
+      case "executable":
+        props.onChange({ kind, executables: {}, arguments: [], workingDirectory: null });
+        break;
+      case "script": {
+        const suffix = props.slot === "primary" ? "" : `.${props.slot.replace(/\+/g, ".")}`;
+        const commandId =
+          toolbarLuaCommandId(props.itemId + suffix) ?? toolbarLuaCommandId(crypto.randomUUID())!;
+        props.onChange({ kind: "pluginCommand", commandId });
+        break;
+      }
     }
-  };
-
-  const insertArgumentVariable = (name: string, cardinality: "scalar" | "list") => {
-    const action = executableAction();
-    if (!action) return;
-    const current = action.arguments.join("\n");
-    const expression = `\${${name}}`;
-    let value: string;
-    let caret: number;
-    if (cardinality === "list") {
-      const start = argumentsRef?.selectionStart ?? current.length;
-      const lineEnd = current.indexOf("\n", start);
-      const insertAt = lineEnd < 0 ? current.length : lineEnd;
-      const prefix = current.length === 0 ? "" : "\n";
-      value = current.slice(0, insertAt) + prefix + expression + current.slice(insertAt);
-      caret = insertAt + prefix.length + expression.length;
-    } else {
-      const result = insertLuaSnippet(
-        current,
-        argumentsRef?.selectionStart ?? current.length,
-        argumentsRef?.selectionEnd ?? current.length,
-        expression,
-      );
-      value = result.value;
-      caret = result.caret;
-    }
-    updateAction({ ...action, arguments: value.split("\n") });
-    queueMicrotask(() => {
-      argumentsRef?.focus();
-      argumentsRef?.setSelectionRange(caret, caret);
-    });
-  };
-
-  const insertWorkingDirectoryVariable = (name: string) => {
-    const action = executableAction();
-    if (!action) return;
-    const current = action.workingDirectory ?? "";
-    const result = insertLuaSnippet(
-      current,
-      workingDirectoryRef?.selectionStart ?? current.length,
-      workingDirectoryRef?.selectionEnd ?? current.length,
-      `\${${name}}`,
-    );
-    updateAction({ ...action, workingDirectory: result.value || null });
-    queueMicrotask(() => {
-      workingDirectoryRef?.focus();
-      workingDirectoryRef?.setSelectionRange(result.caret, result.caret);
-    });
   };
 
   return (
@@ -127,135 +232,65 @@ export function MainToolbarActionEditor(props: {
         <span>Action target</span>
         <Select
           ariaLabel="Toolbar action target"
-          value={props.item.action.kind}
+          value={target()}
           options={[
             { value: "tychoCommand", label: "Tycho command" },
-            { value: "executable", label: "Executable" },
+            { value: "executable", label: "Program (Executable)" },
+            { value: "folder", label: "Folder" },
+            { value: "document", label: "Document" },
             { value: "pluginCommand", label: "Plugin command" },
+            { value: "script", label: "Personal Lua script" },
           ]}
-          onChange={(value) => setActionKind(value as MainToolbarAction["kind"])}
+          onChange={chooseTarget}
         />
       </label>
-      <Show when={tychoAction()}>
+      <Show when={command()}>
         {(action) => (
-          <label class="settings-dialog-field">
-            <span>Command</span>
-            <Select
-              ariaLabel="Tycho command"
-              value={action().commandId}
-              options={commands().map((command) => ({ value: command.id, label: command.label }))}
-              onChange={(commandId) => updateAction({ kind: "tychoCommand", commandId })}
+          <CommandFields
+            surface={props.surface}
+            commandId={action().commandId}
+            onChange={(commandId) => props.onChange({ kind: "tychoCommand", commandId })}
+          />
+        )}
+      </Show>
+      <Show when={plugin()}>
+        {(action) => (
+          <PluginFields
+            commandId={action().commandId}
+            onChange={(commandId) => props.onChange({ kind: "pluginCommand", commandId })}
+            onStatusChange={props.onStatusChange}
+          />
+        )}
+      </Show>
+      <Show when={path()}>
+        {(action) => (
+          <>
+            <ToolbarPathField
+              label={action().kind === "folder" ? "Folder path" : "Document path"}
+              directory={action().kind === "folder"}
+              value={action().path}
+              onChange={(value) => props.onChange({ ...action(), path: value })}
+              onStatusChange={props.onStatusChange}
             />
-          </label>
-        )}
-      </Show>
-      <Show when={pluginAction()}>
-        {(action) => (
-          <>
-            <label class="settings-dialog-field">
-              <span>Plugin command ID</span>
-              <input value={action().commandId} onInput={(event) => updateAction({ kind: "pluginCommand", commandId: event.currentTarget.value })} />
-            </label>
-            <Show when={isTauriRuntime() && pluginCommandOptions().length > 1}>
-              <label class="settings-dialog-field">
-                <span>Loaded plugin command</span>
-                <Select
-                  ariaLabel="Loaded plugin command"
-                  value=""
-                  options={pluginCommandOptions()}
-                  onChange={(commandId) => { if (commandId) updateAction({ kind: "pluginCommand", commandId }); }}
-                />
-              </label>
-            </Show>
+            <p class="settings-dialog-hint">
+              {action().kind === "folder"
+                ? "Navigate to this folder in the focused pane."
+                : "Open an ordinary document in its default app. For executables use Program."}
+            </p>
           </>
         )}
       </Show>
-      <Show when={executableAction()}>
+      <Show when={program()}>
         {(action) => (
-          <>
-            <For each={["windows", "linux", "macos"] as const}>
-              {(platform) => (
-                <div class="settings-toolbar-executable-row">
-                  <label class="settings-dialog-field">
-                    <span>{platform[0].toUpperCase() + platform.slice(1)} executable</span>
-                    <input
-                      value={action().executables[platform] ?? ""}
-                      onInput={(event) => {
-                        updateAction({
-                          ...action(),
-                          executables: { ...action().executables, [platform]: event.currentTarget.value || undefined },
-                        });
-                        props.onStatusChange?.("");
-                      }}
-                    />
-                  </label>
-                  <button type="button" class="settings-dialog-icon-btn" title="Choose executable" aria-label={`Choose ${platform} executable`} disabled={!isTauriRuntime()} onClick={() => void chooseExecutable(platform)}>
-                    <ProductIcon icon="folder-opened" />
-                  </button>
-                </div>
-              )}
-            </For>
-            <label class="settings-dialog-field">
-              <span>Launch</span>
-              <Select
-                ariaLabel="Executable launch mode"
-                value={action().launch ?? "contained"}
-                options={[
-                  { value: "contained", label: "Wait for exit" },
-                  { value: "detached", label: "Open and keep running" },
-                ]}
-                onChange={(value) => {
-                  const { launch: _previous, ...rest } = action();
-                  updateAction(value === "detached" ? { ...rest, launch: "detached" } : rest);
-                  props.onStatusChange?.("Changing the launch mode needs a new approval.");
-                }}
-              />
-            </label>
-            <div class="settings-toolbar-approval-notice">
-              <ProductIcon icon="shield" />
-              <div>
-                <strong>Local approval required before first run</strong>
-                <span>{props.approvalInstruction ?? "Saving approves the executable for this profile and toolbar item."}</span>
-              </div>
-            </div>
-            <div class="settings-dialog-field">
-              <label for={argumentsId}>Arguments, one per line</label>
-              <div class="settings-toolbar-template-variables" aria-label="Argument template variables">
-                <For each={MAIN_TOOLBAR_TEMPLATE_VARIABLES}>{(variable) => (
-                  <button
-                    type="button"
-                    class="settings-toolbar-lua-variable-chip settings-toolbar-template-variable"
-                    title={variable.description}
-                    onClick={() => insertArgumentVariable(variable.name, variable.cardinality)}
-                  >
-                    <ProductIcon icon="add" />{`\${${variable.name}}`}
-                  </button>
-                )}</For>
-              </div>
-              <textarea id={argumentsId} ref={argumentsRef} value={action().arguments.join("\n")} onInput={(event) => updateAction({ ...action(), arguments: event.currentTarget.value.split("\n") })} />
-            </div>
-            <div class="settings-dialog-field">
-              <label for={workingDirectoryId}>Working directory</label>
-              <div class="settings-toolbar-template-variables" aria-label="Working directory template variables">
-                <For each={MAIN_TOOLBAR_TEMPLATE_VARIABLES.filter((variable) => variable.path)}>{(variable) => (
-                  <button
-                    type="button"
-                    class="settings-toolbar-lua-variable-chip settings-toolbar-template-variable"
-                    title={variable.description}
-                    onClick={() => insertWorkingDirectoryVariable(variable.name)}
-                  >
-                    <ProductIcon icon="add" />{`\${${variable.name}}`}
-                  </button>
-                )}</For>
-              </div>
-              <input id={workingDirectoryId} ref={workingDirectoryRef} value={action().workingDirectory ?? ""} onInput={(event) => updateAction({ ...action(), workingDirectory: event.currentTarget.value || null })} />
-            </div>
-            <div class="settings-toolbar-preview">
-              <strong>Template preview</strong>
-              <For each={action().arguments}>{(argument) => <code>{previewMainToolbarTemplate(argument, currentToolbarPlatform())}</code>}</For>
-              <Show when={action().workingDirectory}>{(cwd) => <code>cwd: {previewMainToolbarTemplate(cwd(), currentToolbarPlatform())}</code>}</Show>
-            </div>
-          </>
+          <ToolbarProgramFields
+            itemId={props.itemId}
+            action={action()}
+            surface={props.surface}
+            saved={props.saved}
+            slot={props.slot}
+            onChange={props.onChange}
+            onStatusChange={props.onStatusChange}
+          />
         )}
       </Show>
     </div>

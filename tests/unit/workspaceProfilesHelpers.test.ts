@@ -471,7 +471,7 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
   it("keeps toolbar settings isolated when switching between persisted profiles", () => {
     const workSettings = createDefaultSettingsSnapshot();
     workSettings.mainToolbarConfig = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       enabled: true,
       displayMode: "iconAndLabel",
       items: [{
@@ -495,7 +495,7 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
       tabGroups: true,
     };
     personalSettings.mainToolbarConfig = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       enabled: false,
       displayMode: "iconOnly",
       items: [{
@@ -583,7 +583,7 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
       tabGroups: false,
     };
     settings.mainToolbarConfig = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       enabled: true,
       displayMode: "iconAndLabel",
       items: [{
@@ -662,7 +662,7 @@ describe("MVP2 Phase 9: profile appearance, active tracking, rename, duplicate, 
 
     const toolbar = parsed?.settingsSnapshot.mainToolbarConfig;
     expect(toolbar).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       items: [{
         id: "portable.tool",
         action: {

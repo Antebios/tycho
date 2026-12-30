@@ -69,6 +69,7 @@ async function installMockTauri(page: Page) {
     };
 
     const invoke = async (cmd: string, args?: any) => {
+      if (cmd === "inspect_toolbar_path" && args.path === "/file-000.txt") return "document";
       if (cmd === "read_dir_tree") return buildDirTree(args?.rootPath ?? "/");
 
       if (cmd === "list_directory") {
@@ -131,6 +132,22 @@ async function cancelDrag(page: Page) {
   await page.keyboard.press("Escape");
   await page.mouse.up();
 }
+
+test("a file drop on a toolbar reviews a document button without moving or opening it",async ({page})=>{
+  await openWorkspace(page);
+  const target=page.locator(".main-toolbar [data-toolbar-item-id]").first();
+  const box=await target.boundingBox();
+  if(!box) throw Error("Missing toolbar button");
+  await beginDrag(page,"file-000.txt");
+  await page.mouse.move(box.x+3,box.y+5,{steps:6});
+  await expect(target).toHaveAttribute("data-toolbar-drop","before");
+  await page.mouse.up();
+  const dialog=page.getByRole("dialog",{name:"Edit Button"});
+  await expect(dialog.getByLabel("Document path",{exact:true})).toHaveValue("/file-000.txt");
+  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+  await expect(primaryRow(page,"file-000.txt")).toBeVisible();
+  await expect(page.locator(".main-toolbar").getByRole("button",{name:"file-000.txt"})).toHaveCount(0);
+});
 
 test("dragging to the bottom edge scrolls the file list", async ({ page }) => {
   await openWorkspace(page);

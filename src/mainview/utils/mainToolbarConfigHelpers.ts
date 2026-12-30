@@ -1,6 +1,9 @@
 import type { ProductIconId } from "./productIconIds";
 
-export const MAIN_TOOLBAR_SCHEMA_VERSION = 1 as const;
+export const MAIN_TOOLBAR_SCHEMA_VERSION = 2 as const;
+const byteLength = (text: string) => new TextEncoder().encode(text).length;
+const validSlot = (slot: string) => slot !== "primary" &&
+  /^(primary|middle)(\+control)?(\+alt)?(\+shift)?(\+meta)?$/.test(slot);
 export const MAX_MAIN_TOOLBAR_ITEMS = 256;
 export const MAX_MAIN_TOOLBAR_MENU_DEPTH = 3;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
@@ -85,6 +88,7 @@ export interface MainToolbarPlatformExecutables {
 /** `detached` keeps a tool such as Beyond Compare running (ADR-027); absent means `contained`. */
 export type MainToolbarLaunchMode = "contained" | "detached";
 export type MainToolbarAction =
+  | { kind: "folder" | "document"; path: string }
   | { kind: "tychoCommand"; commandId: string }
   | { kind: "executable"; executables: MainToolbarPlatformExecutables; arguments: string[]; workingDirectory: string | null; launch?: MainToolbarLaunchMode }
   | { kind: "pluginCommand"; commandId: string };
@@ -95,6 +99,7 @@ export interface MainToolbarButtonItem {
   icon: string | null;
   enabled: boolean;
   action: MainToolbarAction;
+  bindings?: Array<{ slot: string; action: MainToolbarAction }>;
 }
 export interface MainToolbarMenuItem {
   kind: "menu";
@@ -181,6 +186,10 @@ function normalizeIcon(value: unknown): string | null | undefined {
 
 function normalizeAction(value: unknown): MainToolbarAction | null {
   if (!isRecord(value) || typeof value.kind !== "string") return null;
+  if (value.kind === "folder" || value.kind === "document") {
+    return typeof value.path === "string" && validPath(value.path)
+      ? { kind: value.kind, path: value.path } : null;
+  }
   if (value.kind === "tychoCommand" || value.kind === "pluginCommand") {
     return typeof value.commandId === "string" && IDENTIFIER_PATTERN.test(value.commandId)
       ? { kind: value.kind, commandId: value.commandId }
@@ -190,16 +199,16 @@ function normalizeAction(value: unknown): MainToolbarAction | null {
   const executables: MainToolbarPlatformExecutables = {};
   for (const platform of ["windows", "linux", "macos"] as const) {
     const path = value.executables[platform];
-    if (typeof path === "string" && path.length > 0 && path.length <= 32 * 1024 && !/\p{Cc}/u.test(path)) executables[platform] = path;
+    if (typeof path === "string" && validPath(path)) executables[platform] = path;
   }
   if (Object.keys(executables).length === 0) return null;
   const argumentsValue = Array.isArray(value.arguments)
-    ? value.arguments.filter((argument): argument is string => typeof argument === "string" && argument.length <= 4 * 1024)
+    ? value.arguments.filter((argument): argument is string => typeof argument === "string" && byteLength(argument) <= 4 * 1024)
     : [];
   if (argumentsValue.length > 128) return null;
   const workingDirectory = value.workingDirectory === null || value.workingDirectory === undefined
     ? null
-    : typeof value.workingDirectory === "string" && value.workingDirectory.length <= 4 * 1024
+    : typeof value.workingDirectory === "string" && byteLength(value.workingDirectory) <= 4 * 1024
       ? value.workingDirectory
       : null;
   return value.launch === "detached"
@@ -209,7 +218,11 @@ function normalizeAction(value: unknown): MainToolbarAction | null {
       : { kind: "executable", executables, arguments: argumentsValue, workingDirectory };
 }
 
-function normalizeItems(values: unknown[], menuDepth: number, seenIds: Set<string>, count: { value: number }): MainToolbarItem[] {
+function validPath(path: string) {
+  return Boolean(path.trim()) && byteLength(path) <= 32768 && !/\p{Cc}/u.test(path);
+}
+
+function normalizeItems(values: unknown[], menuDepth: number, seenIds: Set<string>, count: { value: number }, legacy: boolean): MainToolbarItem[] {
   const items: MainToolbarItem[] = [];
   for (const value of values) {
     if (count.value >= MAX_MAIN_TOOLBAR_ITEMS || !isRecord(value)) break;
@@ -219,33 +232,44 @@ function normalizeItems(values: unknown[], menuDepth: number, seenIds: Set<strin
       seenIds.add(id); count.value += 1; items.push({ kind: "separator", id }); continue;
     }
     const icon = normalizeIcon(value.icon);
-    if ((value.kind !== "button" && value.kind !== "menu") || typeof value.label !== "string" || value.label.length === 0 || value.label.length > 256 || /\p{Cc}/u.test(value.label) || icon === undefined) continue;
+    if ((value.kind !== "button" && value.kind !== "menu") || typeof value.label !== "string" || !value.label.trim() || byteLength(value.label) > 256 || /\p{Cc}/u.test(value.label) || icon === undefined) continue;
     if (value.kind === "button") {
       const action = normalizeAction(value.action);
-      if (!action) continue;
+      if (!action || (legacy && "path" in action)) continue;
+      const bindings: NonNullable<MainToolbarButtonItem["bindings"]> = [];
+      if (!legacy && Array.isArray(value.bindings)) {
+        for (const entry of value.bindings) {
+          if (!isRecord(entry) || typeof entry.slot !== "string" || !validSlot(entry.slot) ||
+            bindings.some(binding => binding.slot === entry.slot)) continue;
+          const target = normalizeAction(entry.action);
+          if (target) bindings.push({ slot: entry.slot, action: target });
+        }
+      }
       seenIds.add(id); count.value += 1;
-      items.push({ kind: "button", id, label: value.label, icon, enabled: value.enabled !== false, action });
+      items.push({ kind: "button", id, label: value.label, icon, enabled: value.enabled !== false, action,
+        ...(bindings.length ? { bindings } : {}) });
       continue;
     }
     if (menuDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH || !Array.isArray(value.children)) continue;
     seenIds.add(id); count.value += 1;
-    items.push({ kind: "menu", id, label: value.label, icon, enabled: value.enabled !== false, children: normalizeItems(value.children, menuDepth + 1, seenIds, count) });
+    items.push({ kind: "menu", id, label: value.label, icon, enabled: value.enabled !== false, children: normalizeItems(value.children, menuDepth + 1, seenIds, count, legacy) });
   }
   return items;
 }
 
 export function normalizeMainToolbarConfig(value: unknown): MainToolbarConfig {
   if (!isRecord(value)) return createDefaultMainToolbarConfig();
-  if (value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION) return migrateLegacyMainToolbarConfig(value);
+  if (value.schemaVersion === undefined) return migrateLegacyMainToolbarConfig(value);
+  if (value.schemaVersion !== 1 && value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION) return createDefaultMainToolbarConfig();
   return {
     schemaVersion: MAIN_TOOLBAR_SCHEMA_VERSION,
     enabled: typeof value.enabled === "boolean" ? value.enabled : true,
     displayMode: value.displayMode === "iconAndLabel" ? "iconAndLabel" : "iconOnly",
-    items: Array.isArray(value.items) ? normalizeItems(value.items, 0, new Set(), { value: 0 }) : [],
+    items: Array.isArray(value.items) ? normalizeItems(value.items, 0, new Set(), { value: 0 }, value.schemaVersion === 1) : [],
   };
 }
 
-function hasExactStructure(left: unknown, right: unknown): boolean {
+export function hasExactStructure(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (Array.isArray(left) || Array.isArray(right)) {
     return Array.isArray(left) && Array.isArray(right) && left.length === right.length
@@ -306,12 +330,12 @@ function findItemDepth(items: MainToolbarItem[], itemId: string, depth = 0): num
 
 export function addMainToolbarItem(config: MainToolbarConfig, parentId: string | null, item: MainToolbarItem): MainToolbarConfig {
   const parentDepth = parentId === null ? -1 : findItemDepth(config.items, parentId);
-  if (parentId !== null && (parentDepth === null || parentDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH - 1)) return config;
+  if (parentId !== null && (parentDepth === null || parentDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH - (item.kind === "menu" ? 1 : 0))) return config;
   const rawItems = parentId === null
     ? [...config.items, item]
     : mapItems(config.items, parentId, (parent) => parent.kind === "menu" ? { ...parent, children: [...parent.children, item] } : parent).items;
-  const candidate = normalizeMainToolbarConfig({ ...config, items: rawItems });
-  return validateMainToolbarConfig(candidate).length === 0 && JSON.stringify(candidate.items) !== JSON.stringify(config.items) ? candidate : config;
+  const candidate = { ...config, items: rawItems };
+  return isValidMainToolbarConfig(candidate) && rawItems !== config.items ? candidate : config;
 }
 
 function moveInTree(items: MainToolbarItem[], itemId: string, direction: "up" | "down"): { items: MainToolbarItem[]; changed: boolean } {
@@ -384,7 +408,7 @@ export function duplicateMainToolbarItem(config: MainToolbarConfig, itemId: stri
 }
 
 function validateTemplate(source: string): { message: string | null; list: boolean } {
-  if (source.length > 4 * 1024) return { message: "Template exceeds 4096 characters.", list: false };
+  if (byteLength(source) > 4 * 1024 || source.includes("\0")) return { message: "Templates cannot exceed 4096 bytes or contain NUL.", list: false };
   const segments: Array<"literal" | "scalar" | "list"> = [];
   let cursor = 0;
   let literal = false;
@@ -423,25 +447,37 @@ export function validateMainToolbarConfig(config: MainToolbarConfig): MainToolba
       if (!IDENTIFIER_PATTERN.test(item.id) || ids.has(item.id)) issue(item.id, "id", "Item IDs must be valid and globally unique.");
       ids.add(item.id);
       if (item.kind === "separator") continue;
-      if (!item.label || item.label.length > 256 || /\p{Cc}/u.test(item.label)) issue(item.id, "label", "Label must be 1-256 characters without control characters.");
+      if (!item.label.trim() || byteLength(item.label) > 256 || /\p{Cc}/u.test(item.label)) issue(item.id, "label", "Label must be 1-256 UTF-8 bytes without control characters.");
       if (item.icon !== null && !IDENTIFIER_PATTERN.test(item.icon)) issue(item.id, "icon", "Icon must be a supported identifier.");
       if (item.kind === "menu") {
         if (menuDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH) issue(item.id, "children", "Menus cannot exceed three levels.");
         else validateItems(item.children, menuDepth + 1);
         continue;
       }
-      if (item.action.kind !== "executable") {
-        if (!IDENTIFIER_PATTERN.test(item.action.commandId)) issue(item.id, "action", "Action command ID is invalid.");
-        continue;
-      }
-      if (Object.values(item.action.executables).every((path) => !path)) issue(item.id, "executables", "Choose at least one platform executable.");
-      item.action.arguments.forEach((argument, index) => {
-        const result = validateTemplate(argument);
-        if (result.message) issue(item.id, "arguments", `Argument ${index + 1}: ${result.message}`);
-      });
-      if (item.action.workingDirectory !== null) {
-        const result = validateTemplate(item.action.workingDirectory);
-        if (result.message || result.list) issue(item.id, "workingDirectory", result.message ?? "Working directory templates must be scalar.");
+      const seen = new Set<string>();
+      for (const { slot, action } of [{slot:"primary", action:item.action}, ...item.bindings ?? []]) {
+        const report = (field: string, message: string) =>
+          issue(item.id, field, slot === "primary" ? message : `${slot}: ${message}`);
+        if (seen.has(slot) || (slot !== "primary" && !validSlot(slot))) report("bindings", "Choose a unique click combination.");
+        seen.add(slot);
+        if ("commandId" in action) {
+          if (!IDENTIFIER_PATTERN.test(action.commandId)) report("action", "Choose a valid command.");
+        } else if ("path" in action) {
+          if (!validPath(action.path) || !/^(?:\/(?!\/)|[A-Za-z]:[\\/][^:]*$)/.test(action.path)) report("path", "Choose an absolute local path.");
+        } else {
+          const paths = Object.values(action.executables);
+          if (!paths.some(Boolean)) report("executables", "Choose at least one platform executable.");
+          if (paths.some(path => path !== undefined && !validPath(path))) report("executables", "Invalid executable path.");
+          if (action.arguments.length > 128) report("arguments", "Use at most 128 arguments.");
+          action.arguments.forEach((argument, index) => {
+            const result = validateTemplate(argument);
+            if (result.message) report("arguments", `Argument ${index + 1}: ${result.message}`);
+          });
+          if (action.workingDirectory !== null) {
+            const result = validateTemplate(action.workingDirectory);
+            if (result.message || result.list) report("workingDirectory", result.message ?? "Working directory templates must be scalar.");
+          }
+        }
       }
     }
   }
@@ -534,7 +570,7 @@ function countItems(items: MainToolbarItem[]): number {
 
 /** Like the main toolbar's normalization, with the bar's defaults and 64-item limit. */
 export function normalizePaneActionBarConfig(value: unknown): MainToolbarConfig {
-  if (!isRecord(value) || value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION) {
+  if (!isRecord(value) || (value.schemaVersion !== 1 && value.schemaVersion !== MAIN_TOOLBAR_SCHEMA_VERSION)) {
     return createDefaultPaneActionBarConfig();
   }
   const normalized = normalizeMainToolbarConfig(value);

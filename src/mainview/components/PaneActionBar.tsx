@@ -4,13 +4,10 @@ import { commandRegistry } from "../state/commandRegistry";
 import { folderComparisonStore } from "../state/folderComparisonStore";
 import { paneKeyActions } from "../state/paneKeyActions";
 import { paneCommandHandlers } from "../state/paneCommandHandlers";
-import { settingsStore } from "../state/settingsStore";
+import { editor } from "../state/toolbarEditorState";
 import { getPathLeaf } from "../utils/fileListViewHelpers";
 import type { MainToolbarButtonItem, MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
-import {
-  executableForCurrentPlatform,
-  executeToolbarExecutable,
-} from "../utils/toolbarExecutableActions";
+import {dispatchToolbar, unavailable} from "../utils/toolbarActions";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
@@ -39,7 +36,7 @@ const CUSTOMIZE_ITEM: MainToolbarButtonItem = {
 };
 
 function commandId(item: MainToolbarItem): string | null {
-  return item.kind === "button" && item.action.kind !== "executable" ? item.action.commandId : null;
+  return item.kind === "button" && "commandId" in item.action ? item.action.commandId : null;
 }
 
 /**
@@ -71,11 +68,12 @@ export function PaneActionBar(props: {
     onCleanup(() => observer.disconnect());
   });
 
-  const config = () => settingsStore.state.paneActionBarConfig;
+  const config = () => editor.live("paneActionBar");
+  const customizing = () => editor.mode()==="customize";
   const showLabels = () => props.orientation === "horizontal" && config().displayMode === "iconAndLabel";
   const isVisible = (item: MainToolbarItem) => {
     const id = commandId(item);
-    return !id || (commandRegistry.get(id)?.visible?.() ?? true);
+    return customizing() || !id || (item.kind==="button" && item.bindings?.length) || (commandRegistry.get(id)?.visible?.() ?? true);
   };
 
   /** Items that fit, and the rest for the More menu. */
@@ -112,16 +110,10 @@ export function PaneActionBar(props: {
       : direction === "forward" ? "↓" : "↑";
 
   const availability = (item: MainToolbarButtonItem): { disabled: boolean; reason?: string } => {
+    if (customizing()) return {disabled:false};
     if (!item.enabled) return { disabled: true, reason: "Disabled in Pane Action Bar settings." };
-    if (item.action.kind === "executable") {
-      return executableForCurrentPlatform(item.action.executables)
-        ? { disabled: false }
-        : { disabled: true, reason: "No executable is configured for this platform." };
-    }
-    const command = commandRegistry.get(item.action.commandId);
-    if (!command) return { disabled: true, reason: "Command is unavailable." };
-    if (command.when && !command.when()) return { disabled: true, reason: "Not available right now." };
-    return { disabled: false };
+    const reason = unavailable(item.action);
+    return {disabled:Boolean(reason && !item.bindings?.length),reason};
   };
 
   /** "Copy 2 items to ui-review →", or the label with its shortcut. */
@@ -153,16 +145,8 @@ export function PaneActionBar(props: {
   onCleanup(() => fileOperationActivity.setTransferHint(""));
 
   const run = (item: MainToolbarButtonItem, event: MouseEvent) => {
-    if (item.action.kind === "executable") {
-      void executeToolbarExecutable(item, config(), event, "paneActionBar");
-      return;
-    }
-    // A second click on Compare Folders shows the results instead of re-running.
-    if (item.action.commandId === "panes.compareFolders" && folderComparisonStore.result()) {
-      folderComparisonStore.setSummaryOpen(!folderComparisonStore.summaryOpen());
-      return;
-    }
-    commandRegistry.execute(item.action.commandId);
+    if (customizing()) editor.begin("paneActionBar","quick",item.id);
+    else dispatchToolbar("paneActionBar",item,event);
   };
 
   const buttons = () =>
@@ -204,15 +188,16 @@ export function PaneActionBar(props: {
       classList={{ vertical: props.orientation === "vertical", horizontal: props.orientation === "horizontal" }}
       role="toolbar"
       aria-label="Pane actions"
+      data-tool-surface="paneActionBar"
       aria-orientation={props.orientation === "vertical" ? "vertical" : "horizontal"}
       onMouseDown={(event) => {
-        if (!(event.target as Element).closest("button")) props.onResizeStart(event);
+        if (event.button===0 && !(event.target as Element).closest(customizing()?"button, [data-toolbar-item-id]":"button")) props.onResizeStart(event);
       }}
       onKeyDown={handleKeyDown}
     >
       <For each={layout().shown}>
         {(item, index) => {
-          if (item.kind === "separator") return <span class="pane-action-bar-separator" role="separator" />;
+          if (item.kind === "separator") return <span data-toolbar-item-id={item.id} class="pane-action-bar-separator" role="separator" />;
           if (item.kind === "menu") {
             let trigger: HTMLButtonElement | undefined;
             return (
@@ -220,7 +205,8 @@ export function PaneActionBar(props: {
                 ref={trigger}
                 type="button"
                 class="pane-action-bar-btn main-toolbar-menu-trigger"
-                disabled={!item.enabled}
+                data-toolbar-item-id={item.id}
+                disabled={!customizing() && !item.enabled}
                 title={item.label}
                 aria-label={item.label}
                 aria-haspopup="menu"
@@ -239,6 +225,7 @@ export function PaneActionBar(props: {
               type="button"
               class="pane-action-bar-btn"
               data-command={commandId(item) ?? undefined}
+              data-toolbar-item-id={item.id}
               classList={{
                 "is-active":
                   commandId(item) === "panes.compareFolders" && folderComparisonStore.result() !== null,
@@ -255,6 +242,7 @@ export function PaneActionBar(props: {
               }}
               onBlur={() => setFocused(undefined)}
               onClick={(event) => run(item, event)}
+              onAuxClick={(event)=>{if(event.button===1) run(item,event);}}
             >
               <ToolbarIcon icon={item.icon} />
               <Show when={direction()}>
@@ -300,10 +288,7 @@ export function PaneActionBar(props: {
               setMenu(null);
               if (restoreFocus) anchor.focus();
             }}
-            onInvokeExecutable={(item, event) => {
-              setMenu(null);
-              void executeToolbarExecutable(item, config(), event, "paneActionBar");
-            }}
+            surface="paneActionBar"
           />
         )}
       </Show>

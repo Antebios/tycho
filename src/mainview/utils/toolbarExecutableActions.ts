@@ -105,7 +105,7 @@ function actionContext(event?: MouseEvent): ToolbarActionContext | null {
 export async function approveToolbarExecutable(
   itemId: string,
   executablePath: string,
-  options: { surface?: ToolbarSurface; launch?: MainToolbarLaunchMode } = {},
+  options: { surface?: ToolbarSurface; launch?: MainToolbarLaunchMode; slot?: string } = {},
 ): Promise<void> {
   if (!isTauriRuntime()) {
     throw new Error("Executable approval is available in the desktop app.");
@@ -117,7 +117,17 @@ export async function approveToolbarExecutable(
       executablePath,
       surface: options.surface ?? "mainToolbar",
       launch: options.launch ?? "contained",
+      slot: options.slot ?? "primary",
     },
+  });
+}
+
+export function toolbarExecutableApproved(
+  itemId: string, executablePath: string,
+  options: {surface: ToolbarSurface; launch: MainToolbarLaunchMode; slot: string},
+) {
+  return invoke<boolean>("toolbar_executable_approved", {
+    request: {profileName: workspaceStore.getActiveProfileName() ?? "Default", itemId, executablePath, ...options},
   });
 }
 
@@ -133,6 +143,7 @@ export async function executeToolbarExecutable(
   configuration: MainToolbarConfig,
   event?: MouseEvent,
   surface: ToolbarSurface = "mainToolbar",
+  slot = "primary",
 ): Promise<void> {
   const context = actionContext(event);
   if (!context) {
@@ -161,6 +172,7 @@ export async function executeToolbarExecutable(
         profileName: workspaceStore.getActiveProfileName() ?? "Default",
         itemId: item.id,
         surface,
+        slot,
         configuration,
         context,
         outputPolicy: "discard",

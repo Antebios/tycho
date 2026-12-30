@@ -602,11 +602,12 @@ test("compact toolbar placement keeps the title-bar menu and split control avail
   await page.goto("/");
   await openSettings(page);
   const dialog = page.locator(".settings-dialog");
-  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await dialog.getByRole("button", { name: "Toolbars" }).click();
   await dialog.getByRole("button", { name: "Main toolbar placement" }).click();
   await page
     .getByRole("option", { name: "Compact — in the title bar" })
     .click();
+  await dialog.getByRole("button",{name:"Apply",exact:true}).click();
   await dialog.locator(".settings-dialog-close").click();
 
   const compactToolbar = page.locator(".workspace-header .main-toolbar.is-compact");
@@ -635,16 +636,18 @@ test("Linux window controls default to compositor detection and honor Show/Hide"
   await expect(page.locator(".window-controls")).toHaveCount(0);
   await openSettings(page);
   const dialog = page.locator(".settings-dialog");
-  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await dialog.getByRole("button", { name: "Toolbars" }).click();
   const controlsMode = dialog.getByRole("button", { name: "Window controls" });
 
   await expect(controlsMode).toHaveText("Auto");
   await controlsMode.click();
   await page.getByRole("option", { name: "Show", exact: true }).click();
+  await dialog.getByRole("button",{name:"Apply",exact:true}).click();
   await expect(page.locator(".window-controls")).toBeVisible();
 
   await controlsMode.click();
   await page.getByRole("option", { name: "Hide", exact: true }).click();
+  await dialog.getByRole("button",{name:"Apply",exact:true}).click();
   await expect(page.locator(".window-controls")).toHaveCount(0);
   await expect
     .poll(() =>
@@ -668,7 +671,7 @@ test("Linux Auto keeps custom window controls on non-tiling desktops", async ({
   await expect(page.locator(".window-controls")).toBeVisible();
   await openSettings(page);
   const dialog = page.locator(".settings-dialog");
-  await dialog.getByRole("button", { name: "Main Toolbar" }).click();
+  await dialog.getByRole("button", { name: "Toolbars" }).click();
   await expect(dialog.getByRole("button", { name: "Window controls" })).toHaveText(
     "Auto",
   );

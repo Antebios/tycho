@@ -20,16 +20,14 @@ import {
 import { keybindingService } from "../state/keybindingService";
 import { libraryPanel } from "../state/libraryPanel";
 import { paneCommandHandlers } from "../state/paneCommandHandlers";
-import { settingsDialogState } from "../state/settingsDialogState";
+import { editor } from "../state/toolbarEditorState";
 import { settingsStore } from "../state/settingsStore";
-import { usesSplitVariables, type MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { paneStore } from "../state/paneStore";
 import { commandCenterLabel } from "../utils/commandCenterHelpers";
 import { parseLibraryVirtualPath, VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
-import { executableForCurrentPlatform, executeToolbarExecutable } from "../utils/toolbarExecutableActions";
-import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
+import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
 import { vscodeNeedsApproval } from "../utils/developerTools";
-import { MainToolbarButtonDialog } from "./MainToolbarButtonDialog";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 import { SplitViewControl } from "./SplitViewControl";
@@ -141,38 +139,10 @@ function attentionReason(item: MainToolbarItem): string | undefined {
     : undefined;
 }
 
-function buttonDisabledReason(
-  item: Extract<MainToolbarItem, { kind: "button" }>,
-): string | undefined {
-  if (item.action.kind === "executable") {
-    if (!executableForCurrentPlatform(item.action.executables)) {
-      return "No executable is configured for this platform.";
-    }
-    return usesSplitVariables(item.action) && paneStore.state.orientation === "single"
-      ? "Uses two-pane variables; available in split view."
-      : undefined;
-  }
-  const command = commandRegistry.get(item.action.commandId);
-  if (!command) {
-    return item.action.kind === "pluginCommand"
-      ? "Plugin command is unavailable until its provider is loaded."
-      : "Command is unavailable.";
-  }
-  if (command.when && !command.when()) {
-    return "Command is unavailable in the current context.";
-  }
-  return undefined;
-}
-
 export function MainToolbar(props: MainToolbarProps): JSX.Element {
-  const [customizing, setCustomizing] = createSignal(false);
-  const [editingButton, setEditingButton] = createSignal<Extract<MainToolbarItem, { kind: "button" }> | null>(null);
-  const [newButtonId, setNewButtonId] = createSignal<string | null>(null);
+  const customizing = () => editor.mode()==="customize";
+  const config = () => editor.live("mainToolbar");
   const [newLibraryPaths, setNewLibraryPaths] = createSignal<string[]>();
-  const [contextMenuPosition, setContextMenuPosition] = createSignal<{
-    x: number;
-    y: number;
-  } | null>(null);
   const [openMenuId, setOpenMenuId] = createSignal<string | null>(null);
   const [inlineCount, setInlineCount] = createSignal(Number.POSITIVE_INFINITY);
   const [width, setWidth] = createSignal(0);
@@ -182,11 +152,11 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
   const triggerRefs = new Map<string, HTMLButtonElement>();
 
   const configuredItems = createMemo(() =>
-    settingsStore.state.mainToolbarConfig.enabled
-      ? settingsStore.state.mainToolbarConfig.items.filter(
+    config().enabled
+      ? config().items.filter(
           (item) =>
-            item.kind === "separator" ||
-            (item.enabled && isCommandVisible(item)),
+            customizing() || item.kind === "separator" ||
+            (item.enabled && (isCommandVisible(item) || (item.kind==="button" && item.bindings?.length))),
         )
       : [],
   );
@@ -220,7 +190,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     return id ? triggerRefs.get(id) : undefined;
   };
   const displayMode = () =>
-    settingsStore.state.mainToolbarConfig.displayMode;
+    config().displayMode;
   const canReview = () => commandRegistry.get("file.reviewSelection")?.when?.() ?? false;
   const collect = () => {
     const paths = libraryPanel.selectionPaths();
@@ -268,21 +238,6 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
   };
   const showLabels = () =>
     !props.compact && displayMode() === "iconAndLabel";
-
-  const freshButtonId = () => {
-    const ids = new Set<string>();
-    const collect = (items: MainToolbarItem[]) => {
-      for (const item of items) {
-        ids.add(item.id);
-        if (item.kind === "menu") collect(item.children);
-      }
-    };
-    collect(settingsStore.state.mainToolbarConfig.items);
-    let suffix = 1;
-    let id = "custom.button";
-    while (ids.has(id) || !toolbarLuaCommandId(id)) id = `custom.button.${++suffix}`;
-    return id;
-  };
 
   const closeMenu = (restoreFocus: boolean) => {
     const anchor = activeMenuAnchor();
@@ -354,24 +309,6 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     onCleanup(() => resizeObserver.disconnect());
   });
 
-  const executeButton = (
-    item: Extract<MainToolbarItem, { kind: "button" }>,
-    event?: MouseEvent,
-  ) => {
-    if (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand") {
-      commandRegistry.execute(item.action.commandId, {
-        modifierKeys: [
-          event?.ctrlKey ? "control" : null,
-          event?.altKey ? "alt" : null,
-          event?.shiftKey ? "shift" : null,
-          event?.metaKey ? "meta" : null,
-        ].filter((key): key is "control" | "alt" | "shift" | "meta" => Boolean(key)),
-      });
-    } else if (item.action.kind === "executable") {
-      void executeToolbarExecutable(item, settingsStore.state.mainToolbarConfig, event);
-    }
-  };
-
   const handleToolbarKeyDown = (event: KeyboardEvent) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
       return;
@@ -398,13 +335,14 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
       return (
         <div
           class="main-toolbar-separator"
+          data-toolbar-separator={measuring ? undefined : item.id}
           role={measuring ? undefined : "separator"}
         />
       );
     }
     const isMenu = item.kind === "menu";
     const disabledReason = () =>
-      item.kind === "button" ? buttonDisabledReason(item) : undefined;
+      item.kind === "button" ? unavailable(item.action) : undefined;
     const attention = () => (measuring ? undefined : attentionReason(item));
     const buttonClass = () => measuring
       ? `main-toolbar-measure-btn${showLabels() ? " main-toolbar-measure-btn-with-label" : ""}`
@@ -422,26 +360,17 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
         aria-description={disabledReason() ?? attention()}
         aria-haspopup={isMenu ? "menu" : undefined}
         aria-expanded={isMenu ? openMenuId() === item.id : undefined}
-        disabled={Boolean(disabledReason()) && !customizing()}
+        disabled={Boolean(disabledReason()) && !customizing() && item.kind==="button" && !item.bindings?.length}
         tabIndex={measuring ? -1 : undefined}
         data-toolbar-item-id={measuring ? undefined : item.id}
-        onContextMenu={
-          measuring
-            ? undefined
-            : (event) => {
-                if (!customizing() || item.kind !== "button") return;
-                event.preventDefault();
-                event.stopPropagation();
-                setContextMenuPosition(null);
-                setEditingButton(item);
-              }
-        }
+        onAuxClick={(event)=>{if (!measuring && event.button===1 && item.kind==="button") dispatchToolbar("mainToolbar",item,event);}}
         onClick={
           measuring
             ? undefined
             : (event) => {
-                if (customizing()) {
+                if (customizing() && item.kind==="button") {
                   event.preventDefault();
+                  editor.begin("mainToolbar","quick",item.id);
                   return;
                 }
                 if (item.kind === "menu") {
@@ -449,7 +378,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
                     current === item.id ? null : item.id,
                   );
                 } else {
-                  executeButton(item, event);
+                  dispatchToolbar("mainToolbar",item,event);
                 }
               }
         }
@@ -475,37 +404,6 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
     );
   };
 
-  const hideToolbar = () => {
-    settingsStore.setMainToolbarEnabled(false);
-    setContextMenuPosition(null);
-  };
-
-  const customizeToolbar = () => {
-    setContextMenuPosition(null);
-    setCustomizing(true);
-  };
-
-  const openToolbarSettings = () => {
-    setContextMenuPosition(null);
-    settingsDialogState.open("mainToolbar");
-  };
-
-  const createLuaButton = () => {
-    const id = freshButtonId();
-    const item: Extract<MainToolbarItem, { kind: "button" }> = {
-      kind: "button",
-      id,
-      label: "New action",
-      icon: "tools",
-      enabled: true,
-      action: { kind: "pluginCommand", commandId: toolbarLuaCommandId(id)! },
-    };
-    settingsStore.addMainToolbarItem(null, item);
-    setNewButtonId(id);
-    setEditingButton(item);
-    setContextMenuPosition(null);
-  };
-
   return (
     <Show when={settingsStore.state.mainToolbarConfig.enabled}>
       <div
@@ -517,11 +415,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
         }}
         role="toolbar"
         aria-label="Main toolbar"
-        onContextMenu={(event) => {
-          event.preventDefault();
-          closeMenu(false);
-          setContextMenuPosition({ x: event.clientX, y: event.clientY });
-        }}
+        data-tool-surface="mainToolbar"
         onKeyDown={handleToolbarKeyDown}
       >
         <For each={inlineItems()}>{(item) => renderItem(item)}</For>
@@ -584,17 +478,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
               <ProductIcon icon="chevron-down" />
             </button>
           </Show>
-          <Show when={customizing()}>
-            <button
-              type="button"
-              class="main-toolbar-customize-done"
-              onClick={() => setCustomizing(false)}
-            >
-              <ProductIcon icon="check" />
-              Done
-            </button>
-          </Show>
-          <SplitViewControl />
+          <Show when={!customizing()}><SplitViewControl /></Show>
         </div>
       </div>
       <Show when={newLibraryPaths()}>
@@ -620,78 +504,8 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
               : openMenuId() === "__compare" ? "Comparison options" : `${activeMenuItem()?.label ?? "Toolbar"} menu`
           }
           onClose={closeMenu}
-            onInvokeExecutable={(item, event) => {
-              void executeToolbarExecutable(item, settingsStore.state.mainToolbarConfig, event);
-              closeMenu(false);
-            }}
+          surface="mainToolbar"
         />
-      </Show>
-      <Show when={contextMenuPosition()}>
-        {(position) => (
-          <div
-            class="context-menu-overlay"
-            onClick={() => setContextMenuPosition(null)}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <div
-              class="context-menu main-toolbar-context-menu"
-              role="menu"
-              aria-label="Main toolbar options"
-              style={{ left: `${position().x}px`, top: `${position().y}px` }}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <button
-                type="button"
-                class="context-menu-item"
-                role="menuitem"
-                onClick={customizeToolbar}
-              >
-                {customizing() ? "Customization Active" : "Customize Toolbar"}
-              </button>
-              <Show when={customizing()}>
-                <button
-                  type="button"
-                  class="context-menu-item"
-                  role="menuitem"
-                  onClick={createLuaButton}
-                >
-                  New Lua Button…
-                </button>
-              </Show>
-              <button
-                type="button"
-                class="context-menu-item"
-                role="menuitem"
-                onClick={openToolbarSettings}
-              >
-                Main Toolbar Settings…
-              </button>
-              <button
-                type="button"
-                class="context-menu-item"
-                role="menuitem"
-                onClick={hideToolbar}
-              >
-                Hide Main Toolbar
-              </button>
-            </div>
-          </div>
-        )}
-      </Show>
-      <Show when={editingButton()}>
-        {(item) => (
-          <MainToolbarButtonDialog
-            item={item()}
-            onSaved={() => setNewButtonId(null)}
-            onClose={(saved) => {
-              if (!saved && newButtonId() === item().id) {
-                settingsStore.removeMainToolbarItem(item().id);
-              }
-              setNewButtonId(null);
-              setEditingButton(null);
-            }}
-          />
-        )}
       </Show>
     </Show>
   );

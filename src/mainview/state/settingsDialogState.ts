@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { editor } from "./toolbarEditorState";
 
 const DIALOG_SIZE_STORAGE_KEY = "tycho:settings-dialog-size";
 const DIALOG_POSITION_STORAGE_KEY = "tycho:settings-dialog-position";
@@ -103,21 +104,29 @@ function persistDialogPosition(position: SettingsDialogPosition | null) {
   }
 }
 
+function navigate(category:SettingsCategory) {
+  if (category==="mainToolbar" || category==="paneActionBar") {
+    editor.begin(category,"settings");
+    setActiveCategory("mainToolbar");
+  } else if (editor.allowExit()) setActiveCategory(category);
+}
+
 export const settingsDialogState = {
   isOpen,
   activeCategory,
   dialogSize,
   dialogPosition,
   open(category?: SettingsCategory): void {
-    if (category) setActiveCategory(category);
+    navigate(category ?? activeCategory());
     setIsOpen(true);
   },
-  setActiveCategory,
+  setActiveCategory:navigate,
   close(): void {
-    setIsOpen(false);
+    if (editor.mode()!=="settings" || editor.allowExit()) setIsOpen(false);
   },
   toggle(): void {
-    setIsOpen((value) => !value);
+    if (isOpen()) settingsDialogState.close();
+    else settingsDialogState.open();
   },
   setDialogSize(width: number, height: number): void {
     if (!Number.isFinite(width) || !Number.isFinite(height)) return;

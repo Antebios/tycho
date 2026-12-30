@@ -681,8 +681,7 @@ export const workspaceStore = {
 settingsStore.subscribe((snapshot) => {
   const activeProfileName = profilesState.activeProfileName;
   if (!activeProfileName) return;
-  setProfilesState(
-    setProfileSettings(profilesState, activeProfileName, snapshot),
-  );
-  persistProfiles();
+  const next = setProfileSettings(profilesState, activeProfileName, snapshot);
+  if (typeof localStorage !== "undefined") localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(next));
+  setProfilesState(next);
 });

@@ -78,12 +78,17 @@ pub fn available_applications(path: &str) -> Result<OpenWithOptions, String> {
     }
 }
 
+pub(crate) fn open_default(path: &Path) -> Result<(), String> {
+    let path = crate::external_drag::strip_verbatim_prefix(path);
+    tauri_plugin_opener::open_path(path.display().to_string(), None::<String>)
+        .map_err(|error| format!("Could not open the file with the system default: {error}"))
+}
+
 pub fn open_with_application(path: &str, application_id: Option<&str>) -> Result<(), String> {
     let path = canonical_file_path(path)?;
 
     if application_id.is_none_or(|id| id.trim().is_empty()) {
-        return tauri_plugin_opener::open_path(path.display().to_string(), None::<String>)
-            .map_err(|error| format!("Could not open the file with the system default: {error}"));
+        return open_default(&path);
     }
 
     #[cfg(target_os = "linux")]

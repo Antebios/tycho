@@ -1,5 +1,14 @@
 # Drag and Drop
 
+## Create a toolbar button
+
+Drop one local file, folder or program from Tycho or the desktop onto the
+Main, Workspace or Pane toolbar. Review the proposed button before applying.
+This works in normal use and Customize mode. It does not move, copy, run or
+approve the dropped file. Shortcuts, launchers and unsupported file types
+are rejected; choose the target directly. See
+[Customize a toolbar](13-commands-and-menus.md#customize-a-toolbar).
+
 ## Inside Tycho
 
 Drag files between panes, into folders, or onto a pane's background to target the

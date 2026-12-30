@@ -738,8 +738,10 @@ test.describe("Pane Action Bar (R22)", () => {
     await row(page, "primary", "a.txt").click();
     await page.keyboard.press("Control+,");
     const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("button", { name: "Pane Action Bar", exact: true }).click();
+    await settings.getByRole("button", { name: "Toolbars", exact: true }).click();
+    await settings.getByRole("tab", { name: "Pane" }).click();
     await settings.getByText("Show the pane action bar in split view").click();
+    await settings.getByRole("button", { name: "Apply", exact:true }).click();
     await page.keyboard.press("Escape");
     await expect(bar(page)).toHaveCount(0);
     await expect(page.locator(".splitter")).toBeVisible();
@@ -886,13 +888,14 @@ test.describe("Pane Action Bar (R22)", () => {
     await row(page, "primary", "a.txt").click();
     await page.keyboard.press("Control+,");
     const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("button", { name: "Pane Action Bar", exact: true }).click();
-    const moveUp = settings.getByRole("button", { name: "Move command.panes.compareFolders up" });
+    await settings.getByRole("button", { name: "Toolbars", exact: true }).click();
+    await settings.getByRole("tab", { name: "Pane" }).click();
+    const moveUp = settings.getByRole("button", { name: "Move Compare Folders up" });
     await moveUp.click();
     await moveUp.click();
     await settings.getByRole("treeitem").filter({ hasText: "Swap Panes" }).click();
     await settings.getByRole("checkbox", { name: "Enabled" }).uncheck();
-    await settings.getByRole("button", { name: "Apply Item Changes" }).click();
+    await settings.getByRole("button", { name: "Apply", exact:true }).click();
     await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
 
@@ -928,8 +931,8 @@ test.describe("Pane Action Bar (R22)", () => {
     await page.getByRole("menuitem", { name: /^Customize/ }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(
-      settings.getByRole("button", { name: "Pane Action Bar", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+      settings.getByRole("tab", { name: "Pane", exact:true }),
+    ).toHaveAttribute("aria-selected", "true");
   });
 
   test("a running comparison shows progress and can be cancelled", async ({ page }) => {

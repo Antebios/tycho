@@ -23,7 +23,7 @@ mode), the Command Center shrinks to a search icon. To the right,
 **Toggle Primary Side Bar**, **Toggle Panel**, and **Toggle Secondary Side
 Bar** appear pressed while their dock is open. **Layout** comes last.
 
-On Linux, **Settings → Main Toolbar → Window controls** offers **Auto**,
+On Linux, **Settings → Toolbars → Main → Window controls** offers **Auto**,
 **Show**, and **Hide**. Auto hides Tycho's custom minimize, maximize, and close
 buttons on Hyprland and Sway, and shows them on other desktops. On Windows the
 custom controls remain available. On macOS, use the native traffic-light

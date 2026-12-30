@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
 import type { JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { moveHighlightIndex } from "../utils/dropdownMenuHelpers";
@@ -75,14 +75,24 @@ export function Select(props: SelectProps): JSX.Element {
   const updateListboxPosition = () => {
     const rect = triggerRef?.getBoundingClientRect();
     if (!rect) return;
+    const below = window.innerHeight - rect.bottom - 8;
+    const above = rect.top - 8;
+    const flip = below < 240 && above > below;
     setListboxStyle({
       position: "fixed",
-      top: `${rect.bottom + 4}px`,
+      top: flip ? "auto" : `${rect.bottom + 4}px`,
+      bottom: flip ? `${window.innerHeight - rect.top + 4}px` : "auto",
+      "max-height": `${Math.max(0,Math.min(240,flip ? above : below))}px`,
       left: `${rect.left}px`,
       right: "auto",
       width: `${rect.width}px`,
     });
   };
+
+  createEffect(()=>{
+    const index = highlight();
+    if (open() && index !== null) listboxRef?.children[index]?.scrollIntoView({block:"nearest"});
+  });
 
   const openList = (initialHighlight?: number) => {
     if (props.disabled) return;

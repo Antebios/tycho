@@ -137,7 +137,7 @@ describe("createDefaultSettingsSnapshot", () => {
         icons: {},
       },
       mainToolbarConfig: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         enabled: true,
         displayMode: "iconOnly",
         items: [
@@ -487,7 +487,7 @@ describe("normalizeSettingsSnapshot", () => {
     });
 
     expect(result.mainToolbarConfig).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       enabled: false,
       displayMode: "iconAndLabel",
       items: [

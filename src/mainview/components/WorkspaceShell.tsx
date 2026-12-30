@@ -24,6 +24,7 @@ import { UserManualDialog } from "./UserManualDialog";
 import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
+import { ToolbarEditorHost } from "./MainToolbarButtonDialog";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
 import { SelectionReviewDialog } from "./SelectionReviewDialog";
@@ -739,6 +740,7 @@ export function WorkspaceShell(): JSX.Element {
       </Show>
 
       <SettingsDialog />
+      <ToolbarEditorHost />
       <TabActionsMenu />
       <TabGroupDialog />
       <SelectByPatternDialog />

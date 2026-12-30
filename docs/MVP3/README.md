@@ -374,9 +374,9 @@ Same triggers as VS Code:
 - ✅ Settings provides a bounded local `init.lua` editor with staged writes,
   retained drafts, path-free context insertion, and explicit Save versus Reload
   semantics; editing does not grant capabilities or implicitly load code.
-- ✅ Toolbar customization provides a focused editor for one visible top-level
-  button at a time. It shares the full action-target controls and executable
-  approval flow with Main Toolbar Settings. Managed callback bodies appear only
+- ✅ Toolbar customization shares a focused editor with Settings → Toolbars
+  for Main, Workspace and Pane. Program approval is separate from layout
+  Apply and includes the gesture slot. Managed callback bodies appear only
   for their deterministic personal command, live in separate local action
   files, and are composed by Rust without exposing filesystem access to Lua or
   adding scripts to profile exports.
@@ -384,7 +384,7 @@ Same triggers as VS Code:
   `tycho.toolbar.register`; toolbar metadata references an owned command and
   cannot modify profile-owned toolbar layout.
 - ✅ Toolbar schema version 1 and its typed template grammar validate recursive items, bounded menus, scalar fallbacks, escaping, and list-argument cardinality without execution.
-- ✅ The frontend migrates legacy flat toolbar settings into schema version 1, persists the recursive tree per profile, and provides immutable editing, validation, synthetic preview, duplicate, import/export, and reset workflows.
+- ✅ The frontend migrates legacy flat and v1 toolbar settings to v2, persists the recursive tree per profile, and provides undoable editing, validation, synthetic preview, duplicate, import/export, and reset workflows.
 - ✅ Toolbar icon choices include app-owned product icons and lazy-loaded full
   catalogs compatible with the active product theme; portable raw references
   degrade to the generic fallback when unavailable.

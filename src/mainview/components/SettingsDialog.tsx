@@ -52,10 +52,7 @@ import {
   ACTIVITY_BAR_MODULE_META,
   resolveActivityBarIcon,
 } from "../utils/activityBarConfigHelpers";
-import {
-  WORKSPACE_TOOLBAR_GROUPS,
-  type WorkspaceToolbarGroupId,
-} from "../utils/workspaceToolbarConfigHelpers";
+import { editor } from "../state/toolbarEditorState";
 import {
   DOCK_TAB_LABEL_OPTIONS,
   STATUS_BAR_SEGMENT_IDS,
@@ -97,7 +94,6 @@ import {
 } from "../utils/explorerSectionConfigHelpers";
 import { TabGroupsSettings } from "./TabGroupsSettings";
 import { MainToolbarSettings } from "./MainToolbarSettings";
-import { PaneActionBarSettings } from "./PaneActionBarSettings";
 import { ComparisonSettings } from "./ComparisonSettings";
 import { ContextualHelpButton } from "./ContextualHelpButton";
 
@@ -148,13 +144,7 @@ const categories: ReadonlyArray<{
   },
   {
     id: "mainToolbar",
-    label: "Main Toolbar",
-    group: "Interface",
-    icon: "layout",
-  },
-  {
-    id: "paneActionBar",
-    label: "Pane Action Bar",
+    label: "Toolbars",
     group: "Interface",
     icon: "layout",
   },
@@ -454,9 +444,13 @@ export function SettingsDialog(): JSX.Element | null {
 
   const revealSetting = (entry: SettingsSearchEntry) => {
     setActiveCategory(entry.category);
+    if (entry.id.startsWith("paneActionBar.")) editor.begin("paneActionBar","settings");
+    if (entry.id==="fileLister.workspaceToolbar") editor.begin("workspaceToolbar","settings");
     requestAnimationFrame(() => {
       const target = findSettingElement(settingsContentRef, entry.label);
       if (!target) return;
+      const advanced = target.closest("details");
+      if (advanced) advanced.open=true;
       target.scrollIntoView({ block: "center" });
       settingsContentRef
         ?.querySelectorAll(".settings-search-highlight")
@@ -2707,10 +2701,6 @@ export function SettingsDialog(): JSX.Element | null {
                 <MainToolbarSettings />
               </Show>
 
-              <Show when={activeCategory() === "paneActionBar"}>
-                <PaneActionBarSettings />
-              </Show>
-
               <Show when={activeCategory() === "comparison"}>
                 <ComparisonSettings />
               </Show>
@@ -2956,60 +2946,10 @@ export function SettingsDialog(): JSX.Element | null {
                     above both File Listers. The Layout popover and View menu
                     keep these controls available when this row is hidden.
                   </p>
-                  <label class="settings-dialog-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={
-                        settingsStore.state.workspaceToolbarConfig.enabled
-                      }
-                      onChange={(event) =>
-                        settingsStore.setWorkspaceToolbarEnabled(
-                          event.currentTarget.checked,
-                        )
-                      }
-                    />
-                    Show workspace toolbar row
-                  </label>
-                  <div class="settings-dialog-activitybar-list">
-                    <For each={WORKSPACE_TOOLBAR_GROUPS}>
-                      {(group) => (
-                        <label
-                          class="settings-dialog-checkbox"
-                          classList={{
-                            "is-disabled":
-                              !settingsStore.state.workspaceToolbarConfig
-                                .enabled,
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={
-                              !settingsStore.state.workspaceToolbarConfig
-                                .enabled
-                            }
-                            checked={
-                              !settingsStore.state.workspaceToolbarConfig.hidden.includes(
-                                group.id,
-                              )
-                            }
-                            onChange={() =>
-                              settingsStore.toggleWorkspaceToolbarGroup(
-                                group.id as WorkspaceToolbarGroupId,
-                              )
-                            }
-                          />
-                          {group.label}
-                        </label>
-                      )}
-                    </For>
-                  </div>
-                  <button
-                    type="button"
-                    class="settings-popover-more"
-                    onClick={() => settingsStore.resetWorkspaceToolbarConfig()}
-                  >
-                    Reset to Defaults
-                  </button>
+                  <button type="button" class="settings-popover-more" onClick={()=>{
+                    setActiveCategory("mainToolbar");
+                    editor.begin("workspaceToolbar","settings");
+                  }}>Customize Workspace Toolbar…</button>
                 </section>
 
                 <section class="settings-dialog-section">

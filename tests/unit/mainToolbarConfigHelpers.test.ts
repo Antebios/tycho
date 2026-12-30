@@ -20,7 +20,7 @@ describe("mainToolbarConfigHelpers", () => {
   it("uses the developer default layout with separated groups", () => {
     const config = createDefaultMainToolbarConfig();
 
-    expect(config.schemaVersion).toBe(1);
+    expect(config.schemaVersion).toBe(2);
     expect(config.enabled).toBe(true);
     expect(config.displayMode).toBe("iconOnly");
     expect(
@@ -56,7 +56,7 @@ describe("mainToolbarConfigHelpers", () => {
       hidden: ["edit.delete", "bad", "edit.delete"],
     });
 
-    expect(normalized.schemaVersion).toBe(1);
+    expect(normalized.schemaVersion).toBe(2);
     expect(normalized.displayMode).toBe("iconAndLabel");
     expect(normalized.items[0]).toMatchObject({
       kind: "button",
@@ -289,13 +289,30 @@ describe("mainToolbarConfigHelpers", () => {
         },
       ],
     });
-    const unchanged = addMainToolbarItem(config, "three", {
+    const withLeaf = addMainToolbarItem(config, "three", {
       kind: "separator",
-      id: "too.deep",
+      id: "allowed",
     });
 
-    expect(unchanged).toBe(config);
+    expect(JSON.stringify(withLeaf)).toContain("allowed");
+    expect(addMainToolbarItem(config, "three", {
+      kind: "menu", id: "four", children: [], enabled: true, label: "Four", icon: null,
+    })).toBe(config);
     expect(validateMainToolbarConfig(config)).toEqual([]);
+  });
+
+  it("round-trips exact alternate gestures and rejects ambiguous or reserved bindings", () => {
+    const base = createDefaultMainToolbarConfig();
+    const first = base.items[0];
+    if (first.kind !== "button") throw Error("Missing default button");
+    const action = { kind: "folder" as const, path: "/tmp/files" };
+    const candidate = (...slots: string[]) => ({
+      ...base, items: [{ ...first, bindings: slots.map(slot => ({ slot, action })) }],
+    });
+    expect(isValidMainToolbarConfig(candidate("middle", "primary+control+shift"))).toBe(true);
+    for (const slots of [["middle", "middle"], ["primary"], ["right"], ["primary+shift+control"]]) {
+      expect(isValidMainToolbarConfig(candidate(...slots))).toBe(false);
+    }
   });
 
   it("keeps the first 256 valid items and drops additional imported items", () => {

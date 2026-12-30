@@ -82,7 +82,7 @@ A configurable row of command buttons. New profiles start with **New Folder**,
 **New File** | **Copy To…**, **Move To…** | **Terminal Here**, **Open in VS
 Code** | **Rename**, **Delete**, and **Swap Panes**. A Single / Vertical /
 Horizontal split control is appended at the end. Profiles that already
-customized their toolbar keep it; **Reset** in Main Toolbar Settings applies
+customized their toolbar keep it; **Reset** in **Settings → Toolbars → Main** applies
 this set.
 
 In a wide split, the middle of the toolbar shows the source folder, the
@@ -105,10 +105,10 @@ View menu even when the workspace row is hidden. Existing profiles retain an
 explicit choice to show or hide that row.
 
 The split control at the end of the main toolbar selects Single, Vertical, or
-Horizontal layout. **Settings → Main Toolbar → Toolbar placement** keeps the
+Horizontal layout. **Settings → Toolbars → Main → Toolbar placement** keeps the
 toolbar in its separate row by default or moves it into the title bar in
 Compact mode. The workspace display row can still be enabled or configured
-under **Settings → File Lister**.
+under **Settings → Toolbars → Workspace**.
 
 The enabled workspace row uses the available header width. When its controls
 do not fit, the highest-priority enabled group (Density by default) stays
@@ -128,48 +128,51 @@ clears that assignment and shows a one-time notice.
   on this device and is asked again if VS Code moves. VS Code opens the
   focused folder and keeps running after Tycho closes.
 
-Each button's tooltip shows its label and
-keybinding. Right-click the toolbar and choose **Customize Toolbar** to enter
-customization mode. Normal button actions do not run in this mode. Right-click
-a visible button to open its focused editor, or right-click the background and
-choose **New Lua Button…**. The editor changes only that button's label, icon,
-enabled state, and action target. It provides the same Tycho-command,
-executable, and plugin-command controls as **Main Toolbar Settings**, including
-platform executable paths, arguments, working directory, template preview,
-and local executable approval. Use the Help control in either toolbar editor
-to open this topic without losing unsaved edits; closing Help returns focus to
-that control. Executable template variables appear as
-clickable controls above Arguments and Working directory; clicking one inserts
-it at the cursor. List variables such as `${selectedPaths}` are inserted as a
-complete argument line so every selected path remains a separate process
-argument. When the target is that button's managed
-`personal.toolbar.<item-id>` command, its Lua callback editor appears; click a
-context variable to insert it at the script cursor. Its split save control
-defaults to **Save**, which keeps the editor open. Choose **Save and Close**
-from the adjacent menu to save and dismiss the editor; the last successfully
-used choice becomes the primary action until you use the other choice. Choose
-**Done** to leave customization mode. Use **Main Toolbar Settings…** for the
-complete recursive editor, or choose **Hide Main Toolbar**. To show it again,
-use **View → Layout → Toggle Main Toolbar** or open
-**Settings → Main Toolbar**. When hidden, the toolbar row collapses so it does
-not reserve empty workspace space. The full editor can add, nest, reorder, duplicate,
-and remove buttons, menus, and separators; edit labels; and choose a product
-icon from a searchable, theme-aware picker. It can also configure Tycho-command,
-executable, or plugin-command targets. Executable
-arguments and working directories support the displayed template variables and
-are previewed without running the program, using sample paths in the current
-platform's style. Item edits remain drafts until
-**Apply Item Changes** succeeds. The same page exports/imports schema-v1 JSON
-and resets the toolbar. Configured menus render as keyboard-accessible nested
-dropdowns, separators divide related actions, and later items move into a
-**More toolbar items** menu when space is limited. Tycho commands retain their
-normal availability rules. Executable and plugin-command actions remain visible
-when configured. An executable action is available only when its current-platform
-path is set and locally approved for that profile and toolbar item. Choosing a
-path with the native picker or entering it manually updates the item draft;
-the inline approval notice explains the local trust requirement. Choose
-**Apply and Approve Executable** to save it and grant local approval. Running
-actions show cancellable progress and report completion, failure, cancellation,
+## Customize a toolbar
+
+Right-click an empty area and choose **Add button…**, or right-click an
+existing button to edit it or insert a new one beside it. The keyboard
+equivalent is `Shift+F10`. **Open full editor** brings the same draft to
+**Settings → Toolbars**. Switch between **Main**, **Workspace** and **Pane**
+without losing changes. You can also edit hidden bars here.
+
+1. Choose **Tycho command** and search by name, category or ID. Enter picks
+   the first match. Set a label and choose a theme-aware icon. For a fixed
+   path, choose **Folder** to navigate the focused pane or **Document** to
+   open an ordinary file with the default application.
+2. For an external editor, choose **Program (Executable)** and browse for
+   the program. Insert **Selected files** in Arguments. `${selectedPaths}`
+   occupies its own line and supplies one argument per selection. Do not
+   add shell quotes. Check the sample arguments and working directory.
+   Expand **Other platforms** to configure other machines.
+3. Optionally expand **Advanced · Alternate gestures**. Choose **Add
+   alternate gesture**, pick primary or middle click with optional Ctrl,
+   Alt, Shift or Meta, and set a different action. Right-click always
+   customizes. `Alt+Down` lists a focused button's actions. An unassigned
+   modified primary click uses the primary action; an unassigned middle
+   click does nothing.
+4. **Apply** saves all three bars together. **Cancel** discards changes
+   since the last Apply. For a saved program, choose **Review**, verify
+   the path and launch mode, then **Approve**. Approval never launches it.
+
+For layout changes, choose **Customize Toolbar** on a bar or work in the
+Settings tree. Drag to move, Ctrl/Cmd-drag to copy. Drop in the middle of a
+menu to nest an item or at its edge to place it beside the menu. You can
+also use **Destination → Move to / Copy to**, or `Alt+Up/Down` to reorder
+and `Alt+Right/Left` to nest or move out. Undo and Redo include moves
+between toolbars. The preview does not run commands. The **Advanced**
+section imports and exports toolbar JSON and resets the draft. Main and Pane
+accept version 1 trees and save version 2. Main holds 256 items; Pane and
+Workspace each hold 64 custom items. Menus can be three levels deep.
+
+Choose **Personal Lua script** or **New Lua Button…** to edit a local
+callback. **Save Script** writes it separately and updates all linked
+copies. Applying the layout does not save script edits. Cancelling a layout
+cannot undo a script save.
+
+### Program launch and approval
+
+Running actions show cancellable progress and report completion, failure, cancellation,
 or timeout. **Launch** chooses **Wait for exit**, the default, or **Open and
 keep running** for editors and diff tools. The second starts the program
 detached; it has no timeout and keeps running after Tycho closes. Changing
@@ -177,15 +180,14 @@ Launch asks for approval again. The two-pane variables `${leftPath}`,
 `${rightPath}`, `${otherSelectedPath}`, `${otherSelectedPaths}`,
 `${leftSelectedPaths}`, and `${rightSelectedPaths}` work only in split view.
 A button that uses them is unavailable with one pane. Approval is per
-profile, toolbar (main toolbar or [Pane Action Bar](04-tabs-and-split-panes.md#pane-action-bar)),
-button, and launch mode. It stays on this
+profile, toolbar, button, gesture, executable and launch mode. It stays on this
 device and is not exported or inherited by imported, duplicated, renamed, or
 deleted profiles. Plugin-command actions remain unavailable until their provider
 is loaded.
 
 Toolbar item IDs are generated automatically and remain globally unique within
 the configuration. They are internal persistence keys, so the editor does not
-show or edit them; exported schema-v1 JSON retains them.
+require you to edit them; exported schema-v2 JSON retains them.
 Each focused button script is stored locally in a separate managed action file
 and is not included in profile export/import. Tycho maps it to a deterministic
 `personal.toolbar.<item-id>` command and loads it through the same isolated,

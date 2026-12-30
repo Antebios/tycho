@@ -1,0 +1,61 @@
+.toolbar-button-fields,
+.toolbar-gesture-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toolbar-button-fields summary {
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.toolbar-button-fields details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.toolbar-gesture-list button[aria-pressed] {
+  text-align: start;
+  white-space: normal;
+}
+
+.toolbar-gesture-list button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface-container));
+}
+
+.toolbar-button-fields .settings-toolbar-executable-row button,
+.toolbar-button-fields .toolbar-button-script-section > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.toolbar-button-fields .settings-toolbar-executable-row .tycho-icon,
+.toolbar-button-fields .toolbar-button-script-section > button .tycho-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.toolbar-button-fields .toolbar-program-sample {
+  padding: 8px;
+  align-items: start;
+  white-space: pre-wrap;
+}
+
+.toolbar-button-fields .settings-toolbar-approval-notice code {
+  white-space: pre-wrap;
+}
+
+.toolbar-button-fields .toolbar-button-variable {
+  cursor: pointer;
+}
+
+.app-select-listbox:is([aria-label="Gesture"], [aria-label="Tycho command"], [aria-label="Loaded plugin command"]) .app-select-option {
+  flex-shrink: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

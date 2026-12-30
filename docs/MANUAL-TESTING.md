@@ -336,7 +336,7 @@ These checks cover the
 [Render Parity](PLANS/ALPHA-UX-REVIEW.md#render-parity) items G1–G8, R21a,
 and R21b, implemented November 26, 2026. The render to compare with is in
 brackets; see [12-Alpha-UX-Review](renderings/12-Alpha-UX-Review/). The
-renders show toolbar labels, which **Settings → Main Toolbar → Display mode →
+renders show toolbar labels, which **Settings → Toolbars → Main → Button display →
 Icons and labels** reproduces. Use the [setup above](#b-setup). Pass each item
 on Linux and Windows, and tick its **Status** in the tracker.
 
@@ -1306,6 +1306,21 @@ replace them with Linux Chromium captures.
 - [ ] Review the changed `*-edge-win32.png` files before accepting them.
 
 ## Custom Application Toolbar
+
+### Shared editor follow-up (separate from previous platform results)
+
+- [ ] Check right-click and Shift+F10 on all bars, overflow and submenu
+      items. Expand a draft into Settings, change tabs, undo a cross-bar move,
+      and cancel. Confirm nothing ran or persisted. Repeat with Apply and restart.
+- [ ] Check keyboard and screen reader focus in the tree, narrow Back view,
+      alternate gesture picker and Alt+Down menu. Exercise primary, middle and
+      modified clicks and ensure no duplicate activation or fallback on failure.
+- [ ] Drop one folder, document and executable from a pane and the OS on
+      scaled displays. Verify the review target, cancellation, rejection of
+      multiple paths, and ordinary transfers and pane resizing outside the bar.
+- [ ] With a disposable helper, verify **Apply** alone cannot approve or run.
+      Review and approve separate gesture slots, move, copy, import and change
+      launch mode. Check a linked Lua copy and explicit Save Script separately.
 
 Use a disposable profile containing a three-level menu, a separator, a
 disabled or unavailable action, enough labeled buttons to overflow at a narrow

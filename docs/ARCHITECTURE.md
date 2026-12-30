@@ -889,10 +889,12 @@ App.tsx
     `listingsChanged` re-runs the comparison quietly, 250 ms after either
     pane's listing reloads, keeping the old marks until the new ones arrive.
   - `CompareSummary.tsx` is the popover.
-- **Settings:** `ToolbarItemsEditor.tsx` is the one toolbar editor. A
-  `ToolbarSurfaceBinding` gives it the surface's config, item limit,
-  commands, and approval surface. Main Toolbar Settings and
-  `PaneActionBarSettings.tsx` both use it.
+- **Settings:** `ToolbarItemsEditor.tsx` and the compact inspector share a
+  profile-bound draft across Main, Workspace and Pane. Schema v2 retains
+  primary actions and adds alternate gesture slots. The Workspace row adds
+  four root display groups outside its 64 custom items. Only Apply persists
+  layouts. Native approval is per saved action slot; local Lua files have
+  separate saves and may be linked from multiple items.
 
 ### Design Patterns
 

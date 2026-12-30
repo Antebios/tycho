@@ -416,6 +416,17 @@ suggested **Open in VS Code** toolbar item:
 User-configured executable buttons still use the contained runner. Extending
 detached launch to configured items needs a further amendment.
 
+### Shared toolbar customization amendment
+
+The existing Workspace row (ADR-023) is a third action surface, not a
+second application toolbar. It accepts 64 custom items in addition to its
+four fixed display groups. Profile schema v2 keeps v1 primary actions and
+adds exact primary/middle click bindings. Right-click is for editing.
+Local executable approval includes the action slot as well as profile,
+surface, item, launch mode and canonical path. Legacy approvals are primary
+only. Layout Apply neither approves programs nor saves personal scripts;
+copied Lua references keep their original local script identity.
+
 ### Pane Action Bar And Detached Executable Amendment (November 5, 2026)
 
 Adopted with Alpha UX R22 ([Pane Action Bar](manual/04-tabs-and-split-panes.md#pane-action-bar)).
@@ -648,6 +659,10 @@ fall back to another duplicate path.
   moving collapse state into profiles remain outside this decision.
 
 ## ADR-023: Shell-Level Workspace Toolbar Owns Cross-Pane Display Controls
+
+**Amendment (ADR-027):** The optional row may interleave custom items and
+reorderable display groups. The Layout popover remains independent of row
+order and visibility.
 
 **Status:** DECIDED (post-MVP2 shell/UX enhancement)
 **Date:** 2026-09-09

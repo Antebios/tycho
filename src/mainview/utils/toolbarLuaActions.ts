@@ -12,3 +12,9 @@ export function toolbarLuaCommandId(itemId: string): string | null {
 export function isToolbarLuaCommand(itemId: string, commandId: string): boolean {
   return toolbarLuaCommandId(itemId) === commandId;
 }
+
+/** Copies and moved gestures still refer to the original managed script. */
+export function toolbarLuaItemId(commandId: string): string | null {
+  const id = commandId.slice(TOOLBAR_LUA_COMMAND_PREFIX.length);
+  return isToolbarLuaCommand(id, commandId) ? id : null;
+}

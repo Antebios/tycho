@@ -98,7 +98,7 @@ test.describe("Settings navigation", () => {
       "General",
       "Appearance",
       "Activity Bar",
-      "Main Toolbar",
+      "Toolbars",
       "Status Bar",
       "File List Columns",
       "File Lister",

@@ -700,6 +700,23 @@ html[data-density="spacious"] {
   flex-shrink: 0;
 }
 
+.workspace-toolbar-slot,
+.workspace-action.main-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: auto;
+  min-width: 26px;
+  white-space: nowrap;
+}
+
+.workspace-action.main-toolbar-btn {
+  gap: 4px;
+  padding-inline: 5px;
+  max-width: 240px;
+  overflow: hidden;
+}
+
 .workspace-toolbar-group-label {
   font-family: var(--font-ui);
   font-size: var(--dpu-font-ui);
@@ -3761,13 +3778,6 @@ html[data-density="spacious"] {
   overflow-y: auto;
 }
 
-.toolbar-button-dialog-fields {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
-  align-items: end;
-  gap: 12px;
-}
-
 .settings-toolbar-action-editor {
   display: flex;
   flex-direction: column;
@@ -3789,28 +3799,6 @@ html[data-density="spacious"] {
   gap: 10px;
 }
 
-.toolbar-button-script-heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.toolbar-button-script-heading h3,
-.toolbar-button-script-heading p {
-  margin: 0;
-}
-
-.toolbar-button-script-heading h3 {
-  font-size: 13px;
-}
-
-.toolbar-button-script-heading p,
-.toolbar-button-script-heading code {
-  color: var(--on-surface-variant);
-  font-size: 11px;
-}
-
 .toolbar-button-script {
   flex: 1;
   min-height: 190px;
@@ -3823,79 +3811,6 @@ html[data-density="spacious"] {
   gap: 8px;
   padding: 10px 16px;
   border-top: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
-}
-
-.toolbar-button-save-split {
-  position: relative;
-  display: inline-flex;
-}
-
-.toolbar-button-save-primary {
-  border-radius: 4px 0 0 4px;
-}
-
-.toolbar-button-save-menu-trigger {
-  width: 28px;
-  padding: 0;
-  border-left: none;
-  border-radius: 0 4px 4px 0;
-}
-
-.toolbar-button-save-menu-trigger .tycho-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.toolbar-button-save-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 4px);
-  z-index: 1;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid var(--outline);
-  border-radius: 4px;
-  background: var(--surface-container-highest);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
-
-.toolbar-button-save-menu button {
-  display: block;
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--on-surface);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.toolbar-button-save-menu button:hover,
-.toolbar-button-save-menu button:focus-visible {
-  outline: none;
-  background: var(--surface-container-high);
-}
-
-.toolbar-button-dialog-error {
-  margin: 0;
-  color: var(--error);
-  font-size: 12px;
-}
-
-@media (max-width: 620px) {
-  .toolbar-button-dialog-fields {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-  }
-
-  .toolbar-button-script-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
 }
 
 .settings-dialog-field-grid {
@@ -5778,11 +5693,183 @@ html[data-density="spacious"] {
   font-family: var(--font-mono);
 }
 
+.settings-dialog:has(.toolbar-designer) {
+  width: min(1100px, 95vw);
+  height: min(840px, 90vh);
+}
+
+.toolbar-designer-header,
+.toolbar-controls,
+.toolbar-tabs,
+.toolbar-customize-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.toolbar-designer-header {
+  position: sticky;
+  top: -2px;
+  z-index: 3;
+  justify-content: space-between;
+  background: var(--surface-container-highest);
+  border-bottom: 1px solid var(--outline-variant);
+  padding-block: 8px;
+  margin-bottom: 12px;
+}
+
+.toolbar-tabs button {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.toolbar-tabs [aria-selected=true] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.toolbar-controls {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.toolbar-designer :is(input,button,summary,[role=treeitem]) {
+  scroll-margin-top: 115px;
+}
+
+.toolbar-designer .settings-toolbar-inspector-heading,
+.toolbar-designer .settings-toolbar-actions,
+.toolbar-button-dialog .settings-toolbar-inspector-heading {
+  flex-wrap: wrap;
+}
+
+.toolbar-designer .settings-toolbar-tree-row {
+  scroll-margin-top: 0;
+}
+
+.toolbar-controls label {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface-container-highest);
+  color: var(--on-surface);
+}
+
+.toolbar-controls .toolbar-apply:not(:disabled) {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+
+.toolbar-issue {
+  color: var(--error);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.toolbar-customize-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  max-width: 95vw;
+  z-index: 1000;
+  background: var(--surface-container-highest);
+  color: var(--on-surface);
+  padding: 10px;
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.main-toolbar-context-menu {
+  max-height: calc(100vh - 8px);
+  max-width: calc(100vw - 8px);
+  overflow: auto;
+}
+
+.toolbar-list,
+.toolbar-details,
+.toolbar-button-dialog .settings-toolbar-inspector {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toolbar-list .settings-toolbar-tree {
+  max-height: 43vh;
+  overflow: auto;
+  min-height: 38px;
+}
+
+.toolbar-list .settings-toolbar-tree-row {
+  grid-template-columns: 16px minmax(0, 1fr) 24px 24px;
+  user-select: none;
+}
+
+.toolbar-grip,
+body:has(.toolbar-customize-panel) [data-tool-surface] :is([data-toolbar-item-id],[data-toolbar-separator]) {
+  cursor: grab;
+}
+
+.toolbar-dragging {
+  user-select: none;
+}
+
+[data-toolbar-drop=inside],
+.settings-toolbar-tree-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+[data-toolbar-drop=before] { box-shadow: inset 3px 0 var(--primary) !important; }
+[data-toolbar-drop=after] { box-shadow: inset -3px 0 var(--primary) !important; }
+:is(.vertical, [role=tree], [role=menu]) [data-toolbar-drop=before] { box-shadow: inset 0 3px var(--primary) !important; }
+:is(.vertical, [role=tree], [role=menu]) [data-toolbar-drop=after] { box-shadow: inset 0 -3px var(--primary) !important; }
+
+.settings-toolbar-preview.toolbar-strip {
+  display: flex;
+  flex-direction: row;
+  padding: 8px;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-height: 130px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.settings-toolbar-preview.toolbar-strip.is-vertical {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: start;
+}
+
+.toolbar-strip details > span {
+  display: flex;
+  padding-left: 12px;
+}
+
+.toolbar-back { display: none; }
+
+.toolbar-designer .settings-toolbar-transfer {
+  display: block;
+}
+
+.toolbar-designer summary { cursor: pointer; }
+
 /* Collapse on the content pane's own width so the inspector never overflows. */
 @container settings-content (max-width: 600px) {
   .settings-toolbar-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+
+  .settings-toolbar-layout.show-details .toolbar-list,
+  .settings-toolbar-layout:not(.show-details) .toolbar-details { display: none; }
+  .toolbar-back { display: inline-block; }
 
   .settings-toolbar-inspector {
     border-top: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);

@@ -7,6 +7,7 @@ import { paneStore } from "./paneStore";
 import { settingsStore } from "./settingsStore";
 import { workspaceStore } from "./workspaceStore";
 import { revokeToolbarExecutableApprovals } from "../utils/toolbarExecutableActions";
+import { editor } from "./toolbarEditorState";
 
 function applyWorkspaceSnapshot(snapshot: WorkspaceSnapshot) {
   directoryTabsStore.restoreFromWorkspaceSnapshot(snapshot);
@@ -42,12 +43,13 @@ export const workspaceProfileActions = {
   },
 
   saveProfile(name: string) {
+    if (!editor.allowExit()) return null;
     return workspaceStore.saveProfile(name);
   },
 
   /** "New Profile from Current State" (§4) — alias of saveProfile, named for clarity at call sites. */
   createProfileFromCurrentState(name: string) {
-    return workspaceStore.saveProfile(name);
+    return workspaceProfileActions.saveProfile(name);
   },
 
   /** "New Empty Profile" (§4) — creates a profile from a blank workspace snapshot without touching the live workspace. */
@@ -56,6 +58,7 @@ export const workspaceProfileActions = {
   },
 
   loadProfile(name: string) {
+    if (!editor.allowExit()) return null;
     const snapshot = workspaceStore.loadProfile(name);
     if (!snapshot) {
       return null;
@@ -71,6 +74,7 @@ export const workspaceProfileActions = {
   },
 
   deleteProfile(name: string) {
+    if (name === workspaceStore.getActiveProfileName() && !editor.allowExit()) return {deleted:false,fallbackProfile:null};
     const result = workspaceStore.deleteProfile(name);
     if (result.deleted) void revokeToolbarExecutableApprovals(name);
     if (result.deleted && result.fallbackProfile) {
@@ -80,6 +84,7 @@ export const workspaceProfileActions = {
   },
 
   renameProfile(oldName: string, newName: string) {
+    if (oldName === workspaceStore.getActiveProfileName() && !editor.allowExit()) return null;
     const profileName = workspaceStore.renameProfile(oldName, newName);
     if (profileName) {
       void revokeToolbarExecutableApprovals(oldName);

@@ -74,6 +74,8 @@ const [preview, setPreview] = createSignal<FileDropTarget | null>(null);
  */
 const [externalActive, setExternalActive] = createSignal(false);
 let dropHandler: FileDropHandler | null = null;
+let toolbarDrop: ((x:number,y:number,paths?:string[])=>boolean) | undefined;
+let clearToolbarDrop: (()=>void) | undefined;
 let osDragHandler: OsFileDragHandler | null = null;
 const hoverExpandHandlers = new Map<PaneId, HoverExpandHandler>();
 let handoffInFlight = false;
@@ -372,6 +374,7 @@ function stopDragAssists() {
 }
 
 function finishDrag(commit: boolean) {
+  clearToolbarDrop?.();
   const drag = current();
   const target = preview();
   if (drag) suppressClickPane = drag.sourcePane;
@@ -436,6 +439,12 @@ function handlePointerMove(event: PointerEvent) {
     setCurrent(drag);
   }
 
+  if (toolbarDrop?.(event.clientX,event.clientY)) {
+    stopDragAssists();
+    setPreview(null);
+    event.preventDefault();
+    return;
+  }
   // Alt is sampled on every move (not just pointerdown) so the user can decide
   // mid-drag to send the files out, and leaving the window hands off too.
   if (
@@ -473,6 +482,11 @@ function handlePointerMove(event: PointerEvent) {
 
 function handlePointerUp(event: PointerEvent) {
   if (!candidate || event.pointerId !== candidate.pointerId) return;
+  const drag = current();
+  if (drag && toolbarDrop?.(event.clientX,event.clientY,drag.entries.map(entry=>entry.path))) {
+    finishDrag(false);
+    return;
+  }
   finishDrag(true);
 }
 
@@ -504,10 +518,16 @@ export const fileDragState = {
     updateDragAssists(x, y, paths, "copy");
     return target;
   },
-  clearExternalDrop() {
+  clearExternalDrop(overToolbar = false) {
+    if (!overToolbar) clearToolbarDrop?.();
     setExternalActive(false);
     stopDragAssists();
     setPreview(null);
+  },
+  configureToolbar(handler:NonNullable<typeof toolbarDrop>,clear:()=>void) {
+    toolbarDrop=handler;
+    clearToolbarDrop=clear;
+    return ()=>{toolbarDrop=undefined;clearToolbarDrop=undefined;clear();};
   },
   configure(handler: FileDropHandler) {
     dropHandler = handler;

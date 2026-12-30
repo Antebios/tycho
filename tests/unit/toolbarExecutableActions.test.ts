@@ -70,10 +70,11 @@ describe("toolbar executable actions", () => {
     await approveToolbarExecutable("bc.folders", "/usr/bin/bcompare", {
       surface: "paneActionBar",
       launch: "detached",
+      slot: "middle+alt",
     });
 
     expect(invoke).toHaveBeenCalledWith("approve_toolbar_executable", {
-      request: expect.objectContaining({ surface: "paneActionBar", launch: "detached" }),
+      request: expect.objectContaining({ surface: "paneActionBar", launch: "detached", slot:"middle+alt" }),
     });
   });
 
@@ -91,6 +92,7 @@ describe("toolbar executable actions", () => {
         executablePath: "C:\\Tools\\tool.exe",
         surface: "mainToolbar",
         launch: "contained",
+        slot: "primary",
       },
     });
     expect(invoke).toHaveBeenNthCalledWith(

@@ -1,266 +1,294 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { personalLuaStore } from "../state/personalLuaStore";
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Portal } from "solid-js/web";
+import { editor } from "../state/toolbarEditorState";
 import { settingsStore } from "../state/settingsStore";
-import {
-  updateMainToolbarItem,
-  validateMainToolbarConfig,
-  type MainToolbarButtonItem,
-} from "../utils/mainToolbarConfigHelpers";
-import { insertLuaSnippet } from "../utils/luaEditorHelpers";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
-import { toolbarLuaCommandId } from "../utils/toolbarLuaActions";
-import { approveToolbarExecutable, executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
-import { isTauriRuntime } from "../utils/tauri";
-import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
+import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
+import { setupToolbarDrag, toolbarHit } from "../utils/toolbarDrag";
+import { titles } from "../utils/toolbarLayout";
+import { workspaceGroup } from "../utils/workspaceToolbarConfigHelpers";
 import { ContextualHelpButton } from "./ContextualHelpButton";
-import { ProductIcon } from "./ProductIcon";
-import { ProductIconPicker } from "./ProductIconPicker";
+import { ToolbarControls, ToolbarInspector, openFull } from "./ToolbarItemsEditor";
+import { gestureLabel } from "./ToolbarButtonFields";
 
-const CONTEXT_VARIABLES = [
-  { expression: "context.selectionCount", description: "Number of selected items" },
-  { expression: "context.hasSelection", description: "Whether one or more items are selected" },
-  { expression: "context.focusedPane", description: "Focused pane" },
-  { expression: "context.splitVisible", description: "Whether split view is visible" },
-  { expression: "context.hasTargetPane", description: "Whether another pane is available" },
-  { expression: "context.workspaceName", description: "Active workspace profile name" },
-  { expression: "context.modifierKeys", description: "Pressed control, alt, shift, or meta keys" },
-] as const;
+type Hit = NonNullable<ReturnType<typeof toolbarHit>>;
+type Menu = Hit & { x: number; y: number; actions: boolean };
 
-const ADVANCED_CONTEXT_VARIABLES = [
-  { expression: "context.revision", description: "Selection snapshot revision" },
-] as const;
-
-type SaveBehavior = "save" | "saveAndClose";
-
-let preferredSaveBehavior: SaveBehavior = "save";
-
-export function MainToolbarButtonDialog(props: {
-  item: MainToolbarButtonItem;
-  onClose: (saved: boolean) => void;
-  onSaved?: () => void;
-}): JSX.Element {
-  const managedCommandId = toolbarLuaCommandId(props.item.id);
-  const [item, setItem] = createSignal(props.item);
-  const [script, setScript] = createSignal("");
-  const [loaded, setLoaded] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
-  const [saveBehavior, setSaveBehavior] = createSignal<SaveBehavior>(preferredSaveBehavior);
-  const [saveMenuOpen, setSaveMenuOpen] = createSignal(false);
-  const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal<string | null>(null);
-  let dialogRef: HTMLDivElement | undefined;
-  let textareaRef: HTMLTextAreaElement | undefined;
-
-  const isManagedLuaAction = () => {
-    const action = item().action;
-    return action.kind === "pluginCommand" && action.commandId === managedCommandId;
+export function ToolbarEditorHost() {
+  const [menu, setMenu] = createSignal<Menu>();
+  let returnTo: HTMLElement | undefined;
+  let popup: HTMLDivElement | undefined;
+  let dialog: HTMLDivElement | undefined;
+  let wasOpen = false;
+  const open = (hit: Hit, x: number, y: number, actions = false) => {
+    returnTo = hit.element;
+    if (editor.mode() === "customize" && hit.item?.kind === "button") {
+      editor.begin(hit.location.surface, "quick", hit.item.id);
+    } else setMenu({ ...hit, x, y, actions });
   };
-  const validationIssues = createMemo(() => validateMainToolbarConfig(updateMainToolbarItem(
-    settingsStore.state.mainToolbarConfig,
-    props.item.id,
-    () => item(),
-  )).filter((issue) => issue.itemId === props.item.id));
-
-  const close = () => props.onClose(false);
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
+  const context = (event: MouseEvent) => {
+    if (!(event.target instanceof Element)) return;
+    const hit = toolbarHit(event.target, event.clientX, event.clientY);
+    if (!hit) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open(hit, event.clientX, event.clientY);
+  };
+  const key = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    const target = event.target;
+    if (menu() && popup) {
+      const buttons = Array.from(popup.querySelectorAll("button"));
+      const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      if (["ArrowUp", "ArrowDown", "Home", "End", "Escape", "Tab"].includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape" || event.key === "Tab") setMenu(undefined);
+        else
+          buttons[
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? buttons.length - 1
+                : (i + (event.key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length
+          ]?.focus();
+      }
+      return;
+    }
+    if (
+      editor.mode() &&
+      (event.ctrlKey || event.metaKey) &&
+      !target.closest("input,textarea,[contenteditable]") &&
+      ["z", "y"].includes(event.key.toLowerCase()) &&
+      (target.closest(".toolbar-designer,.toolbar-button-dialog") || editor.mode() === "customize")
+    ) {
       event.preventDefault();
-      if (saveMenuOpen()) {
-        setSaveMenuOpen(false);
-        return;
-      }
-      close();
+      event.stopPropagation();
+      editor.history(event.shiftKey || event.key.toLowerCase() === "y");
       return;
     }
-    trapModalFocus(event, dialogRef);
+    const actions = event.altKey && event.key === "ArrowDown";
+    if (!(actions || event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) return;
+    const rect = target.getBoundingClientRect();
+    const hit = toolbarHit(target, rect.left, rect.bottom);
+    if (!hit || (actions && (hit.item?.kind !== "button" || editor.mode()))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open(hit, rect.left, rect.bottom, actions);
   };
-
   onMount(() => {
-    window.addEventListener("keydown", handleKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", handleKeyDown));
-    if (!managedCommandId || !isManagedLuaAction() || !isTauriRuntime()) {
-      setLoaded(true);
-      return;
-    }
-    void personalLuaStore.readToolbarAction(props.item.id)
-      .then((value) => {
-        setScript(value);
-        setLoaded(true);
-      })
-      .catch(() => setError("Could not load this button's Lua script."));
-  });
-
-  const insert = (expression: string) => {
-    const result = insertLuaSnippet(
-      script(),
-      textareaRef?.selectionStart ?? script().length,
-      textareaRef?.selectionEnd ?? script().length,
-      expression,
-    );
-    setScript(result.value);
-    queueMicrotask(() => {
-      textareaRef?.focus();
-      textareaRef?.setSelectionRange(result.caret, result.caret);
+    window.addEventListener("contextmenu", context, true);
+    window.addEventListener("keydown", key, true);
+    onCleanup(setupToolbarDrag());
+    onCleanup(() => {
+      window.removeEventListener("contextmenu", context, true);
+      window.removeEventListener("keydown", key, true);
     });
-  };
-
-  const save = async (behavior: SaveBehavior) => {
-    const draft = item();
-    if (!draft.label.trim() || validationIssues().length > 0 || (isManagedLuaAction() && !loaded())) return;
-    setSaveMenuOpen(false);
-    setSaving(true);
-    setStatus("");
-    setError(null);
-    try {
-      if (draft.action.kind === "executable" && isTauriRuntime()) {
-        const executable = executableForCurrentPlatform(draft.action.executables);
-        if (executable) await approveToolbarExecutable(draft.id, executable);
-      }
-      if (isManagedLuaAction()) {
-        await personalLuaStore.writeToolbarAction(props.item.id, script());
-      }
-      settingsStore.updateMainToolbarItem(props.item.id, (current) => current.kind === "button"
-        ? { ...draft, label: draft.label.trim() }
-        : current);
-      if (isManagedLuaAction() && personalLuaStore.status().enabled) await personalLuaStore.reload();
-      preferredSaveBehavior = behavior;
-      setSaveBehavior(behavior);
-      props.onSaved?.();
-      if (behavior === "saveAndClose") props.onClose(true);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setSaving(false);
+  });
+  createEffect(() => {
+    if (menu()) {
+      wasOpen = true;
+      queueMicrotask(() => {
+        if (!popup) return;
+        const bounds = popup.getBoundingClientRect();
+        popup.style.left = `${Math.max(4, Math.min(bounds.x, innerWidth - bounds.width - 4))}px`;
+        popup.style.top = `${Math.max(4, Math.min(bounds.y, innerHeight - bounds.height - 4))}px`;
+        popup.querySelector("button")?.focus();
+      });
+    } else if (editor.mode() === "quick") {
+      wasOpen = true;
+      queueMicrotask(() =>
+        (
+          dialog?.querySelector<HTMLElement>(".settings-toolbar-inspector input:not([type=checkbox])") ??
+          dialog?.querySelector("button")
+        )?.focus(),
+      );
+    } else if (wasOpen && !editor.mode()) {
+      wasOpen = false;
+      queueMicrotask(() => {
+        const id = returnTo?.dataset.toolbarItemId;
+        const bar = returnTo?.closest<HTMLElement>("[data-tool-surface]")?.dataset.toolSurface;
+        const replacement =
+          id && bar
+            ? document.querySelector<HTMLElement>(
+                `[data-tool-surface="${bar}"] [data-toolbar-item-id="${CSS.escape(id)}"]`,
+              )
+            : undefined;
+        if (returnTo?.isConnected) returnTo.focus();
+        else
+          (
+            replacement ?? document.querySelector<HTMLElement>("[data-tool-surface] button:not(:disabled)")
+          )?.focus();
+      });
     }
-  };
-
-  return (
-    <div class="settings-dialog-overlay">
-      <div
-        ref={dialogRef}
-        class="settings-dialog toolbar-button-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="toolbar-button-dialog-title"
-        onClick={(event) => event.stopPropagation()}
+  });
+  function options(m: Menu) {
+    const { surface, id } = m.location;
+    const item = m.item;
+    const action = (title: string, run: () => void, reason?: string) => (
+      <button
+        type="button"
+        role="menuitem"
+        class="context-menu-item"
+        aria-disabled={Boolean(reason)}
+        title={reason}
+        onClick={() => {
+          if (reason) return;
+          run();
+          setMenu(undefined);
+        }}
       >
-        <header class="settings-dialog-header">
-          <div>
-            <h2 id="toolbar-button-dialog-title" class="settings-dialog-title">Edit Button</h2>
-            <p class="toolbar-button-dialog-subtitle">{props.item.label}</p>
-          </div>
-          <div class="settings-dialog-header-actions">
-            <ContextualHelpButton
-              topicId="commands-and-menus"
-              label="Open toolbar button help"
-            />
-            <button type="button" class="settings-dialog-close" aria-label="Close Edit Button" onClick={close}>
-              <ProductIcon icon="close" />
-            </button>
-          </div>
-        </header>
-        <div class="toolbar-button-dialog-content">
-          <div class="toolbar-button-dialog-fields">
-            <label class="settings-dialog-field">
-              <span>Label</span>
-              <input value={item().label} onInput={(event) => setItem((current) => ({ ...current, label: event.currentTarget.value }))} />
-            </label>
-            <div class="settings-dialog-field">
-              <span>Icon</span>
-              <ProductIconPicker value={item().icon} onChange={(icon) => setItem((current) => ({ ...current, icon }))} allowRawIcons />
+        {title}
+        {reason ? ` — ${reason}` : ""}
+      </button>
+    );
+    if (m.actions && item?.kind === "button")
+      return (
+        <For each={[{ slot: "primary", action: item.action }, ...(item.bindings ?? [])]}>
+          {(binding) =>
+            action(
+              gestureLabel(binding.slot),
+              () => dispatchToolbar(surface, item, undefined, binding.slot),
+              !item.enabled ? "Disabled in toolbar settings." : unavailable(binding.action),
+            )
+          }
+        </For>
+      );
+    const quick = () => editor.begin(surface, "quick", id ?? "");
+    const add = (
+      kind: Parameters<typeof editor.add>[0],
+      position: "before" | "after" | "inside" = "after",
+    ) => {
+      quick();
+      editor.add(kind, { surface, id, position });
+    };
+    return (
+      <>
+        {item &&
+          action(
+            `Edit ${item.kind === "menu" ? "menu" : item.kind === "separator" ? "separator" : workspaceGroup(item) ? "group" : "button"}…`,
+            quick,
+          )}
+        {item?.kind === "button" && item.bindings?.length && (
+          <span class="settings-dialog-hint">Alt + Down: button actions</span>
+        )}
+        {item && action("Insert button before…", () => add("button", "before"))}
+        {action(item ? "Insert button after…" : "Add button…", () => add("button"))}
+        {item?.kind === "menu" && action("Add inside menu…", () => add("button", "inside"))}
+        {action("Add menu…", () => add("menu"))}
+        {action("Add separator", () => add("separator"))}
+        {action("New Lua Button…", () => add("lua"))}
+        {item && !workspaceGroup(item) && (
+          <>
+            {action("Duplicate", () => {
+              quick();
+              const row = editor.selected()!;
+              const sibling = row.siblings[row.index + 1];
+              editor.place(
+                { surface, id },
+                { surface, id: sibling?.id ?? row.parent, position: sibling ? "before" : "inside" },
+                true,
+              );
+            })}
+            {action("Move or copy to…", () => {
+              quick();
+              openFull();
+            })}
+            {action("Remove", () => {
+              quick();
+              editor.edit(null);
+              openFull();
+            })}
+          </>
+        )}
+        {action("Customize Toolbar", () => editor.begin(surface, "customize", id))}
+        {action(`${titles[surface]} Settings…`, () => {
+          editor.begin(surface, "settings", id);
+          openFull();
+        })}
+        {!editor.mode() &&
+          action(`Hide ${titles[surface]}`, () => {
+            if (surface === "mainToolbar") settingsStore.setMainToolbarEnabled(false);
+            else if (surface === "workspaceToolbar") settingsStore.setWorkspaceToolbarEnabled(false);
+            else settingsStore.setPaneActionBarEnabled(false);
+          })}
+      </>
+    );
+  }
+  return (
+    <Portal>
+      <Show when={menu()} keyed>
+        {(m) => (
+          <div
+            class="context-menu-overlay"
+            onClick={() => setMenu(undefined)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu(undefined);
+            }}
+          >
+            <div
+              ref={popup}
+              class="context-menu main-toolbar-context-menu"
+              role="menu"
+              aria-label={
+                m.actions
+                  ? "Button actions"
+                  : `${titles[m.location.surface].replace("Toolbar", "toolbar")} options`
+              }
+              style={{ left: `${m.x}px`, top: `${m.y}px` }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {options(m)}
             </div>
-            <label class="settings-dialog-checkbox">
-              <input type="checkbox" checked={item().enabled} onChange={(event) => setItem((current) => ({ ...current, enabled: event.currentTarget.checked }))} />
-              Enabled
-            </label>
           </div>
-          <MainToolbarActionEditor
-            item={item()}
-            onChange={setItem}
-            onStatusChange={setStatus}
-            defaultPluginCommandId={managedCommandId ?? undefined}
-          />
-          <Show when={isManagedLuaAction()}>
-            <section class="toolbar-button-script-section" aria-labelledby="toolbar-button-script-title">
-            <div class="toolbar-button-script-heading">
-              <div>
-                <h3 id="toolbar-button-script-title">Button script</h3>
-                <p>Only this button's callback body is shown.</p>
-              </div>
-              <code>{managedCommandId}</code>
-            </div>
-            <div class="toolbar-button-variable-groups">
-              <div class="toolbar-button-variable-group">
-                <span class="toolbar-button-variable-group-label">Context</span>
-                <div class="settings-toolbar-lua-variables" aria-label="Context variables">
-                  <For each={CONTEXT_VARIABLES}>{(variable) => (
-                    <button type="button" class="settings-toolbar-lua-variable-chip toolbar-button-variable" title={variable.description} onClick={() => insert(variable.expression)}>
-                      <ProductIcon icon="add" />{variable.expression}
-                    </button>
-                  )}</For>
-                </div>
-              </div>
-              <div class="toolbar-button-variable-group">
-                <span class="toolbar-button-variable-group-label">Advanced</span>
-                <div class="settings-toolbar-lua-variables" aria-label="Advanced variables">
-                  <For each={ADVANCED_CONTEXT_VARIABLES}>{(variable) => (
-                    <button type="button" class="settings-toolbar-lua-variable-chip toolbar-button-variable" title={variable.description} onClick={() => insert(variable.expression)}>
-                      <ProductIcon icon="add" />{variable.expression}
-                    </button>
-                  )}</For>
-                </div>
-              </div>
-            </div>
-            <textarea
-              ref={textareaRef}
-              class="settings-toolbar-lua-textarea toolbar-button-script"
-              aria-label="Button Lua script"
-              spellcheck={false}
-              disabled={!loaded() || !isTauriRuntime()}
-              value={script()}
-              onInput={(event) => setScript(event.currentTarget.value)}
-            />
-            <p class="settings-dialog-hint">
-              Saving updates this button's local script. If Personal Lua is enabled, Tycho reloads the managed actions.
-            </p>
-            </section>
-          </Show>
-          <For each={validationIssues()}>{(issue) => <p class="settings-toolbar-error" role="alert">{issue.message}</p>}</For>
-          <Show when={status()}>{(message) => <p class="settings-dialog-hint" role="status">{message()}</p>}</Show>
-          <Show when={error()}>{(message) => <p class="toolbar-button-dialog-error" role="alert">{message()}</p>}</Show>
+        )}
+      </Show>
+      <Show when={editor.mode() === "customize"}>
+        <div class="toolbar-customize-panel">
+          <strong>Customize · Drag to move or Ctrl-drag to copy</strong>
+          <button type="button" class="settings-dialog-btn" onClick={openFull}>
+            Open full editor
+          </button>
+          <ToolbarControls />
         </div>
-        <footer class="toolbar-button-dialog-actions">
-          <button type="button" class="settings-dialog-secondary-button" onClick={close}>Cancel</button>
-          <div class="toolbar-button-save-split">
-            <button
-              type="button"
-              class="settings-dialog-btn toolbar-button-save-primary"
-              disabled={!item().label.trim() || validationIssues().length > 0 || (isManagedLuaAction() && !loaded()) || saving() || !isTauriRuntime()}
-              onClick={() => void save(saveBehavior())}
-            >
-              <ProductIcon icon="save" />
-              {saving() ? "Saving" : saveBehavior() === "save" ? "Save" : "Save and Close"}
-            </button>
-            <button
-              type="button"
-              class="settings-dialog-btn toolbar-button-save-menu-trigger"
-              aria-label="More save options"
-              aria-haspopup="menu"
-              aria-expanded={saveMenuOpen()}
-              disabled={saving() || !isTauriRuntime()}
-              onClick={() => setSaveMenuOpen((open) => !open)}
-            >
-              <ProductIcon icon="chevron-down" />
-            </button>
-            <Show when={saveMenuOpen()}>
-              <div class="toolbar-button-save-menu" role="menu" aria-label="Save options">
-                <button type="button" role="menuitem" onClick={() => void save("save")}>Save</button>
-                <button type="button" role="menuitem" onClick={() => void save("saveAndClose")}>Save and Close</button>
+      </Show>
+      <Show when={editor.mode() === "quick"}>
+        <div class="settings-dialog-overlay">
+          <div
+            ref={dialog}
+            role="dialog"
+            class="settings-dialog toolbar-button-dialog"
+            aria-modal="true"
+            aria-label="Edit Button"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented) {
+                event.preventDefault();
+                editor.allowExit();
+              } else trapModalFocus(event, dialog);
+            }}
+          >
+            <header class="settings-dialog-header">
+              <div>
+                <h2 class="settings-dialog-title">Edit Button</h2>
+                <span class="toolbar-button-dialog-subtitle">
+                  {editor.selected()?.item.kind === "separator" ? "Separator" : titles[editor.surface()]}
+                </span>
               </div>
-            </Show>
+              <button type="button" class="settings-dialog-btn" onClick={openFull}>
+                Open full editor
+              </button>
+              <ContextualHelpButton topicId="commands-and-menus" label="Open toolbar button help" />
+            </header>
+            <div class="toolbar-button-dialog-content">
+              <ToolbarInspector />
+            </div>
+            <footer class="toolbar-button-dialog-actions">
+              <ToolbarControls />
+            </footer>
           </div>
-        </footer>
-      </div>
-    </div>
+        </div>
+      </Show>
+    </Portal>
   );
 }

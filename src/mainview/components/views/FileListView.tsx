@@ -10,6 +10,7 @@ import {
   untrack,
 } from "solid-js";
 import type { JSX } from "solid-js";
+import { clearMarker, toolbarFileDrop } from "../../utils/toolbarDrag";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -2305,6 +2306,7 @@ export function FileListView(): JSX.Element {
     );
   };
 
+  onCleanup(fileDragState.configureToolbar(toolbarFileDrop,clearMarker));
   const disposeFileDrop = fileDragState.configure(
     async (drag, target: FileDropTarget) => {
       // A completed drop makes its destination the active pane so subsequent
@@ -2395,6 +2397,10 @@ export function FileListView(): JSX.Element {
 
           if (payload.type === "over") {
             const { x, y } = toCssPoint(payload.position);
+            if (toolbarFileDrop(x,y)) {
+              fileDragState.clearExternalDrop(true);
+              return;
+            }
             fileDragState.previewExternalDrop(x, y, []);
             return;
           }
@@ -2407,6 +2413,10 @@ export function FileListView(): JSX.Element {
           if (payload.type !== "drop") return;
 
           const { x, y } = toCssPoint(payload.position);
+          if (toolbarFileDrop(x,y,payload.paths)) {
+            fileDragState.clearExternalDrop();
+            return;
+          }
           const target = fileDragState.previewExternalDrop(x, y, payload.paths);
           fileDragState.clearExternalDrop();
 

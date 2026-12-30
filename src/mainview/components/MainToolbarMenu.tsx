@@ -1,9 +1,10 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { commandRegistry } from "../state/commandRegistry";
-import { usesSplitVariables, type MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
-import { paneStore } from "../state/paneStore";
-import { executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
+import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
+import type { ToolbarSurface } from "../../types/tauri.types";
+import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
+import { editor } from "../state/toolbarEditorState";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
 interface MainToolbarMenuProps {
@@ -12,7 +13,7 @@ interface MainToolbarMenuProps {
   label: string;
   onClose: (restoreFocus: boolean) => void;
   onBack?: () => void;
-  onInvokeExecutable: (item: Extract<MainToolbarItem, { kind: "button" }>, event?: MouseEvent) => void;
+  surface: ToolbarSurface;
 }
 
 interface MainToolbarMenuPanelProps extends MainToolbarMenuProps {
@@ -26,26 +27,11 @@ interface ItemAvailability {
 
 function itemAvailability(item: MainToolbarItem): ItemAvailability {
   if (item.kind === "separator") return { disabled: true };
+  if (editor.mode()==="customize") return {disabled:false};
   if (!item.enabled) return { disabled: true, reason: "Disabled in toolbar settings." };
   if (item.kind === "menu") return { disabled: false };
-  if (item.action.kind === "executable") {
-    if (!executableForCurrentPlatform(item.action.executables)) {
-      return { disabled: true, reason: "No executable is configured for this platform." };
-    }
-    return usesSplitVariables(item.action) && paneStore.state.orientation === "single"
-      ? { disabled: true, reason: "Uses two-pane variables; available in split view." }
-      : { disabled: false };
-  }
-  const command = commandRegistry.get(item.action.commandId);
-  if (!command) {
-    return item.action.kind === "pluginCommand"
-      ? { disabled: true, reason: "Plugin command is unavailable until its provider is loaded." }
-      : { disabled: true, reason: "Command is unavailable." };
-  }
-  if (command.when && !command.when()) {
-    return { disabled: true, reason: "Command is unavailable in the current context." };
-  }
-  return { disabled: false };
+  const reason = unavailable(item.action);
+  return {disabled:Boolean(reason && !item.bindings?.length),reason};
 }
 
 function menuPosition(anchor: HTMLElement, nested: boolean): JSX.CSSProperties {
@@ -88,21 +74,9 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
       setExpandedMenuId(item.id);
       return;
     }
-    if (
-      (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand") &&
-      commandRegistry.execute(item.action.commandId, {
-        modifierKeys: [
-          event?.ctrlKey ? "control" : null,
-          event?.altKey ? "alt" : null,
-          event?.shiftKey ? "shift" : null,
-          event?.metaKey ? "meta" : null,
-        ].filter((key): key is "control" | "alt" | "shift" | "meta" => Boolean(key)),
-      })
-    ) {
-      props.onClose(false);
-    } else if (item.action.kind === "executable") {
-      props.onInvokeExecutable(item, event);
-    }
+    if (editor.mode()==="customize") editor.begin(props.surface,"quick",item.id);
+    else dispatchToolbar(props.surface,item,event);
+    props.onClose(false);
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -144,6 +118,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
     <div
       ref={panelRef}
       class="main-toolbar-menu"
+      data-tool-surface={props.surface}
       role="menu"
       aria-label={props.label}
       style={menuPosition(props.anchor, Boolean(props.parentAnchor))}
@@ -156,7 +131,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
       >
         {(item) => {
           if (item.kind === "separator") {
-            return <div class="main-toolbar-menu-separator" role="separator" />;
+            return <div class="main-toolbar-menu-separator" data-toolbar-item-id={item.id} role="separator" />;
           }
           const availability = () => itemAvailability(item);
           const command = () => item.kind === "button" &&
@@ -172,6 +147,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                 classList={{ "is-expanded": item.kind === "menu" && expandedMenuId() === item.id }}
                 role="menuitem"
                 data-toolbar-menu-id={item.id}
+                data-toolbar-item-id={item.id}
                 aria-disabled={availability().disabled}
                 aria-description={availability().reason}
                 aria-haspopup={item.kind === "menu" ? "menu" : undefined}
@@ -182,6 +158,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                   else setExpandedMenuId(null);
                 }}
                 onClick={(event) => invoke(item, event)}
+                onAuxClick={(event) => { if (event.button===1 && item.kind==="button") invoke(item,event); }}
               >
                 <span class="main-toolbar-menu-item-icon" aria-hidden="true">
                   <Show when={item.icon}>
@@ -204,7 +181,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                     parentAnchor={itemRefs.get(item.id)!}
                     label={`${item.label} menu`}
                     onClose={props.onClose}
-                    onInvokeExecutable={props.onInvokeExecutable}
+                    surface={props.surface}
                     onBack={() => {
                       setExpandedMenuId(null);
                       itemRefs.get(item.id)?.focus({ preventScroll: true });

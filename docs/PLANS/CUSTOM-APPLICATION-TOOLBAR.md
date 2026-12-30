@@ -24,6 +24,14 @@
 > approval; Rust owns validation, containment, limits, cancellation, and typed
 > results. Filesystem, clipboard, and network namespaces remain future work.
 
+## Follow-up: Toolbar Customization
+
+The [toolbar customization plan](TOOLBAR-CUSTOMIZATION.md) covers button
+editing, shared Settings, and drag-and-drop across the Main toolbar,
+Workspace row, and Pane Action Bar. It does not replace the Phase 4
+release checks below. ADR-027 now covers the Workspace row, gesture-specific
+approval and separate saves for linked personal scripts.
+
 ## Delivery Status
 
 | Phase | Status | Current Evidence / Next Gate |

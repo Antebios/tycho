@@ -2,7 +2,7 @@ use crate::plugin_contracts::ContributionId;
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use std::{collections::BTreeSet, fmt};
 
-pub const TOOLBAR_SCHEMA_VERSION: u32 = 1;
+pub const TOOLBAR_SCHEMA_VERSION: u32 = 2;
 pub const MAX_MENU_DEPTH: usize = 3;
 pub const MAX_TOOLBAR_ITEMS: usize = 256;
 const MAX_IDENTIFIER_BYTES: usize = 128;
@@ -22,13 +22,20 @@ pub struct ToolbarConfiguration {
 
 impl ToolbarConfiguration {
     pub fn validate(&self) -> Result<(), ToolbarContractError> {
-        if self.schema_version != TOOLBAR_SCHEMA_VERSION {
+        self.validate_with_limit(MAX_TOOLBAR_ITEMS)
+    }
+
+    pub(crate) fn validate_with_limit(&self, limit: usize) -> Result<(), ToolbarContractError> {
+        if !matches!(self.schema_version, 1 | TOOLBAR_SCHEMA_VERSION) {
             return Err(ToolbarContractError::UnsupportedSchemaVersion);
         }
-
-        let mut item_ids = BTreeSet::new();
-        let mut item_count = 0;
-        validate_items(&self.items, 0, &mut item_ids, &mut item_count)
+        validate_items(
+            &self.items,
+            0,
+            &mut BTreeSet::new(),
+            limit,
+            self.schema_version,
+        )
     }
 }
 
@@ -52,6 +59,8 @@ pub enum ToolbarItem {
         icon: Option<String>,
         enabled: bool,
         action: ToolbarAction,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        bindings: Vec<ToolbarBinding>,
     },
     Menu {
         id: ToolbarItemId,
@@ -66,12 +75,56 @@ pub enum ToolbarItem {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ToolbarBinding {
+    pub slot: ToolbarSlot,
+    pub action: ToolbarAction,
+}
+
+/// The same canonical wire value is used by profiles, invocations and local trust.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(try_from = "String")]
+pub struct ToolbarSlot(String);
+
+impl Default for ToolbarSlot {
+    fn default() -> Self {
+        Self("primary".to_string())
+    }
+}
+
+impl ToolbarSlot {
+    pub fn is_primary(&self) -> bool {
+        self.0 == "primary"
+    }
+}
+
+impl TryFrom<String> for ToolbarSlot {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let mut parts = value.split('+');
+        let mut modifiers = ["control", "alt", "shift", "meta"].into_iter();
+        if !matches!(parts.next(), Some("primary" | "middle"))
+            || !parts.all(|part| modifiers.any(|modifier| modifier == part))
+        {
+            return Err("invalid toolbar gesture slot");
+        }
+        Ok(Self(value))
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
 pub enum ToolbarAction {
+    Folder {
+        path: String,
+    },
+    Document {
+        path: String,
+    },
     TychoCommand {
         command_id: String,
     },
@@ -459,11 +512,11 @@ fn validate_items(
     items: &[ToolbarItem],
     menu_depth: usize,
     item_ids: &mut BTreeSet<ToolbarItemId>,
-    item_count: &mut usize,
+    limit: usize,
+    version: u32,
 ) -> Result<(), ToolbarContractError> {
     for item in items {
-        *item_count += 1;
-        if *item_count > MAX_TOOLBAR_ITEMS {
+        if item_ids.len() >= limit {
             return Err(ToolbarContractError::TooManyItems);
         }
         let id = match item {
@@ -480,11 +533,22 @@ fn validate_items(
                 label,
                 icon,
                 action,
+                bindings,
                 ..
             } => {
                 validate_label(label)?;
                 validate_icon(icon.as_deref())?;
-                validate_action(action)?;
+                validate_action(action, version)?;
+                if version == 1 && !bindings.is_empty() {
+                    return Err(ToolbarContractError::UnsupportedSchemaVersion);
+                }
+                let mut slots = BTreeSet::new();
+                for binding in bindings {
+                    if binding.slot.is_primary() || !slots.insert(&binding.slot) {
+                        return Err(ToolbarContractError::DuplicateSlot);
+                    }
+                    validate_action(&binding.action, version)?;
+                }
             }
             ToolbarItem::Menu {
                 label,
@@ -498,7 +562,7 @@ fn validate_items(
                 if child_depth > MAX_MENU_DEPTH {
                     return Err(ToolbarContractError::MenuTooDeep);
                 }
-                validate_items(children, child_depth, item_ids, item_count)?;
+                validate_items(children, child_depth, item_ids, limit, version)?;
             }
             ToolbarItem::Separator { .. } => {}
         }
@@ -528,8 +592,26 @@ fn validate_icon(icon: Option<&str>) -> Result<(), ToolbarContractError> {
     }
 }
 
-fn validate_action(action: &ToolbarAction) -> Result<(), ToolbarContractError> {
+/// Profiles may carry paths from another OS. Check the native path on use.
+pub(crate) fn valid_target_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    path.len() <= MAX_PATH_BYTES
+        && !path.chars().any(char::is_control)
+        && ((path.starts_with('/') && !path.starts_with("//"))
+            || (matches!(bytes, [b'a'..=b'z' | b'A'..=b'Z', b':', b'/' | b'\\', ..])
+                && !path[2..].contains(':')))
+}
+
+fn validate_action(action: &ToolbarAction, version: u32) -> Result<(), ToolbarContractError> {
     match action {
+        ToolbarAction::Folder { path } | ToolbarAction::Document { path } => {
+            if version == 1 {
+                return Err(ToolbarContractError::UnsupportedSchemaVersion);
+            }
+            if !valid_target_path(path) {
+                return Err(ToolbarContractError::InvalidTarget);
+            }
+        }
         ToolbarAction::TychoCommand { command_id } => {
             if command_id.is_empty()
                 || command_id.len() > MAX_IDENTIFIER_BYTES
@@ -612,11 +694,13 @@ impl fmt::Display for TemplateError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ToolbarContractError {
     DuplicateItemId,
+    DuplicateSlot,
     InvalidCommandId,
     InvalidExecutable,
     InvalidIcon,
     InvalidIdentifier,
     InvalidLabel,
+    InvalidTarget,
     InvalidTemplate(TemplateError),
     ListWorkingDirectory,
     MenuTooDeep,
@@ -630,11 +714,13 @@ impl fmt::Display for ToolbarContractError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
             Self::DuplicateItemId => "toolbar item IDs must be unique",
+            Self::DuplicateSlot => "toolbar gesture slots must be unique; primary is reserved",
             Self::InvalidCommandId => "toolbar command ID is invalid",
             Self::InvalidExecutable => "toolbar executable path is invalid",
             Self::InvalidIcon => "toolbar icon ID is invalid",
             Self::InvalidIdentifier => "toolbar item ID is invalid",
             Self::InvalidLabel => "toolbar label is invalid",
+            Self::InvalidTarget => "toolbar target must be an absolute local path",
             Self::InvalidTemplate(error) => return error.fmt(formatter),
             Self::ListWorkingDirectory => "working directory templates must be scalar",
             Self::MenuTooDeep => "toolbar menu exceeds the nesting limit",
@@ -664,7 +750,50 @@ mod tests {
             action: ToolbarAction::TychoCommand {
                 command_id: "edit.copy".to_string(),
             },
+            bindings: vec![],
         }
+    }
+
+    #[test]
+    fn versioned_bindings_require_unique_canonical_non_primary_slots() {
+        let mut config = serde_json::json!({
+            "schemaVersion": 1, "enabled": true, "displayMode": "iconOnly",
+            "items": [{"kind": "button", "id": "go", "label": "Go", "enabled": true,
+                       "action": {"kind": "tychoCommand", "commandId": "edit.copy"}}]
+        });
+        let valid = |json: &serde_json::Value| {
+            serde_json::from_value::<ToolbarConfiguration>(json.clone())
+                .is_ok_and(|config| config.validate().is_ok())
+        };
+        assert!(valid(&config));
+        config["items"][0]["bindings"] = serde_json::json!([
+            {"slot":"middle", "action":{"kind":"folder", "path":"/home"}},
+            {"slot":"primary+control+alt+shift+meta", "action":{"kind":"document", "path":"C:/Home/book.pdf"}}
+        ]);
+        assert!(!valid(&config));
+        config["schemaVersion"] = 2.into();
+        assert!(valid(&config));
+        for slot in [
+            "",
+            "right",
+            "primary",
+            "middle",
+            "middle+meta+alt",
+            "primary+ctrl",
+            "primary+shift+shift",
+            "middle+",
+        ] {
+            config["items"][0]["bindings"][1]["slot"] = slot.into();
+            assert!(!valid(&config), "{slot}");
+        }
+        config["items"][0]["bindings"][1]["slot"] = "middle+alt+meta".into();
+        assert!(valid(&config));
+        config["items"][0]["bindings"][1]["action"]["path"] = "relative".into();
+        assert!(!valid(&config));
+        config["items"][0]["bindings"][1]["action"] = serde_json::json!({
+            "kind": "executable", "executables": {"linux": "/tool"}, "arguments": ["${bad}"]
+        });
+        assert!(!valid(&config));
     }
 
     #[test]
@@ -757,7 +886,9 @@ mod tests {
         let mut context = action_context();
         assert_eq!(
             expand_argument_template("${leftPath}", &context),
-            Err(TemplateExpansionError::MissingValue(TemplateVariable::LeftPath))
+            Err(TemplateExpansionError::MissingValue(
+                TemplateVariable::LeftPath
+            ))
         );
         assert_eq!(
             expand_argument_template("${otherSelectedPaths}", &context),
@@ -885,6 +1016,7 @@ mod tests {
                 label: "Open selected".to_string(),
                 icon: None,
                 enabled: true,
+                bindings: vec![],
                 action: ToolbarAction::Executable {
                     executables: PlatformExecutables {
                         windows: Some("C:/Tools/example.exe".to_string()),

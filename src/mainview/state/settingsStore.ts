@@ -113,6 +113,21 @@ function persist() {
 export const settingsStore = {
   state,
 
+  applyToolbars(changes: Pick<SettingsSnapshot, "mainToolbarConfig" | "workspaceToolbarConfig" |
+    "paneActionBarConfig" | "mainToolbarPlacement" | "windowControlsMode">) {
+    const next = { ...settingsStore.snapshot(), ...changes };
+    const previous = localStorage.getItem(STORAGE_KEY);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    try {
+      for (const listener of listeners) listener(next);
+      setState(changes);
+    } catch (error) {
+      if (previous===null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, previous);
+      throw error;
+    }
+  },
+
   snapshot(): SettingsSnapshot {
     return normalizeSettingsSnapshot(JSON.parse(JSON.stringify(state)));
   },

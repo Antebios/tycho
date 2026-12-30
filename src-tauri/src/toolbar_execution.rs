@@ -1,12 +1,14 @@
 use crate::process_execution::{
-    canonical_directory, canonical_executable, canonical_existing_path, run_process,
-    spawn_detached, ProcessEnvironment, ProcessExecutionOutcome, ProcessExecutionResult,
-    ProcessOutputPolicy, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
+    canonical_directory, canonical_existing_path, run_process, spawn_detached, ProcessEnvironment,
+    ProcessExecutionOutcome, ProcessExecutionResult, ProcessOutputPolicy, DEFAULT_TIMEOUT_MS,
+    MAX_TIMEOUT_MS, MIN_TIMEOUT_MS,
 };
 use crate::toolbar_contracts::{
-    expand_argument_template, expand_scalar_template, LaunchMode, SplitPaneContext,
-    ToolbarAction, ToolbarActionContext, ToolbarConfiguration, ToolbarItem,
+    expand_argument_template, expand_scalar_template, LaunchMode, SplitPaneContext, ToolbarAction,
+    ToolbarActionContext, ToolbarConfiguration, ToolbarItem, ToolbarItemId, ToolbarSlot,
+    MAX_TOOLBAR_ITEMS,
 };
+use crate::toolbar_paths::toolbar_executable;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -21,8 +23,7 @@ use std::{
 use tauri::Manager;
 
 const TRUST_FILE_NAME: &str = "toolbar-executable-approvals.json";
-/// ADR-027 Pane Action Bar amendment: the bar's own item limit.
-pub const MAX_PANE_ACTION_BAR_ITEMS: usize = 64;
+const MAX_SECONDARY_ITEMS: usize = 64;
 
 /// The toolbar an action belongs to; approvals are kept per surface.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -31,6 +32,7 @@ pub enum ToolbarSurface {
     #[default]
     MainToolbar,
     PaneActionBar,
+    WorkspaceToolbar,
 }
 
 #[derive(Clone, Default)]
@@ -49,6 +51,16 @@ pub struct ApproveToolbarExecutableRequest {
     surface: ToolbarSurface,
     #[serde(default)]
     launch: LaunchMode,
+    #[serde(default)]
+    slot: ToolbarSlot,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolbarApprovalTarget {
+    surface: ToolbarSurface,
+    item_id: ToolbarItemId,
+    slot: ToolbarSlot,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -59,6 +71,8 @@ pub struct InvokeToolbarExecutableRequest {
     item_id: String,
     #[serde(default)]
     surface: ToolbarSurface,
+    #[serde(default)]
+    slot: ToolbarSlot,
     configuration: ToolbarConfiguration,
     context: ToolbarActionContext,
     output_policy: ToolbarOutputPolicy,
@@ -74,12 +88,13 @@ struct ExecutableApproval {
     profile_name: String,
     item_id: String,
     executable_path: String,
-    // Approvals stored before the Pane Action Bar amendment carry neither
-    // field; they load as main-toolbar, contained approvals.
+    // Legacy records never imply approval for a gesture binding.
     #[serde(default)]
     surface: ToolbarSurface,
     #[serde(default)]
     launch: LaunchMode,
+    #[serde(default)]
+    slot: ToolbarSlot,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -88,35 +103,98 @@ struct ExecutableApprovalFile {
     approvals: Vec<ExecutableApproval>,
 }
 
+fn requested_approval(
+    request: ApproveToolbarExecutableRequest,
+) -> Result<ExecutableApproval, String> {
+    validate_profile_name(&request.profile_name)?;
+    validate_identity(&request.item_id, "toolbar item")?;
+    let executable = toolbar_executable(&request.executable_path)?;
+    Ok(ExecutableApproval {
+        profile_name: request.profile_name,
+        item_id: request.item_id,
+        executable_path: path_identity(&executable),
+        surface: request.surface,
+        launch: request.launch,
+        slot: request.slot,
+    })
+}
+
+#[tauri::command]
+pub fn toolbar_executable_approved(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ToolbarExecutionState>,
+    request: ApproveToolbarExecutableRequest,
+) -> Result<bool, String> {
+    has_approval(&app, &state, &requested_approval(request)?)
+}
+
+fn update_approvals(
+    app: &tauri::AppHandle,
+    state: &ToolbarExecutionState,
+    update: impl FnOnce(&mut HashSet<ExecutableApproval>),
+) -> Result<(), String> {
+    let _guard = state
+        .approvals
+        .lock()
+        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
+    let path = approval_file_path(app)?;
+    let mut approvals = read_approvals(&path)?;
+    update(&mut approvals);
+    write_approvals(&path, approvals)
+}
+
+fn replace_approval(approvals: &mut HashSet<ExecutableApproval>, approval: ExecutableApproval) {
+    approvals.retain(|candidate| {
+        candidate.profile_name != approval.profile_name
+            || candidate.surface != approval.surface
+            || candidate.item_id != approval.item_id
+            || candidate.slot != approval.slot
+    });
+    approvals.insert(approval);
+}
+
 #[tauri::command]
 pub fn approve_toolbar_executable(
     app: tauri::AppHandle,
     state: tauri::State<'_, ToolbarExecutionState>,
     request: ApproveToolbarExecutableRequest,
 ) -> Result<(), String> {
-    validate_profile_name(&request.profile_name)?;
-    validate_identity(&request.item_id, "toolbar item")?;
-    let executable = canonical_executable(Path::new(&request.executable_path))?;
-    let approval = ExecutableApproval {
-        profile_name: request.profile_name,
-        item_id: request.item_id,
-        executable_path: path_identity(&executable),
-        surface: request.surface,
-        launch: request.launch,
-    };
-    let _guard = state
-        .approvals
-        .lock()
-        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
-    let path = approval_file_path(&app)?;
-    let mut approvals = read_approvals(&path);
+    let approval = requested_approval(request)?;
+    update_approvals(&app, &state, |approvals| {
+        replace_approval(approvals, approval)
+    })
+}
+
+fn remove_approvals(
+    approvals: &mut HashSet<ExecutableApproval>,
+    profile_name: &str,
+    targets: &[ToolbarApprovalTarget],
+) {
+    let targets: HashSet<_> = targets
+        .iter()
+        .map(|target| (target.surface, target.item_id.as_str(), &target.slot))
+        .collect();
     approvals.retain(|candidate| {
-        candidate.profile_name != approval.profile_name
-            || candidate.surface != approval.surface
-            || candidate.item_id != approval.item_id
+        candidate.profile_name != profile_name
+            || !targets.contains(&(
+                candidate.surface,
+                candidate.item_id.as_str(),
+                &candidate.slot,
+            ))
     });
-    approvals.insert(approval);
-    write_approvals(&path, approvals)
+}
+
+#[tauri::command]
+pub fn revoke_toolbar_action_approvals(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ToolbarExecutionState>,
+    profile_name: String,
+    targets: Vec<ToolbarApprovalTarget>,
+) -> Result<(), String> {
+    validate_profile_name(&profile_name)?;
+    update_approvals(&app, &state, |approvals| {
+        remove_approvals(approvals, &profile_name, &targets)
+    })
 }
 
 #[tauri::command]
@@ -126,14 +204,9 @@ pub fn revoke_toolbar_executable_approvals(
     profile_name: String,
 ) -> Result<(), String> {
     validate_profile_name(&profile_name)?;
-    let _guard = state
-        .approvals
-        .lock()
-        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
-    let path = approval_file_path(&app)?;
-    let mut approvals = read_approvals(&path);
-    approvals.retain(|candidate| candidate.profile_name != profile_name);
-    write_approvals(&path, approvals)
+    update_approvals(&app, &state, |approvals| {
+        approvals.retain(|candidate| candidate.profile_name != profile_name)
+    })
 }
 
 #[tauri::command]
@@ -145,22 +218,16 @@ pub async fn invoke_toolbar_executable(
     validate_identity(&request.invocation_id, "invocation")?;
     validate_profile_name(&request.profile_name)?;
     validate_identity(&request.item_id, "toolbar item")?;
-    request
-        .configuration
-        .validate()
-        .map_err(|error| error.to_string())?;
-    if request.surface == ToolbarSurface::PaneActionBar
-        && count_items(&request.configuration.items) > MAX_PANE_ACTION_BAR_ITEMS
-    {
-        return Err("The pane action bar has too many items.".to_string());
-    }
-
-    let action = find_enabled_executable(&request.configuration.items, &request.item_id)
-        .ok_or_else(|| "The executable toolbar action is unavailable.".to_string())?;
-    let executable = canonical_executable(Path::new(platform_executable(&action)?))?;
-    ensure_approved(&app, &state, &request, &action, &executable)?;
+    let action = resolve_executable(
+        &request.configuration,
+        request.surface,
+        &request.item_id,
+        &request.slot,
+    )?;
+    let executable = toolbar_executable(platform_executable(action)?)?;
+    ensure_approved(&app, &state, &request, action, &executable)?;
     let context = canonical_context(request.context)?;
-    let (arguments, working_directory) = expand_action(&action, &context)?;
+    let (arguments, working_directory) = expand_action(action, &context)?;
     if matches!(
         action,
         ToolbarAction::Executable {
@@ -239,33 +306,56 @@ pub fn cancel_toolbar_executable(
     Ok(true)
 }
 
-fn count_items(items: &[ToolbarItem]) -> usize {
-    items
-        .iter()
-        .map(|item| match item {
-            ToolbarItem::Menu { children, .. } => 1 + count_items(children),
-            _ => 1,
-        })
-        .sum()
+fn resolve_executable<'a>(
+    configuration: &'a ToolbarConfiguration,
+    surface: ToolbarSurface,
+    item_id: &str,
+    slot: &ToolbarSlot,
+) -> Result<&'a ToolbarAction, String> {
+    let limit = match surface {
+        ToolbarSurface::MainToolbar => MAX_TOOLBAR_ITEMS,
+        ToolbarSurface::PaneActionBar | ToolbarSurface::WorkspaceToolbar => MAX_SECONDARY_ITEMS,
+    };
+    configuration
+        .validate_with_limit(limit)
+        .map_err(|error| error.to_string())?;
+    if !configuration.enabled {
+        return Err("The toolbar is disabled.".to_string());
+    }
+    find_enabled_executable(&configuration.items, item_id, slot)
+        .ok_or_else(|| "The executable toolbar action is unavailable.".to_string())
 }
 
-fn find_enabled_executable(items: &[ToolbarItem], item_id: &str) -> Option<ToolbarAction> {
+fn find_enabled_executable<'a>(
+    items: &'a [ToolbarItem],
+    item_id: &str,
+    slot: &ToolbarSlot,
+) -> Option<&'a ToolbarAction> {
     for item in items {
         match item {
             ToolbarItem::Button {
                 id,
                 enabled: true,
                 action,
+                bindings,
                 ..
-            } if id.as_str() == item_id && matches!(action, ToolbarAction::Executable { .. }) => {
-                return Some(action.clone());
+            } if id.as_str() == item_id => {
+                let selected = if slot.is_primary() {
+                    action
+                } else {
+                    &bindings
+                        .iter()
+                        .find(|binding| &binding.slot == slot)?
+                        .action
+                };
+                return matches!(selected, ToolbarAction::Executable { .. }).then_some(selected);
             }
             ToolbarItem::Menu {
                 enabled: true,
                 children,
                 ..
             } => {
-                if let Some(action) = find_enabled_executable(children, item_id) {
+                if let Some(action) = find_enabled_executable(children, item_id, slot) {
                     return Some(action);
                 }
             }
@@ -374,6 +464,18 @@ fn expand_action(
     Ok((expanded_arguments, expanded_working_directory))
 }
 
+fn has_approval(
+    app: &tauri::AppHandle,
+    state: &ToolbarExecutionState,
+    approval: &ExecutableApproval,
+) -> Result<bool, String> {
+    let _guard = state
+        .approvals
+        .lock()
+        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
+    Ok(read_approvals(&approval_file_path(app)?)?.contains(approval))
+}
+
 fn ensure_approved(
     app: &tauri::AppHandle,
     state: &ToolbarExecutionState,
@@ -381,28 +483,25 @@ fn ensure_approved(
     action: &ToolbarAction,
     executable: &Path,
 ) -> Result<(), String> {
-    let _guard = state
-        .approvals
-        .lock()
-        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
-    let approvals = read_approvals(&approval_file_path(app)?);
-    if approvals.contains(&expected_approval(request, action, executable)) {
+    if has_approval(app, state, &expected_approval(request, action, executable))? {
         Ok(())
     } else {
         Err(match request.surface {
             ToolbarSurface::MainToolbar => {
-                "Approve this executable in Main Toolbar settings before running it."
+                "Approve this executable in Settings > Toolbars > Main before running it."
             }
             ToolbarSurface::PaneActionBar => {
-                "Approve this executable in Pane Action Bar settings before running it."
+                "Approve this executable in Settings > Toolbars > Pane before running it."
+            }
+            ToolbarSurface::WorkspaceToolbar => {
+                "Approve this executable in Settings > Toolbars > Workspace before running it."
             }
         }
         .to_string())
     }
 }
 
-/// The approval an invocation needs: changing the surface or the launch mode
-/// requires a new approval (ADR-027 Pane Action Bar amendment).
+/// Trust is attached to this exact action slot, not the entire button.
 fn expected_approval(
     request: &InvokeToolbarExecutableRequest,
     action: &ToolbarAction,
@@ -418,6 +517,7 @@ fn expected_approval(
         executable_path: path_identity(executable),
         surface: request.surface,
         launch,
+        slot: request.slot.clone(),
     }
 }
 
@@ -432,20 +532,20 @@ pub(crate) fn is_executable_approved(
 ) -> Result<bool, String> {
     validate_profile_name(profile_name)?;
     validate_identity(item_id, "toolbar item")?;
-    let _guard = state
-        .approvals
-        .lock()
-        .map_err(|_| "Executable approval state is unavailable.".to_string())?;
-    let approvals = read_approvals(&approval_file_path(app)?);
     // Suggested tools (Open in VS Code) keep the main-toolbar approval key
     // they were first approved under.
-    Ok(approvals.contains(&ExecutableApproval {
-        profile_name: profile_name.to_string(),
-        item_id: item_id.to_string(),
-        executable_path: path_identity(executable),
-        surface: ToolbarSurface::MainToolbar,
-        launch: LaunchMode::Contained,
-    }))
+    has_approval(
+        app,
+        state,
+        &ExecutableApproval {
+            profile_name: profile_name.to_string(),
+            item_id: item_id.to_string(),
+            executable_path: path_identity(executable),
+            surface: ToolbarSurface::MainToolbar,
+            launch: LaunchMode::Contained,
+            slot: ToolbarSlot::default(),
+        },
+    )
 }
 
 fn approval_file_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -455,14 +555,15 @@ fn approval_file_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "The executable approval store is unavailable.".to_string())
 }
 
-fn read_approvals(path: &Path) -> HashSet<ExecutableApproval> {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<ExecutableApprovalFile>(&bytes).ok())
-        .unwrap_or_default()
-        .approvals
-        .into_iter()
-        .collect()
+fn read_approvals(path: &Path) -> Result<HashSet<ExecutableApproval>, String> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+        Err(_) => return Err("The executable approval store could not be read.".to_string()),
+    };
+    let file: ExecutableApprovalFile = serde_json::from_slice(&bytes)
+        .map_err(|_| "The executable approval store is invalid.".to_string())?;
+    Ok(file.approvals.into_iter().collect())
 }
 
 fn write_approvals(path: &Path, approvals: HashSet<ExecutableApproval>) -> Result<(), String> {
@@ -478,10 +579,6 @@ fn write_approvals(path: &Path, approvals: HashSet<ExecutableApproval>) -> Resul
     .map_err(|_| "The executable approval store could not be encoded.".to_string())?;
     fs::write(&temporary, bytes)
         .map_err(|_| "The executable approval store could not be saved.".to_string())?;
-    if path.exists() {
-        fs::remove_file(path)
-            .map_err(|_| "The executable approval store could not be replaced.".to_string())?;
-    }
     fs::rename(&temporary, path)
         .map_err(|_| "The executable approval store could not be saved.".to_string())
 }
@@ -518,7 +615,7 @@ fn validate_profile_name(value: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::toolbar_contracts::{PlatformExecutables, ToolbarItemId};
+    use crate::toolbar_contracts::PlatformExecutables;
 
     #[test]
     fn approvals_from_before_the_amendment_load_as_main_toolbar_contained() {
@@ -528,6 +625,73 @@ mod tests {
         .unwrap();
         assert_eq!(file.approvals[0].surface, ToolbarSurface::MainToolbar);
         assert_eq!(file.approvals[0].launch, LaunchMode::Contained);
+        assert!(file.approvals[0].slot.is_primary());
+    }
+
+    #[test]
+    fn replacing_and_revoking_approval_only_affect_the_exact_profile_surface_item_and_slot() {
+        let primary: ExecutableApproval = serde_json::from_str(
+            r#"{"profileName":"Default","itemId":"run","executablePath":"/tool"}"#,
+        )
+        .unwrap();
+        let alternate = ExecutableApproval {
+            slot: ToolbarSlot::try_from("middle+shift".to_string()).unwrap(),
+            ..primary.clone()
+        };
+        let unaffected = HashSet::from([
+            primary,
+            ExecutableApproval {
+                surface: ToolbarSurface::WorkspaceToolbar,
+                ..alternate.clone()
+            },
+            ExecutableApproval {
+                item_id: "other".to_string(),
+                ..alternate.clone()
+            },
+            ExecutableApproval {
+                profile_name: "Other".to_string(),
+                ..alternate.clone()
+            },
+        ]);
+        let mut approvals = unaffected.clone();
+        approvals.insert(alternate.clone());
+        let replacement = ExecutableApproval {
+            launch: LaunchMode::Detached,
+            executable_path: "/other".to_string(),
+            ..alternate.clone()
+        };
+        replace_approval(&mut approvals, replacement.clone());
+        assert!(!approvals.contains(&alternate));
+        assert!(approvals.contains(&replacement));
+        let targets = serde_json::from_str::<Vec<ToolbarApprovalTarget>>(
+            r#"[{"surface":"mainToolbar","itemId":"run","slot":"middle+shift"}]"#,
+        )
+        .unwrap();
+        remove_approvals(&mut approvals, "Default", &targets);
+        assert_eq!(approvals, unaffected);
+    }
+
+    #[test]
+    fn approval_status_matches_saved_identity_and_fails_closed_on_invalid_store() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join(TRUST_FILE_NAME);
+        let mut request: ApproveToolbarExecutableRequest =
+            serde_json::from_value(serde_json::json!({
+                "profileName": "Default", "itemId": "run", "surface": "workspaceToolbar",
+                "executablePath": std::env::current_exe().unwrap(), "slot": "middle+meta"
+            }))
+            .unwrap();
+        let approved = requested_approval(request.clone()).unwrap();
+        assert!(read_approvals(&file).unwrap().is_empty());
+        write_approvals(&file, HashSet::from([approved.clone()])).unwrap();
+        let saved = read_approvals(&file).unwrap();
+        assert!(saved.contains(&approved));
+        request.slot = ToolbarSlot::default();
+        assert!(!saved.contains(&requested_approval(request.clone()).unwrap()));
+        request.executable_path = "relative".into();
+        assert!(requested_approval(request).is_err());
+        fs::write(&file, b"not an approval store").unwrap();
+        assert!(read_approvals(&file).is_err());
     }
 
     #[test]
@@ -600,14 +764,74 @@ mod tests {
             working_directory: None,
             launch: crate::toolbar_contracts::LaunchMode::Contained,
         };
+        let primary = ToolbarSlot::default();
         let items = vec![ToolbarItem::Button {
             id: ToolbarItemId::parse("run").unwrap(),
             label: "Run".to_string(),
             icon: None,
             enabled: true,
             action: action.clone(),
+            bindings: vec![],
         }];
-        assert_eq!(find_enabled_executable(&items, "run"), Some(action));
-        assert_eq!(find_enabled_executable(&items, "missing"), None);
+        assert_eq!(
+            find_enabled_executable(&items, "run", &primary),
+            Some(&action)
+        );
+        assert_eq!(find_enabled_executable(&items, "missing", &primary), None);
+    }
+
+    #[test]
+    fn resolves_the_exact_enabled_binding_and_limits_each_surface_recursively() {
+        let mut config: ToolbarConfiguration = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 2, "enabled": true, "displayMode": "iconOnly",
+            "items": [{"kind": "menu", "id": "tools", "label": "Tools", "enabled": true,
+                       "children": [{"kind": "button", "id": "go", "label": "Go", "enabled": true,
+                        "action": {"kind": "folder", "path": "/home"},
+                        "bindings": [{"slot": "middle+shift", "action": {"kind": "executable",
+                            "executables": {"linux": "/tool"}, "arguments": []}}]}]}]
+        }))
+        .unwrap();
+        let slot = ToolbarSlot::try_from("middle+shift".to_string()).unwrap();
+        let resolve =
+            |config: &ToolbarConfiguration, surface: ToolbarSurface, slot: &ToolbarSlot| {
+                resolve_executable(config, surface, "go", slot).is_ok()
+            };
+        let workspace = ToolbarSurface::WorkspaceToolbar;
+        assert!(resolve(&config, workspace, &slot));
+        assert!(!resolve(&config, workspace, &ToolbarSlot::default()));
+        assert!(!resolve(
+            &config,
+            workspace,
+            &ToolbarSlot::try_from("middle".to_string()).unwrap()
+        ));
+        config.enabled = false;
+        assert!(!resolve(&config, workspace, &slot));
+        config.enabled = true;
+        if let ToolbarItem::Menu { enabled, .. } = &mut config.items[0] {
+            *enabled = false;
+        }
+        assert!(!resolve(&config, workspace, &slot));
+        if let ToolbarItem::Menu { enabled, .. } = &mut config.items[0] {
+            *enabled = true;
+        }
+        for count in 3..=257 {
+            config.items.push(ToolbarItem::Separator {
+                id: ToolbarItemId::parse(format!("sep-{count}")).unwrap(),
+            });
+            if matches!(count, 64 | 65 | 256 | 257) {
+                for surface in [
+                    workspace,
+                    ToolbarSurface::PaneActionBar,
+                    ToolbarSurface::MainToolbar,
+                ] {
+                    let limit = if surface == ToolbarSurface::MainToolbar {
+                        256
+                    } else {
+                        64
+                    };
+                    assert_eq!(resolve(&config, surface, &slot), count <= limit);
+                }
+            }
+        }
     }
 }

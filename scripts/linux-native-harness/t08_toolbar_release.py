@@ -49,17 +49,20 @@ try:
         if os.environ.get("NO_UI") == "1": raise RuntimeError("UI approval skipped (NO_UI=1)")
         click(d, button(d, "Manage")); click(d, wait(d, lambda: by_role_name(d, "menuitem", "Settings"), 5))
         dlg = wait(d, lambda: (css(d, ".settings-dialog") or [None])[0], 5)
-        click(d, next(b for b in dlg.find_elements(By.CSS_SELECTOR, ".settings-dialog-categories button") if text(d, b).strip() == "Main Toolbar")); time.sleep(0.6)
+        click(d, next(b for b in dlg.find_elements(By.CSS_SELECTOR, ".settings-dialog-categories button") if text(d, b).strip() == "Toolbars")); time.sleep(0.6)
         it = js(d, "return [...document.querySelectorAll('.settings-dialog *')].find(e=>e.children.length===0&&e.textContent.trim()==='LR Capture'&&e.getClientRects().length)")
         click(d, it); time.sleep(0.6)
-        ap = wait(d, lambda: button(d, "Apply and Approve Executable"), 5); js(d, "arguments[0].click()", ap); time.sleep(1.2)
+        for label in ("Review", "Approve"):
+            ap = wait(d, lambda: button(d, label), 5)
+            js(d, "arguments[0].click()", ap)
+        time.sleep(1.2)
         import glob
         files = glob.glob(os.environ["TYCHO_PROFILE"] + "/**/*approv*", recursive=True)
         ui_ok = any('"lr.capture"' in open(f).read() for f in files); shot(d, "t08-approve-ui")
         click(d, button(d, "Close settings")); time.sleep(0.5)
     except Exception as ex:
         print("UI approval path failed:", str(ex)[:120]); keys(d, Keys.ESCAPE)
-    if os.environ.get("NO_UI") != "1": check("toolbar: Settings UI 'Apply and Approve Executable' succeeds", ui_ok)
+    if os.environ.get("NO_UI") != "1": check("toolbar: Settings UI Review then Approve succeeds", ui_ok)
     print("CONFIG ARGS", js(d, "return JSON.stringify(JSON.parse(localStorage.getItem('tycho:settings')).mainToolbarConfig.items.find(i=>i.id==='lr.capture').action.arguments)"))
     for i in ITEMS[(1 if ui_ok else 0):]:
         r = d.execute_async_script("const cb=arguments[2];window.__TAURI_INTERNALS__.invoke('approve_toolbar_executable',{request:{profileName:'Default',itemId:arguments[0],executablePath:arguments[1]}}).then(()=>cb('ok')).catch(e=>cb(String(e)))", i["id"], PROBE)

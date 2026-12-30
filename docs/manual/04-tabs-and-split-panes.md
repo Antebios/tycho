@@ -135,15 +135,15 @@ either pane changes folder and when you refresh.
 A folder that exists on both sides counts as identical, because its contents
 are not compared yet. Each side compares at most 50,000 items.
 
-**Settings → Pane Action Bar** can turn the bar off, which brings back the
+**Settings → Toolbars → Pane** can turn the bar off, which brings back the
 plain divider. It can also show labels next to the icons in a horizontal
-split. The button editor is the same one as **Settings → Main Toolbar**: add
+split. Use the [shared editor](13-commands-and-menus.md#customize-a-toolbar) to add
 Tycho commands, executables, separators, and menus; reorder, disable, and
 remove them; import, export, and reset. The bar holds up to 64 items.
 
 To compare with a tool such as Beyond Compare, add an executable button and
-choose **Launch: Open and keep running**. Tycho asks you once to approve the
-program for this profile and bar. On Linux, Beyond Compare is usually
+choose **Launch: Open and keep running**. Apply, then review and approve the
+program for this profile, bar and gesture. On Linux, Beyond Compare is usually
 `/usr/bin/bcompare`; Meld (`/usr/bin/meld`) accepts the same folder
 arguments.
 

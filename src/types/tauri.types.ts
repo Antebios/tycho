@@ -84,7 +84,7 @@ export interface SplitPaneContext {
 }
 
 /** Which toolbar an executable action belongs to; approvals are per surface. */
-export type ToolbarSurface = "mainToolbar" | "paneActionBar";
+export type ToolbarSurface = "mainToolbar" | "workspaceToolbar" | "paneActionBar";
 
 export interface ToolbarExecutionResult {
   /** `launched`: a detached tool started; Tycho does not wait for it. */

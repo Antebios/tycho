@@ -42,6 +42,7 @@ mod terminal;
 mod thumbnails;
 pub mod toolbar_contracts;
 mod toolbar_execution;
+mod toolbar_paths;
 mod transfer;
 mod vsix;
 mod volume_space;
@@ -3078,9 +3079,13 @@ pub fn run() {
             invoke_windows_shell_menu_action,
             start_external_file_drag,
             toolbar_execution::approve_toolbar_executable,
+            toolbar_execution::toolbar_executable_approved,
+            toolbar_execution::revoke_toolbar_action_approvals,
             toolbar_execution::revoke_toolbar_executable_approvals,
             toolbar_execution::invoke_toolbar_executable,
             toolbar_execution::cancel_toolbar_executable,
+            toolbar_paths::inspect_toolbar_path,
+            toolbar_paths::open_toolbar_document,
             developer_tools::vscode_status,
             developer_tools::open_in_vscode,
             folder_compare::compare_directories,

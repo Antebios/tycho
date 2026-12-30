@@ -410,7 +410,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       .click();
 
     await expect(toolbar).toHaveClass(/is-customizing/);
-    await expect(toolbar.getByRole("button", { name: "Done" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Done", exact:true })).toBeVisible();
 
     const target = toolbar.locator(".main-toolbar-btn[data-toolbar-item-id]").first();
     const targetLabel = await target.getAttribute("aria-label");
@@ -420,11 +420,11 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog).toBeVisible();
   await dialog.locator("..").click({ position: { x: 4, y: 4 } });
   await expect(dialog).toBeVisible();
-    await expect(dialog.locator(".toolbar-button-dialog-subtitle")).toHaveText(targetLabel!);
+    await expect(dialog.getByRole("textbox",{name:"Label"})).toHaveValue(targetLabel!);
     await expect(dialog.getByLabel("Toolbar action target")).toContainText("Tycho command");
     await dialog.getByLabel("Toolbar action target").click();
     await page.getByRole("option", { name: "Executable" }).click();
-    await expect(dialog.getByRole("textbox", { name: "Windows executable" })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: /executable$/ })).toBeVisible();
     await expect(dialog.getByLabel("Arguments, one per line")).toBeVisible();
     const workingDirectory = dialog.getByRole("textbox", { name: "Working directory", exact: true });
     await expect(workingDirectory).toBeVisible();
@@ -438,11 +438,11 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await workingDirectoryVariables.getByRole("button", { name: /\$\{activePath\}/ }).click();
     await expect(workingDirectory).toHaveValue("${activePath}");
     await dialog.getByLabel("Toolbar action target").click();
-    await page.getByRole("option", { name: "Plugin command" }).click();
+    await page.getByRole("option", { name: "Personal Lua script" }).click();
     await expect(dialog.getByRole("textbox", { name: "Plugin command ID" })).toHaveValue(/personal\.toolbar\./);
     const variableButtons = dialog.locator(".toolbar-button-variable");
     await expect(variableButtons).toHaveCount(8);
-    await expect(dialog.getByText("Advanced", { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/Advanced · Alternate gestures/)).toBeVisible();
     const variableTextMetrics = await variableButtons.evaluateAll((buttons) =>
       buttons.map((button) => {
         const style = getComputedStyle(button);
@@ -451,23 +451,20 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     );
     expect(new Set(variableTextMetrics).size).toBe(1);
     const script = dialog.getByRole("textbox", { name: "Button Lua script" });
-    await dialog.getByRole("button", { name: /context\.selectionCount/ }).click();
-    await dialog.getByRole("button", { name: /context\.workspaceName/ }).click();
-    await expect(script).toHaveValue("context.selectionCountcontext.workspaceName");
+    await expect(script).toBeDisabled();
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
-    await toolbar.getByRole("button", { name: "Done" }).click();
     await expect(toolbar).not.toHaveClass(/is-customizing/);
   });
 
-  test("focused button editor saves and approves an executable action", async ({ page }) => {
+  test("focused editor saves a detached program without approving until explicit review", async ({ page }) => {
     await page.goto("/");
-    const invocations: Array<{ command: string; args: unknown }> = [];
     await page.evaluate(() => {
       const calls: Array<{ command: string; args: unknown }> = [];
       const invoke = async (command: string, args?: unknown) => {
         calls.push({ command, args });
-        if (command === "approve_toolbar_executable") return undefined;
+        if (command === "toolbar_executable_approved") return false;
+        if (command === "revoke_toolbar_action_approvals" || command === "approve_toolbar_executable") return undefined;
         throw new Error(`Unexpected command: ${command}`);
       };
       (window as typeof window & {
@@ -488,62 +485,175 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     const dialog = page.getByRole("dialog", { name: "Edit Button" });
     await dialog.getByLabel("Toolbar action target").click();
     await page.getByRole("option", { name: "Executable" }).click();
-    await dialog.getByRole("textbox", { name: "Windows executable" }).fill("C:\\Program Files\\Sublime Text\\sublime_text.exe");
+    await dialog.getByRole("textbox", { name: /executable$/ }).fill("/usr/bin/editor");
+    await dialog.getByLabel("Executable launch mode").click();
+    await page.getByRole("option",{name:"Open and keep running"}).click();
     await dialog.getByLabel("Arguments, one per line").fill("${selectedPaths}");
-    await dialog.getByRole("button", { name: /Save(?: and Close)?/, exact: true }).click();
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(dialog).toBeVisible();
 
-    const calls = await page.evaluate(() => (window as typeof window & {
+    const calls = () => page.evaluate(() => (window as typeof window & {
       __toolbarTestCalls: Array<{ command: string; args: unknown }>;
     }).__toolbarTestCalls);
-    invocations.push(...calls);
-    expect(invocations).toHaveLength(1);
-    expect(invocations[0].command).toBe("approve_toolbar_executable");
-
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button",{name:"Review",exact:true}).click();
+    expect((await calls()).some(call=>call.command==="approve_toolbar_executable")).toBe(false);
+    await dialog.getByRole("button",{name:"Approve",exact:true}).click();
+    expect((await calls()).filter(call=>call.command==="approve_toolbar_executable")).toEqual([
+      expect.objectContaining({args:{request:expect.objectContaining({surface:"mainToolbar",launch:"detached",slot:"primary"})}}),
+    ]);
+    await dialog.getByRole("button", { name: "Done" }).click();
     await target.click({ button: "right" });
+    await page.getByRole("menuitem",{name:"Edit button…"}).click();
     const reopened = page.getByRole("dialog", { name: "Edit Button" });
     await expect(reopened.getByLabel("Toolbar action target")).toContainText("Executable");
     await expect(reopened.getByLabel("Arguments, one per line")).toHaveValue("${selectedPaths}");
   });
 
-  test("button editor remembers Save or Save and Close as its primary action", async ({ page }) => {
+  test("compact draft survives switching rows and tabs; cross-bar moves undo as a unit", async ({ page }) => {
     await page.goto("/");
-    await page.evaluate(() => {
-      const invoke = async (command: string) => {
-        if (command === "read_toolbar_lua_action") return "";
-        if (command === "write_toolbar_lua_action") return undefined;
-        throw new Error(`Unexpected command: ${command}`);
+    const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("tycho:settings")??"{}").mainToolbarConfig);
+    const before=await stored();
+    await page.locator(".main-toolbar [data-toolbar-item-id]").first().click({button:"right"});
+    await page.getByRole("menuitem",{name:"Insert button after…"}).click();
+    const quick=page.getByRole("dialog",{name:"Edit Button"});
+    await quick.getByLabel("Label",{exact:true}).fill("My refresh");
+    await quick.getByLabel("Search commands").fill("file.refresh");
+    await quick.getByLabel("Search commands").press("Enter");
+    await quick.getByText("Open full editor").click();
+    const settings=page.getByRole("dialog",{name:"Settings"});
+    const item=settings.getByRole("treeitem",{name:"My refresh"});
+    await settings.getByRole("treeitem").first().click();
+    await settings.getByRole("tab",{name:"Workspace"}).click();
+    await settings.getByRole("tab",{name:"Main"}).click();
+    await item.click();
+    await expect(settings.getByLabel("Label",{exact:true})).toHaveValue("My refresh");
+    await settings.getByLabel("Destination").click();
+    await page.getByRole("option",{name:"Workspace Toolbar",exact:true}).click();
+    await settings.getByRole("button",{name:"Move to",exact:true}).click();
+    await expect(settings.getByRole("tab",{name:"Workspace"})).toHaveAttribute("aria-selected","true");
+    await expect(item).toHaveCount(1);
+    await settings.getByRole("button",{name:"Undo"}).click();
+    await expect(item).toHaveCount(0);
+    await settings.getByRole("tab",{name:"Main"}).click();
+    await expect(item).toHaveCount(1);
+    expect(await stored()).toEqual(before);
+    await settings.getByRole("button",{name:"Cancel",exact:true}).click();
+    expect(await stored()).toEqual(before);
+  });
+
+  test("a configured middle click and its keyboard action survive reload without running the primary",async ({page})=>{
+    await page.goto("/");
+    const button=page.locator(".main-toolbar [data-toolbar-item-id]").first();
+    await button.click({button:"right"});
+    await page.getByRole("menuitem",{name:"Edit button…"}).click();
+    const quick=page.getByRole("dialog",{name:"Edit Button"});
+    await quick.getByText(/Advanced · Alternate gestures/).click();
+    await quick.getByText("Add alternate gesture").click();
+    await quick.getByLabel("Search commands").fill("view.toggleSplit");
+    await quick.getByLabel("Search commands").press("Enter");
+    await quick.getByRole("button",{name:"Apply",exact:true}).click();
+    await quick.getByRole("button",{name:"Done"}).click();
+    await page.reload();
+    const bar=page.getByRole("toolbar",{name:"Pane actions"});
+    await expect(button).toBeVisible();
+    await button.click({button:"middle"});
+    await expect(bar).toBeVisible();
+    await button.press("Alt+ArrowDown");
+    await page.getByRole("menuitem",{name:"Middle click",exact:true}).click();
+    await expect(bar).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("dragging an item to Workspace, applying and reloading preserves ordered groups and the command",async ({page})=>{
+    await page.goto("/");
+    await openSettings(page);
+    const dialog=page.getByRole("dialog",{name:"Settings"});
+    await dialog.getByRole("button",{name:"Toolbars"}).click();
+    const first=dialog.getByRole("treeitem").first();
+    await first.dragTo(dialog.getByRole("tab",{name:"Workspace"}));
+    await expect(dialog.getByRole("tab",{name:"Workspace"})).toHaveAttribute("aria-selected","true");
+    const command=dialog.getByRole("treeitem",{name:"New Folder",exact:true});
+    await expect(command).toBeVisible();
+    await command.press("Alt+ArrowUp");
+    await dialog.getByLabel("Show workspace toolbar row").check();
+    await dialog.getByRole("button",{name:"Apply",exact:true}).click();
+    await dialog.getByRole("button",{name:"Done",exact:true}).click();
+    await page.setViewportSize({width:1800,height:850});
+    await page.reload();
+    const workspace=page.getByRole("toolbar",{name:"Workspace display controls"});
+    await expect(workspace.getByRole("button",{name:"New Folder",exact:true})).toBeVisible();
+    await expect(page.locator(".main-toolbar [data-toolbar-item-id='command.file.newFolder']")).toHaveCount(0);
+    await expect(workspace.locator("[data-toolbar-item-id]").nth(3)).toHaveAttribute("data-toolbar-item-id","command.file.newFolder");
+  });
+
+  test("a narrow keyboard edit survives a failed profile write and can be retried",async ({page})=>{
+    await page.setViewportSize({width:520,height:720});
+    await page.goto("/");
+    const first=page.locator(".main-toolbar [data-toolbar-item-id]").first();
+    await first.press("Shift+F10");
+    await page.getByRole("menuitem",{name:"Edit button…"}).click();
+    await page.getByRole("button",{name:"Open full editor"}).click();
+    const dialog=page.getByRole("dialog",{name:"Settings"});
+    await dialog.getByLabel("Label",{exact:true}).fill("My folder");
+    expect(await dialog.locator(".settings-dialog-content").evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
+    await page.evaluate(()=>{
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key==="tycho:workspace-profiles"){
+          Storage.prototype.setItem=write;
+          throw Error("Profile storage full");
+        }
+        write.call(this,key,value);
       };
-      (window as typeof window & { __TAURI_INTERNALS__: { invoke: typeof invoke } }).__TAURI_INTERNALS__ = { invoke };
     });
+    const apply=dialog.getByRole("button",{name:"Apply",exact:true});
+    await apply.click();
+    await expect(dialog.getByText("Profile storage full")).toBeVisible();
+    await expect(first).not.toHaveAttribute("aria-label","My folder");
+    await expect(dialog.getByLabel("Label",{exact:true})).toHaveValue("My folder");
+    await apply.click();
+    await expect(first).toHaveAttribute("aria-label","My folder");
+  });
 
-    const toolbar = page.locator(".main-toolbar");
-    await toolbar.click({ button: "right" });
-    await page.getByRole("menu", { name: "Main toolbar options" })
-      .getByRole("menuitem", { name: "Customize Toolbar" })
-      .click();
-    const target = toolbar.locator(".main-toolbar-btn[data-toolbar-item-id]").first();
-    await target.click({ button: "right" });
+  test("on-bar Customize reorders without invoking and Cancel restores the live buttons",async ({page})=>{
+    await page.goto("/");
+    const toolbar=page.locator(".main-toolbar");
+    const buttons=toolbar.locator("[data-toolbar-item-id]");
+    const before=await buttons.first().getAttribute("data-toolbar-item-id");
+    await toolbar.click({button:"right"});
+    await page.getByRole("menuitem",{name:"Customize Toolbar"}).click();
+    await buttons.nth(1).dragTo(buttons.first(),{targetPosition:{x:3,y:5}});
+    await expect(buttons.first()).not.toHaveAttribute("data-toolbar-item-id",before!);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button",{name:"Cancel",exact:true}).click();
+    await expect(buttons.first()).toHaveAttribute("data-toolbar-item-id",before!);
+  });
 
-    let dialog = page.getByRole("dialog", { name: "Edit Button" });
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "More save options" }).click();
-    await dialog.getByRole("menu", { name: "Save options" })
-      .getByRole("menuitem", { name: "Save and Close" })
-      .click();
-    await expect(dialog).toBeHidden();
-
-    await target.click({ button: "right" });
-    dialog = page.getByRole("dialog", { name: "Edit Button" });
-    await expect(dialog.getByRole("button", { name: "Save and Close", exact: true })).toBeVisible();
-    await dialog.getByRole("button", { name: "More save options" }).click();
-    await dialog.getByRole("menu", { name: "Save options" })
-      .getByRole("menuitem", { name: "Save", exact: true })
-      .click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  test("linked Lua drafts survive expansion and only Save Script writes the original",async ({page})=>{
+    await page.goto("/");
+    await page.evaluate(()=>{
+      const writes:unknown[]=[];
+      Object.assign(window,{scriptWrites:writes,__TAURI_INTERNALS__:{invoke:async(command:string,args:unknown)=>{
+        if(command==="read_toolbar_lua_action")return "";
+        if(command==="write_toolbar_lua_action"){writes.push(args);return;}
+        throw Error(command);
+      }}});
+    });
+    await page.locator(".main-toolbar").click({button:"right"});
+    await page.getByRole("menuitem",{name:"New Lua Button…"}).click();
+    const script=page.getByLabel("Button Lua script");
+    const original=await page.getByLabel("Plugin command ID").inputValue();
+    await page.getByRole("button",{name:/context\.selectionCount/}).click();
+    await page.getByRole("button",{name:"Open full editor"}).click();
+    await page.getByLabel("Duplicate selected toolbar item").click();
+    await expect(page.getByLabel("Plugin command ID")).toHaveValue(original);
+    await expect(script).toHaveValue("context.selectionCount");
+    await page.getByRole("button",{name:"Apply",exact:true}).click();
+    const writes=()=>page.evaluate(()=>(window as Window & {scriptWrites?:unknown[]}).scriptWrites);
+    expect(await writes()).toEqual([]);
+    await page.getByRole("button",{name:"Save Script",exact:true}).click();
+    expect(await writes()).toHaveLength(1);
+    expect(JSON.stringify(await writes())).toContain(original.slice("personal.toolbar.".length));
   });
 
   test("Help menu opens the keyboard shortcut reference", async ({ page }) => {
@@ -655,7 +765,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog).toBeHidden();
   });
 
-  test("main toolbar editor validates and persists a schema-version 1 tree", async ({
+  test("main toolbar editor validates and persists a schema-version 2 tree", async ({
     page,
   }) => {
     await page.goto("/");
@@ -663,7 +773,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await openSettings(page);
     const settings = page.getByRole("dialog", { name: "Settings" });
     await expect(settings).toBeVisible();
-    await settings.getByRole("button", { name: "Main Toolbar" }).click();
+    await settings.getByRole("button", { name: "Toolbars" }).click();
 
     await settings.getByLabel("Main toolbar button display").click();
     await page.getByRole("option", { name: "Icons and labels" }).click();
@@ -713,18 +823,20 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.getByRole("option", { name: "Executable" }).click();
     await expect(settings.getByText("Local approval required before first run")).toBeVisible();
     await expect(settings.getByText(/Approval is remembered for this profile/)).toBeVisible();
-    await expect(settings.getByText("Choose at least one platform executable.")).toBeVisible();
-    await expect(settings.getByRole("button", { name: "Apply Item Changes" })).toBeDisabled();
+    await expect(settings.getByText(/Choose at least one platform executable/)).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Apply",exact:true })).toBeDisabled();
 
+    await settings.getByText("Other platforms").click();
     await settings.getByRole("textbox", { name: "Windows executable" }).fill("C:\\Tools\\open.exe");
     await settings.getByLabel("Arguments, one per line").fill("${activePath");
-    await expect(settings.getByText("Argument 1: Template variable is not closed.")).toBeVisible();
+    await expect(settings.getByText(/Argument 1: Template variable is not closed/)).toBeVisible();
     await settings.getByLabel("Arguments, one per line").fill("${activePath}");
-    await settings.getByRole("button", { name: "Apply Item Changes" }).click();
+    await settings.getByRole("button", { name: "Apply",exact:true }).click();
 
+    await settings.locator(".settings-toolbar-transfer summary").click();
     await settings.getByRole("button", { name: "Export", exact: true }).click();
     const exported = settings.getByLabel("Toolbar configuration JSON");
-    await expect(exported).toHaveValue(/"schemaVersion": 1/);
+    await expect(exported).toHaveValue(/"schemaVersion": 2/);
     await expect(exported).toHaveValue(/"label": "Open active path"/);
     await exported.fill('{"schemaVersion":1,"enabled":true,"displayMode":"iconOnly","items":[{"kind":"button","id":"broken","label":"","icon":null,"enabled":true,"action":{"kind":"tychoCommand","commandId":"file.refresh"}}]}');
     await settings.getByRole("button", { name: "Import", exact: true }).click();
@@ -761,7 +873,7 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
       const settings = JSON.parse(localStorage.getItem("tycho:settings") ?? "{}");
       return settings.mainToolbarConfig;
     });
-    expect(persistedToolbar.schemaVersion).toBe(1);
+    expect(persistedToolbar.schemaVersion).toBe(2);
     expect(persistedToolbar.displayMode).toBe("iconAndLabel");
     expect(persistedToolbar.items.at(-1).children[0]).toMatchObject({
       label: "Open active path",

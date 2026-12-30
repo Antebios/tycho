@@ -104,9 +104,10 @@ test("switching profiles restores each profile's main toolbar configuration", as
 
   await openSettings(page);
   const settings = page.getByRole("dialog", { name: "Settings" });
-  await settings.getByRole("button", { name: "Main Toolbar" }).click();
+  await settings.getByRole("button", { name: "Toolbars" }).click();
   await settings.getByLabel("Main toolbar button display").click();
   await page.getByRole("option", { name: "Icons and labels" }).click();
+  await settings.getByRole("button",{name:"Apply",exact:true}).click();
   await settings.getByLabel("Close settings").click();
   await expect(page.locator(".main-toolbar-btn-with-label")).toHaveCount(8);
 

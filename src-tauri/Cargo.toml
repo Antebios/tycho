@@ -30,7 +30,7 @@ tauri-build = { version = "2", features = [] }
 cc = "1"
 
 [dependencies]
-comparecraft = { git = "https://github.com/Antebios/comparecraft.git", rev = "7f02df7ea85227c1d15f9d8482bf846935e7a699", default-features = false, features = ["reports"] }
+comparecraft = { git = "https://github.com/Antebios/comparecraft.git", rev = "0a9670b53d74962e07b6ab5cade50e76cb2a1d06", default-features = false, features = ["reports"] }
 sha2 = "0.10"
 tempfile = "3"
 tauri = { version = "2", features = ["protocol-asset"] }

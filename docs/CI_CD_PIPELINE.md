@@ -1,6 +1,37 @@
 # Tycho CI/CD Pipeline
 
-## Purpose
+## GitHub Actions
+
+[Build Tycho](../.github/workflows/build.yml) runs on pushes, pull requests
+and manual dispatch after Tycho is hosted on GitHub. The compatibility job
+checks a frozen install, both CompareCraft pins, type compatibility, unit
+tests, production entries and Chromium comparison workflows. Each platform
+also runs the native comparison tests and builds with Cargo locked.
+
+Download the artifacts from the workflow run (retention: 14 days):
+
+| Runner | Output |
+| --- | --- |
+| Ubuntu 22.04 | Debian package and AppImage (restore its executable bit after download) |
+| Windows | MSI and NSIS installers |
+| macOS | Unsigned `Tycho.app` archived with `ditto` to preserve permissions |
+
+These are test artifacts, not signed or notarized releases. No publishing
+credentials are needed. A successful Linux build is not Windows or macOS
+acceptance.
+
+[Propose CompareCraft update](../.github/workflows/comparecraft-update.yml)
+runs Mondays at 08:17 UTC on the default branch, or manually with an optional
+`X.Y.Z` version. Enable Actions and **Settings → Actions → General → Allow
+GitHub Actions to create and approve pull requests**. The read-only job
+resolves the [embedded release](DEVELOPMENT-TOOLS.md#comparecraft-engine),
+builds it in Tycho and checks Rust and Chromium compatibility. Only the
+separate proposal job gets write permissions; it opens or refreshes
+`automation/comparecraft` with the four dependency files. It never merges.
+No new release means no PR. GitHub's built-in token may suppress further
+workflow triggers: run **Build Tycho** manually on that branch if needed.
+
+## GitLab CI
 
 This document describes the GitLab CI/CD pipeline defined in
 [`.gitlab-ci.yml`](../.gitlab-ci.yml) at the repo root. It runs on Tycho's
@@ -13,7 +44,7 @@ commit."* The current pipeline covers fast frontend checks + native desktop
 builds; broader automatic test-on-every-commit coverage (`test:rust`,
 `test:e2e`) is a natural follow-up once the pipeline itself is proven out.
 
-## Current scope ("for now")
+### Current GitLab scope
 
 - **Platforms:** Arch Linux (AppImage) and Windows 11 (MSI + NSIS installer).
 - **Trigger:** `test:frontend`, `build:linux`, and `build:windows` run
@@ -48,11 +79,12 @@ leaves `GitVersion_SemVer` unset even though it ran in `.pre`.
 ### `test` stage — `test:frontend`
 
 Runs on the existing Docker-capable runner (tag `docker`), using the
-`oven/bun:1` image (Bun preinstalled). Fast sanity check, not the full test
+`node:22` image with Bun 1.4.5 installed for the job. Fast sanity check, not the full test
 suite:
 
 ```bash
 bun install --frozen-lockfile
+bun run comparecraft:check
 bun run typecheck
 bun run test:ts
 ```

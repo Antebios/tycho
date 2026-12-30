@@ -66,12 +66,8 @@ import type {
 } from "../state/panelStore";
 import type { PersonalLuaNotificationEvent } from "../../types/tauri.types";
 
-const CompareCraftHost = import.meta.env.TYCHO_COMPARECRAFT_ENABLED
-  ? lazy(() => import("./CompareCraftHost"))
-  : undefined;
-const ComparisonDesktop = import.meta.env.TYCHO_COMPARECRAFT_ENABLED
-  ? lazy(() => import("./ComparisonDesktop"))
-  : undefined;
+const CompareCraftHost = lazy(() => import("./CompareCraftHost"));
+const ComparisonDesktop = lazy(() => import("./ComparisonDesktop"));
 
 const ACTIVITY_BAR_WIDTH = 48;
 
@@ -561,16 +557,14 @@ export function WorkspaceShell(): JSX.Element {
               {renderView(center().activeView)}
             </Panel>
           </div>
-          {ComparisonDesktop && (
-            <Show when={fullComparison() && desktop.started()}>
-              <div id="workspace-compare" class="central-surface flex-col" role="tabpanel"
-                aria-labelledby="workspace-compare-tab" inert={!desktop.visible()}>
-                <ErrorBoundary fallback={<p role="alert">Desktop tools failed to load. Close CompareCraft and retry.</p>}>
-                  <ComparisonDesktop />
-                </ErrorBoundary>
-              </div>
-            </Show>
-          )}
+          <Show when={fullComparison() && desktop.started()}>
+            <div id="workspace-compare" class="central-surface flex-col" role="tabpanel"
+              aria-labelledby="workspace-compare-tab" inert={!desktop.visible()}>
+              <ErrorBoundary fallback={<p role="alert">Desktop tools failed to load. Close CompareCraft and retry.</p>}>
+                <ComparisonDesktop />
+              </ErrorBoundary>
+            </div>
+          </Show>
         </div>
       </div>
 
@@ -749,18 +743,16 @@ export function WorkspaceShell(): JSX.Element {
       <TabGroupDialog />
       <SelectByPatternDialog />
       <SelectionReviewDialog />
-      {CompareCraftHost && (
-        <Show when={fileComparisonStore.visibleView()} keyed>
-          {view => (
-            <ErrorBoundary fallback={() => {
-              queueMicrotask(fileComparisonStore.failedMount);
-              return null;
-            }}>
-              <CompareCraftHost home={view === "home"} />
-            </ErrorBoundary>
-          )}
-        </Show>
-      )}
+      <Show when={fileComparisonStore.visibleView()} keyed>
+        {view => (
+          <ErrorBoundary fallback={() => {
+            queueMicrotask(fileComparisonStore.failedMount);
+            return null;
+          }}>
+            <CompareCraftHost home={view === "home"} />
+          </ErrorBoundary>
+        )}
+      </Show>
       <TransferToDialog />
       <ExecutableApprovalDialog />
       <ManageProfilesView />

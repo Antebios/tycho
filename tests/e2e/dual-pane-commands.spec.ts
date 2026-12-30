@@ -962,12 +962,10 @@ test.describe("Pane Action Bar (R22)", () => {
     await row(page, "primary", "a.txt").click({ modifiers: ["Control"] });
     await compare.click();
     await expect.poll(target).toEqual(["/work/project/a.txt", "/work/project/b.txt"]);
-    if (process.env.TYCHO_COMPARECRAFT_UI) {
-      const dialog = page.getByRole("dialog", { name: "Compare Files" });
-      await dialog.getByRole("button", { name: "Swap Sides" }).click();
-      await expect.poll(target).toEqual(["/work/project/b.txt", "/work/project/a.txt"]);
-      await dialog.getByRole("button", { name: "Close comparison" }).click();
-    }
+    const dialog = page.getByRole("dialog", { name: "Compare Files" });
+    await dialog.getByRole("button", { name: "Swap Sides" }).click();
+    await expect.poll(target).toEqual(["/work/project/b.txt", "/work/project/a.txt"]);
+    await dialog.getByRole("button", { name: "Close comparison" }).click();
     await row(page, "primary", "a.txt").click();
     await page.getByTitle("Split vertically").click();
     await expect(row(page, "secondary", "a.txt")).toBeVisible();
@@ -1022,6 +1020,9 @@ test.describe("Pane Action Bar (R22)", () => {
     await toolbar.getByRole("button", { name: "Quick Compare" }).click();
     await expect(page.getByLabel("Notifications")).toContainText("differ in size");
     await expect(page.getByRole("dialog", { name: "Compare Files" })).toHaveCount(0);
+    expect(await page.evaluate(() => performance.getEntriesByType("resource")
+      .filter(entry => /CompareCraftHost|ComparisonDesktop|@comparecraft_embedded/.test(entry.name))
+      .map(entry => entry.name))).toEqual([]);
     await page.reload();
     await page.setViewportSize({ width: 960, height: 768 });
     await expect(toolbar.getByRole("button", { name: "Quick Compare" })).toBeDisabled();
@@ -1081,11 +1082,7 @@ test.describe("Pane Action Bar (R22)", () => {
     await row(page, "secondary", "readme.md").click();
     await options.click();
     await page.getByRole("menuitem", { name: "Compare With a.txt" }).click();
-    if (process.env.TYCHO_COMPARECRAFT_UI) {
-      await page.getByRole("button", { name: "Close comparison" }).click();
-    } else {
-      await expect(page.getByLabel("Notifications")).toContainText("differ in size");
-    }
+    await page.getByRole("button", { name: "Close comparison" }).click();
     await options.click();
     await expect(page.getByRole("menuitem", { name: "Clear Comparison Mark" })).toHaveCount(0);
     await expect(page.getByRole("menuitem", { name: "Compare With Marked File" })).toHaveAttribute("aria-disabled", "true");
@@ -1130,21 +1127,19 @@ test.describe("Pane Action Bar (R22)", () => {
     await row(page, "primary", "a.txt").click();
     await row(page, "secondary", "readme.md").click();
     await compareFiles.click();
-    if (process.env.TYCHO_COMPARECRAFT_UI) {
-      const dialog = page.getByRole("dialog", { name: "Compare Files" });
-      await expect(dialog.getByText("Hello", { exact: true })).toBeVisible();
-      await expect(dialog.getByRole("status")).toContainText("1 unimportant");
-      await dialog.getByRole("button", { name: "Next difference" }).click();
-      await expect(dialog.getByRole("status")).toContainText("Difference 2 of 2");
-      await dialog.getByRole("checkbox", { name: "Strict" }).check();
-      await expect(dialog.getByRole("status")).toContainText("2 important");
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
-      await expect(compareFiles).toBeFocused();
-      const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
-      await toolbar.getByRole("button", { name: "Comparison options" }).click();
-      await page.getByRole("menuitem", { name: "Quick Compare" }).click();
-    }
+    const dialog = page.getByRole("dialog", { name: "Compare Files" });
+    await expect(dialog.getByText("Hello", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("status")).toContainText("1 unimportant");
+    await dialog.getByRole("button", { name: "Next difference" }).click();
+    await expect(dialog.getByRole("status")).toContainText("Difference 2 of 2");
+    await dialog.getByRole("checkbox", { name: "Strict" }).check();
+    await expect(dialog.getByRole("status")).toContainText("2 important");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(compareFiles).toBeFocused();
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await toolbar.getByRole("button", { name: "Comparison options" }).click();
+    await page.getByRole("menuitem", { name: "Quick Compare" }).click();
     await expect(page.getByLabel("Notifications")).toContainText("The files differ in size.");
   });
 
@@ -1184,7 +1179,6 @@ test.describe("Pane Action Bar (R22)", () => {
   }
 
   test("Full routes large inputs directly to the desktop and can raise a profile limit without leaving it", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page, true);
     await mockDesktop(page);
     await page.evaluate(() => {
@@ -1239,7 +1233,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft reviews both sides individually and never discards unchecked files on a partial save", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page, true);
     await mockDesktop(page);
     await page.evaluate(() => {
@@ -1303,7 +1296,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft keeps tab review scoped and blocks saving an unapplied draft", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page, true);
     await mockDesktop(page);
     const editor = page.locator('iframe[title="CompareCraft desktop"]');
@@ -1339,7 +1331,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full removes the workspace tab on explicit close or closing the last comparison", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page, true);
     await page.reload();
     await mockDesktop(page);
@@ -1390,7 +1381,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full center tabs and Activity share one desktop, protecting hidden edits across file comparisons", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     const strip = page.getByRole("tablist", { name: "Central workspace" });
     const files = strip.getByRole("tab", { name: "Files", exact: true });
     const desktop = strip.getByRole("tab", { name: "CompareCraft" });
@@ -1455,7 +1445,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full opens the actual desktop menus, reports and merge, then returns to the snapshot", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page, true);
     await mockDesktop(page);
     await row(page, "primary", "a.txt").click();
@@ -1487,7 +1476,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full keeps independent comparisons, restores only named recipes and adds workspaces atomically", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const show = async () => {
@@ -1556,7 +1544,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full reports use the selected snapshot without reading again and only print the preview", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page);
     await row(page, "primary", "a.txt").click();
     await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
@@ -1605,7 +1592,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full Home inspects an inert inventory and re-exports the exact snapshot document", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await enableFull(page);
     const data = '{"format":"comparecraft-snapshot","version":1,"root":"mem:/test","created":0,"entries":[{"rel":"<img src=x>","dir":false,"size":9007199254740993,"modified":null,"crc":null}]}';
     await page.evaluate(document => {
@@ -1640,7 +1626,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Full preserves patch navigation when switching tabs and revalidates closed inputs", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await page.goto("/?patch");
     await enableFull(page);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -1675,7 +1660,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("View Patch reads one focused file without offering pair actions or executing markup", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await page.goto("/?patch");
     await row(page, "primary", "change.patch").click();
     await page.getByRole("button", { name: "Comparison options" }).click();
@@ -1694,7 +1678,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("Compare as Picture displays byte and pixel results without text controls", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await splitWithSecondaryAtOther(page);
     await row(page, "primary", "a.txt").click();
     await row(page, "secondary", "readme.md").click();
@@ -1712,7 +1695,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft table mode changes keys, headers and delimiters and resets for a new pair", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await splitWithSecondaryAtOther(page);
     await row(page, "primary", "a.txt").click();
     await row(page, "secondary", "readme.md").click();
@@ -1749,7 +1731,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft detects a binary pair and retains hex options across swap and reload", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await splitWithSecondaryAtOther(page);
     await page.evaluate(() => { Object.assign(window, { binaryPair: true }); });
     await row(page, "primary", "a.txt").click();
@@ -1780,12 +1761,6 @@ test.describe("Pane Action Bar (R22)", () => {
     const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
     await toolbar.getByRole("button", { name: "Comparison options" }).click();
     const hex = page.getByRole("menuitem", { name: "Compare as Hex" });
-    if (!process.env.TYCHO_COMPARECRAFT_UI) {
-      await expect(hex).toHaveCount(0);
-      await expect(page.getByRole("menuitem", { name: "Compare as Table" })).toHaveCount(0);
-      await expect(page.getByRole("menuitem", { name: /Compare as Picture|View Patch/ })).toHaveCount(0);
-      return;
-    }
     await hex.click();
     const viewer = page.getByRole("dialog", { name: "Compare Files" });
     await expect(viewer.getByRole("group", { name: "Hex alignment" })).toBeVisible();
@@ -1798,7 +1773,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft keeps the docked result when window creation fails and opens dedicated help", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await splitWithSecondaryAtOther(page);
     await row(page, "primary", "a.txt").click();
     await row(page, "secondary", "readme.md").click();
@@ -1818,7 +1792,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft acknowledges moves, remembers location and ignores a retired renderer", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await splitWithSecondaryAtOther(page);
     await page.evaluate(() => {
       type Owner = { onmessage: (value: { kind: string; position?: unknown }) => void };
@@ -1882,7 +1855,6 @@ test.describe("Pane Action Bar (R22)", () => {
   });
 
   test("CompareCraft offers an explicit byte check without losing folder marks", async ({ page }) => {
-    test.skip(!process.env.TYCHO_COMPARECRAFT_UI, "Opt-in package build only");
     await splitWithSecondaryAtOther(page);
     await row(page, "primary", "b.txt").click();
     await row(page, "secondary", "readme.md").click();

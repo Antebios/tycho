@@ -9,6 +9,14 @@ This template should help get you started developing with Tauri, Solid and Types
 
 https://github.com/CodinGame/monaco-vscode-api
 
+## Building with CompareCraft
+
+With Bun 1.4.5, Node.js 22.12+, Rust and the Tauri platform
+prerequisites, run `bun install --frozen-lockfile` then
+`bun run comparecraft:build`. No CompareCraft checkout or desktop app is
+required. See [updating CompareCraft](docs/DEVELOPMENT-TOOLS.md#comparecraft-engine)
+and [GitHub build artifacts](docs/CI_CD_PIPELINE.md#github-actions).
+
 ## Licensing
 
 The Tycho desktop application is open-source software licensed under the [GNU General Public License v3.0 (GPL-3.0-only)](LICENSE).

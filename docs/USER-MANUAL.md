@@ -17,14 +17,14 @@ of Tycho.
 ### Requirements
 
 - Windows 11, macOS, or Linux
-- [Bun](https://bun.sh), the Rust toolchain, and the Tauri prerequisites for
-  your platform
+- For source builds: [Bun](https://bun.sh), Node.js 22.12+, the
+  Rust toolchain and the Tauri prerequisites for your platform
 
 ### Running from source
 
 ```bash
 cd tycho-tauri
-bun install
+bun install --frozen-lockfile
 bun run dev:tauri
 ```
 
@@ -508,6 +508,7 @@ Tycho compares local files without launching another application. You do
 not need to install CompareCraft or VS Code. To try it, select one text
 file in each pane, then choose **Compare Files** on the divider. The names
 can differ. The left (top) pane is always the first side.
+**Help → About** shows the bundled CompareCraft version and revision.
 
 ### Comparison controls
 
@@ -518,10 +519,9 @@ and action memory, not the integration level or window placement.
 
 - **Light** checks exact bytes and reports the result. There is no viewer
   to pop out. **Standard** adds read-only text, hex, table, picture and patch
-  views in the CompareCraft test build. **Full** adds the tabbed workbench
-  and docked desktop editing tools. **Use recommended** selects Standard in the test build and
-  Light in ordinary builds. If your preferred level is unavailable, Tycho
-  retains it and shows the effective level. Changing levels closes open tabs.
+  views. **Full** adds the tabbed workbench and docked desktop editing tools.
+  **Use recommended** selects Standard. Existing explicit choices are
+  preserved. Changing levels closes open tabs.
 - **Split button:** click the main action beside Review or open the arrow
   for a different comparison. **Compact group:** pin and reorder actions,
   with icons or labels. The underline indicates the default. Hidden pins

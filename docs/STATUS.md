@@ -1,22 +1,23 @@
 # Tycho Status
 
 - **[CompareCraft integration](PLANS/COMPARECRAFT-INTEGRATION.md)
-  (December 25, 2026) — in progress:** The owner passed Omarchy's initial
+  (December 29, 2026) — in progress:** The owner passed Omarchy's initial
   regression, read-only text viewer, profile controls, window handoff,
   hex, CSV/TSV, pictures, patches, Full workbench and central tab-close
-  round, plus large text in Full. The
-  [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine) now opens the
-  [desktop UI](USER-MANUAL.md#desktop-tools) in the center of Tycho.
+  round, plus large text in Full. [Ordinary builds](DEVELOPMENT-TOOLS.md#comparecraft-engine)
+  now use the published [v0.7.0](https://github.com/Antebios/comparecraft/releases/tag/v0.7.0)
+  embedded archive and Rust at `0a9670b53d74` (T004). No separate checkout
+  or installed CompareCraft is needed. Standard is recommended (T012).
   Full starts with Files and opens a closable CompareCraft tab on demand.
   Closing the final comparison removes the tab. The Activity Bar can reopen it;
-  Standard stays recommended. The installed Omarchy build adds
+  the [desktop UI](USER-MANUAL.md#desktop-tools) supports
   [selective save on close](USER-MANUAL.md#reviewing-unsaved-changes)
   and [Full text limits](USER-MANUAL.md#large-text-comparisons).
-  WebKitGTK verified the reported 5,000-line pair, desktop reports and
-  in-editor recovery after lowering both limits. Both typechecks,
-  108 focused Vitest, 30 Rust, 66 opt-in Tycho and 123 CompareCraft browser
-  checks passed. Selective save, desktop and snapshot owner acceptance, Windows/macOS
-  and UI publication remain open.
+  The installed Omarchy build passed About, fresh-profile Standard, window
+  handoff and explicit Full checks. A clean frozen build, typechecks,
+  2 dependency, 1,073 Vitest, 50 Rust and 90 Chromium tests passed.
+  Hosted [Tycho builds](CI_CD_PIPELINE.md#github-actions), outstanding
+  owner checks and Windows/macOS acceptance remain open.
 
 - **[Performance and scalability hardening](PLANS/PERFORMANCE-AND-SCALABILITY-HARDENING.md)
   (December 22, 2026) — COMPLETE:** The owner accepted all nine

@@ -13,6 +13,7 @@ const buildFields = [
   ["Built", new Date(__TYCHO_BUILD_INFO__.builtAt).toLocaleString()],
   ["Target", __TYCHO_BUILD_INFO__.target],
   ["Profile", __TYCHO_BUILD_INFO__.profile],
+  ["CompareCraft", __TYCHO_BUILD_INFO__.comparecraft],
   ["License", "GPL-3.0-only"],
 ] as const;
 

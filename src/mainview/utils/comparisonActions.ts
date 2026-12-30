@@ -69,10 +69,8 @@ export function opensDetached(settings: ComparisonSettings): boolean {
     (settings.placement === "remember" && settings.lastPlacement === "separate");
 }
 
-export function effectiveLevel(choice: ComparisonSettings["level"], available: Level): Level {
-  if (choice === "light" || available === "light") return "light";
-  if (choice === "standard" || available === "standard") return "standard";
-  return "full";
+export function effectiveLevel(choice: ComparisonSettings["level"]): Level {
+  return choice === "recommended" ? "standard" : choice;
 }
 
 export function isComparisonAction(value: unknown): value is ComparisonAction {

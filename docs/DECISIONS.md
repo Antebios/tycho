@@ -35,6 +35,13 @@ Only Tycho can approve native writes. Editing stays docked, with explicit
 confirmation, version checks, backups and unsaved-work review. Merge starts
 with a new output file. Standard remains the recommended preview level.
 
+**Distribution amendment (December 25, updated December 29).** Ship Standard
+by default, with explicit Light and Full choices. Pin UI and Rust together.
+Starting with v0.7.0, use the embedded archive attached to CompareCraft's
+stable `vX.Y.Z` GitHub Release and the same tag's Rust commit. Desktop
+installers and VSIX files are not Tycho dependencies. A scheduled GitHub
+Action can propose a tested dependency PR, never auto-merge it.
+
 ## ADR-031: Adaptive dual-pane workspace and scoped native operations
 
 **Status:** DECIDED (December 22, 2026; [implementation plan](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md))

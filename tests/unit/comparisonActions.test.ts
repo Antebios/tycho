@@ -53,11 +53,11 @@ describe("comparison routing", () => {
     expect(opensDetached({ ...previous, placement: "remember", lastPlacement: "separate" })).toBe(true);
     expect(opensDetached(normalizeComparisonSettings({ placement: "remember", lastPlacement: "untrusted" }))).toBe(false);
   });
-  it("limits the effective level to released capabilities but follows future releases only on recommended", () => {
-    expect(effectiveLevel("full", "standard")).toBe("standard");
-    expect(effectiveLevel("standard", "full")).toBe("standard");
-    expect(effectiveLevel("recommended", "full")).toBe("full");
-    expect(effectiveLevel("light", "standard")).toBe("light");
+  it("recommends Standard for existing profiles without changing explicit choices", () => {
+    expect(effectiveLevel(normalizeComparisonSettings(undefined).level)).toBe("standard");
+    for (const level of ["light", "standard", "full"]) {
+      expect(effectiveLevel(normalizeComparisonSettings({ level }).level)).toBe(level);
+    }
   });
 
   it("keeps physical order and prioritizes a focused pair over a lone opposite selection", () => {

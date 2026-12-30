@@ -11,14 +11,12 @@ import { paneCommandHandlers } from "./paneCommandHandlers";
 import { paneStore } from "./paneStore";
 import { settingsStore } from "./settingsStore";
 import { workspaceStore } from "./workspaceStore";
-import { effectiveLevel, opensDetached, type ComparisonFamily, type ComparisonSettings, type FilePair } from "../utils/comparisonActions";
+import { effectiveLevel as comparisonLevel, opensDetached, type ComparisonFamily, type ComparisonSettings, type FilePair } from "../utils/comparisonActions";
 import { toastStore } from "./toastStore";
 import { userManualDialogState } from "./userManualDialogState";
 import { compareCraftWorkspace as desktop } from "./compareCraftWorkspace";
 
-export const availableLevel = import.meta.env.TYCHO_COMPARECRAFT_ENABLED === true ? "standard" : "light";
-export const comparisonLevel = (choice: ComparisonSettings["level"]) =>
-  choice === "full" && availableLevel === "standard" ? "full" : effectiveLevel(choice, availableLevel);
+export { comparisonLevel };
 export const fullComparison = () => comparisonLevel(settingsStore.state.comparison.level) === "full";
 export const visualCompareEnabled = () =>
   comparisonLevel(settingsStore.state.comparison.level) !== "light";

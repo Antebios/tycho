@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal, on } from "solid-js";
-import { applyComparisonSettings, availableLevel, comparisonLevel } from "../state/fileComparisonStore";
+import { applyComparisonSettings, comparisonLevel } from "../state/fileComparisonStore";
 import { settingsStore } from "../state/settingsStore";
 import { workspaceStore } from "../state/workspaceStore";
 import {
@@ -56,17 +56,14 @@ export function ComparisonSettings() {
         {field("level", "CompareCraft integration", [
           { value: "recommended", label: "Use recommended" },
           { value: "light", label: "Light — exact byte check" },
-          { value: "standard", label: "Standard — read-only viewer", disabled: availableLevel === "light" },
-          { value: "full", label: "Full — tabbed workbench (preview)", disabled: availableLevel === "light" },
+          { value: "standard", label: "Standard — read-only viewer" },
+          { value: "full", label: "Full — tabbed workbench (preview)" },
         ])}
         <p class="settings-dialog-hint">
           {level() === "light" ? "Active: Light. Files are checked byte for byte." : level() === "full"
             ? "Active: Full. Open CompareCraft from the Activity Bar or start a comparison. Close its workspace tab with ×. Separate windows use the simplified viewer."
             : "Active: Standard. Compare text, bytes, tables and pictures, or view a patch."}
-          {" "}Recommended uses {availableLevel === "light" ? "Light" : "Standard"}. Changing levels closes open comparisons.
-          <Show when={draft().level !== "recommended" && draft().level !== level()}>
-            {" "}Your preferred level is retained but unavailable in this build.
-          </Show>
+          {" "}Recommended uses Standard. Changing levels closes open comparisons.
         </p>
         <Show when={level() === "full"}>
           <label class="flex items-center gap-2 text-sm">

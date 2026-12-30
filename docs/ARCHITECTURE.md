@@ -215,17 +215,19 @@ Over-budget results are rejected, never truncated.
 reads check cancellation between chunks; a running diff keeps the slot
 until it ends and its cancelled result is discarded.
 
-In the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine),
+With the [versioned package](DEVELOPMENT-TOOLS.md#comparecraft-engine),
 `fileComparisonStore.ts` captures the ordered pair or single patch and ignores retired
 requests. `WorkspaceShell.tsx` lazy-loads `CompareCraftHost.tsx` on demand.
 The shared Solid viewer receives decoded lines, table cells, PNG previews or byte buffers, metadata
 and alignment, without a Tauri handle, VS Code bridge or application store. Only
 Tycho reloads the files or invokes the separate streaming Quick Compare.
-Ordinary builds keep the original byte check and omit the viewer chunk.
+Ordinary builds include the viewer but Light does not load it. The shared
+package declares Solid as a peer and Vite deduplicates it with Tycho's
+runtime. The separate desktop document deliberately has its own runtime.
 
 #### Full workbench
 
-Standard remains recommended in the opt-in build. Explicit Full uses
+Standard is recommended in all builds. Explicit Full uses
 the same `fileComparisonStore` with up to 12 independent comparison tabs.
 Each has an ID, optional parent, ordered inputs, options, bounded result
 and viewport. One view mounts at a time. Returning to Files parks the tab;
@@ -329,7 +331,7 @@ patch application, shell print commands or source writes are exposed.
 
 #### Detached comparison
 
-The opt-in build includes a second entry, `compare.html` / `src/compare.tsx`.
+The build includes a second entry, `compare.html` / `src/compare.tsx`.
 Rust creates a single hidden `compare` window on demand. It mounts only the
 read-only Solid panel, not `WorkspaceShell`, a second profile store or file
 watchers. Its Tauri capability grants no plugins. The custom-command filter

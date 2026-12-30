@@ -32,9 +32,12 @@ variables:
 test:frontend:
   stage: test
   # tags: [docker]
-  image: oven/bun:1
+  image: node:22
+  before_script:
+    - npm install --global bun@1.4.5
   script:
     - bun install --frozen-lockfile
+    - bun run comparecraft:check
     - bun run typecheck
     - bun run test:ts
   cache:
@@ -74,7 +77,7 @@ build:linux:
   before_script:
     # Tauri's Linux bundler needs webkit2gtk/gtk3/appindicator/librsvg at
     # build time; patchelf + file are used by the AppImage bundler step.
-    - pacman -Syu --noconfirm --needed base-devel curl unzip webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg gdk-pixbuf2 patchelf file openssl xdg-utils fuse2
+    - pacman -Syu --noconfirm --needed base-devel curl unzip nodejs npm webkit2gtk-4.1 gtk3 libappindicator-gtk3 librsvg gdk-pixbuf2 patchelf file openssl xdg-utils fuse2
     # Modern gdk-pixbuf2 (2.42.9+) on Arch compiles its loaders directly
     # into libgdk_pixbuf-2.0.so and no longer ships this directory at all.
     # linuxdeploy-plugin-gtk still hardcodes a `cp` from this (now-missing)

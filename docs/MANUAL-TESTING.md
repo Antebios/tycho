@@ -465,7 +465,8 @@ gate.
 ## CompareCraft and comparison controls
 
 Record the owner result in the [delivery checklist](PLANS/COMPARECRAFT-INTEGRATION.md#manual-acceptance).
-Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-engine).
+Use disposable files in the [normal build](DEVELOPMENT-TOOLS.md#comparecraft-engine).
+Verify **Help → About** shows the locked CompareCraft version and revision.
 
 - [ ] Search Settings for CompareCraft. Change the level, layout, pin order
       and labels. Cancel, then Apply. Switch profiles, restart and verify
@@ -519,7 +520,7 @@ Use disposable files in the [opt-in build](DEVELOPMENT-TOOLS.md#comparecraft-eng
       counts, added/removed lines, Previous/Next file, Pop Out and Dock Back.
       Reload and close. Verify the patch, referenced paths and original
       selection stayed untouched. Confirm Light hides both new actions.
-- [ ] In the test build verify recommended is still Standard, then choose
+- [ ] In a fresh profile verify recommended is Standard, then choose
       **Full**. Choose **Simplified viewer**. Compare a long pair, change Strict and navigate to a later
       difference. **Return to Files**, open another pair, inspect it as
       Hex in a child tab, then close the child. Check the original tab's

@@ -5,24 +5,21 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
-// Pre-publication builds explicitly select a local, built CompareCraft package.
-const viewer = process.env.TYCHO_COMPARECRAFT_UI;
-const entries = viewer ? ["index.html", "compare.html"] : ["index.html"];
-if (viewer) {
-  const pkg = JSON.parse(readFileSync(resolve(viewer, "package.json"), "utf8"));
-  if (pkg.name !== "@comparecraft/embedded" || pkg.version !== "0.11.0") {
-    throw new Error("TYCHO_COMPARECRAFT_UI must point to @comparecraft/embedded 0.11.0.");
-  }
+const manifest = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+const local = process.env.TYCHO_COMPARECRAFT_UI;
+if (local && process.env.CI) throw new Error("CI must use the pinned CompareCraft UI.");
+const viewer = resolve(local || "node_modules/@comparecraft/embedded");
+const pkg = JSON.parse(readFileSync(resolve(viewer, "package.json"), "utf8"));
+// Upstream stamps the release version at pack time, not in the source checkout.
+const matchesVersion = pkg.version === manifest.comparecraft.version ||
+  (local && execFileSync("git", ["rev-parse", "HEAD"], { cwd: viewer, encoding: "utf8" }).trim() === manifest.comparecraft.revision);
+if (pkg.name !== "@comparecraft/embedded" || !matchesVersion || pkg.tychoContract !== 1 ||
+    (!local && pkg.comparecraftRevision !== manifest.comparecraft.revision)) {
+  throw new Error("Incompatible CompareCraft UI. Run bun install --frozen-lockfile and bun run comparecraft:check.");
 }
-
-const packageVersion = (
-  JSON.parse(
-    readFileSync(new URL("./package.json", import.meta.url), "utf8"),
-  ) as { version: string }
-).version;
+const entries = ["index.html", "compare.html"];
 
 function resolveCommit(): string {
   const environmentCommit =
@@ -41,19 +38,20 @@ function resolveCommit(): string {
 // https://vite.dev/config/
 export default defineConfig(async ({ mode }) => ({
   plugins: [tailwindcss(), solid()],
-  optimizeDeps: { entries, exclude: viewer ? [] : ["@comparecraft/embedded"] },
-  resolve: viewer ? {
+  // These are raw sandbox assets, not browser modules for Vite to prebundle.
+  optimizeDeps: { entries, exclude: ["@comparecraft/desktop"] },
+  resolve: {
     alias: {
       "@comparecraft/embedded": resolve(viewer, "index.js"),
       "@comparecraft/desktop": resolve(viewer, "dist"),
     },
     dedupe: ["solid-js"],
-  } : undefined,
+  },
 
   define: {
-    "import.meta.env.TYCHO_COMPARECRAFT_ENABLED": JSON.stringify(Boolean(viewer)),
     __TYCHO_BUILD_INFO__: JSON.stringify({
-      version: process.env.GitVersion_SemVer ?? packageVersion,
+      version: process.env.GitVersion_SemVer ?? manifest.version,
+      comparecraft: `${pkg.version} · ${local ? "local UI" : manifest.comparecraft.revision.slice(0, 12)}`,
       commit: resolveCommit(),
       builtAt: new Date().toISOString(),
       target: `${process.env.TAURI_ENV_PLATFORM ?? process.platform}-${process.env.TAURI_ENV_ARCH ?? process.arch}`,

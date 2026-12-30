@@ -525,7 +525,7 @@ dependencies = [
 [[package]]
 name = "comparecraft"
 version = "0.1.0"
-source = "git+https://github.com/Antebios/comparecraft.git?rev=7f02df7ea85227c1d15f9d8482bf846935e7a699#7f02df7ea85227c1d15f9d8482bf846935e7a699"
+source = "git+https://github.com/Antebios/comparecraft.git?rev=0a9670b53d74962e07b6ab5cade50e76cb2a1d06#0a9670b53d74962e07b6ab5cade50e76cb2a1d06"
 dependencies = [
  "base64 0.22.1",
  "chrono",

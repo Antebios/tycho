@@ -138,27 +138,48 @@ from `src-tauri/`. CompareCraft also enables TIFF, TGA, PNM and QOI;
 Tycho's thumbnail decoder must still enforce the six formats above
 after sniffing the file, regardless of extension.
 
-Until the UI package is published, the **opt-in viewer** uses a
-local build of `@comparecraft/embedded` 0.11.0 from `feature/vscode-workspaces`.
-Rebuild the package before building Tycho; older builds lack the in-editor
-limit warning, Comparison settings, Retry and Quick Compare actions.
-With both repositories' dependencies already installed, run from Tycho:
+Ordinary builds include CompareCraft. The `comparecraft` record in
+`package.json` pins the embedded UI version and the same 40-character
+Git revision as the Rust dependency. Use Bun 1.4.5 and Node 22.12+.
+Run from Tycho, without a sibling checkout or environment variable:
 
 ```bash
-cc_root=/absolute/path/to/comparecraft
-npm --prefix "$cc_root/embedded" run build
-TYCHO_COMPARECRAFT_UI="$cc_root/embedded" bun run tauri build --no-bundle
+bun install --frozen-lockfile
+bun run comparecraft:check
+bun run comparecraft:build
 # Optional per-user Linux installation of that exact build:
 bash scripts/install-linux.sh --no-build
 ```
 
-The variable points at the package directory, not its `dist` subdirectory.
-It is a build-time input only. The same setting works for `bun run dev` or
-`bunx playwright test --project=edge tests/e2e/dual-pane-commands.spec.ts`.
-Only use a trusted local package. Vite checks the expected package/version
-and shares Tycho's Solid runtime. Without the variable the UI dependency is
-not needed and `compare.html` is omitted from the production bundle.
-Do not commit a local dependency path or a packed archive.
+**Updates.** CompareCraft's [embedded workflow](https://github.com/Antebios/comparecraft/actions/workflows/embedded.yml)
+stamps the package version and revision and attaches
+`comparecraft-embedded-X.Y.Z.tgz` to the normal `vX.Y.Z` GitHub Release.
+The source manifest's development version can differ from the release.
+Tycho uses the prebuilt JS, CSS and declarations, not a local source build.
+Once the archive is available, run:
+
+```bash
+bun run comparecraft:update         # newest stable release with an embedded archive
+# or: bun run comparecraft:update 0.7.0
+bun run comparecraft:build
+```
+
+Discovery skips drafts, prereleases and releases missing the matching
+archive. With no newer eligible release both pins stay unchanged.
+The updater checks the release digest against
+GitHub, the installed package against the resolved tag commit and host
+contract, and both locks. It does not follow branches, publish or commit.
+Review `package.json`, `bun.lock`, `src-tauri/Cargo.toml` and
+`src-tauri/Cargo.lock` together. Review protocol changes before accepting
+a new contract. See [GitHub Actions](CI_CD_PIPELINE.md#github-actions)
+for weekly update proposals and platform builds.
+
+**Local development only:** build a trusted package at the pinned commit
+or with the same version and host contract using
+`npm --prefix ../rea-bcompare/embedded run build`, then run
+`TYCHO_COMPARECRAFT_UI=../rea-bcompare/embedded bun run dev:tauri`.
+This overrides UI assets only; declarations and Rust stay pinned.
+CI rejects overrides. Do not commit a local path or generated archive.
 
 ### Executable Extension Runtime Direction (MVP3)
 

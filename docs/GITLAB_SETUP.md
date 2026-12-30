@@ -13,7 +13,7 @@ does.
 
 A Docker-capable Linux runner is already registered and tagged `docker` —
 used by the `test:frontend` and `build:linux` jobs (which run the
-`oven/bun:1` and `archlinux:latest` images respectively). No action needed
+`node:22` and `archlinux:latest` images respectively). No action needed
 unless the tag on that runner ever changes; if it does, update the `tags:`
 list in `.gitlab-ci.yml` to match.
 
@@ -26,6 +26,9 @@ To confirm the runner and its tags from the GitLab UI:
 The `build:windows` job in `.gitlab-ci.yml` assumes a runner tagged `windows`
 that doesn't exist yet. Steps to create it on a Windows 11 machine in your
 home lab:
+
+Install Node.js 22.12+ for the frontend toolchain and ensure the runner
+service can find it on `PATH`.
 
 ### 1. Install GitLab Runner on the Windows 11 machine
 

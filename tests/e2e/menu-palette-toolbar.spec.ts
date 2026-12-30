@@ -628,6 +628,8 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(dialog.getByText("Built", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Target", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Profile", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("CompareCraft", { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/^\d+\.\d+\.\d+ · (?:[a-f0-9]{12}|local UI)$/)).toBeVisible();
     await expect(dialog.getByText("License", { exact: true })).toBeVisible();
     await expect(
       dialog.getByText("GPL-3.0-only", { exact: true }),

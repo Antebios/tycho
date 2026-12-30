@@ -1,6 +1,6 @@
 # CompareCraft inside Tycho
 
-**Status: in progress (December 25, 2026).** This checklist tracks the tasks
+**Status: in progress (December 29, 2026).** This checklist tracks the tasks
 below. Check an item only after its delivery gate passes. An unchecked item
 with evidence in the notes is partially delivered, not yet complete.
 
@@ -11,7 +11,7 @@ with evidence in the notes is partially delivered, not yet complete.
 - [x] T001 Link and verify the pinned engine and guard thumbnail formats.
 - [x] T002 Record ADR-032, the native contract and distributed MIT notice.
 - [x] T003 Extract the host-neutral, read-only text view on CompareCraft's `feature/vscode-workspaces`.
-- [ ] T004 Package and verify shared UI isolation; pin the owner-released artifact in Tycho and CI.
+- [x] T004 Package and verify shared UI isolation; pin the owner-released artifact in Tycho and CI.
 - [x] T005 Persist recommended/Light/Standard/Full per profile.
 - [x] T006 Add searchable Comparison settings and safe read-only level transitions.
 - [x] T028 Add layout, action, memory and pin customization.
@@ -25,7 +25,7 @@ with evidence in the notes is partially delivered, not yet complete.
 - [x] T029 Support same-pane, same-name, marked and picked file pairs.
 - [x] T030 Open selected/picked folder pairs in verified new tabs.
 - [x] T011 Deliver the split button and customizable compact group.
-- [ ] T012 Release the shared read-only viewer in the workspace.
+- [x] T012 Release the shared read-only viewer in the workspace.
 
 ### Windows and additional formats
 
@@ -87,8 +87,53 @@ with evidence in the notes is partially delivered, not yet complete.
   partial saves, stale-file refusal and explicit discard.
 - [x] **Owner, Omarchy, December 25, 2026 — large text in Full:** passed
   the 5,000-line comparison test round.
+- [ ] **Versioned build:** check Help → About, recommended Standard on a
+  fresh profile and the preserved Full choice on an existing profile.
+- [ ] **Release channel:** verify the hosted Tycho builds on Linux, Windows
+  and macOS with the published embedded package.
 
 ## Implementation evidence
+
+### CompareCraft v0.7.0 (December 29, 2026)
+
+- **T004 complete:** the [embedded workflow](https://github.com/Antebios/comparecraft/actions/runs/52426331905)
+  attached `comparecraft-embedded-0.7.0.tgz` to [v0.7.0](https://github.com/Antebios/comparecraft/releases/tag/v0.7.0).
+  The package stamp, Git tag and locked Rust engine match `0a9670b53d74`.
+  Verified the GitHub SHA-256 digest, Bun SHA-512 integrity, contract,
+  Solid peer and MIT notice. Release versions supersede development package
+  numbering. Discovery now checks stable `vX.Y.Z` releases for that version's
+  archive rather than waiting for separate embedded tags.
+- **Clean build:** frozen installation with an empty Bun cache reproduced
+  the package assets without compiling CompareCraft's frontend. Both typechecks,
+  workflow lint, 2 dependency, 1,073 Vitest, 50 Rust and 90 Chromium checks passed.
+- **Installed Omarchy build:** WebKitGTK confirmed About showed
+  `0.7.0 · 0a9670b53d74`, Standard, Pop Out, Dock Back, Full and workspace
+  close. Both input files were unchanged. Hosted Tycho builds and owner
+  acceptance are separate checks.
+
+### Versioned dependency and ordinary builds (December 25, 2026)
+
+- **T012 complete:** the [locked build](../DEVELOPMENT-TOOLS.md#comparecraft-engine)
+  includes the viewer and detached entry without a sibling checkout or
+  environment override. Standard is recommended. Full remains explicit;
+  Light does not load the viewer. This supersedes the opt-in build and
+  availability notes in earlier rounds.
+- **T004 partial:** both lockfiles pin the UI source and Rust engine to
+  [0529679](https://github.com/Antebios/comparecraft/commit/05296795a68f06eacaea36cb1248eae4a6e3811d).
+  Bun verifies the archive; upstream's npm lock builds embedded 0.11.0
+  in isolation. Clean builds reproduced the UI assets. Tycho consumes
+  generated declarations and one host Solid runtime; the desktop iframe
+  has its own runtime. A locally packed release also passed a frozen
+  install, typecheck and build. The [workflows](../CI_CD_PIPELINE.md#github-actions)
+  validate the contract and propose reviewed updates. The first published
+  archive was still pending in this round.
+- **Installed Omarchy build:** verified the launcher and binaries. On a
+  fresh WebKitGTK profile, About showed `0.11.0 · 05296795a68f`. Standard
+  compared two files, popped out and docked back. Explicit Full opened
+  the desktop with the same pair and closed without modifying the input.
+- **Checks:** typechecks, 2 dependency tests, 1,073 Vitest, 149 solid-tree,
+  50 native tests, 90 Tycho and 7 upstream browser checks passed. Workflow
+  lint and local Debian and AppImage packaging passed.
 
 ### Direct Full routing and text limits (December 25, 2026)
 
@@ -390,7 +435,7 @@ Tycho already answers "are these files identical?" and marks folder differences.
 
 ## Settings > Comparison
 
-Keep integration level, toolbar layout, default action and window placement independent in one searchable per-profile category. **CompareCraft integration** has three levels, plus **Use recommended** (reset to following the highest released level). Show the effective level and a one-line example for each.
+Keep integration level, toolbar layout, default action and window placement independent in one searchable per-profile category. **CompareCraft integration** has three levels, plus **Use recommended** (currently Standard). Show the effective level and a one-line example for each.
 
 | Level | One selected file per pane | Additional experience |
 |---|---|---|
@@ -398,7 +443,7 @@ Keep integration level, toolbar layout, default action and window placement inde
 | Standard | Full-width, read-only comparison | Text, hex, tables, pictures and single-file patch viewing. Rules, difference navigation and Compare as. No file changes or saved workbench history. |
 | Full | Open a comparison tab in the embedded workbench | All Standard modes plus Home, multiple tabs, sessions, workspaces, reports, editing, merges and advanced folder tools as delivered. Git and external tools have separate gates. |
 
-Missing preference, including existing profiles, means **recommended**, not an explicit Standard. Resolve to Standard on the first visual release and Full once the tabbed workbench and session lifecycle pass their release gate. Never silently upgrade an explicit Light or Standard. If Full is selected in a profile loaded by a Standard-only build supporting this schema, retain the preference and explain the effective level. Do not advertise unreleased actions. Levels control UI and command availability, **not permission** to write, synchronize, run a tool or access a remote. Light reduces runtime work, not installer size. Changing level must not remove existing Tycho operations such as Copy newer.
+Missing preference, including existing profiles, means **recommended**, not an explicit Standard. Preserve explicit choices and never automatically promote a profile to Full. Do not advertise unreleased actions. Levels control UI and command availability, **not permission** to write, synchronize, run a tool or access a remote. Light reduces runtime work, not installer size. Changing level must not remove existing Tycho operations such as Copy newer.
 
 ### Where comparisons open
 
@@ -515,7 +560,7 @@ Extend `src-tauri/src/file_compare.rs`, `src/types/tauri.types.ts` and the same 
 
 ### 5.1 Full: release a tabbed workbench, then expand it — REQ-006, REQ-008, REQ-009
 
-- T016 [Plan:5.1] Compose shared `CC/src/views/Home.tsx`, `CC/src/store.ts`, `CC/src/views/sessionMenu.tsx` and the comparison views in `src/mainview/components/CompareCraftHost.tsx`. Keep multiple comparison tabs distinct from Tycho directory tabs. Support Return to Files, reopen, nested comparison drill-down, named/locked sessions, workspaces, comparison options, rules and presets. Use Tycho profile storage, not the desktop app's settings/history. Revalidate restored resources, never persist contents, credentials or local grants. Gate the Full default on tab/session isolation, cleanup, close protection and clear feature availability. Don't equate the level name with complete parity.
+- T016 [Plan:5.1] Compose shared `CC/src/views/Home.tsx`, `CC/src/store.ts`, `CC/src/views/sessionMenu.tsx` and the comparison views in `src/mainview/components/CompareCraftHost.tsx`. Keep multiple comparison tabs distinct from Tycho directory tabs. Support Return to Files, reopen, nested comparison drill-down, named/locked sessions, workspaces, comparison options, rules and presets. Use Tycho profile storage, not the desktop app's settings/history. Revalidate restored resources, never persist contents, credentials or local grants. Keep Full explicit and verify tab/session isolation, cleanup, close protection and clear feature availability. Don't equate the level name with complete parity.
 - T017 [Plan:5.1] Expose `CC/src/components/ReportDialog.tsx`, `CC/src-tauri/src/report.rs` and `CC/src-tauri/src/snapshot.rs` as needed through reviewed feature flags. Support bounded report previews, export/print and `.ccsnap` import/export, sanitizing untrusted report data. Use explicit Tycho save targets and confirmations. Folder-dependent actions await deep comparison.
 - T018 [Plan:5.1] After read-only acceptance and a write-safety review, integrate `CC/src/views/TextEdit.tsx`, editing in `TextCompare.tsx` and `CC/src/views/TextMerge.tsx`. Include clipboard/selection comparisons on user action, copy hunks, undo, three-way merge with explicit base/output and conflict review. Add separate narrow Tycho save operations with identity/version checks, encoding/BOM/EOL preservation, backup, safe replacement and dirty-state prompts. No implicit overwrite, staging or sync. A cancelled or failed save retains edits.
 

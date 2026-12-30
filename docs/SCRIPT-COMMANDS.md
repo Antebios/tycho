@@ -64,6 +64,15 @@ bun run build:tauri
 
 ### Build
 
+- `comparecraft:check` — validate the embedded package, license, host
+  contract, UI and Rust revisions and lockfiles without selecting an update.
+- `comparecraft:build` — verify pins, type-check and build the native
+  release executable with locked Rust dependencies and no installers.
+- `comparecraft:update [X.Y.Z]` — update the UI and Rust pins to a stable
+  CompareCraft release with a matching embedded archive. Without a version,
+  only newer releases are considered. No automatic commit or merge. See the
+  [CompareCraft dependency guide](DEVELOPMENT-TOOLS.md#comparecraft-engine).
+
 - `build`
   - Command: `vite build`
   - Purpose: Default production web build.

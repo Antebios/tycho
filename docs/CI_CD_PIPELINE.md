@@ -30,9 +30,11 @@ workflow triggers; run **Build Tycho** manually on the branch if needed.
 [User manual](../.github/workflows/docs.yml) builds only `docs/manual/`.
 The app build and [documentation preview](MANUAL-PUBLISHING.md) are independent.
 
-1. After the workflow reaches `main`, the deploy job enables GitHub Pages
-   with Actions as the deployment source. Check that the `github-pages`
-   environment allows `main` and stable release tags.
+1. Before the first deployment, a repository admin must open
+   [Settings → Pages](https://github.com/Antebios/tycho/settings/pages) and
+   select **Build and deployment → Source → GitHub Actions**. The workflow's
+   `GITHUB_TOKEN` can deploy the manual but cannot create the Pages site.
+   Check that the `github-pages` environment allows `main` and stable release tags.
 2. For first publication or a correction between releases, select
    **Actions → User manual → Run workflow → main**. The footer shows
    `main` and the short commit ID. Other dispatch branches are skipped.

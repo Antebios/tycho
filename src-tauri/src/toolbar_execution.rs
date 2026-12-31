@@ -5,8 +5,8 @@ use crate::process_execution::{
 };
 use crate::toolbar_contracts::{
     expand_argument_template, expand_scalar_template, LaunchMode, SplitPaneContext, ToolbarAction,
-    ToolbarActionContext, ToolbarConfiguration, ToolbarItem, ToolbarItemId, ToolbarSlot,
-    MAX_TOOLBAR_ITEMS,
+    ToolbarActionContext, ToolbarConfiguration, ToolbarContractError, ToolbarItem, ToolbarItemId,
+    ToolbarSlot, MAX_ARGUMENTS, MAX_TOOLBAR_ITEMS,
 };
 use crate::toolbar_paths::toolbar_executable;
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,7 @@ pub struct ToolbarApprovalTarget {
 #[serde(rename_all = "camelCase")]
 pub struct InvokeToolbarExecutableRequest {
     invocation_id: String,
+    shortcut: Option<String>,
     profile_name: String,
     item_id: String,
     #[serde(default)]
@@ -209,6 +210,37 @@ pub fn revoke_toolbar_executable_approvals(
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolbarExecutablePreview {
+    executable: Option<PathBuf>,
+    program_error: Option<String>,
+    arguments: Vec<String>,
+    working_directory: Option<PathBuf>,
+}
+
+/// Expand just the draft gesture. No saved configuration, trust or process is needed.
+#[tauri::command(async)]
+pub fn preview_toolbar_executable(
+    action: ToolbarAction,
+    context: ToolbarActionContext,
+) -> Result<ToolbarExecutablePreview, String> {
+    let context = canonical_context(context)?;
+    let (arguments, working_directory) = expand_action(&action, &context)?;
+    // A draft without a local program can still preview its arguments.
+    let (executable, program_error) =
+        match platform_executable(&action).and_then(toolbar_executable) {
+            Ok(path) => (Some(path), None),
+            Err(error) => (None, Some(error)),
+        };
+    Ok(ToolbarExecutablePreview {
+        executable,
+        program_error,
+        arguments,
+        working_directory,
+    })
+}
+
 #[tauri::command]
 pub async fn invoke_toolbar_executable(
     app: tauri::AppHandle,
@@ -223,6 +255,7 @@ pub async fn invoke_toolbar_executable(
         request.surface,
         &request.item_id,
         &request.slot,
+        request.shortcut.as_deref(),
     )?;
     let executable = toolbar_executable(platform_executable(action)?)?;
     ensure_approved(&app, &state, &request, action, &executable)?;
@@ -311,6 +344,7 @@ fn resolve_executable<'a>(
     surface: ToolbarSurface,
     item_id: &str,
     slot: &ToolbarSlot,
+    shortcut: Option<&str>,
 ) -> Result<&'a ToolbarAction, String> {
     let limit = match surface {
         ToolbarSurface::MainToolbar => MAX_TOOLBAR_ITEMS,
@@ -319,10 +353,19 @@ fn resolve_executable<'a>(
     configuration
         .validate_with_limit(limit)
         .map_err(|error| error.to_string())?;
-    if !configuration.enabled {
+    if !configuration.enabled && shortcut.is_none() {
         return Err("The toolbar is disabled.".to_string());
     }
-    find_enabled_executable(&configuration.items, item_id, slot)
+    if let Some(chord) = shortcut {
+        if configuration.schema_version < 2
+            || !slot.is_primary()
+            || chord.trim().is_empty()
+            || chord.len() > 64
+        {
+            return Err("Invalid toolbar shortcut.".to_string());
+        }
+    }
+    find_enabled_executable(&configuration.items, item_id, slot, shortcut)
         .ok_or_else(|| "The executable toolbar action is unavailable.".to_string())
 }
 
@@ -330,6 +373,7 @@ fn find_enabled_executable<'a>(
     items: &'a [ToolbarItem],
     item_id: &str,
     slot: &ToolbarSlot,
+    shortcut: Option<&str>,
 ) -> Option<&'a ToolbarAction> {
     for item in items {
         match item {
@@ -338,8 +382,11 @@ fn find_enabled_executable<'a>(
                 enabled: true,
                 action,
                 bindings,
+                shortcut: assigned,
                 ..
-            } if id.as_str() == item_id => {
+            } if id.as_str() == item_id
+                && (shortcut.is_none() || assigned.as_deref() == shortcut) =>
+            {
                 let selected = if slot.is_primary() {
                     action
                 } else {
@@ -355,7 +402,7 @@ fn find_enabled_executable<'a>(
                 children,
                 ..
             } => {
-                if let Some(action) = find_enabled_executable(children, item_id, slot) {
+                if let Some(action) = find_enabled_executable(children, item_id, slot, shortcut) {
                     return Some(action);
                 }
             }
@@ -447,6 +494,9 @@ fn expand_action(
     else {
         return Err("The toolbar action is not executable.".to_string());
     };
+    if arguments.len() > MAX_ARGUMENTS {
+        return Err(ToolbarContractError::TooManyArguments.to_string());
+    }
     let mut expanded_arguments = Vec::new();
     for argument in arguments {
         expanded_arguments.extend(
@@ -618,6 +668,65 @@ mod tests {
     use crate::toolbar_contracts::PlatformExecutables;
 
     #[test]
+    fn preview_expands_real_selection_gesture_and_cwd_without_approval() {
+        let program = canonical_existing_path(&std::env::current_exe().unwrap()).unwrap();
+        let folder = program.parent().unwrap();
+        let action = serde_json::from_value(serde_json::json!({
+            "kind": "executable",
+            "executables": {"linux": program, "windows": program, "macos": program},
+            "arguments": ["${selectedPaths}", "${modifierKeys}", "two words", "${workspaceName}"],
+            "workingDirectory": "${activePath}"
+        }))
+        .unwrap();
+        let context = serde_json::from_value(serde_json::json!({
+            "activePath": folder, "sourcePath": folder, "selectedPaths": [program],
+            "workspaceName": "Default", "modifierKeys": ["control", "shift"]
+        }))
+        .unwrap();
+        let preview = preview_toolbar_executable(action, context).unwrap();
+        assert_eq!(preview.executable.as_ref(), Some(&program));
+        assert!(preview.program_error.is_none());
+        assert_eq!(preview.working_directory.as_deref(), Some(folder));
+        assert_eq!(
+            preview.arguments,
+            [
+                program.to_str().unwrap(),
+                "control",
+                "shift",
+                "two words",
+                "Default"
+            ]
+        );
+    }
+
+    #[test]
+    fn preview_allows_unmapped_drafts_but_rejects_invalid_expansions() {
+        let folder = std::env::current_dir().unwrap();
+        let context: ToolbarActionContext = serde_json::from_value(serde_json::json!({
+            "activePath": folder, "sourcePath": folder, "selectedPaths": [],
+            "workspaceName": "Default", "modifierKeys": []
+        }))
+        .unwrap();
+        let preview = |arguments| {
+            preview_toolbar_executable(
+                ToolbarAction::Executable {
+                    executables: PlatformExecutables::default(),
+                    arguments,
+                    working_directory: None,
+                    launch: LaunchMode::Contained,
+                },
+                context.clone(),
+            )
+        };
+        let result = preview(vec!["${selectedName:-untitled}".into()]).unwrap();
+        assert_eq!(result.arguments, ["untitled"]);
+        assert!(result.executable.is_none() && result.program_error.is_some());
+        assert!(preview(vec!["${selectedName}".into()]).is_err());
+        assert!(preview(vec!["prefix${selectedPaths}".into()]).is_err());
+        assert!(preview(vec![String::new(); MAX_ARGUMENTS + 1]).is_err());
+    }
+
+    #[test]
     fn approvals_from_before_the_amendment_load_as_main_toolbar_contained() {
         let file: ExecutableApprovalFile = serde_json::from_str(
             r#"{"approvals":[{"profileName":"Default","itemId":"run","executablePath":"/tool"}]}"#,
@@ -768,16 +877,36 @@ mod tests {
         let items = vec![ToolbarItem::Button {
             id: ToolbarItemId::parse("run").unwrap(),
             label: "Run".to_string(),
+            shortcut: Some("Ctrl+Shift+K".to_string()),
             icon: None,
             enabled: true,
             action: action.clone(),
             bindings: vec![],
         }];
         assert_eq!(
-            find_enabled_executable(&items, "run", &primary),
+            find_enabled_executable(&items, "run", &primary, None),
             Some(&action)
         );
-        assert_eq!(find_enabled_executable(&items, "missing", &primary), None);
+        assert_eq!(
+            find_enabled_executable(&items, "missing", &primary, None),
+            None
+        );
+        let mut hidden = ToolbarConfiguration {
+            schema_version: 2,
+            enabled: false,
+            display_mode: crate::toolbar_contracts::ToolbarDisplayMode::IconOnly,
+            items,
+        };
+        let resolve = |config: &ToolbarConfiguration, chord: Option<&str>| {
+            resolve_executable(config, ToolbarSurface::MainToolbar, "run", &primary, chord).is_ok()
+        };
+        assert!(!resolve(&hidden, None));
+        assert!(!resolve(&hidden, Some("Ctrl+K")));
+        assert!(resolve(&hidden, Some("Ctrl+Shift+K")));
+        if let ToolbarItem::Button { enabled, .. } = &mut hidden.items[0] {
+            *enabled = false;
+        }
+        assert!(!resolve(&hidden, Some("Ctrl+Shift+K")));
     }
 
     #[test]
@@ -794,7 +923,7 @@ mod tests {
         let slot = ToolbarSlot::try_from("middle+shift".to_string()).unwrap();
         let resolve =
             |config: &ToolbarConfiguration, surface: ToolbarSurface, slot: &ToolbarSlot| {
-                resolve_executable(config, surface, "go", slot).is_ok()
+                resolve_executable(config, surface, "go", slot, None).is_ok()
             };
         let workspace = ToolbarSurface::WorkspaceToolbar;
         assert!(resolve(&config, workspace, &slot));

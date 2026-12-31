@@ -443,26 +443,25 @@ export function SettingsDialog(): JSX.Element | null {
   let highlightTimer: number | undefined;
 
   const revealSetting = (entry: SettingsSearchEntry) => {
-    setActiveCategory(entry.category);
-    if (entry.id.startsWith("paneActionBar.")) editor.begin("paneActionBar","settings");
-    if (entry.id==="fileLister.workspaceToolbar") editor.begin("workspaceToolbar","settings");
-    requestAnimationFrame(() => {
-      const target = findSettingElement(settingsContentRef, entry.label);
-      if (!target) return;
-      const advanced = target.closest("details");
-      if (advanced) advanced.open=true;
-      target.scrollIntoView({ block: "center" });
-      settingsContentRef
-        ?.querySelectorAll(".settings-search-highlight")
-        .forEach((element) =>
-          element.classList.remove("settings-search-highlight"),
+    setActiveCategory(entry.category, () => {
+      if (entry.id.startsWith("paneActionBar.")) editor.begin("paneActionBar", "settings");
+      if (entry.id === "fileLister.workspaceToolbar") editor.begin("workspaceToolbar", "settings");
+      requestAnimationFrame(() => {
+        const target = findSettingElement(settingsContentRef, entry.label);
+        if (!target) return;
+        const advanced = target.closest("details");
+        if (advanced) advanced.open = true;
+        target.scrollIntoView({ block: "center" });
+        settingsContentRef
+          ?.querySelectorAll(".settings-search-highlight")
+          .forEach((element) => element.classList.remove("settings-search-highlight"));
+        target.classList.add("settings-search-highlight");
+        window.clearTimeout(highlightTimer);
+        highlightTimer = window.setTimeout(
+          () => target.classList.remove("settings-search-highlight"),
+          2000,
         );
-      target.classList.add("settings-search-highlight");
-      window.clearTimeout(highlightTimer);
-      highlightTimer = window.setTimeout(
-        () => target.classList.remove("settings-search-highlight"),
-        2000,
-      );
+      });
     });
   };
   onCleanup(() => window.clearTimeout(highlightTimer));

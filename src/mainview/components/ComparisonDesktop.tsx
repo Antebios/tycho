@@ -47,7 +47,6 @@ export default function ComparisonDesktop() {
   }
   let frame!: HTMLIFrameElement;
   let disposed = false;
-  let unlisten: (() => void) | undefined;
   let timeout: ReturnType<typeof setTimeout>;
 
   function input(value: unknown): string {
@@ -163,14 +162,6 @@ export default function ComparisonDesktop() {
   onMount(async () => {
     try {
       if (!isTauriRuntime()) throw new Error("Desktop integration requires Tycho.");
-      const bridge = window as Window & { __TAURI_INTERNALS__?: { metadata?: unknown } };
-      if (bridge.__TAURI_INTERNALS__?.metadata) {
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        unlisten = await getCurrentWindow().onCloseRequested(async event => {
-          if (!await desktop.canLeave()) event.preventDefault();
-        });
-        if (disposed) { unlisten(); return; }
-      }
       channel.port1.onmessage = async ({ data }: MessageEvent<DesktopMessage>) => {
         if (disposed) return;
         if (data.command === "reviewResult") return;
@@ -209,7 +200,6 @@ export default function ComparisonDesktop() {
     clearTimeout(timeout);
     channel.port1.close();
     channel.port2.close();
-    unlisten?.();
   });
 
   return (

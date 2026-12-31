@@ -1,6 +1,6 @@
 # Keyboard Reference
 
-Every shortcut comes from one keymap, chosen in **Settings → Keyboard**:
+Built-in shortcuts come from the keymap chosen in **Settings → Keyboard**:
 **VS Code** (the default) or **Commander**. Menus, tooltips, and Go to
 Anything always show the shortcut that works. Text fields and the Terminal
 keep their own keys. By default `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+J` and
@@ -129,3 +129,18 @@ Open **Keyboard Shortcuts** from the Manage menu, the Help menu, or
   keymap's shortcuts for that command. **Reset All** clears every change.
 
 Changes belong to the active profile and travel with it when you export it.
+
+## Toolbar button shortcuts
+
+Edit a button in **Settings → Toolbars**, select **Record shortcut** and
+press a modified key or function key. `Escape` cancels recording. Choose
+**Clear shortcut** to remove it. **Apply** saves it in the active profile.
+Reserved keys and conflicts with the effective keymap, Favorites and other
+buttons are blocked. If you later change keymaps, resolve any conflicts in
+the toolbar editor.
+
+The shortcut runs the **primary** action, even when its toolbar is hidden,
+the button is in overflow or its menu is closed. Disable the button or a
+parent menu to turn it off. Selection, split-view and program approval rules
+still apply. Shortcuts do not fire while editing toolbars, typing, using
+the terminal or interacting with a dialog or menu.

@@ -4,8 +4,11 @@ import { directoryTabsStore } from "./directoryTabsStore";
 import { paneStore } from "./paneStore";
 import { settingsStore } from "./settingsStore";
 import { openFavoriteInFocusedPane } from "./tabCommands";
+import { editor } from "./toolbarEditorState";
 import { typeAheadState } from "./typeAheadState";
 import { workspaceStore } from "./workspaceStore";
+import { dispatchToolbar } from "../utils/toolbarActions";
+import { setToolbarShortcutOwnerProvider, toolbarShortcutTargets } from "../utils/toolbarShortcuts";
 import {
   chordFromEvent,
   detectKeyPlatform,
@@ -28,14 +31,28 @@ import { evaluateWhen, parseWhen, type WhenContext } from "../utils/keybindings/
 
 const platform: KeyPlatform = detectKeyPlatform();
 
-const { preset, keymap } = createRoot(() => {
+const { preset, keymap, toolbarTargets } = createRoot(() => {
   const preset = createMemo<KeymapPreset>(
     () => KEYMAP_PRESETS[settingsStore.state.keymap] ?? KEYMAP_PRESETS.vscode,
   );
   const keymap = createMemo(() =>
     buildKeymap(preset().bindings, settingsStore.state.keybindingOverrides, platform),
   );
-  return { preset, keymap };
+  setToolbarShortcutOwnerProvider((chord) => {
+    const binding = keymap().entries.find((entry) => entry.chord === chord);
+    if (binding) return commandRegistry.get(binding.command)?.label ?? binding.command;
+    const favorite = favoriteForChord(chord);
+    return favorite && `favorite “${favorite.label}”`;
+  });
+  const toolbarTargets = createMemo(() => {
+    if (editor.mode()) return;
+    return toolbarShortcutTargets({
+      mainToolbar: editor.live("mainToolbar"),
+      workspaceToolbar: editor.live("workspaceToolbar"),
+      paneActionBar: editor.live("paneActionBar"),
+    });
+  });
+  return { preset, keymap, toolbarTargets };
 });
 
 const consumedChords = new Set(
@@ -64,8 +81,8 @@ const TEXT_INPUT_TYPES = new Set([
 
 const CONTROL_SELECTOR =
   "button, a[href], select, summary, [role='button'], [role='tab'], [role='checkbox'], [role='radio'], [role='switch']";
-const POPUP_SELECTOR =
-  "[role='dialog'], [role='alertdialog'], [role='menu'], [role='menubar'], [role='listbox']";
+const OPEN_POPUPS = "[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']";
+const POPUP_SELECTOR = `${OPEN_POPUPS}, [role='menubar']`;
 const TYPE_AHEAD_RESET_KEYS = new Set([
   "Escape",
   "ArrowDown",
@@ -85,8 +102,8 @@ function isTextField(element: Element | null): boolean {
   return (element as HTMLElement).isContentEditable === true;
 }
 
-function modalIsOpen(): boolean {
-  return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(
+function hasVisibleElement(selector: string): boolean {
+  return Array.from(document.querySelectorAll(selector)).some(
     (element) => element.getClientRects().length > 0,
   );
 }
@@ -104,7 +121,7 @@ function focusedPaneIsTree(): boolean {
 export function keyContext(target: Element | null): WhenContext & { pane: "primary" | "secondary" } {
   const terminalFocus = Boolean(target?.closest(".xterm"));
   const textInputFocus = !terminalFocus && isTextField(target);
-  const dialogOpen = modalIsOpen() || Boolean(target?.closest(POPUP_SELECTOR));
+  const dialogOpen = hasVisibleElement('[aria-modal="true"]') || Boolean(target?.closest(POPUP_SELECTOR));
   // The Pane Action Bar sits between the panes but belongs to neither list.
   const inLister =
     Boolean(target?.closest(".file-list-container")) && !target?.closest(".pane-action-bar");
@@ -131,12 +148,11 @@ export function keyContext(target: Element | null): WhenContext & { pane: "prima
   };
 }
 
-function hotlistPath(chord: string, context: WhenContext): string | null {
-  if (!chord.startsWith("Ctrl+Alt+") || !evaluateWhen(hotlistCondition, context)) return null;
-  const favorite = workspaceStore.state.favorites.find(
+function favoriteForChord(chord: string) {
+  if (!chord.startsWith("Ctrl+Alt+")) return;
+  return workspaceStore.state.favorites.find(
     (entry) => entry.hotkey && normalizeChord(entry.hotkey, platform) === chord,
   );
-  return favorite?.path ?? null;
 }
 
 /** Type-ahead (hover or list focus) for keys no binding claimed. */
@@ -155,6 +171,7 @@ function handleKeyDown(event: KeyboardEvent): void {
   // Menus, pickers, and recorders that handle a key at the window level win.
   if (event.defaultPrevented) return;
   const target = event.target instanceof Element ? event.target : document.activeElement;
+  if (target?.matches("[data-toolbar-shortcut-recorder]")) return;
   const context = keyContext(target);
   const chord = chordFromEvent(event);
   const binding = chord ? resolveChord(keymap(), chord, context) : undefined;
@@ -165,18 +182,36 @@ function handleKeyDown(event: KeyboardEvent): void {
     if (context.terminalFocus) event.stopPropagation();
     typeAheadState.reset();
   };
-  if (binding) {
-    claim();
+  const focusTargetPane = () => {
     if (context.listFocus && paneStore.state.focusedPane !== context.pane) {
       paneStore.setFocusedPane(context.pane);
     }
+  };
+  if (binding) {
+    claim();
+    focusTargetPane();
     commandRegistry.execute(binding.command);
     return;
   }
-  const favoritePath = chord ? hotlistPath(chord, context) : null;
-  if (favoritePath) {
+  const favorite = chord && favoriteForChord(chord);
+  if (favorite && evaluateWhen(hotlistCondition, context)) {
     claim();
-    openFavoriteInFocusedPane(favoritePath);
+    openFavoriteInFocusedPane(favorite.path);
+    return;
+  }
+  const shortcut = chord && toolbarTargets()?.get(chord);
+  if (
+    shortcut &&
+    !context.inputFocus &&
+    !context.dialogOpen &&
+    !target?.closest("input, textarea, select, [role='textbox'], [contenteditable]:not([contenteditable='false'])") &&
+    !hasVisibleElement(`${OPEN_POPUPS}, .workspace-toolbar-overflow-panel`)
+  ) {
+    claim();
+    event.stopPropagation();
+    if (event.repeat) return;
+    focusTargetPane();
+    dispatchToolbar(shortcut.surface, shortcut.item, undefined, "primary", true);
     return;
   }
   if (!event.isComposing && event.key !== "Process") feedTypeAhead(event, context);

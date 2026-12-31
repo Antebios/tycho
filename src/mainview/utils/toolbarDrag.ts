@@ -3,7 +3,8 @@ import { editor } from "../state/toolbarEditorState";
 import { toastStore } from "../state/toastStore";
 import { workspaceStore } from "../state/workspaceStore";
 import { currentToolbarPlatform } from "./toolbarExecutableActions";
-import { findRow, freshId, surfaces, type Location } from "./toolbarLayout";
+import { findRow, freshId, surfaces, titles, type Location } from "./toolbarLayout";
+import { createSignal } from "solid-js";
 import type { MainToolbarItem } from "./mainToolbarConfigHelpers";
 import { isTauriRuntime } from "./tauri";
 
@@ -36,21 +37,31 @@ export function toolbarHit(element: Element | null, x: number, y: number, tree =
 }
 
 let marker: HTMLElement | undefined;
+const [dropHint, setDropHint] = createSignal<{ text: string; x: number; y: number }>();
+export { dropHint };
 export function clearMarker() {
   if (marker) delete marker.dataset.toolbarDrop;
   marker = undefined;
+  setDropHint(undefined);
 }
-function mark(hit: ReturnType<typeof toolbarHit>) {
+function mark(hit: ReturnType<typeof toolbarHit>, x: number, y: number, action: string) {
   clearMarker();
   if (hit) {
     marker = hit.element;
     marker.dataset.toolbarDrop = hit.location.position ?? "inside";
+    const name = hit.item?.kind === "separator" ? "separator" : hit.item?.label;
+    const where = name ? `${hit.location.position} ${name}` : "at end";
+    setDropHint({
+      text: `${action} ${where} · ${titles[hit.location.surface]}`,
+      x: Math.max(4, Math.min(x + 12, window.innerWidth - 286)),
+      y: Math.max(4, y - 36),
+    });
   }
 }
 
 export function toolbarFileDrop(x: number, y: number, paths?: string[]) {
   const hit = toolbarHit(document.elementFromPoint(x, y), x, y);
-  if (!paths) mark(hit);
+  if (!paths) mark(hit, x, y, "Add button");
   if (!hit) return false;
   if (paths) void reviewDrop(paths, hit.location);
   return true;
@@ -114,7 +125,7 @@ export function setupToolbarDrag() {
     drag.active = true;
     document.body.classList.add("toolbar-dragging");
     const hit = toolbarHit(document.elementFromPoint(e.clientX, e.clientY), e.clientX, e.clientY, true);
-    mark(hit);
+    mark(hit, e.clientX, e.clientY, e.ctrlKey || e.metaKey ? "Copy" : "Move");
     if (hover !== hit?.element) {
       hover = hit?.element;
       clearTimeout(timer);

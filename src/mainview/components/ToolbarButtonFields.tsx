@@ -1,11 +1,14 @@
 import { For, Show, batch, createMemo, createSignal, type JSX } from "solid-js";
 import type { ToolbarSurface } from "../../types/tauri.types";
 import { commandRegistry } from "../state/commandRegistry";
+import { workspaceStore } from "../state/workspaceStore";
 import type { MainToolbarAction, MainToolbarButtonItem } from "../utils/mainToolbarConfigHelpers";
 import { executableForCurrentPlatform } from "../utils/toolbarExecutableActions";
+import { toolbarLuaItemId } from "../utils/toolbarLuaActions";
 import { MAIN_TOOLBAR_COMMANDS, PANE_ACTION_BAR_COMMANDS } from "../utils/mainToolbarConfigHelpers";
 import { MainToolbarActionEditor } from "./MainToolbarActionEditor";
 import { Select } from "./Select";
+import { ProgramTest } from "./ToolbarProgramFields";
 import "./ToolbarButtonFields.css";
 
 interface ButtonFieldsProps {
@@ -41,6 +44,58 @@ function actionLabel(action: MainToolbarAction): string {
     default:
       return commandRegistry.get(action.commandId)?.label || action.commandId || "Choose a command";
   }
+}
+
+function actionSummary(action: Exclude<MainToolbarAction, { kind: "executable" }>): string {
+  if ("path" in action)
+    return `${action.kind === "folder" ? "Navigate to folder" : "Open document"}: ${action.path || "[missing path]"}`;
+  const kind = action.kind === "tychoCommand"
+    ? "Tycho command"
+    : toolbarLuaItemId(action.commandId) ? "Personal Lua script" : "Plugin command";
+  const label = commandRegistry.get(action.commandId)?.label;
+  return `${kind}: ${label ? `${label} · ` : ""}${action.commandId || "[missing command]"}`;
+}
+
+function TestButton(props: ButtonFieldsProps & { slot: string; action: MainToolbarAction }): JSX.Element {
+  const current = createMemo(() => ({
+    item: props.item,
+    action: props.action,
+    surface: props.surface,
+    slot: props.slot,
+    saved: props.saved,
+    profile: workspaceStore.getActiveProfileName() ?? "Default",
+  }));
+  const [preview, setPreview] = createSignal<{ target: ReturnType<typeof current> }>();
+  return (
+    <>
+      <button
+        type="button"
+        class="settings-dialog-secondary-button"
+        onClick={() => setPreview({ target: current() })}
+      >
+        Test Button
+      </button>
+      <Show when={preview()?.target === current() && preview()} keyed>
+        {({ target }) => {
+          const { action, item, surface, slot } = target;
+          return (
+            <div class="settings-toolbar-preview toolbar-button-test" role="region" aria-label="Button preview">
+              <strong role="status">Preview · {gestureLabel(slot)}</strong>
+              <span>{target.profile} · {target.saved ? "Saved" : "Draft"}</span>
+              {action.kind === "executable" ? (
+                <ProgramTest item={item} action={action} surface={surface} slot={slot} />
+              ) : (
+                <>
+                  <span>Preview only. No action was performed.</span>
+                  <code>{actionSummary(action)}</code>
+                </>
+              )}
+            </div>
+          );
+        }}
+      </Show>
+    </>
+  );
 }
 
 export function ToolbarButtonFields(props: ButtonFieldsProps): JSX.Element {
@@ -148,6 +203,7 @@ function ButtonActions(props: ButtonFieldsProps): JSX.Element {
               <button
                 type="button"
                 class="settings-dialog-secondary-button"
+                data-slot={value}
                 aria-pressed={slot() === value}
                 onClick={() => select(value)}
               >
@@ -195,6 +251,7 @@ function ButtonActions(props: ButtonFieldsProps): JSX.Element {
           />
         )}
       </Show>
+      <TestButton {...props} slot={slot()} action={action()} />
     </div>
   );
 }

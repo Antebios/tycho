@@ -8,6 +8,7 @@ import { editor } from "../state/toolbarEditorState";
 import { getPathLeaf } from "../utils/fileListViewHelpers";
 import type { MainToolbarButtonItem, MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import {dispatchToolbar, unavailable} from "../utils/toolbarActions";
+import { buttonDisplay, buttonTitle } from "../utils/toolbarLayout";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
@@ -71,6 +72,7 @@ export function PaneActionBar(props: {
   const config = () => editor.live("paneActionBar");
   const customizing = () => editor.mode()==="customize";
   const showLabels = () => props.orientation === "horizontal" && config().displayMode === "iconAndLabel";
+  const display = (item: MainToolbarButtonItem) => buttonDisplay(item, showLabels(), props.orientation==="vertical");
   const isVisible = (item: MainToolbarItem) => {
     const id = commandId(item);
     return customizing() || !id || (item.kind==="button" && item.bindings?.length) || (commandRegistry.get(id)?.visible?.() ?? true);
@@ -83,8 +85,8 @@ export function PaneActionBar(props: {
     const size = (item: MainToolbarItem) =>
       item.kind === "separator"
         ? SEPARATOR
-        : showLabels()
-          ? BUTTON + 8 + item.label.length * 7
+        : (item.kind==="button" ? display(item)!=="iconOnly" : showLabels())
+          ? BUTTON + 8 + Math.min(item.label.length * 7, 200)
           : BUTTON;
     let used = 0;
     let fit = 0;
@@ -120,7 +122,7 @@ export function PaneActionBar(props: {
   const tooltip = (item: MainToolbarButtonItem): string => {
     const id = commandId(item);
     const direction = id ? DIRECTIONS[id] : undefined;
-    const shortcut = id ? commandRegistry.get(id)?.keybinding : undefined;
+    const shortcut = item.shortcut ?? (id ? commandRegistry.get(id)?.keybinding : undefined);
     const suffix = shortcut ? ` (${shortcut})` : "";
     if (direction && id) {
       const source = direction === "forward" ? "primary" : "secondary";
@@ -133,7 +135,7 @@ export function PaneActionBar(props: {
         : `${verb} ${arrowText(direction)}: select items in the ${direction === "forward" ? (props.orientation === "vertical" ? "left" : "top") : (props.orientation === "vertical" ? "right" : "bottom")} pane${suffix}`;
     }
     const reason = availability(item).reason;
-    return reason ? `${item.label}: ${reason}` : `${item.label}${suffix}`;
+    return buttonTitle(item, reason, reason ? undefined : shortcut);
   };
 
   createEffect(() => {
@@ -231,8 +233,9 @@ export function PaneActionBar(props: {
                   commandId(item) === "panes.compareFolders" && folderComparisonStore.result() !== null,
               }}
               disabled={availability(item).disabled}
-              title={tooltip(item)}
-              aria-label={tooltip(item)}
+              title={item.tooltip && direction() ? `${item.tooltip} · ${tooltip(item)}` : tooltip(item)}
+              aria-label={direction() ? tooltip(item) : item.label}
+              aria-description={availability(item).reason ?? item.tooltip}
               tabIndex={isTabStop(index()) ? 0 : -1}
               onMouseEnter={() => setHovered(item)}
               onMouseLeave={() => setHovered(undefined)}
@@ -244,7 +247,7 @@ export function PaneActionBar(props: {
               onClick={(event) => run(item, event)}
               onAuxClick={(event)=>{if(event.button===1) run(item,event);}}
             >
-              <ToolbarIcon icon={item.icon} />
+              <Show when={display(item)!=="textOnly"}><ToolbarIcon icon={item.icon} /></Show>
               <Show when={direction()}>
                 {(value) => (
                   <span class="pane-action-bar-direction" aria-hidden="true">
@@ -252,7 +255,7 @@ export function PaneActionBar(props: {
                   </span>
                 )}
               </Show>
-              <Show when={showLabels()}><span class="pane-action-bar-label">{item.label}</span></Show>
+              <Show when={display(item)!=="iconOnly"}><span class="pane-action-bar-label">{item.label}</span></Show>
             </button>
           );
         }}

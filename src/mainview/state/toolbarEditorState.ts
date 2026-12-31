@@ -28,9 +28,9 @@ import {
   type Location,
 } from "../utils/toolbarLayout";
 import { isTauriRuntime } from "../utils/tauri";
+import { toolbarShortcutIssues } from "../utils/toolbarShortcuts";
 import { settingsStore } from "./settingsStore";
 import { workspaceStore } from "./workspaceStore";
-import { toastStore } from "./toastStore";
 
 function snapshot() {
   const s = settingsStore.snapshot();
@@ -56,6 +56,7 @@ const [message, setMessage] = createSignal("");
 const [busy, setBusy] = createSignal(false);
 const [revision, setRevision] = createSignal(0);
 const [scripts, setScripts] = createSignal(new Map<string, string>());
+const [exitRequest, setExitRequest] = createSignal<{ resolve: (leave: boolean) => void }>();
 let original: Draft;
 let profile: string;
 let typing: EventTarget | null = null;
@@ -70,9 +71,12 @@ const pendingScripts = () => scripts().size;
 const problem = (error: unknown) => setMessage(error instanceof Error ? error.message : String(error));
 const issues = createMemo(() =>
   draft()
-    ? surfaces.flatMap((key) =>
-        validateMainToolbarConfig(current().layout[key]).map((issue) => ({ ...issue, surface: key })),
-      )
+    ? [
+        ...surfaces.flatMap((key) =>
+          validateMainToolbarConfig(current().layout[key]).map((issue) => ({ ...issue, surface: key })),
+        ),
+        ...toolbarShortcutIssues(current().layout),
+      ]
     : [],
 );
 
@@ -136,7 +140,7 @@ function edit(item: MainToolbarItem | null) {
   if (!item) select(row.siblings[row.index + 1]?.id ?? row.siblings[row.index - 1]?.id ?? row.parent);
 }
 function place(source: Location | MainToolbarItem, target: Location, copy = false) {
-  if (busy()) return;
+  if (busy()) return false;
   try {
     const { next, id } = placeItem(current().layout, source, target, copy);
     batch(() => {
@@ -145,8 +149,10 @@ function place(source: Location | MainToolbarItem, target: Location, copy = fals
       select(id);
       setMessage(`${"kind" in source ? "Added" : copy ? "Copied" : "Moved"} to ${titles[target.surface]}.`);
     });
+    return true;
   } catch (error) {
     problem(error);
+    return false;
   }
 }
 function add(kind: MainToolbarItem["kind"] | "lua", target?: Location) {
@@ -203,6 +209,18 @@ function replaceLayout(value?: unknown) {
     checkStructure(next, key);
     const issue = validateMainToolbarConfig(next)[0];
     if (issue) throw Error(`${issue.itemId}: ${issue.message}`);
+    // A pasted layout can contain the exact IDs of locally approved programs.
+    // Give those programs new identities before they can reach saved state.
+    if (value !== undefined) {
+      for (const item of flatten(next.items)) {
+        if (
+          item.kind === "button" &&
+          (item.action.kind === "executable" ||
+            item.bindings?.some((binding) => binding.action.kind === "executable"))
+        )
+          item.id = freshId();
+      }
+    }
     change({
       ...current(),
       layout: { ...current().layout, [key]: next },
@@ -227,18 +245,35 @@ function end() {
     typing = null;
   });
 }
-function allowExit() {
-  if (!mode()) return true;
-  if (dirty() || busy() || pendingScripts()) {
-    const text = pendingScripts()
-      ? "Save Script separately or cancel to discard your unsaved scripts."
-      : "Apply or cancel your toolbar changes before leaving.";
-    setMessage(text);
-    toastStore.show({ message: text, variant: "warning" });
-    return false;
-  }
+async function allowExit() {
+  if (!(await requestExit())) return false;
   end();
   return true;
+}
+
+function requestExit(): Promise<boolean> {
+  if (busy() || exitRequest()) return Promise.resolve(false);
+  if (!dirty() && !pendingScripts()) return Promise.resolve(true);
+  return new Promise((resolve) => setExitRequest({ resolve }));
+}
+
+async function answerExit(choice: "apply" | "discard" | "stay") {
+  const request = exitRequest();
+  if (!request || busy()) return;
+  if (choice === "apply" && (pendingScripts() || !(await apply()))) return;
+  setExitRequest(undefined);
+  request.resolve(choice !== "stay");
+}
+
+function leave(continueWith?: () => void) {
+  if (!mode()) return continueWith?.();
+  if (!dirty() && !pendingScripts() && !busy()) {
+    end();
+    return continueWith?.();
+  }
+  void allowExit().then((confirmed) => {
+    if (confirmed) continueWith?.();
+  });
 }
 function executableSlots(layout: Layout) {
   const entries = new Map<
@@ -279,25 +314,33 @@ async function apply() {
   try {
     verify();
     for (const key of surfaces) checkStructure(value.layout[key], key);
-    if (isTauriRuntime()) {
-      const old = executableSlots(original.layout);
-      const next = executableSlots(value.layout);
-      const targets = [...new Map([...old, ...next])]
-        .filter(
-          ([id, entry]) =>
-            value.imported.includes(entry.surface) || old.get(id)?.identity !== next.get(id)?.identity,
-        )
-        .map(([, { surface, itemId, slot }]) => ({ surface, itemId, slot }));
-      if (targets.length) await invoke("revoke_toolbar_action_approvals", { profileName: profile, targets });
-      verify();
+    const old = executableSlots(original.layout);
+    const next = executableSlots(value.layout);
+    const targets = [...new Map([...old, ...next])]
+      .filter(
+        ([id, entry]) =>
+          value.imported.includes(entry.surface) || old.get(id)?.identity !== next.get(id)?.identity,
+      )
+      .map(([, { surface, itemId, slot }]) => ({ surface, itemId, slot }));
+    const save = (state: Draft) =>
+      settingsStore.applyToolbars({
+        mainToolbarConfig: state.layout.mainToolbar,
+        paneActionBarConfig: state.layout.paneActionBar,
+        workspaceToolbarConfig: saveWorkspaceLayout(state.layout.workspaceToolbar),
+        mainToolbarPlacement: state.mainToolbarPlacement,
+        windowControlsMode: state.windowControlsMode,
+      });
+    // Do not revoke existing approvals until both settings writes succeed.
+    // Dispatch is suspended while the editor is open.
+    save(value);
+    if (isTauriRuntime() && targets.length) {
+      try {
+        await invoke("revoke_toolbar_action_approvals", { profileName: profile, targets });
+      } catch (error) {
+        save(original);
+        throw error;
+      }
     }
-    settingsStore.applyToolbars({
-      mainToolbarConfig: value.layout.mainToolbar,
-      paneActionBarConfig: value.layout.paneActionBar,
-      workspaceToolbarConfig: saveWorkspaceLayout(value.layout.workspaceToolbar),
-      mainToolbarPlacement: value.mainToolbarPlacement,
-      windowControlsMode: value.windowControlsMode,
-    });
     typing = null;
     original = { ...snapshot(), imported: [] };
     setDraft(original);
@@ -329,6 +372,10 @@ export const editor = {
   begin,
   end,
   allowExit,
+  requestExit,
+  answerExit,
+  exitRequest,
+  leave,
   change,
   edit,
   select,

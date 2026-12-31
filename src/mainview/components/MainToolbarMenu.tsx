@@ -4,6 +4,7 @@ import { commandRegistry } from "../state/commandRegistry";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import type { ToolbarSurface } from "../../types/tauri.types";
 import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
+import { buttonTitle } from "../utils/toolbarLayout";
 import { editor } from "../state/toolbarEditorState";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 
@@ -138,6 +139,7 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
             (item.action.kind === "tychoCommand" || item.action.kind === "pluginCommand")
             ? commandRegistry.get(item.action.commandId)
             : undefined;
+          const shortcut = () => item.kind === "button" ? item.shortcut ?? command()?.keybinding : undefined;
           return (
             <div class="main-toolbar-menu-entry">
               <button
@@ -149,10 +151,12 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                 data-toolbar-menu-id={item.id}
                 data-toolbar-item-id={item.id}
                 aria-disabled={availability().disabled}
-                aria-description={availability().reason}
+                aria-description={availability().reason ?? (item.kind === "button" ? item.tooltip : undefined)}
                 aria-haspopup={item.kind === "menu" ? "menu" : undefined}
                 aria-expanded={item.kind === "menu" ? expandedMenuId() === item.id : undefined}
-                title={availability().reason ?? (command()?.keybinding ? `${item.label} (${command()!.keybinding})` : item.label)}
+                title={availability().reason ?? (item.kind === "button"
+                  ? buttonTitle(item, undefined, command()?.keybinding)
+                  : item.label)}
                 onMouseEnter={() => {
                   if (item.kind === "menu" && !availability().disabled) setExpandedMenuId(item.id);
                   else setExpandedMenuId(null);
@@ -161,13 +165,13 @@ function MainToolbarMenuPanel(props: MainToolbarMenuPanelProps): JSX.Element {
                 onAuxClick={(event) => { if (event.button===1 && item.kind==="button") invoke(item,event); }}
               >
                 <span class="main-toolbar-menu-item-icon" aria-hidden="true">
-                  <Show when={item.icon}>
+                  <Show when={item.icon && !(item.kind==="button" && item.displayMode==="textOnly")}>
                     <ToolbarIcon icon={item.icon} />
                   </Show>
                 </span>
                 <span class="main-toolbar-menu-item-label">{item.label}</span>
-                <Show when={command()?.keybinding}>
-                  <span class="main-toolbar-menu-item-key">{command()!.keybinding}</span>
+                <Show when={shortcut()}>
+                  <span class="main-toolbar-menu-item-key">{shortcut()}</span>
                 </Show>
                 <Show when={item.kind === "menu"}>
                   <ProductIcon icon="chevron-right" />

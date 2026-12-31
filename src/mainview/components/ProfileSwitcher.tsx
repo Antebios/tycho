@@ -48,8 +48,8 @@ export function ProfileSwitcher(props: {
     onCleanup(() => window.removeEventListener("click", closeOnOutsideClick));
   });
 
-  const handleSwitch = (name: string) => {
-    workspaceProfileActions.switchToProfile(name);
+  const handleSwitch = async (name: string) => {
+    if (await workspaceProfileActions.switchToProfile(name) === undefined) return;
     setRefreshTick((n) => n + 1);
     setIsOpen(false);
   };

@@ -427,6 +427,15 @@ surface, item, launch mode and canonical path. Legacy approvals are primary
 only. Layout Apply neither approves programs nor saves personal scripts;
 copied Lua references keep their original local script identity.
 
+Optional v2 button metadata includes `tooltip`, `displayMode` and `shortcut`.
+ADR-030's existing listener dispatches profile shortcuts to the primary
+action, even on hidden bars. Bar visibility is not command authorization.
+Disabled buttons, disabled parent menus, command preconditions, conflicts
+and program approvals still apply. Rust checks a shortcut invocation against
+the button's assigned chord and primary slot. Preview is read-only and
+uses the native argument expander; running a test uses the normal approved
+execution path, never a second process launcher.
+
 ### Pane Action Bar And Detached Executable Amendment (November 5, 2026)
 
 Adopted with Alpha UX R22 ([Pane Action Bar](manual/04-tabs-and-split-panes.md#pane-action-bar)).

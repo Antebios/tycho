@@ -3425,7 +3425,8 @@ html[data-density="spacious"] {
   background: transparent;
 }
 
-.comparison-close-review {
+.comparison-close-review,
+.toolbar-exit-review {
   margin: auto;
   width: min(540px, 92vw);
   max-height: 90vh;
@@ -3436,7 +3437,8 @@ html[data-density="spacious"] {
   border-radius: var(--dpu-radius);
   font-size: var(--dpu-font-ui);
 }
-.comparison-close-review::backdrop { background: rgb(0 0 0 / 58%); }
+.comparison-close-review::backdrop,
+.toolbar-exit-review::backdrop { background: rgb(0 0 0 / 58%); }
 .settings-dialog-overlay.comparison-preview { z-index: 10011; }
 @media print {
   html:has(.comparison-preview), body:has(.comparison-preview) {
@@ -5820,10 +5822,34 @@ body:has(.toolbar-customize-panel) [data-tool-surface] :is([data-toolbar-item-id
   cursor: grab;
 }
 
-.toolbar-dragging {
-  user-select: none;
+.toolbar-grip { color: var(--on-surface-variant); font-size: 16px; }
+.settings-toolbar-tree-row:hover .toolbar-grip { color: var(--primary); }
+body:has(.toolbar-customize-panel) [data-tool-surface] button[data-toolbar-item-id] {
+  outline: 1px dashed var(--outline-variant);
+  outline-offset: -1px;
 }
 
+.toolbar-dragging {
+  user-select: none;
+  cursor: grabbing;
+}
+
+.toolbar-drop-hint {
+  pointer-events: none;
+  position: fixed;
+  z-index: 10018;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  max-width: 278px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-toolbar-drop] { background: color-mix(in srgb, var(--primary) 15%, transparent) !important; }
 [data-toolbar-drop=inside],
 .settings-toolbar-tree-row:focus-visible {
   outline: 2px solid var(--primary);
@@ -5837,26 +5863,71 @@ body:has(.toolbar-customize-panel) [data-tool-surface] :is([data-toolbar-item-id
 
 .settings-toolbar-preview.toolbar-strip {
   display: flex;
-  flex-direction: row;
-  padding: 8px;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  max-height: 130px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-
-.settings-toolbar-preview.toolbar-strip.is-vertical {
   flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: start;
+  padding: 8px;
+  gap: 6px;
+  align-items: stretch;
+  overflow: visible;
+  white-space: normal;
 }
 
-.toolbar-strip details > span {
+.toolbar-preview-caption, .toolbar-preview-track, .toolbar-preview-items {
   display: flex;
-  padding-left: 12px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
+.toolbar-preview-caption { justify-content: space-between; overflow-wrap: anywhere; }
+.toolbar-preview-track { position: relative; }
+.toolbar-preview-items { flex: 1; }
+.toolbar-preview-track.is-vertical { flex-direction: column; height: 156px; align-items: start; }
+.toolbar-preview-track.is-vertical .toolbar-preview-items { flex-direction: column; min-height: 0; }
+.toolbar-preview-entry { flex: none; max-width: 100%; }
+.toolbar-preview-entry.is-selected { background: var(--primary-container); border-radius: 4px; }
+.toolbar-preview-entry.is-overflowed {
+  position: absolute;
+  visibility: hidden;
+  inset: 0 auto auto 0;
+  width: max-content;
+}
+.toolbar-preview-entry > span, .toolbar-strip summary, .toolbar-preview-menu > span {
+  display: inline-flex;
+  align-items: center;
+  min-width: 26px;
+  height: 26px;
+  gap: 5px;
+  padding: 0 5px;
+  max-width: 215px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.toolbar-strip .toolbar-preview-divider { min-width: 1px; height: 16px; padding: 0; }
+.toolbar-strip summary { list-style: none; }
+.toolbar-preview-more { position: absolute; right: 0; }
+.is-vertical .toolbar-preview-more { left: 0; right: auto; bottom: 0; }
+.toolbar-preview-menu {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  z-index: 2;
+  max-height: 190px;
+  overflow: auto;
+  padding: 6px;
+  border-radius: 4px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container-highest);
+}
+.toolbar-preview-more > .toolbar-preview-menu { right: 0; }
+.is-vertical .toolbar-preview-menu { left: 30px; right: auto; top: 0; }
+.toolbar-preview-menu .toolbar-preview-menu {
+  position: static;
+  padding: 0 0 0 12px;
+  border: 0;
+}
+.toolbar-preview-menu > * { flex: none; }
+.toolbar-preview-menu > .toolbar-preview-divider { border-top: 1px solid var(--outline); height: 1px; }
+.toolbar-button-transfer { margin-top: 12px; }
+.toolbar-button-transfer textarea { min-height: 112px; font-family: var(--font-mono); }
 
 .toolbar-back { display: none; }
 

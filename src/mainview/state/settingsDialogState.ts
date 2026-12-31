@@ -104,11 +104,15 @@ function persistDialogPosition(position: SettingsDialogPosition | null) {
   }
 }
 
-function navigate(category:SettingsCategory) {
+function navigate(category:SettingsCategory, after?:()=>void) {
   if (category==="mainToolbar" || category==="paneActionBar") {
     editor.begin(category,"settings");
     setActiveCategory("mainToolbar");
-  } else if (editor.allowExit()) setActiveCategory(category);
+    after?.();
+  } else editor.leave(() => {
+    setActiveCategory(category);
+    after?.();
+  });
 }
 
 export const settingsDialogState = {
@@ -117,12 +121,12 @@ export const settingsDialogState = {
   dialogSize,
   dialogPosition,
   open(category?: SettingsCategory): void {
-    navigate(category ?? activeCategory());
-    setIsOpen(true);
+    navigate(category ?? activeCategory(), () => setIsOpen(true));
   },
   setActiveCategory:navigate,
   close(): void {
-    if (editor.mode()!=="settings" || editor.allowExit()) setIsOpen(false);
+    if (editor.mode()==="settings") editor.leave(() => setIsOpen(false));
+    else setIsOpen(false);
   },
   toggle(): void {
     if (isOpen()) settingsDialogState.close();

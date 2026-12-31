@@ -8,7 +8,7 @@ pub const MAX_TOOLBAR_ITEMS: usize = 256;
 const MAX_IDENTIFIER_BYTES: usize = 128;
 const MAX_LABEL_BYTES: usize = 256;
 const MAX_PATH_BYTES: usize = 32 * 1024;
-const MAX_ARGUMENTS: usize = 128;
+pub(crate) const MAX_ARGUMENTS: usize = 128;
 const MAX_TEMPLATE_BYTES: usize = 4 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -59,6 +59,8 @@ pub enum ToolbarItem {
         icon: Option<String>,
         enabled: bool,
         action: ToolbarAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shortcut: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         bindings: Vec<ToolbarBinding>,
     },
@@ -745,6 +747,7 @@ mod tests {
         ToolbarItem::Button {
             id: id(value),
             label: "Copy".to_string(),
+            shortcut: None,
             icon: Some("copy".to_string()),
             enabled: true,
             action: ToolbarAction::TychoCommand {
@@ -1014,6 +1017,7 @@ mod tests {
             items: vec![ToolbarItem::Button {
                 id: id("open-selected"),
                 label: "Open selected".to_string(),
+                shortcut: None,
                 icon: None,
                 enabled: true,
                 bindings: vec![],

@@ -42,8 +42,8 @@ export const workspaceProfileActions = {
     return workspaceStore.getActiveProfileName();
   },
 
-  saveProfile(name: string) {
-    if (!editor.allowExit()) return null;
+  async saveProfile(name: string) {
+    if (editor.mode() && !await editor.allowExit()) return undefined;
     return workspaceStore.saveProfile(name);
   },
 
@@ -57,8 +57,8 @@ export const workspaceProfileActions = {
     return workspaceStore.saveEmptyProfile(name);
   },
 
-  loadProfile(name: string) {
-    if (!editor.allowExit()) return null;
+  async loadProfile(name: string) {
+    if (editor.mode() && !await editor.allowExit()) return undefined;
     const snapshot = workspaceStore.loadProfile(name);
     if (!snapshot) {
       return null;
@@ -73,18 +73,18 @@ export const workspaceProfileActions = {
     return workspaceProfileActions.loadProfile(name);
   },
 
-  deleteProfile(name: string) {
-    if (name === workspaceStore.getActiveProfileName() && !editor.allowExit()) return {deleted:false,fallbackProfile:null};
+  async deleteProfile(name: string) {
+    if (name === workspaceStore.getActiveProfileName() && editor.mode() && !await editor.allowExit()) return undefined;
     const result = workspaceStore.deleteProfile(name);
     if (result.deleted) void revokeToolbarExecutableApprovals(name);
     if (result.deleted && result.fallbackProfile) {
-      workspaceProfileActions.loadProfile(result.fallbackProfile);
+      await workspaceProfileActions.loadProfile(result.fallbackProfile);
     }
     return result;
   },
 
-  renameProfile(oldName: string, newName: string) {
-    if (oldName === workspaceStore.getActiveProfileName() && !editor.allowExit()) return null;
+  async renameProfile(oldName: string, newName: string) {
+    if (oldName === workspaceStore.getActiveProfileName() && editor.mode() && !await editor.allowExit()) return undefined;
     const profileName = workspaceStore.renameProfile(oldName, newName);
     if (profileName) {
       void revokeToolbarExecutableApprovals(oldName);

@@ -23,6 +23,13 @@ are implemented, including isolated local plugins and approved process runs.
 Phase 4 awaits Windows evidence. Do not infer support for general filesystem,
 network or executable VSIX access.
 
+### Future toolbar enhancements
+
+The [shared editor and final polish](PLANS/TOOLBAR-CUSTOMIZATION.md#toolbar-completion-and-ux-polish)
+are implemented. Keep button colors, split buttons, reusable templates,
+multiple named toolbars, conditional visibility and multi-command sequences
+as separate future work. They do not block current native acceptance.
+
 ### Goals
 - Enable native customization through a versioned Lua 5.4 API
 - Isolate shareable Lua in a supervised helper behind Rust capabilities

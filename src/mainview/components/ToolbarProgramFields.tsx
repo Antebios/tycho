@@ -8,6 +8,7 @@ import {
   previewMainToolbarTemplate,
   usesSplitVariables,
   type MainToolbarAction,
+  type MainToolbarButtonItem,
   type MainToolbarLaunchMode,
 } from "../utils/mainToolbarConfigHelpers";
 import { isTauriRuntime } from "../utils/tauri";
@@ -15,8 +16,10 @@ import {
   approveToolbarExecutable,
   currentToolbarPlatform,
   executableForCurrentPlatform,
+  previewToolbarExecutable,
   toolbarExecutableApproved,
   type ToolbarPlatform,
+  type ToolbarProgramPreview,
 } from "../utils/toolbarExecutableActions";
 import { titles } from "../utils/toolbarLayout";
 import { ProductIcon } from "./ProductIcon";
@@ -68,6 +71,7 @@ export function ToolbarPathField(props: {
         <span>{props.label}</span>
         <input
           ref={(input) => props.inputRef?.(input)}
+          aria-label={props.label}
           value={props.value}
           onInput={(event) => props.onChange(event.currentTarget.value)}
         />
@@ -186,6 +190,22 @@ function ProgramApproval(props: ProgramProps): JSX.Element {
   );
 }
 
+function ArgumentsPreview(props: { executable?: string | null; argv: string[]; cwd: string | null }): JSX.Element {
+  return (
+    <div class="toolbar-argument-preview">
+      <code>argv[0]: {props.executable || "[missing program]"}</code>
+      <For each={props.argv}>
+        {(argument, index) => (
+          <code>
+            argv[{index() + 1}]: {argument || '""'}
+          </code>
+        )}
+      </For>
+      <code>cwd: {props.cwd || "(inherited)"}</code>
+    </div>
+  );
+}
+
 function SampleArguments(props: { action: Program; slot: string }): JSX.Element {
   const [split, setSplit] = createSignal(true);
   const [selection, setSelection] = createSignal(true);
@@ -229,8 +249,9 @@ function SampleArguments(props: { action: Program; slot: string }): JSX.Element 
     };
   });
   return (
-    <div class="settings-toolbar-preview toolbar-program-sample">
-      <strong>Template preview · sample values</strong>
+    <>
+      <strong>Template preview · sample values (web only)</strong>
+      <span>Use the desktop app to preview the focused pane or run a test.</span>
       <label class="settings-dialog-checkbox">
         <input
           type="checkbox"
@@ -250,16 +271,60 @@ function SampleArguments(props: { action: Program; slot: string }): JSX.Element 
       <Show when={usesSplitVariables(props.action)}>
         <p class="settings-dialog-hint">Two-pane variables require split view to run.</p>
       </Show>
-      <code>argv[0]: {executableForCurrentPlatform(props.action.executables) || "[missing program]"}</code>
-      <For each={preview().argv}>
-        {(argument, index) => (
-          <code>
-            argv[{index() + 1}]: {argument || '""'}
-          </code>
+      <ArgumentsPreview
+        executable={executableForCurrentPlatform(props.action.executables)}
+        argv={preview().argv}
+        cwd={preview().cwd}
+      />
+    </>
+  );
+}
+
+export function ProgramTest(props: {
+  item: MainToolbarButtonItem;
+  action: Program;
+  surface: ToolbarSurface;
+  slot: string;
+}): JSX.Element {
+  if (!isTauriRuntime()) return <SampleArguments action={props.action} slot={props.slot} />;
+  const [preview, setPreview] = createSignal<ToolbarProgramPreview>();
+  const [error, setError] = createSignal("");
+  const [started, setStarted] = createSignal(false);
+  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason));
+  void previewToolbarExecutable(props.item, props.surface, props.slot).then(setPreview).catch(fail);
+  return (
+    <>
+      <Show when={preview()} keyed fallback={!error() && <span role="status">Expanding arguments…</span>}>
+        {(result) => (
+          <>
+            <span>Focused pane: {result.context.activePath} · {props.action.launch ?? "contained"}</span>
+            <ArgumentsPreview
+              executable={result.executable ?? executableForCurrentPlatform(props.action.executables)}
+              argv={result.arguments}
+              cwd={result.workingDirectory}
+            />
+            <Show when={result.blocked}>
+              <span>{result.blocked}</span>
+            </Show>
+            <Show when={result.run && !started()}>
+              <button
+                type="button"
+                class="settings-dialog-secondary-button"
+                onClick={() => {
+                  setStarted(true);
+                  void result.run?.().catch(fail);
+                }}
+              >
+                Run test
+              </button>
+            </Show>
+          </>
         )}
-      </For>
-      <code>cwd: {preview().cwd}</code>
-    </div>
+      </Show>
+      <Show when={error()}>
+        <span class="settings-toolbar-error" role="alert">{error()}</span>
+      </Show>
+    </>
   );
 }
 
@@ -384,7 +449,6 @@ export function ToolbarProgramFields(props: ProgramProps): JSX.Element {
         onStatusChange={props.onStatusChange}
       />
       {variables(true)}
-      <SampleArguments action={props.action} slot={props.slot} />
     </>
   );
 }

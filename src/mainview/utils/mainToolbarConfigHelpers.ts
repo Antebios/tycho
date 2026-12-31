@@ -1,4 +1,5 @@
 import type { ProductIconId } from "./productIconIds";
+import { isToolbarShortcut } from "./toolbarShortcuts";
 
 export const MAIN_TOOLBAR_SCHEMA_VERSION = 2 as const;
 const byteLength = (text: string) => new TextEncoder().encode(text).length;
@@ -99,6 +100,9 @@ export interface MainToolbarButtonItem {
   icon: string | null;
   enabled: boolean;
   action: MainToolbarAction;
+  tooltip?: string;
+  displayMode?: MainToolbarDisplayMode | "textOnly";
+  shortcut?: string;
   bindings?: Array<{ slot: string; action: MainToolbarAction }>;
 }
 export interface MainToolbarMenuItem {
@@ -121,6 +125,7 @@ export interface MainToolbarValidationIssue {
   itemId: string | null;
   field: string;
   message: string;
+  slot?: string;
 }
 
 function commandItem(command: MainToolbarCommandMeta): MainToolbarButtonItem {
@@ -246,8 +251,16 @@ function normalizeItems(values: unknown[], menuDepth: number, seenIds: Set<strin
         }
       }
       seenIds.add(id); count.value += 1;
-      items.push({ kind: "button", id, label: value.label, icon, enabled: value.enabled !== false, action,
-        ...(bindings.length ? { bindings } : {}) });
+      const button: MainToolbarButtonItem = { kind: "button", id, label: value.label, icon,
+        enabled: value.enabled !== false, action };
+      if (bindings.length) button.bindings = bindings;
+      if (!legacy) {
+        if (typeof value.tooltip === "string" && validTooltip(value.tooltip)) button.tooltip = value.tooltip;
+        if (value.displayMode === "iconOnly" || value.displayMode === "iconAndLabel" || value.displayMode === "textOnly")
+          button.displayMode = value.displayMode;
+        if (typeof value.shortcut === "string" && isToolbarShortcut(value.shortcut)) button.shortcut = value.shortcut;
+      }
+      items.push(button);
       continue;
     }
     if (menuDepth >= MAX_MAIN_TOOLBAR_MENU_DEPTH || !Array.isArray(value.children)) continue;
@@ -435,6 +448,10 @@ function validateTemplate(source: string): { message: string | null; list: boole
   return { message: list && segments.length !== 1 ? "List variables must occupy a complete argument." : null, list };
 }
 
+function validTooltip(value: string) {
+  return value.length > 0 && value.length <= 512 && !/\p{Cc}/u.test(value);
+}
+
 export function validateMainToolbarConfig(config: MainToolbarConfig): MainToolbarValidationIssue[] {
   const issues: MainToolbarValidationIssue[] = [];
   const ids = new Set<string>();
@@ -454,10 +471,16 @@ export function validateMainToolbarConfig(config: MainToolbarConfig): MainToolba
         else validateItems(item.children, menuDepth + 1);
         continue;
       }
+      if (item.tooltip !== undefined && !validTooltip(item.tooltip))
+        issue(item.id, "tooltip", "Use up to 512 characters without control characters for the tooltip.");
+      if (item.shortcut !== undefined && !isToolbarShortcut(item.shortcut))
+        issue(item.id, "shortcut", "Choose a valid keyboard shortcut.");
       const seen = new Set<string>();
       for (const { slot, action } of [{slot:"primary", action:item.action}, ...item.bindings ?? []]) {
-        const report = (field: string, message: string) =>
-          issue(item.id, field, slot === "primary" ? message : `${slot}: ${message}`);
+        const report = (field: string, message: string) => {
+          if (slot === "primary") issue(item.id, field, message);
+          else issues.push({itemId:item.id, field, slot, message:`${slot}: ${message}`});
+        };
         if (seen.has(slot) || (slot !== "primary" && !validSlot(slot))) report("bindings", "Choose a unique click combination.");
         seen.add(slot);
         if ("commandId" in action) {

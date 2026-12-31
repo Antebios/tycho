@@ -25,6 +25,7 @@ import { Panel } from "./Panel";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { SettingsDialog } from "./SettingsDialog";
 import { ToolbarEditorHost } from "./MainToolbarButtonDialog";
+import { editor as toolbarEditor } from "../state/toolbarEditorState";
 import { TabActionsMenu, TabGroupDialog } from "./TabGroupUi";
 import { SelectByPatternDialog } from "./SelectByPatternDialog";
 import { SelectionReviewDialog } from "./SelectionReviewDialog";
@@ -297,6 +298,30 @@ export function WorkspaceShell(): JSX.Element {
   // Keyboard shortcuts (ADR-030): one service dispatches every binding by
   // context, including the Directory Hotlist and type-ahead.
   onMount(() => onCleanup(keybindingService.install()));
+
+  // Tauri destroys the window after each unprevented close handler. Review
+  // both drafts in one handler, including a hidden CompareCraft workspace.
+  onMount(() => {
+    const bridge = window as Window & { __TAURI_INTERNALS__?: { metadata?: unknown } };
+    if (!isTauriRuntime() || !bridge.__TAURI_INTERNALS__?.metadata) return;
+    let disposed = false;
+    let reviewing = false;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/window").then(async ({getCurrentWindow}) => {
+      if (disposed) return;
+      unlisten = await getCurrentWindow().onCloseRequested(async event => {
+        if (reviewing) return event.preventDefault();
+        reviewing = true;
+        try {
+          if (!await toolbarEditor.requestExit() || !await desktop.canLeave()) event.preventDefault();
+        } finally {
+          reviewing = false;
+        }
+      });
+      if (disposed) unlisten();
+    }).catch(error => toastStore.show({message:`Cannot protect unsaved changes on quit: ${String(error)}`, variant:"error"}));
+    onCleanup(() => { disposed = true; unlisten?.(); });
+  });
 
   const left = () => panelStore.state.panels["left-sidebar"];
   const center = () => panelStore.state.panels.center;

@@ -146,7 +146,7 @@ without losing changes. You can also edit hidden bars here.
 2. For an external editor, choose **Program (Executable)** and browse for
    the program. Insert **Selected files** in Arguments. `${selectedPaths}`
    occupies its own line and supplies one argument per selection. Do not
-   add shell quotes. Check the sample arguments and working directory.
+   add shell quotes. Use **Test Button** to check arguments and working directory.
    Expand **Other platforms** to configure other machines.
 3. Optionally expand **Advanced · Alternate gestures**. Choose **Add
    alternate gesture**, pick primary or middle click with optional Ctrl,
@@ -158,8 +158,35 @@ without losing changes. You can also edit hidden bars here.
    since the last Apply. For a saved program, choose **Review**, verify
    the path and launch mode, then **Approve**. Approval never launches it.
 
+**Tooltip** overrides the hover description without changing the label.
+**Show on toolbar** lets a button inherit the bar's display setting or use
+**Icon only**, **Icon and label** or **Text only**. The vertical Pane bar
+uses icons to fit the divider. Menu entries keep their text.
+**Record shortcut** assigns a [keyboard shortcut](19-keyboard-reference.md#toolbar-button-shortcuts)
+to the primary action, even if you later hide the entire bar.
+
+**Test Button** previews the selected gesture without performing it. For
+programs the desktop app shows the focused folder, program, each expanded
+argument and working directory. The browser uses sample values only.
+To actually run a test, enable the bar, parent menus and button, apply the
+changes, review and approve the program, and preview again. **Run test**
+starts the program for real with the displayed inputs. A changed button,
+profile or selection requires a new preview.
+
+To share just one button, select it in **Settings → Toolbars**, expand
+**Share a button** and choose **Export button**. Copy the **Button JSON**.
+At the destination, paste it into the same field and choose **Import button**.
+This inserts a draft beside the selection, inside a selected menu, or at the
+end of an empty bar. Resolve shortcut conflicts before applying. Program
+approvals and Lua source files are not included. Check paths before sharing.
+
+When leaving with unsaved changes, choose **Apply**, **Discard** or **Stay**.
+If a linked script has edits, stay and use **Save Script** or explicitly
+discard the edits. A validation message opens the item that needs attention.
+
 For layout changes, choose **Customize Toolbar** on a bar or work in the
-Settings tree. Drag to move, Ctrl/Cmd-drag to copy. Drop in the middle of a
+Settings tree. Drag to move, Ctrl/Cmd-drag to copy. Copies omit the shortcut.
+The drag hint names the destination. Drop in the middle of a
 menu to nest an item or at its edge to place it beside the menu. You can
 also use **Destination → Move to / Copy to**, or `Alt+Up/Down` to reorder
 and `Alt+Right/Left` to nest or move out. Undo and Redo include moves

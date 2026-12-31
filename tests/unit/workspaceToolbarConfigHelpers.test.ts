@@ -8,7 +8,7 @@ import {
   workspaceLayout, saveWorkspaceLayout,
 } from "../../src/mainview/utils/workspaceToolbarConfigHelpers";
 import { createDefaultMainToolbarConfig, createDefaultPaneActionBarConfig, type MainToolbarItem } from "../../src/mainview/utils/mainToolbarConfigHelpers";
-import { placeItem } from "../../src/mainview/utils/toolbarLayout";
+import { exportButton, importButton, placeItem } from "../../src/mainview/utils/toolbarLayout";
 
 describe("toolbar transfers",()=>{
   const layout = () => ({
@@ -24,6 +24,23 @@ describe("toolbar transfers",()=>{
     expect(saved.hidden).toEqual(["density"]);
     expect(saved.items?.slice(0,2).map(entry=>entry.id)).toEqual(["density","command.file.newFile"]);
     expect(()=>placeItem(bars,{surface:"workspaceToolbar",id:"group.density"},{surface:"mainToolbar"})).toThrow(/Display groups/);
+  });
+  it("keeps gesture and linked-script metadata portable without reusing local identities",()=>{
+    const bars = layout();
+    const button = {
+      kind:"button" as const, id:"old", enabled:true, label:"Portable", icon:"tools", displayMode:"textOnly" as const,
+      shortcut:"Ctrl+Shift+K", tooltip:"Review this program",
+      action:{kind:"executable" as const, executables:{linux:"/usr/bin/tool"},arguments:["${selectedPaths}"],workingDirectory:null},
+      bindings:[{slot:"middle",action:{kind:"pluginCommand" as const, commandId:"personal.toolbar.old"}}],
+    };
+    const imported = importButton(exportButton(button));
+    expect(imported.id).not.toBe(button.id);
+    expect({...imported,id:button.id}).toEqual(button);
+    expect(()=>importButton(JSON.stringify({schemaVersion:2,button:{...button,approval:true}}))).toThrow();
+    bars.mainToolbar.items=[button];
+    const {next}=placeItem(bars,{surface:"mainToolbar",id:"old"},{surface:"workspaceToolbar"},true);
+    expect(next.workspaceToolbar.items.at(-1)).not.toHaveProperty("shortcut");
+    expect(button.shortcut).toBe("Ctrl+Shift+K");
   });
   it("rejects cycles and whole subtrees over capacity without removing the source",()=>{
     const bars=layout();

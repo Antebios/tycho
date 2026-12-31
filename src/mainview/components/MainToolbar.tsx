@@ -27,6 +27,7 @@ import { paneStore } from "../state/paneStore";
 import { commandCenterLabel } from "../utils/commandCenterHelpers";
 import { parseLibraryVirtualPath, VIRTUAL_TRASH_PATH } from "../utils/virtualLocations";
 import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
+import { buttonDisplay, buttonTitle } from "../utils/toolbarLayout";
 import { vscodeNeedsApproval } from "../utils/developerTools";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
@@ -110,21 +111,15 @@ function TransferDirection(): JSX.Element {
 }
 
 function itemTitle(item: MainToolbarItem): string {
-  if (
-    item.kind !== "button" ||
-    (item.action.kind !== "tychoCommand" && item.action.kind !== "pluginCommand")
-  ) {
-    return item.kind === "separator" ? "" : item.label;
-  }
+  if (item.kind !== "button") return item.kind === "separator" ? "" : item.label;
+  if (!("commandId" in item.action)) return buttonTitle(item);
   const command = commandRegistry.get(item.action.commandId);
   if (!command) return `${item.label}: Command is unavailable.`;
   if (command.when?.() === false && item.action.kind === "tychoCommand") {
     const picker = command.toolbarPicker?.();
-    if (picker) return `${item.label}: ${picker.hint}`;
+    if (picker) return buttonTitle(item, picker.hint);
   }
-  return command.keybinding
-    ? `${item.label} (${command.keybinding})`
-    : item.label;
+  return buttonTitle(item, undefined, command.keybinding);
 }
 
 function isCommandVisible(item: MainToolbarItem): boolean {
@@ -342,14 +337,15 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
       );
     }
     const isMenu = item.kind === "menu";
+    const display = () => buttonDisplay(item, showLabels());
     const disabledReason = () =>
       item.kind === "button" ? unavailable(item.action) : undefined;
     const attention = () => (measuring ? undefined : attentionReason(item));
     const buttonClass = () => measuring
-      ? `main-toolbar-measure-btn${showLabels() ? " main-toolbar-measure-btn-with-label" : ""}`
-      : `main-toolbar-btn${isMenu ? " main-toolbar-menu-trigger" : ""}${showLabels() ? " main-toolbar-btn-with-label" : ""}`;
+      ? `main-toolbar-measure-btn${display() !== "iconOnly" ? " main-toolbar-measure-btn-with-label" : ""}`
+      : `main-toolbar-btn${isMenu ? " main-toolbar-menu-trigger" : ""}${display() !== "iconOnly" ? " main-toolbar-btn-with-label" : ""}`;
     const title = () => {
-      if (disabledReason()) return `${item.label}: ${disabledReason()}`;
+      if (disabledReason() && item.kind === "button") return buttonTitle(item, disabledReason());
       return attention() ? `${itemTitle(item)}: ${attention()}` : itemTitle(item);
     };
     return (
@@ -358,7 +354,7 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
         class={buttonClass()}
         title={title()}
         aria-label={item.label}
-        aria-description={disabledReason() ?? attention()}
+        aria-description={disabledReason() ?? attention() ?? (item.kind==="button" ? item.tooltip : undefined)}
         aria-haspopup={isMenu ? "menu" : undefined}
         aria-expanded={isMenu ? openMenuId() === item.id : undefined}
         disabled={Boolean(disabledReason()) && !customizing() && item.kind==="button" && !item.bindings?.length}
@@ -389,10 +385,10 @@ export function MainToolbar(props: MainToolbarProps): JSX.Element {
             : (element) => triggerRefs.set(item.id, element)
         }
       >
-        <Show when={item.icon}>
+        <Show when={display() !== "textOnly"}>
           <ToolbarIcon icon={item.icon} />
         </Show>
-        <Show when={showLabels() || !item.icon}>
+        <Show when={display() !== "iconOnly"}>
           <span class="main-toolbar-btn-label">{item.label}</span>
         </Show>
         <Show when={isMenu}>

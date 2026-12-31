@@ -107,6 +107,7 @@ export function dispatchToolbar(
   item: MainToolbarButtonItem,
   event?: MouseEvent,
   slot = clickSlot(event),
+  viaShortcut = false,
 ) {
   if (editor.mode() || !item.enabled || (event && event.button > 1)) return;
   const binding = item.bindings?.find((entry) => entry.slot === slot);
@@ -150,6 +151,7 @@ export function dispatchToolbar(
         shiftKey: slot.includes("+shift"),
         metaKey: slot.includes("+meta"),
       });
-    void executeToolbarExecutable(item, source, contextEvent, surface, binding?.slot ?? "primary");
+    void executeToolbarExecutable(item, source, contextEvent, surface, binding?.slot ?? "primary",
+      viaShortcut ? item.shortcut : undefined);
   }
 }

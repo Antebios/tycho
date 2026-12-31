@@ -26,6 +26,11 @@
 
 ## Follow-up: Toolbar Customization
 
+The [Toolbar Completion and UX Polish milestone](TOOLBAR-CUSTOMIZATION.md#toolbar-completion-and-ux-polish)
+closes implementation for the current feature, not native release acceptance.
+The [manual checklist](../MANUAL-TESTING.md#custom-application-toolbar) tracks
+the remaining desktop checks.
+
 The [toolbar customization plan](TOOLBAR-CUSTOMIZATION.md) covers button
 editing, shared Settings, and drag-and-drop across the Main toolbar,
 Workspace row, and Pane Action Bar. It does not replace the Phase 4

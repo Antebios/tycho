@@ -40,10 +40,19 @@
   height: 14px;
 }
 
-.toolbar-button-fields .toolbar-program-sample {
+.toolbar-button-fields .toolbar-button-test {
   padding: 8px;
   align-items: start;
   white-space: pre-wrap;
+}
+
+.toolbar-button-test .toolbar-argument-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-height: 14rem;
+  overflow: auto;
 }
 
 .toolbar-button-fields .settings-toolbar-approval-notice code {

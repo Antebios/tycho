@@ -4,7 +4,7 @@ import { editor } from "../state/toolbarEditorState";
 import { settingsStore } from "../state/settingsStore";
 import { trapModalFocus } from "../utils/modalFocusHelpers";
 import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
-import { setupToolbarDrag, toolbarHit } from "../utils/toolbarDrag";
+import { dropHint, setupToolbarDrag, toolbarHit } from "../utils/toolbarDrag";
 import { titles } from "../utils/toolbarLayout";
 import { workspaceGroup } from "../utils/workspaceToolbarConfigHelpers";
 import { ContextualHelpButton } from "./ContextualHelpButton";
@@ -19,6 +19,14 @@ export function ToolbarEditorHost() {
   let returnTo: HTMLElement | undefined;
   let popup: HTMLDivElement | undefined;
   let dialog: HTMLDivElement | undefined;
+  let review!: HTMLDialogElement;
+  let stay!: HTMLButtonElement;
+  createEffect(() => {
+    if (editor.exitRequest()) {
+      review.showModal();
+      stay.focus();
+    } else if (review.open) review.close();
+  });
   let wasOpen = false;
   const open = (hit: Hit, x: number, y: number, actions = false) => {
     returnTo = hit.element;
@@ -35,8 +43,10 @@ export function ToolbarEditorHost() {
     open(hit, event.clientX, event.clientY);
   };
   const key = (event: KeyboardEvent) => {
+    if (editor.exitRequest()) return;
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const target = event.target;
+    if (target.matches("[data-toolbar-shortcut-recorder]")) return;
     if (menu() && popup) {
       const buttons = Array.from(popup.querySelectorAll("button"));
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -65,6 +75,17 @@ export function ToolbarEditorHost() {
       event.preventDefault();
       event.stopPropagation();
       editor.history(event.shiftKey || event.key.toLowerCase() === "y");
+      return;
+    }
+    if (
+      event.key === "Escape" &&
+      editor.mode() === "customize" &&
+      !document.body.classList.contains("toolbar-dragging") &&
+      !target.closest('[role="menu"],[role="dialog"]')
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      editor.leave();
       return;
     }
     const actions = event.altKey && event.key === "ArrowDown";
@@ -217,6 +238,13 @@ export function ToolbarEditorHost() {
   }
   return (
     <Portal>
+      <Show when={dropHint()}>
+        {(hint) => (
+          <div class="toolbar-drop-hint" style={{ left: `${hint().x}px`, top: `${hint().y}px` }}>
+            {hint().text}
+          </div>
+        )}
+      </Show>
       <Show when={menu()} keyed>
         {(m) => (
           <div
@@ -264,7 +292,7 @@ export function ToolbarEditorHost() {
             onKeyDown={(event) => {
               if (event.key === "Escape" && !event.defaultPrevented) {
                 event.preventDefault();
-                editor.allowExit();
+                editor.leave();
               } else trapModalFocus(event, dialog);
             }}
           >
@@ -289,6 +317,62 @@ export function ToolbarEditorHost() {
           </div>
         </div>
       </Show>
+      <dialog
+        ref={review}
+        class="toolbar-exit-review"
+        aria-modal="true"
+        aria-label="Unsaved toolbar changes"
+        onCancel={(event) => {
+          event.preventDefault();
+          void editor.answerExit("stay");
+        }}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <h2 class="settings-dialog-title">Unsaved toolbar changes</h2>
+        <p class="my-3 text-sm">Apply your changes to all toolbars before leaving?</p>
+        <Show when={editor.pendingScripts()}>
+          <p class="settings-toolbar-error">
+            Stay to save linked scripts separately. Discard removes unsaved script edits too.
+          </p>
+        </Show>
+        <Show when={editor.issues()[0]}>
+          {(issue) => (
+            <p class="settings-toolbar-error">
+              Stay to fix {titles[issue().surface]}: {issue().message}
+            </p>
+          )}
+        </Show>
+        <Show when={editor.message()}>
+          <p role="status">{editor.message()}</p>
+        </Show>
+        <div class="mt-4 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            ref={stay}
+            class="settings-dialog-secondary-button"
+            disabled={editor.busy()}
+            onClick={() => void editor.answerExit("stay")}
+          >
+            Stay
+          </button>
+          <button
+            type="button"
+            class="settings-dialog-secondary-button"
+            disabled={editor.busy()}
+            onClick={() => void editor.answerExit("discard")}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            class="settings-dialog-btn"
+            disabled={editor.busy() || Boolean(editor.pendingScripts() || editor.issues().length)}
+            onClick={() => void editor.answerExit("apply")}
+          >
+            Apply
+          </button>
+        </div>
+      </dialog>
     </Portal>
   );
 }

@@ -14,6 +14,7 @@ import { settingsStore } from "../state/settingsStore";
 import { ProductIcon, ToolbarIcon } from "./ProductIcon";
 import { editor } from "../state/toolbarEditorState";
 import { dispatchToolbar, unavailable } from "../utils/toolbarActions";
+import { buttonDisplay, buttonTitle } from "../utils/toolbarLayout";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
 import { MainToolbarMenu } from "./MainToolbarMenu";
 import { Select } from "./Select";
@@ -85,7 +86,7 @@ export function WorkspaceDisplayToolbar(
   const customizing = () => row() && editor.mode()==="customize";
   const config = createMemo(()=>editor.live("workspaceToolbar"));
   const iconsOnly = () => row() && config().displayMode === "iconOnly";
-  const [menu,setMenu] = createSignal<{anchor:HTMLElement;items:MainToolbarItem[];label:string}>();
+  const [menu,setMenu] = createSignal<{anchor:HTMLElement;items:MainToolbarItem[];label:string;id:string}>();
   const [fit,setFit] = createSignal(0);
   const visibleGroups = createMemo(() => {
     if (!row()) {
@@ -98,9 +99,11 @@ export function WorkspaceDisplayToolbar(
   const overflowGroups = () => compact() ? visibleGroups().slice(fit()) : [];
 
   const closeOverflow = (restoreFocus = false) => {
+    setMenu(undefined);
     setOverflowOpen(false);
     if (restoreFocus) overflowTriggerRef?.focus({ preventScroll: true });
   };
+  createEffect(on(config, () => setMenu(undefined), { defer: true }));
 
   const updateCompact = () => {
     if (!rootRef || presentation() === "popover") return;
@@ -162,7 +165,7 @@ export function WorkspaceDisplayToolbar(
       }
     };
     const handleWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && overflowOpen()) {
+      if (event.key === "Escape" && !event.defaultPrevented && overflowOpen() && !menu()) {
         event.preventDefault();
         closeOverflow(true);
       }
@@ -204,18 +207,26 @@ export function WorkspaceDisplayToolbar(
       </Show>
     </div>;
     const reason = () => item.kind==="button" ? unavailable(item.action) : undefined;
+    const display = () => buttonDisplay(item, !iconsOnly());
     return <button type="button" class="main-toolbar-btn workspace-action" data-toolbar-item-id={item.id}
-      aria-label={item.label} title={reason() ?? item.label}
+      classList={{"main-toolbar-menu-trigger":item.kind==="menu"}}
+      aria-label={item.label} title={item.kind==="button" ? buttonTitle(item, reason()) : item.label}
+      aria-description={reason() ?? (item.kind==="button" ? item.tooltip : undefined)}
       aria-haspopup={item.kind==="menu"?"menu":undefined}
+      aria-expanded={item.kind==="menu" ? menu()?.id===item.id : undefined}
       disabled={!customizing() && item.kind==="button" && Boolean(reason() && !item.bindings?.length)}
       onClick={event=>{
-        if (item.kind==="menu") setMenu({anchor:event.currentTarget,items:item.children,label:item.label});
+        if (item.kind==="menu") {
+          if (overflowOpen() && !overflowPanelRef?.contains(event.currentTarget)) closeOverflow();
+          setMenu(menu()?.id===item.id ? undefined :
+            {anchor:event.currentTarget,items:item.children,label:item.label,id:item.id});
+        }
         else if (customizing()) editor.begin("workspaceToolbar","quick",item.id);
         else {dispatchToolbar("workspaceToolbar",item,event);closeOverflow();}
       }}
       onAuxClick={event=>{if (event.button===1 && item.kind==="button") dispatchToolbar("workspaceToolbar",item,event);}}>
-      <ToolbarIcon icon={item.icon}/>
-      <Show when={config().displayMode==="iconAndLabel"}><span class="main-toolbar-btn-label">{item.label}</span></Show>
+      <Show when={display() !== "textOnly"}><ToolbarIcon icon={item.icon}/></Show>
+      <Show when={display() !== "iconOnly"}><span class="main-toolbar-btn-label">{item.label}</span></Show>
       <Show when={item.kind==="menu"}><ProductIcon icon="chevron-down"/></Show>
     </button>;
   }
@@ -331,16 +342,16 @@ export function WorkspaceDisplayToolbar(
                 </div>
               </Portal>
             </Show>
-            <Show when={menu()}>{current=>
-              <MainToolbarMenu surface="workspaceToolbar" {...current()} onClose={restore=>{
-                const anchor=current().anchor;
-                setMenu(undefined);
-                if(restore) anchor.focus();
-                else closeOverflow();
-              }}/>
-            }</Show>
           </div>
         </Show>
+        <Show when={menu()} keyed>{current =>
+          <MainToolbarMenu surface="workspaceToolbar" items={current.items} anchor={current.anchor}
+            label={current.label} onClose={restore => {
+              setMenu(undefined);
+              if (restore) current.anchor.focus({ preventScroll: true });
+              else closeOverflow();
+            }}/>
+        }</Show>
       </div>
     </Show>
   );

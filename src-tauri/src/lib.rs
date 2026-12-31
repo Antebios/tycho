@@ -3082,6 +3082,7 @@ pub fn run() {
             toolbar_execution::toolbar_executable_approved,
             toolbar_execution::revoke_toolbar_action_approvals,
             toolbar_execution::revoke_toolbar_executable_approvals,
+            toolbar_execution::preview_toolbar_executable,
             toolbar_execution::invoke_toolbar_executable,
             toolbar_execution::cancel_toolbar_executable,
             toolbar_paths::inspect_toolbar_path,

@@ -3,6 +3,8 @@ import {
   MAX_MAIN_TOOLBAR_ITEMS,
   MAX_MAIN_TOOLBAR_MENU_DEPTH,
   MAX_PANE_ACTION_BAR_ITEMS,
+  isValidMainToolbarConfig,
+  type MainToolbarButtonItem,
   type MainToolbarConfig,
   type MainToolbarItem,
 } from "./mainToolbarConfigHelpers";
@@ -16,6 +18,49 @@ export const titles = {
 };
 export type Layout = Record<ToolbarSurface, MainToolbarConfig>;
 export type Location = { surface: ToolbarSurface; id?: string; position?: "before" | "after" | "inside" };
+export function buttonDisplay(
+  item: Exclude<MainToolbarItem, { kind: "separator" }>,
+  labels: boolean,
+  vertical = false,
+) {
+  if (vertical) return "iconOnly";
+  if (item.kind === "button" && item.displayMode) return item.displayMode;
+  return !item.icon ? "textOnly" : labels ? "iconAndLabel" : "iconOnly";
+}
+
+export function buttonTitle(item: MainToolbarButtonItem, hint?: string, keybinding?: string) {
+  const shortcut = item.shortcut ?? keybinding;
+  const name = item.tooltip?.trim() || item.label;
+  return `${name}${shortcut ? ` (${shortcut})` : ""}${hint ? `: ${hint}` : ""}`;
+}
+
+export function exportButton(item: MainToolbarButtonItem) {
+  if (
+    workspaceGroup(item) ||
+    !isValidMainToolbarConfig({ schemaVersion: 2, enabled: true, displayMode: "iconOnly", items: [item] })
+  )
+    throw Error("Finish configuring this button before exporting it.");
+  return JSON.stringify({ schemaVersion: 2, button: item }, null, 2);
+}
+
+export function importButton(text: string): MainToolbarButtonItem {
+  const value: unknown = JSON.parse(text);
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("button" in value) ||
+    !("schemaVersion" in value) ||
+    value.schemaVersion !== 2 ||
+    Object.keys(value).length !== 2
+  )
+    throw Error("Expected a single version 2 toolbar button.");
+  const config = { schemaVersion: 2, enabled: true, displayMode: "iconOnly", items: [value.button] };
+  if (!isValidMainToolbarConfig(config)) throw Error("Invalid or unsupported button fields.");
+  const item = config.items[0];
+  if (item.kind !== "button" || workspaceGroup(item))
+    throw Error("Only custom action buttons can be imported.");
+  return { ...item, id: freshId() };
+}
 export const limit = (surface: ToolbarSurface) =>
   surface === "mainToolbar" ? MAX_MAIN_TOOLBAR_ITEMS : MAX_PANE_ACTION_BAR_ITEMS;
 export function flatten(items: MainToolbarItem[]): MainToolbarItem[] {
@@ -85,6 +130,7 @@ export function placeItem(
     const taken = new Set(flatten(next[target.surface].items).map((entry) => entry.id));
     for (const entry of flatten([item])) {
       if (copy || taken.has(entry.id)) entry.id = freshId();
+      if (copy && entry.kind === "button") delete entry.shortcut;
     }
   }
   const items = next[target.surface].items;

@@ -1309,6 +1309,19 @@ replace them with Linux Chromium captures.
 
 ### Shared editor follow-up (separate from previous platform results)
 
+- [ ] Check a wide Workspace menu without overflow, then shrink, reopen and
+      use Escape. Check nested draft preview, drag destination hints and
+      narrow validation focus after **Back to items**.
+- [ ] Record a shortcut, hide the whole bar and confirm the primary action
+      still works. Check conflicts, disabled ancestors, editing/terminal
+      focus and a different profile. Repeat with the split closed.
+- [ ] Transfer one button between profiles. Check tooltip and per-button
+      display, no imported approval, and the explicit **Test Button** preview.
+      Compare actual argv and cwd with a disposable locally approved helper
+      after **Run test**. Never use a real user tool for this check.
+- [ ] Try closing Settings, switching profiles and quitting the desktop
+      with an unsaved toolbar, unsaved script and hidden CompareCraft edits.
+      Check Apply, Discard and Stay, including cancellation of the second review.
 - [ ] Check right-click and Shift+F10 on all bars, overflow and submenu
       items. Expand a draft into Settings, change tabs, undo a cross-bar move,
       and cancel. Confirm nothing ran or persisted. Repeat with Apply and restart.

@@ -461,9 +461,15 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await page.goto("/");
     await page.evaluate(() => {
       const calls: Array<{ command: string; args: unknown }> = [];
+      let approved = false;
       const invoke = async (command: string, args?: unknown) => {
         calls.push({ command, args });
-        if (command === "toolbar_executable_approved") return false;
+        if (command === "toolbar_executable_approved") return approved;
+        if (command === "preview_toolbar_executable") return {
+          executable: "/usr/bin/editor", arguments: ["one file.txt", "two.txt"], workingDirectory: "/work", programError: null,
+        };
+        if (command === "invoke_toolbar_executable") return {outcome:"launched",message:"Test program launched."};
+        if (command === "approve_toolbar_executable") approved = true;
         if (command === "revoke_toolbar_action_approvals" || command === "approve_toolbar_executable") return undefined;
         throw new Error(`Unexpected command: ${command}`);
       };
@@ -489,6 +495,11 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await dialog.getByLabel("Executable launch mode").click();
     await page.getByRole("option",{name:"Open and keep running"}).click();
     await dialog.getByLabel("Arguments, one per line").fill("${selectedPaths}");
+    const preview = dialog.getByRole("region", {name:"Button preview"});
+    const testButton = dialog.getByRole("button", {name:"Test Button",exact:true});
+    await testButton.click();
+    await expect(preview).toContainText("argv[1]: one file.txt");
+    await expect(preview.getByRole("button",{name:"Run test"})).toHaveCount(0);
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(dialog).toBeVisible();
 
@@ -501,12 +512,228 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     expect((await calls()).filter(call=>call.command==="approve_toolbar_executable")).toEqual([
       expect.objectContaining({args:{request:expect.objectContaining({surface:"mainToolbar",launch:"detached",slot:"primary"})}}),
     ]);
+    await testButton.click();
+    await expect(preview).toContainText("cwd: /work");
+    expect((await calls()).filter(call=>call.command==="invoke_toolbar_executable")).toHaveLength(0);
+    await preview.getByRole("button",{name:"Run test"}).click();
+    expect((await calls()).filter(call=>call.command==="invoke_toolbar_executable")).toHaveLength(1);
     await dialog.getByRole("button", { name: "Done" }).click();
     await target.click({ button: "right" });
     await page.getByRole("menuitem",{name:"Edit button…"}).click();
     const reopened = page.getByRole("dialog", { name: "Edit Button" });
     await expect(reopened.getByLabel("Toolbar action target")).toContainText("Executable");
     await expect(reopened.getByLabel("Arguments, one per line")).toHaveValue("${selectedPaths}");
+  });
+
+  test("program approval is not revoked on storage failure and a failed revocation restores the old layout", async ({page})=>{
+    await page.goto("/");
+    await page.evaluate(()=>{
+      const settings=JSON.parse(localStorage.getItem("tycho:workspace-profiles")!);
+      const profile=settings.profiles[settings.activeProfileName];
+      profile.settingsSnapshot.mainToolbarConfig.items[0].action={
+        kind:"executable",executables:{linux:"/bin/original",windows:"C:/original.exe",macos:"/bin/original"},
+        arguments:[],workingDirectory:null,
+      };
+      localStorage.setItem("tycho:workspace-profiles",JSON.stringify(settings));
+    });
+    await page.reload();
+    const target=page.locator(".main-toolbar [data-toolbar-item-id]").first();
+    await target.waitFor();
+    await page.evaluate(()=>{
+      const calls:string[]=[];
+      Object.assign(window,{toolbarCalls:calls,__TAURI_INTERNALS__:{invoke:async(command:string)=>{
+        calls.push(command);
+        if(command==="toolbar_executable_approved")return true;
+        if(command==="revoke_toolbar_action_approvals") throw Error("Approval store failed");
+        throw Error(command);
+      }}});
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key==="tycho:workspace-profiles"){
+          Storage.prototype.setItem=write;
+          throw Error("Profile write failed");
+        }
+        write.call(this,key,value);
+      };
+    });
+    await target.click({button:"right"});
+    await page.getByRole("menuitem",{name:"Edit button…"}).click();
+    const dialog=page.getByRole("dialog",{name:"Edit Button"});
+    await expect(dialog.getByText("Approved",{exact:true})).toBeVisible();
+    await dialog.getByLabel("Executable launch mode").click();
+    await page.getByRole("option",{name:"Open and keep running"}).click();
+    const apply=dialog.getByRole("button",{name:"Apply",exact:true});
+    await apply.click();
+    await expect(dialog.getByText("Profile write failed")).toBeVisible();
+    expect(await page.evaluate(()=>(window as Window & {toolbarCalls?:string[]}).toolbarCalls))
+      .not.toContain("revoke_toolbar_action_approvals");
+    await apply.click();
+    await expect(dialog.getByText("Approval store failed")).toBeVisible();
+    await expect(dialog.getByLabel("Executable launch mode")).toHaveText("Open and keep running");
+    expect(await page.evaluate(()=>{
+      const data=JSON.parse(localStorage.getItem("tycho:workspace-profiles")!);
+      return data.profiles[data.activeProfileName].settingsSnapshot.mainToolbarConfig.items[0].action.launch;
+    })).toBeUndefined();
+  });
+
+  test("recorded button shortcut works with the whole toolbar hidden and blocks conflicts", async ({page}) => {
+    await page.goto("/");
+    await openSettings(page);
+    const settings = page.getByRole("dialog", {name:"Settings"});
+    await settings.getByRole("button", {name:"Toolbars"}).click();
+    await settings.getByRole("tab", {name:"Workspace"}).click();
+    await expect(settings.getByLabel("Show workspace toolbar row")).not.toBeChecked();
+    await settings.getByRole("button", {name:"Button",exact:true}).click();
+    const search = settings.getByLabel("Search commands");
+    await search.fill("view.toggleSplit");
+    await search.press("Enter");
+    const record = settings.getByRole("button",{name:"Record shortcut"});
+    await record.click();
+    await page.keyboard.press("Control+p");
+    const apply = settings.getByRole("button",{name:"Apply",exact:true});
+    await expect(apply).toBeDisabled();
+    await expect(settings.locator(".toolbar-issue")).toContainText(/assigned|reserved/);
+    await record.click();
+    await page.keyboard.press("Control+Shift+k");
+    await settings.getByRole("button",{name:"Test Button",exact:true}).click();
+    await expect(settings.getByRole("region",{name:"Button preview"})).toContainText("view.toggleSplit");
+    await expect(page.getByRole("toolbar",{name:"Pane actions"})).toHaveCount(0);
+    await apply.click();
+    await settings.getByRole("button",{name:"Done",exact:true}).click();
+    await page.reload();
+    await expect(page.locator(".main-toolbar")).toBeVisible();
+    await expect(page.getByRole("toolbar",{name:"Workspace display controls"})).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+k");
+    await expect(page.getByRole("toolbar",{name:"Pane actions"})).toBeVisible();
+  });
+
+  test("single button transfer preserves appearance and never replaces other toolbar items", async ({page})=>{
+    await page.goto("/");
+    await openSettings(page);
+    const settings = page.getByRole("dialog",{name:"Settings"});
+    await settings.getByRole("button",{name:"Toolbars"}).click();
+    const rows = settings.getByRole("treeitem");
+    const before = await rows.count();
+    await rows.first().click();
+    await settings.getByLabel("Label",{exact:true}).fill("Create here");
+    await settings.getByLabel("Tooltip",{exact:true}).fill("Create a folder here");
+    await settings.getByLabel("Show on toolbar").click();
+    await page.getByRole("option",{name:"Text only"}).click();
+    await settings.getByText("Share a button",{exact:true}).click();
+    await settings.getByRole("button",{name:"Export button"}).click();
+    const json = settings.getByLabel("Button JSON");
+    const value = JSON.parse(await json.inputValue());
+    await json.fill(JSON.stringify({...value,button:{...value.button,approved:true}}));
+    await settings.getByRole("button",{name:"Import button"}).click();
+    await expect(rows).toHaveCount(before);
+    await expect(settings.getByText(/unsupported button fields/)).toBeVisible();
+    await json.fill(JSON.stringify(value));
+    await settings.getByRole("button",{name:"Import button"}).click();
+    await expect(rows).toHaveCount(before+1);
+    await settings.getByRole("button",{name:"Apply",exact:true}).click();
+    await page.reload();
+    const buttons=page.locator(".main-toolbar").getByRole("button",{name:"Create here",exact:true});
+    await expect(buttons).toHaveCount(2);
+    await expect(buttons.nth(1)).toHaveText("Create here");
+    await expect(buttons.nth(1)).toHaveAttribute("title",/Create a folder here/);
+    await expect(buttons.locator(".tycho-icon")).toHaveCount(0);
+    expect(await buttons.first().getAttribute("data-toolbar-item-id")).not.toBe(await buttons.nth(1).getAttribute("data-toolbar-item-id"));
+  });
+
+  test("preview overflow exposes nested labels and disabled buttons without dispatch", async ({page})=>{
+    await page.addInitScript(()=>{
+      const item={kind:"button",enabled:true,label:"Toggle split",icon:"split-vertical",action:{kind:"tychoCommand",commandId:"view.toggleSplit"}};
+      localStorage.setItem("tycho:settings",JSON.stringify({mainToolbarConfig:{
+        schemaVersion:2,enabled:true,displayMode:"iconAndLabel",items:[
+          ...Array.from({length:16},(_,index)=>({...item,id:`split.${index}`})),
+          {kind:"menu",id:"more",label:"Inside overflow",enabled:true,icon:"tools",children:[
+            {...item,id:"disabled",label:"Do not run",enabled:false},
+          ]},
+        ],
+      }}));
+    });
+    await page.goto("/");
+    await openSettings(page);
+    await page.getByRole("button",{name:"Toolbars",exact:true}).click();
+    const preview=page.getByRole("group",{name:"Main Toolbar draft preview"});
+    await preview.locator('summary[aria-label="More preview items"]').click();
+    await preview.locator('.toolbar-preview-more summary[aria-label="Inside overflow"]').click();
+    const disabled=preview.getByText("Do not run",{exact:true}).filter({visible:true});
+    await expect(disabled).toHaveClass(/is-disabled/);
+    await disabled.click();
+    await expect(page.getByRole("toolbar",{name:"Pane actions"})).toHaveCount(0);
+  });
+
+  test("a desktop close request waits for the toolbar review and honors Stay", async ({page})=>{
+    await page.addInitScript(()=>{
+      const handlers = new Map<number, (event:unknown)=>Promise<void>>();
+      let closeId = 0;
+      let destroyed = false;
+      Object.assign(window, {
+        requestToolbarClose: () => handlers.get(closeId)?.({event:"tauri://close-requested",id:closeId}),
+        wasDestroyed: () => destroyed,
+        __TAURI_INTERNALS__: {
+          metadata: { currentWindow:{label:"main"}, currentWebview:{label:"main"} },
+          transformCallback: (callback:(event:unknown)=>Promise<void>)=>{
+            const id=handlers.size+1;
+            handlers.set(id,callback);
+            return id;
+          },
+          invoke: async (command:string,args:{event?:string;handler?:number})=>{
+            if(command==="plugin:event|listen") {
+              if(args.event==="tauri://close-requested")closeId=args.handler!;
+              return args.handler;
+            }
+            if(command==="plugin:window|destroy"){ destroyed=true;return; }
+            throw Error(`Unsupported mock command ${command}`);
+          },
+        },
+      });
+    });
+    await page.goto("/");
+    await page.locator(".main-toolbar [data-toolbar-item-id]").first().click({button:"right"});
+    await page.getByRole("menuitem",{name:"Edit button…"}).click();
+    await page.getByLabel("Label",{exact:true}).fill("Unsaved title");
+    const request = () => page.evaluate(() => {
+      void (window as Window & {requestToolbarClose?:()=>Promise<void>}).requestToolbarClose?.();
+    });
+    const destroyed = () => page.evaluate(() => (window as Window & {wasDestroyed?:()=>boolean}).wasDestroyed?.());
+    const review=page.getByRole("dialog",{name:"Unsaved toolbar changes"});
+    await request();
+    await review.getByRole("button",{name:"Stay"}).click();
+    expect(await destroyed()).toBe(false);
+    await request();
+    await review.getByRole("button",{name:"Discard"}).click();
+    await expect.poll(destroyed).toBe(true);
+  });
+
+  test("unsaved toolbar changes offer Stay, Discard and Apply on exit", async ({page})=>{
+    await page.goto("/");
+    const target=page.locator(".main-toolbar [data-toolbar-item-id]").first();
+    const open = async () => {
+      await target.click({button:"right"});
+      await page.getByRole("menuitem",{name:"Edit button…"}).click();
+    };
+    await open();
+    const quick=page.getByRole("dialog",{name:"Edit Button"});
+    const label=quick.getByLabel("Label",{exact:true});
+    await label.fill("Unsaved");
+    await label.press("Escape");
+    const review=page.getByRole("dialog",{name:"Unsaved toolbar changes"});
+    await review.getByRole("button",{name:"Stay"}).click();
+    await expect(label).toHaveValue("Unsaved");
+    await label.press("Escape");
+    await review.getByRole("button",{name:"Discard"}).click();
+    await expect(quick).toHaveCount(0);
+    await expect(target).not.toHaveAttribute("aria-label","Unsaved");
+    await open();
+    await label.fill("Applied on exit");
+    await quick.getByText("Open full editor").click();
+    const settings=page.getByRole("dialog",{name:"Settings",exact:true});
+    await settings.getByRole("button",{name:"Appearance",exact:true}).click();
+    await review.getByRole("button",{name:"Apply"}).click();
+    await expect(settings.getByRole("button",{name:"Appearance",exact:true})).toHaveAttribute("aria-current","page");
+    await expect(target).toHaveAttribute("aria-label","Applied on exit");
   });
 
   test("compact draft survives switching rows and tabs; cross-bar moves undo as a unit", async ({ page }) => {
@@ -584,6 +811,23 @@ test.describe("MVP2 Phase 2: menu bar, command palette, main toolbar", () => {
     await expect(workspace.getByRole("button",{name:"New Folder",exact:true})).toBeVisible();
     await expect(page.locator(".main-toolbar [data-toolbar-item-id='command.file.newFolder']")).toHaveCount(0);
     await expect(workspace.locator("[data-toolbar-item-id]").nth(3)).toHaveAttribute("data-toolbar-item-id","command.file.newFolder");
+  });
+
+  test("narrow toolbar validation opens the invalid button and focuses the missing command", async ({page}) => {
+    await page.setViewportSize({width:520,height:720});
+    await page.goto("/");
+    await openSettings(page);
+    const dialog = page.getByRole("dialog",{name:"Settings"});
+    await dialog.getByRole("button",{name:"Toolbars"}).click();
+    await dialog.getByRole("button",{name:"Button",exact:true}).click();
+    await dialog.getByText("Back to items").click();
+    await dialog.getByRole("treeitem").first().click();
+    await dialog.getByText("Back to items").click();
+    await dialog.getByRole("button",{name:/Choose a valid command/}).click();
+    await expect(dialog.getByLabel("Search commands")).toBeFocused();
+    await dialog.getByLabel("Search commands").fill("file.refresh");
+    await dialog.getByLabel("Search commands").press("Enter");
+    await expect(dialog.getByRole("button",{name:"Apply",exact:true})).toBeEnabled();
   });
 
   test("a narrow keyboard edit survives a failed profile write and can be retried",async ({page})=>{

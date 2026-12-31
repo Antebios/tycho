@@ -4,15 +4,26 @@ import { paneStore } from "../state/paneStore";
 import { settingsDialogState } from "../state/settingsDialogState";
 import { workspaceStore } from "../state/workspaceStore";
 import type { MainToolbarItem } from "../utils/mainToolbarConfigHelpers";
-import { findRow, flatten, limit, surfaces, titles } from "../utils/toolbarLayout";
+import {
+  exportButton,
+  importButton,
+  findRow,
+  flatten,
+  limit,
+  surfaces,
+  titles,
+} from "../utils/toolbarLayout";
 import { saveWorkspaceLayout, workspaceGroup } from "../utils/workspaceToolbarConfigHelpers";
 import { ProductIconPicker } from "./ProductIconPicker";
 import { Select } from "./Select";
-import { ProductIcon, ToolbarIcon } from "./ProductIcon";
+import { ProductIcon } from "./ProductIcon";
 import { ToolbarButtonFields } from "./ToolbarButtonFields";
+import { ToolbarShortcutField } from "./ToolbarShortcutField";
+import { ToolbarPreview } from "./ToolbarPreview";
 
 const label = (item: MainToolbarItem) => (item.kind === "separator" ? "Separator" : item.label || "Untitled");
 const selected = () => editor.selected()?.item;
+const [issueTarget, setIssueTarget] = createSignal<ReturnType<typeof editor.issues>[number]>();
 
 export function ToolbarControls() {
   let done: HTMLButtonElement | undefined;
@@ -71,11 +82,10 @@ export function ToolbarControls() {
             type="button"
             class="toolbar-issue"
             onClick={() => {
-              editor.begin(issue().surface, "settings", issue().itemId ?? "");
+              const target = issue();
+              editor.begin(target.surface, "settings", target.itemId ?? "");
               openFull();
-              queueMicrotask(() =>
-                document.querySelector<HTMLElement>(".settings-toolbar-inspector input")?.focus(),
-              );
+              setIssueTarget(target);
             }}
           >
             {titles[issue().surface]}: {issue().message}
@@ -201,13 +211,56 @@ export function ToolbarInspector() {
             </Show>
             <Show when={button()}>
               {(item) => (
-                <ToolbarButtonFields
-                  item={item()}
-                  surface={editor.surface()}
-                  saved={editor.saved(item())}
-                  onChange={editor.edit}
-                  onStatusChange={editor.setMessage}
-                />
+                <>
+                  <label class="settings-dialog-field">
+                    <span>Tooltip</span>
+                    <input
+                      aria-label="Tooltip"
+                      placeholder="Use the button label"
+                      maxLength={512}
+                      value={item().tooltip ?? ""}
+                      onInput={(event) => {
+                        const { tooltip: _previous, ...base } = item();
+                        const tooltip = event.currentTarget.value;
+                        editor.edit(tooltip ? { ...base, tooltip } : base);
+                      }}
+                    />
+                  </label>
+                  <label class="settings-dialog-field">
+                    <span>Show on toolbar</span>
+                    <Select
+                      ariaLabel="Show on toolbar"
+                      value={item().displayMode ?? "inherit"}
+                      options={[
+                        { value: "inherit", label: "Use toolbar setting" },
+                        { value: "iconOnly", label: "Icon only" },
+                        { value: "iconAndLabel", label: "Icon and label" },
+                        { value: "textOnly", label: "Text only" },
+                      ]}
+                      onChange={(displayMode) => {
+                        const { displayMode: _previous, ...base } = item();
+                        editor.edit(
+                          displayMode === "iconOnly" ||
+                            displayMode === "iconAndLabel" ||
+                            displayMode === "textOnly"
+                            ? { ...base, displayMode }
+                            : base,
+                        );
+                      }}
+                    />
+                  </label>
+                  <Show when={editor.surface() === "paneActionBar"}>
+                    <span class="settings-dialog-hint">The vertical pane bar always uses icons.</span>
+                  </Show>
+                  <ToolbarShortcutField item={item()} onChange={editor.edit} />
+                  <ToolbarButtonFields
+                    item={item()}
+                    surface={editor.surface()}
+                    saved={!editor.busy() && editor.saved(item())}
+                    onChange={editor.edit}
+                    onStatusChange={editor.setMessage}
+                  />
+                </>
               )}
             </Show>
             <Show when={!workspaceGroup(current())}>
@@ -242,6 +295,7 @@ export function ToolbarInspector() {
 export function ToolbarItemsEditor() {
   const [collapsed, setCollapsed] = createSignal<string[]>([]);
   const [json, setJson] = createSignal("");
+  const [buttonJson, setButtonJson] = createSignal("");
   const [reset, setReset] = createSignal(false);
   const key = editor.surface;
   const config = editor.config;
@@ -273,6 +327,46 @@ export function ToolbarItemsEditor() {
     setCollapsed((ids) => (ids.includes(name) ? ids.filter((entry) => entry !== name) : [...ids, name]));
   };
   const [details, setDetails] = createSignal(Boolean(selected()));
+  createEffect(
+    on(issueTarget, (issue) => {
+      if (!issue) return;
+      setIssueTarget(undefined);
+      setCollapsed([]);
+      setDetails(true);
+      queueMicrotask(() => {
+        const inspector = document.querySelector<HTMLElement>(".toolbar-details .settings-toolbar-inspector");
+        if (!inspector) return;
+        const gesture = inspector.querySelector<HTMLButtonElement>(
+          `[data-slot="${CSS.escape(issue.slot ?? "primary")}"]`,
+        );
+        if (
+          gesture &&
+          (issue.field === "action" ||
+            issue.slot ||
+            ["arguments", "executables", "path", "workingDirectory"].includes(issue.field))
+        ) {
+          if (issue.slot) gesture.closest("details")!.open = true;
+          gesture.click();
+        }
+        const selectors: Record<string, string> = {
+          action: ".settings-toolbar-action-editor input",
+          arguments: ".settings-toolbar-action-editor textarea",
+          bindings: '[aria-label="Gesture"]',
+          shortcut: "[data-toolbar-shortcut-recorder]",
+          tooltip: '[aria-label="Tooltip"]',
+          workingDirectory: 'input[aria-label="Working directory"]',
+          executables: ".settings-toolbar-executable-row input",
+          path: ".settings-toolbar-executable-row input",
+        };
+        const field = inspector.querySelector<HTMLElement>(
+          selectors[issue.field] ?? "input:not([type=checkbox])",
+        );
+        const disclosure = field?.closest("details");
+        if (disclosure) disclosure.open = true;
+        (field ?? inspector.querySelector("button"))?.focus();
+      });
+    }),
+  );
   createEffect(
     on(
       key,
@@ -359,46 +453,9 @@ export function ToolbarItemsEditor() {
     }
   };
   const vertical = () => key() === "paneActionBar" && paneStore.state.orientation === "vertical";
-  const labels = () =>
-    config().displayMode === "iconAndLabel" &&
-    !vertical() &&
-    !(key() === "mainToolbar" && editor.current().mainToolbarPlacement === "titlebar");
-  const previewItems = (items: MainToolbarItem[]) => (
-    <For each={items}>
-      {(item) =>
-        item.kind === "separator" ? (
-          <span class="toolbar-preview-divider" />
-        ) : item.kind === "menu" ? (
-          <details>
-            <summary>
-              <ToolbarIcon icon={item.icon} />
-              {item.label}
-            </summary>
-            {previewItems(item.children)}
-          </details>
-        ) : (
-          <span classList={{ "is-disabled": !item.enabled }} title={item.label}>
-            <ToolbarIcon icon={item.icon} />
-            {labels() && item.label}
-          </span>
-        )
-      }
-    </For>
-  );
   return (
     <>
-      <div
-        class="settings-toolbar-preview toolbar-strip"
-        role="group"
-        aria-label={`${titles[key()]} draft preview`}
-        classList={{ "is-vertical": vertical() }}
-      >
-        <span>
-          {config().enabled ? "Preview" : "Hidden"} · {count()}/{limit(key())}
-        </span>
-        {previewItems(config().items)}
-        <Show when={selected()}>{(item) => <strong>{label(item())}</strong>}</Show>
-      </div>
+      <ToolbarPreview vertical={vertical()} count={count()} />
       <div class="settings-toolbar-layout" classList={{ "show-details": details() && Boolean(selected()) }}>
         <div class="toolbar-list">
           <div class="settings-toolbar-actions" role="toolbar" aria-label="Add toolbar item">
@@ -508,6 +565,61 @@ export function ToolbarItemsEditor() {
           <ToolbarInspector />
         </div>
       </div>
+      <details class="toolbar-button-transfer">
+        <summary>Share a button</summary>
+        <p class="settings-dialog-hint">
+          Export the selected button or paste one to add beside it. Programs require local approval. Lua links
+          do not include script files.
+        </p>
+        <label class="settings-dialog-field">
+          <span>Button JSON</span>
+          <textarea value={buttonJson()} onInput={(event) => setButtonJson(event.currentTarget.value)} />
+        </label>
+        <div class="settings-toolbar-actions">
+          <button
+            type="button"
+            class="settings-dialog-btn"
+            disabled={selected()?.kind !== "button" || Boolean(selected() && workspaceGroup(selected()!))}
+            onClick={() => {
+              const button = selected();
+              if (button?.kind !== "button") return;
+              try {
+                setButtonJson(exportButton(button));
+                editor.setMessage("Button ready to copy.");
+              } catch (error) {
+                editor.problem(error);
+              }
+            }}
+          >
+            Export button
+          </button>
+          <button
+            type="button"
+            class="settings-dialog-btn"
+            disabled={!buttonJson().trim() || count() >= limit(key())}
+            onClick={() => {
+              try {
+                const item = importButton(buttonJson());
+                const target = selected();
+                if (
+                  editor.place(item, {
+                    surface: key(),
+                    id: target?.id,
+                    position: target?.kind === "menu" ? "inside" : "after",
+                  })
+                ) {
+                  setCollapsed([]);
+                  reveal();
+                }
+              } catch (error) {
+                editor.problem(error);
+              }
+            }}
+          >
+            Import button
+          </button>
+        </div>
+      </details>
       <details class="settings-toolbar-transfer">
         <summary>Advanced · Toolbar configuration JSON and reset</summary>
         <label class="settings-dialog-field">

@@ -60,13 +60,14 @@ export function ManageProfilesView(): JSX.Element | null {
     setConfirmingDeleteName(null);
   };
 
-  const handleCreateFromCurrentState = () => {
+  const handleCreateFromCurrentState = async () => {
     const name = newProfileName().trim();
     if (!name) {
       setStatus("Enter a name for the new profile.");
       return;
     }
-    const saved = workspaceProfileActions.createProfileFromCurrentState(name);
+    const saved = await workspaceProfileActions.createProfileFromCurrentState(name);
+    if (saved === undefined) return;
     if (!saved) {
       setStatus("Could not create profile.");
       return;
@@ -92,8 +93,10 @@ export function ManageProfilesView(): JSX.Element | null {
     setStatus(`Created empty profile "${saved}".`);
   };
 
-  const handleSwitch = (name: string) => {
-    if (!workspaceProfileActions.switchToProfile(name)) {
+  const handleSwitch = async (name: string) => {
+    const switched = await workspaceProfileActions.switchToProfile(name);
+    if (switched === undefined) return;
+    if (!switched) {
       setStatus(`Could not switch to profile: ${name}`);
       return;
     }
@@ -107,13 +110,14 @@ export function ManageProfilesView(): JSX.Element | null {
     setRenameValue(name);
   };
 
-  const commitRename = (oldName: string) => {
+  const commitRename = async (oldName: string) => {
     const nextName = renameValue().trim();
     if (!nextName) {
       setStatus("Enter a new name.");
       return;
     }
-    const result = workspaceProfileActions.renameProfile(oldName, nextName);
+    const result = await workspaceProfileActions.renameProfile(oldName, nextName);
+    if (result === undefined) return;
     if (!result) {
       setStatus(
         `Could not rename "${oldName}" — the target name may already be in use.`,
@@ -157,8 +161,9 @@ export function ManageProfilesView(): JSX.Element | null {
     setConfirmingDeleteName(name);
   };
 
-  const commitDelete = (name: string) => {
-    const result = workspaceProfileActions.deleteProfile(name);
+  const commitDelete = async (name: string) => {
+    const result = await workspaceProfileActions.deleteProfile(name);
+    if (result === undefined) return;
     setConfirmingDeleteName(null);
     if (!result.deleted) {
       setStatus(`Could not delete "${name}".`);

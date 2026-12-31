@@ -10,6 +10,31 @@ Rust tests covered approval identity and local path classification. The
 Phase 4 evidence and independent macOS gate remain open. The findings below
 describe the pre-change baseline.
 
+## Toolbar Completion and UX Polish
+
+**Implementation closed. Native acceptance tracked separately.** The original
+scope and the final polish milestone are implemented. The baseline findings
+and task breakdown below are retained for traceability.
+
+- Workspace menus render independently of overflow. Validation opens the
+  affected inspector even after **Back to items**. The preview measures its
+  available space and shows nested menus, disabled actions and overflow.
+  Drag feedback identifies the operation and destination.
+- Closing a dirty editor, leaving Toolbars, switching profiles or quitting
+  prompts for Apply, Discard or Stay. Pending script edits still require
+  Save Script. Failed settings writes do not revoke existing approvals.
+- Buttons accept optional tooltips, display overrides and profile shortcuts.
+  Hiding a bar does not disable a shortcut. Disabled buttons/parents and
+  conflicts still block it. Copying a button clears the copy's shortcut.
+- Single-button JSON imports insert a new item with a fresh identity.
+  **Test Button** previews the selected gesture. Only a separate **Run test**
+  on a saved, enabled and locally approved program invokes a process.
+
+See the [user workflow](../manual/13-commands-and-menus.md#customize-a-toolbar),
+[native checklist](../MANUAL-TESTING.md#custom-application-toolbar) and
+[future enhancements](../ROADMAP.md#future-toolbar-enhancements). The original
+Phase 4 and independent macOS gates are not closed by automated tests.
+
 ## Summary
 
 Make it possible to right-click where a button belongs, choose what it does, see how it will look, and apply it without editing JSON or Lua. Use the same editor for the existing Main toolbar, Workspace row and split-view Pane Action Bar. Keep right-click exclusively for customization. Support exact primary/middle-click combinations, safe file drops, and moves/copies across surfaces. No extra rows or arbitrary named toolbars.

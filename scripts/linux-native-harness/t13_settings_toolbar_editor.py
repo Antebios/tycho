@@ -10,9 +10,10 @@ try:
     js(d, "[...document.querySelectorAll('.settings-dialog button')].find(b=>b.textContent.trim()==='Button').click()"); time.sleep(0.5)
     js(d, "document.querySelector('[aria-label=\"Toolbar action target\"]').click()"); time.sleep(0.3)
     js(d, "[...document.querySelectorAll('[role=option]')].find(o=>o.textContent.includes('Executable')).click()"); time.sleep(0.5)
-    js(d, "[...document.querySelectorAll('.settings-toolbar-template-variable')].find(b=>b.textContent.includes('selectedPaths')).click()"); time.sleep(0.5)
-    preview = js(d, "return [...document.querySelectorAll('.settings-toolbar-action-editor code')].map(c=>c.textContent).join(' | ')")
-    check("preview: Linux sample paths, no Windows paths", "/home/user/workspace/example.txt" in preview and "C:\\\\" not in preview, preview)
+    js(d, "[...document.querySelectorAll('.settings-toolbar-template-variable')].find(b=>b.textContent.includes('activePath')).click()")
+    js(d, "[...document.querySelectorAll('.toolbar-button-fields button')].find(b=>b.textContent.trim()==='Test Button').click()")
+    preview = wait(d, lambda: js(d, "return [...document.querySelectorAll('.toolbar-argument-preview code')].map(c=>c.textContent).join(' | ')"), 5)
+    check("preview: actual Linux folder without approval or execution", "argv[1]: /" in preview and not button(d, "Run test"), preview)
     def overflow():
         return js(d, "const c=document.querySelector('.settings-dialog-content');return [c.scrollWidth, c.clientWidth]")
     ov = overflow()

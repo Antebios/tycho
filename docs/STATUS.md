@@ -17,13 +17,15 @@ log. Implementation and platform acceptance are separate.
   are implemented. [Toolbar](PLANS/CUSTOM-APPLICATION-TOOLBAR.md) phases
   0-3 and 5 are complete; phase 4 still needs Windows release evidence.
   The macOS release gate is independent. Executable VSIX is not supported.
-- [Toolbar customization](PLANS/TOOLBAR-CUSTOMIZATION.md): the shared
-  Main/Workspace/Pane editor, schema v2, gestures and drop-to-review workflow
-  need [native follow-up checks](MANUAL-TESTING.md#custom-application-toolbar).
 - [Context actions](PLANS/ACTION-PROVIDERS.md): Windows Shell and Linux
   GIO/KDE accepted. macOS Services, pins and ranking remain outstanding.
 
 ## Awaiting verification
+
+- [Toolbar Completion and UX Polish](PLANS/TOOLBAR-CUSTOMIZATION.md#toolbar-completion-and-ux-polish):
+  implementation closed for all three bars, including button sharing,
+  hidden-bar shortcuts, previews and explicit test runs. [Native acceptance](MANUAL-TESTING.md#custom-application-toolbar)
+  is separate; [later enhancements](ROADMAP.md#future-toolbar-enhancements) are deferred.
 
 - [Adaptive workspace](PLANS/ADAPTIVE-DUAL-PANE-WORKSPACE.md): fitted panes,
   optional Library, selection recall, conflict review and temporary preview

@@ -895,6 +895,10 @@ App.tsx
   four root display groups outside its 64 custom items. Only Apply persists
   layouts. Native approval is per saved action slot; local Lua files have
   separate saves and may be linked from multiple items.
+  The shell coordinates one native close review for toolbar drafts and
+  CompareCraft. Button shortcuts share the keybinding service and remain
+  active when the row is hidden. The read-only preview command expands
+  draft arguments without granting approval or starting a process.
 
 ### Design Patterns
 

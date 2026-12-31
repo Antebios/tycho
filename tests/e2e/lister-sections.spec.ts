@@ -546,6 +546,43 @@ test("Layout popover exposes workspace controls when the workspace row is hidden
   );
 });
 
+test("Workspace menus open without overflow and release focus correctly on resize", async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await installMockTauri(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("tycho:settings", JSON.stringify({
+      workspaceToolbarConfig: {
+        schemaVersion: 2, displayMode: "iconAndLabel", enabled: true, hidden: [],
+        items: [
+          { kind: "menu", id: "tools", enabled: true, label: "My tools", icon: "tools", children: [
+            { kind: "button", id: "split", enabled: true, label: "Toggle panes", icon: "split-vertical",
+              action: { kind: "tychoCommand", commandId: "view.toggleSplit" } },
+          ] },
+          ...["density", "controlLayout", "controlVisibility", "newTabOrganization"].map(id => ({ kind: "group", id })),
+        ],
+      },
+    }));
+  });
+  await page.goto("/");
+  const toolbar = page.getByRole("toolbar", { name: "Workspace display controls" });
+  const trigger = toolbar.getByRole("button", { name: "My tools" });
+  const split = page.getByRole("menuitem", { name: "Toggle panes" });
+  await expect(toolbar.getByRole("button", { name: "More workspace display controls" })).toHaveCount(0);
+  await trigger.click();
+  await expect(split).toBeFocused();
+  await split.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(split).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 900 });
+  await expect(split).toHaveCount(0);
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await split.click();
+  await expect(page.getByRole("toolbar", { name: "Pane actions" })).toBeVisible();
+});
+
 test("workspace toolbar fills its header and keeps overflow controls visible", async ({
   page,
 }) => {
@@ -583,7 +620,7 @@ test("workspace toolbar fills its header and keeps overflow controls visible", a
   await settings.getByRole("tab", { name: "Workspace" }).click();
   const preview = settings.getByRole("group", { name: "Workspace Toolbar draft preview" });
   await expect(preview).not.toContainText("Density");
-  expect(await preview.locator(".tycho-icon").evaluateAll(nodes => nodes.map(node => node.innerHTML))).toEqual(artwork);
+  expect(await preview.locator(".tycho-icon:not(.toolbar-preview-chevron)").evaluateAll(nodes => nodes.map(node => node.innerHTML))).toEqual(artwork);
   await settings.getByLabel("Workspace toolbar button display").click();
   await page.getByRole("option", { name: "Icons and labels" }).click();
   await expect(preview).toContainText("Density");

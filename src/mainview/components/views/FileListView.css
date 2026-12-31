@@ -2729,6 +2729,9 @@
 .pane-action-bar-label {
   font-size: 12px;
   white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pane-action-bar-separator {

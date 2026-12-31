@@ -7,6 +7,8 @@ export interface Command {
   keybinding?: string;
   /** Optional enablement predicate; a command with `when` returning false is filtered from menus/palette but can still be looked up. */
   when?: () => boolean;
+  /** Optional input picker for toolbar buttons when the selection cannot run this command. */
+  toolbarPicker?: () => { hint: string; run: () => void } | undefined;
   /** Main-toolbar buttons for this command are hidden, not greyed, while this returns false. */
   visible?: () => boolean;
 }

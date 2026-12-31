@@ -954,6 +954,98 @@ test.describe("Pane Action Bar (R22)", () => {
     await expect(page.locator(".status-bar")).not.toContainText("Compared");
   });
 
+  test("Workspace buttons can be assigned without a selection and pick files in the requested format", async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 900 });
+    await row(page, "primary", "a.txt").focus();
+    await page.keyboard.press("Control+,");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Toolbars" }).click();
+    await settings.getByRole("tab", { name: "Workspace" }).click();
+    await settings.getByLabel("Show workspace toolbar row").check();
+    const add = settings.getByRole("button", { name: "Button", exact: true });
+    await add.click();
+    await settings.getByLabel("Tycho command", { exact: true }).click();
+    const options = page.getByRole("listbox", { name: "Tycho command" });
+    await expect(options).not.toContainText("Unavailable now");
+    await options.getByRole("option", { name: /Clear Selection/ }).click();
+    await expect(settings.getByText(/Select one or more items in the focused pane/)).toBeVisible();
+    await add.click();
+    await settings.getByLabel("Search commands").fill("compare.hex");
+    await settings.getByLabel("Search commands").press("Enter");
+    await expect(settings.getByText(/Opens a file picker/)).toBeVisible();
+    await settings.getByRole("button", { name: "Apply", exact: true }).click();
+    await settings.getByRole("button", { name: "Done", exact: true }).click();
+
+    const toolbar = page.getByRole("toolbar", { name: "Workspace display controls" });
+    const clear = toolbar.getByRole("button", { name: "Clear Selection" });
+    const hex = toolbar.getByRole("button", { name: "Compare as Hex" });
+    await expect(clear).toBeDisabled();
+    await expect(hex).toBeEnabled();
+    const viewer = page.getByRole("dialog", { name: "Compare Files" });
+    const picks = ["/work/project/a.txt", "/work/other/readme.md"];
+    await page.evaluate(paths => { Object.assign(window, { __pickedFiles: paths }); }, picks);
+    await hex.click();
+    await expect(viewer.getByRole("group", { name: "Hex alignment" })).toBeVisible();
+    await viewer.getByRole("button", { name: "Close comparison" }).click();
+    await row(page, "primary", "a.txt").click();
+    await expect(clear).toBeEnabled();
+    await clear.click();
+    await expect(clear).toBeDisabled();
+    await row(page, "primary", "a.txt").click();
+    await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
+    await hex.click();
+    await expect(viewer.getByRole("group", { name: "Hex alignment" })).toBeVisible();
+    expect(await page.evaluate(() => (window as Window & { __comparedPaths?: string[] }).__comparedPaths))
+      .toEqual(["/work/project/a.txt", "/work/project/b.txt"]);
+  });
+
+  test("the custom default comparison picks files in Light without enabling visual formats", async ({ page }) => {
+    await page.evaluate(() => {
+      const profiles = JSON.parse(localStorage.getItem("tycho:workspace-profiles")!);
+      const settings = profiles.profiles[profiles.activeProfileName].settingsSnapshot;
+      settings.comparison = { level: "light", defaultAction: "smart" };
+      settings.mainToolbarConfig = {
+        schemaVersion: 2, enabled: true, displayMode: "iconOnly",
+        items: ["compare.default", "compare.picture"].map(commandId => ({
+          kind: "button", id: commandId, enabled: true, label: commandId, icon: "files",
+          action: { kind: "tychoCommand", commandId },
+        })),
+      };
+      localStorage.setItem("tycho:workspace-profiles", JSON.stringify(profiles));
+    });
+    await page.reload();
+    await expect(row(page, "primary", "a.txt")).toBeVisible();
+    const toolbar = page.getByRole("toolbar", { name: "Main toolbar" });
+    await expect(toolbar.getByRole("button", { name: "compare.picture" })).toBeDisabled();
+    const paths = ["/work/project/a.txt", "/work/other/readme.md"];
+    await page.evaluate(files => { Object.assign(window, { __pickedFiles: files }); }, paths);
+    await toolbar.getByRole("button", { name: "compare.default" }).click();
+    await expect.poll(() => page.evaluate(() => (window as Window & { __quickPaths?: string[] }).__quickPaths))
+      .toEqual(paths);
+    await expect(page.getByRole("dialog", { name: "Compare Files" })).toHaveCount(0);
+  });
+
+  test("custom folder comparison prompts for both folders and cancels without opening tabs", async ({ page }) => {
+    const target = page.locator(".main-toolbar [data-toolbar-item-id]").first();
+    await target.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Edit button…" }).click();
+    const edit = page.getByRole("dialog", { name: "Edit Button" });
+    await edit.getByLabel("Search commands").fill("panes.compareFolders");
+    await edit.getByLabel("Search commands").press("Enter");
+    await expect(edit.getByText(/Opens a folder picker/)).toBeVisible();
+    await edit.getByRole("button", { name: "Apply", exact: true }).click();
+    await edit.getByRole("button", { name: "Done", exact: true }).click();
+    await page.evaluate(() => { Object.assign(window, { __pickedFiles: ["/work/other"] }); });
+    await target.click();
+    await expect.poll(() => page.evaluate(() => (window as Window & { __pickedFiles?: string[] }).__pickedFiles)).toEqual([]);
+    await expect(pane(page, "primary").locator(".file-list-tab")).toHaveCount(1);
+    await expect(pane(page, "secondary")).toHaveCount(0);
+    await page.evaluate(() => { Object.assign(window, { __pickedFiles: ["/work/other", "/work/project/src"] }); });
+    await target.click();
+    await expect(currentFolder(page, "primary")).toHaveText("other");
+    await expect(currentFolder(page, "secondary")).toHaveText("src");
+  });
+
   test("Smart compares two files in displayed order and a single file by name", async ({ page }) => {
     const target = () => page.evaluate(() => {
       const state = window as typeof window & { __comparedPaths?: string[]; __quickPaths?: string[] };
@@ -1333,7 +1425,7 @@ test.describe("Pane Action Bar (R22)", () => {
     await expect(editor).toHaveCount(0);
   });
 
-  test("Full removes the workspace tab on explicit close or closing the last comparison", async ({ page }) => {
+  test("Full shows the central tab row only while the CompareCraft workspace is open", async ({ page }) => {
     await enableFull(page, true);
     await page.reload();
     await mockDesktop(page);
@@ -1345,16 +1437,24 @@ test.describe("Pane Action Bar (R22)", () => {
     const editor = page.locator('iframe[title="CompareCraft desktop"]');
     const frame = editor.contentFrame();
     const compare = page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: "Compare Files", exact: true });
-    await expect(files).toHaveAttribute("aria-selected", "true");
-    await expect(desktop).toHaveCount(0);
-    await files.press("ArrowRight");
+    const filesPanel = page.locator("#workspace-files");
+    await expect(filesPanel).toBeVisible();
+    await expect(strip).toHaveCount(0);
+    await expect(filesPanel).not.toHaveAttribute("aria-labelledby");
+    const topGap = () => page.locator(".grid-center > .central-surfaces").evaluate(
+      surface => surface.getBoundingClientRect().top - surface.parentElement!.getBoundingClientRect().top,
+    );
+    expect(await topGap()).toBe(0);
     await expect(editor).toHaveCount(0);
     await shortcut.click();
     await expect(frame.getByText("New session", { exact: true })).toBeVisible();
     await files.click();
+    await expect(files).toHaveAttribute("aria-selected", "true");
     await expect(desktop).toHaveAttribute("aria-selected", "false");
     await close.click();
-    await expect(desktop).toHaveCount(0);
+    await expect(strip).toHaveCount(0);
+    expect(await topGap()).toBe(0);
+    await expect(filesPanel).not.toHaveAttribute("role");
     await expect(editor).toHaveCount(0);
     await row(page, "primary", "a.txt").click();
     await row(page, "primary", "b.txt").click({ modifiers: ["Control"] });
@@ -1370,15 +1470,15 @@ test.describe("Pane Action Bar (R22)", () => {
     const box = await frame.locator(".tab-close").boundingBox();
     if (!box) throw new Error("Missing final comparison close button");
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(desktop).toHaveCount(0);
-    await expect(files).toHaveAttribute("aria-selected", "true");
+    await expect(strip).toHaveCount(0);
+    await expect(filesPanel).toBeVisible();
     await expect(shortcut).toHaveAttribute("aria-pressed", "false");
     await expect(row(page, "primary", "a.txt")).toHaveClass(/selected/);
     await compare.click();
     await expect(frame.locator(".tab-view:visible")).toContainText("before");
     await frame.locator(".tab-view:visible .toolbar").click({ position: { x: 2, y: 2 } });
     await page.keyboard.press("Control+w");
-    await expect(desktop).toHaveCount(0);
+    await expect(strip).toHaveCount(0);
     await expect(editor).toHaveCount(0);
     await expect(shortcut).toBeVisible();
   });
@@ -1392,7 +1492,7 @@ test.describe("Pane Action Bar (R22)", () => {
     await expect(shortcut).toHaveCount(0);
     await enableFull(page, true);
     await mockDesktop(page);
-    await expect(files).toHaveAttribute("aria-selected", "true");
+    await expect(strip).toHaveCount(0);
     await expect(page.locator(".grid-center iframe")).toHaveCount(0);
     await shortcut.click();
     const editor = page.locator('.grid-center iframe[title="CompareCraft desktop"]');

@@ -31,6 +31,15 @@ and action memory, not the integration level or window placement.
 
 ## Choosing files or folders
 
+On a [custom toolbar button](13-commands-and-menus.md#customize-a-toolbar),
+**Compare Files**, **Quick Compare** and **Compare as Text, Hex, Table or
+Picture** ask you to choose left and right files if Tycho cannot find a pair.
+The chosen format still applies. **Compare Folders** asks for two folders
+when two aren't open. **Compare (Default Action)** follows your default;
+Smart asks for files if it has no match. Cancelling either picker stops the
+comparison. Commands that specifically compare across panes or use a marked
+file still need those inputs.
+
 **Smart** tries these inputs in order:
 
 1. One file per pane, even with different names.
@@ -200,9 +209,9 @@ lines and 8,192 decoded UTF-8 bytes per line.
 Choose **Settings → Comparison → CompareCraft integration → Full — tabbed
 workbench (preview)** and **Apply**. Start a file comparison **Inside Tycho**
 to open CompareCraft's desktop interface. No standalone install is needed.
-Only **Files** appears above the file listers at startup. Click the
+When only Files is open, Tycho hides the central tab row. Click the
 **CompareCraft** icon in the left Activity Bar to open Home without
-selecting files. This adds the **CompareCraft** tab next to **Files**.
+selecting files. The **Files** and **CompareCraft** tabs appear together.
 Click the icon again to switch views without closing anything.
 
 Switch back to **Files** to browse or select another pair. **Compare Files**
@@ -215,7 +224,7 @@ The dot on **CompareCraft** signals unsaved work, even while Files is
 visible. Click **× on the CompareCraft tab** to close the entire workspace
 and remove the tab, even when Files is selected. To close just one
 comparison, click **×** on its filename tab or press `Ctrl+W` inside
-CompareCraft. Closing the last comparison also removes the workspace tab.
+CompareCraft. Closing the last comparison also hides the central tab row.
 Tycho prompts before discarding unsaved edits. Reopen from the Activity
 Bar or start another comparison.
 Save your changes or close the editor before changing profiles or levels.

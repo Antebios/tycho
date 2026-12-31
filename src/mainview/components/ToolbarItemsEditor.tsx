@@ -379,7 +379,7 @@ export function ToolbarItemsEditor() {
         ) : (
           <span classList={{ "is-disabled": !item.enabled }} title={item.label}>
             <ToolbarIcon icon={item.icon} />
-            {(labels() || workspaceGroup(item)) && item.label}
+            {labels() && item.label}
           </span>
         )
       }

@@ -118,8 +118,9 @@ function itemTitle(item: MainToolbarItem): string {
   }
   const command = commandRegistry.get(item.action.commandId);
   if (!command) return `${item.label}: Command is unavailable.`;
-  if (command.when && !command.when()) {
-    return `${item.label}: Command is unavailable in the current context.`;
+  if (command.when?.() === false && item.action.kind === "tychoCommand") {
+    const picker = command.toolbarPicker?.();
+    if (picker) return `${item.label}: ${picker.hint}`;
   }
   return command.keybinding
     ? `${item.label} (${command.keybinding})`

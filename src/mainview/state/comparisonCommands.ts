@@ -130,6 +130,26 @@ function report(error: unknown) {
 
 type FileMode = ComparisonMode | "quick";
 
+function comparisonMode(action: ComparisonAction): FileMode {
+  return action === "quick" || isFormatAction(action) ? action : "auto";
+}
+
+function toolbarPicker(action: ComparisonAction) {
+  if (folderComparisonStore.running()) return;
+  if (action === "folders" && canRun("pickFolders")) {
+    return {
+      hint: "Opens a folder picker when two folders aren't open.",
+      run: () => void execute("pickFolders"),
+    };
+  }
+  if (action !== "files" && action !== "quick" && !isFormatAction(action)) return;
+  if (!canRun("pick") || (needsViewer(action) && !visualCompareEnabled())) return;
+  return {
+    hint: "Opens a file picker when there isn't a pair to compare.",
+    run: () => void execute("pick", comparisonMode(action)),
+  };
+}
+
 async function comparePair(paths: FilePair, mode: FileMode, ticket: number) {
   if (ticket !== generation) return;
   if (mode !== "quick" && visualCompareEnabled()) {
@@ -193,7 +213,7 @@ async function openFolders(action: "selectedFolders" | "pickFolders", ticket: nu
   if (current?.() && ticket === generation) await compareFolders(left, right, ticket, current);
 }
 
-async function execute(action: ComparisonAction) {
+async function execute(action: ComparisonAction, pickedMode: FileMode = "auto") {
   if (!isTauriRuntime()) {
     toastStore.show({ message: "Comparison is available in the desktop app.", variant: "warning" });
     return;
@@ -235,12 +255,13 @@ async function execute(action: ComparisonAction) {
       const right = await pickPath("Choose Right File");
       if (!right || ticket !== generation) return;
       if (await identify(left) !== identity) throw new Error("The left file changed. Choose it again.");
-      await comparePair([left, right], "auto", ticket);
+      if (ticket !== generation || !fileComparisonStore.canOpen()) return;
+      await comparePair([left, right], pickedMode, ticket);
       return;
     }
     const context = inputs(action === "across");
     const target = resolveComparison(context, action);
-    const mode = action === "quick" || isFormatAction(action) ? action : "auto";
+    const mode = comparisonMode(action);
     if (target?.kind === "folders" && context.leftFolder && context.rightFolder) {
       if (folderComparisonStore.result()) {
         folderComparisonStore.setSummaryOpen(true);
@@ -279,6 +300,7 @@ export function comparisonCommands(): Command[] {
       label: action === "across" ? "Compare Files Across Panes" : comparisonActions[action].label,
       category: "Panes",
       when: () => canRun(action),
+      toolbarPicker: () => toolbarPicker(action),
       handler: () => void execute(action),
     })),
     {
@@ -286,6 +308,10 @@ export function comparisonCommands(): Command[] {
       when: () => {
         const action = primaryComparison();
         return action === "exit" || canRun(action);
+      },
+      toolbarPicker: () => {
+        const mode = defaultComparison();
+        return toolbarPicker(mode === "smart" ? "files" : mode);
       },
       handler: () => {
         const action = primaryComparison();

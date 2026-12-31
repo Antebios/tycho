@@ -59,10 +59,6 @@ const DENSITY_OPTIONS: { value: DensityPreset; label: string }[] = [
   { value: "spacious", label: "Spacious" },
 ];
 
-const GROUP_LABELS: Record<WorkspaceToolbarGroupId, string> = Object.fromEntries(
-  WORKSPACE_TOOLBAR_GROUPS.map((group) => [group.id, group.label]),
-) as Record<WorkspaceToolbarGroupId, string>;
-
 interface WorkspaceDisplayToolbarProps {
   presentation?: "row" | "popover";
 }
@@ -88,6 +84,7 @@ export function WorkspaceDisplayToolbar(
   const row = () => presentation()==="row";
   const customizing = () => row() && editor.mode()==="customize";
   const config = createMemo(()=>editor.live("workspaceToolbar"));
+  const iconsOnly = () => row() && config().displayMode === "iconOnly";
   const [menu,setMenu] = createSignal<{anchor:HTMLElement;items:MainToolbarItem[];label:string}>();
   const [fit,setFit] = createSignal(0);
   const visibleGroups = createMemo(() => {
@@ -196,7 +193,13 @@ export function WorkspaceDisplayToolbar(
     if (group && !row()) return renderGroup(group);
     if (item.kind==="separator") return <span data-toolbar-item-id={item.id} class="main-toolbar-separator" role="separator"/>;
     if (group) return <div class="workspace-toolbar-slot" data-toolbar-item-id={item.id}>
-      <Show when={!customizing()} fallback={<button type="button" class="settings-dialog-btn" onClick={()=>editor.begin("workspaceToolbar","quick",item.id)}>{item.label}</button>}>
+      <Show when={!customizing()} fallback={
+        <button type="button" class="settings-dialog-btn" aria-label={item.label} title={item.label}
+          onClick={() => editor.begin("workspaceToolbar", "quick", item.id)}>
+          <ToolbarIcon icon={item.icon} />
+          <Show when={!iconsOnly()}>{item.label}</Show>
+        </button>
+      }>
         {renderGroup(group)}
       </Show>
     </div>;
@@ -218,92 +221,53 @@ export function WorkspaceDisplayToolbar(
   }
 
   function renderGroup(groupId: WorkspaceToolbarGroupId): JSX.Element {
-    if (groupId === "controlLayout") {
-      return (
-        <div
-          class="workspace-toolbar-group"
-          role="group"
-          aria-label={GROUP_LABELS.controlLayout}
-        >
-          <span class="workspace-toolbar-group-label">Layout</span>
-          <Select
-            class="workspace-toolbar-select"
-            ariaLabel="File lister control layout"
-            value={settingsStore.state.listerControlLayout}
-            options={LAYOUT_OPTIONS}
-            onChange={(value) =>
-              settingsStore.setListerControlLayout(value as ListerControlLayout)
-            }
-          />
-        </div>
-      );
-    }
-    if (groupId === "controlVisibility") {
-      return (
-        <div
-          class="workspace-toolbar-group"
-          role="group"
-          aria-label={GROUP_LABELS.controlVisibility}
-        >
-          <span class="workspace-toolbar-group-label">Visibility</span>
-          <Select
-            class="workspace-toolbar-select"
-            ariaLabel="File lister control visibility"
-            value={settingsStore.state.listerControlVisibility}
-            options={VISIBILITY_OPTIONS}
-            onChange={(value) =>
-              settingsStore.setListerControlVisibility(
-                value as ListerControlVisibility,
-              )
-            }
-          />
-        </div>
-      );
-    }
-    if (groupId === "newTabOrganization") {
-      return (
-        <div
-          class="workspace-toolbar-group"
-          role="group"
-          aria-label="New-tab organization default"
-        >
+    const group = WORKSPACE_TOOLBAR_GROUPS.find(entry => entry.id === groupId)!;
+    const control = {
+      controlLayout: {
+        label: "Layout", name: "File lister control layout", options: LAYOUT_OPTIONS,
+        value: () => settingsStore.state.listerControlLayout,
+        change: (value: string) => settingsStore.setListerControlLayout(value as ListerControlLayout),
+      },
+      controlVisibility: {
+        label: "Visibility", name: "File lister control visibility", options: VISIBILITY_OPTIONS,
+        value: () => settingsStore.state.listerControlVisibility,
+        change: (value: string) => settingsStore.setListerControlVisibility(value as ListerControlVisibility),
+      },
+      newTabOrganization: {
+        label: "New tabs", name: "New-tab organization default", options: ORGANIZATION_OPTIONS,
+        value: () => settingsStore.state.newTabItemSeparation,
+        change: (value: string) => settingsStore.setNewTabItemSeparation(value as ListerItemSeparation),
+      },
+      density: {
+        label: "Density", name: "Row density", options: DENSITY_OPTIONS,
+        value: () => settingsStore.state.density,
+        change: (value: string) => settingsStore.setDensity(value as DensityPreset),
+      },
+    }[groupId];
+    return (
+      <div class="workspace-toolbar-group" role="group"
+        aria-label={groupId === "newTabOrganization" ? control.name : group.label}>
+        <Show when={!iconsOnly()}>
+          <Show when={row()}><ProductIcon icon={group.icon} /></Show>
           <span
             class="workspace-toolbar-group-label"
-            title="Applies only to tabs opened after this changes; existing tabs keep their own organization."
+            title={groupId === "newTabOrganization"
+              ? "Applies only to tabs opened after this changes; existing tabs keep their own organization."
+              : undefined}
           >
-            New tabs
+            {control.label}
           </span>
-          <Select
-            class="workspace-toolbar-select"
-            ariaLabel="New-tab organization default"
-            value={settingsStore.state.newTabItemSeparation}
-            options={ORGANIZATION_OPTIONS}
-            onChange={(value) =>
-              settingsStore.setNewTabItemSeparation(value as ListerItemSeparation)
-            }
-          />
-        </div>
-      );
-    }
-    if (groupId === "density") {
-      return (
-        <div
-          class="workspace-toolbar-group"
-          role="group"
-          aria-label={GROUP_LABELS.density}
-        >
-          <span class="workspace-toolbar-group-label">Density</span>
-          <Select
-            class="workspace-toolbar-select"
-            ariaLabel="Row density"
-            value={settingsStore.state.density}
-            options={DENSITY_OPTIONS}
-            onChange={(value) => settingsStore.setDensity(value as DensityPreset)}
-          />
-        </div>
-      );
-    }
-    return null;
+        </Show>
+        <Select
+          class={iconsOnly() ? "workspace-toolbar-icon-select" : "workspace-toolbar-select"}
+          triggerIcon={iconsOnly() ? group.icon : undefined}
+          ariaLabel={control.name}
+          value={control.value()}
+          options={control.options}
+          onChange={control.change}
+        />
+      </div>
+    );
   }
 
   return (

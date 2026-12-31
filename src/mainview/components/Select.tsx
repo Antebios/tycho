@@ -3,6 +3,7 @@ import type { JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { moveHighlightIndex } from "../utils/dropdownMenuHelpers";
 import { ProductIcon } from "./ProductIcon";
+import type { ProductIconId } from "../utils/productIconIds";
 
 export interface SelectOption {
   value: string;
@@ -15,6 +16,8 @@ interface SelectProps {
   options: readonly SelectOption[];
   onChange: (value: string) => void;
   ariaLabel?: string;
+  /** Compact toolbar trigger; the selected value remains available on hover and to assistive technology. */
+  triggerIcon?: ProductIconId;
   /** Optional status between the selected label and the disclosure arrow. */
   suffix?: JSX.Element;
   /** Extra class applied to the trigger button, e.g. for width/layout. */
@@ -78,14 +81,15 @@ export function Select(props: SelectProps): JSX.Element {
     const below = window.innerHeight - rect.bottom - 8;
     const above = rect.top - 8;
     const flip = below < 240 && above > below;
+    const width = props.triggerIcon ? Math.min(180, window.innerWidth - 8) : rect.width;
     setListboxStyle({
       position: "fixed",
       top: flip ? "auto" : `${rect.bottom + 4}px`,
       bottom: flip ? `${window.innerHeight - rect.top + 4}px` : "auto",
       "max-height": `${Math.max(0,Math.min(240,flip ? above : below))}px`,
-      left: `${rect.left}px`,
+      left: `${props.triggerIcon ? Math.max(4, Math.min(rect.left, window.innerWidth - width - 4)) : rect.left}px`,
       right: "auto",
-      width: `${rect.width}px`,
+      width: `${width}px`,
     });
   };
 
@@ -197,6 +201,8 @@ export function Select(props: SelectProps): JSX.Element {
         aria-haspopup="listbox"
         aria-expanded={open()}
         aria-label={props.ariaLabel}
+        aria-description={props.triggerIcon ? selectedLabel() : undefined}
+        title={props.triggerIcon ? `${props.ariaLabel}: ${selectedLabel()}` : undefined}
         disabled={props.disabled}
         onClick={(e) => {
           e.stopPropagation();
@@ -208,7 +214,9 @@ export function Select(props: SelectProps): JSX.Element {
         }}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span class="app-select-trigger-label">{selectedLabel()}</span>
+        {props.triggerIcon
+          ? <ProductIcon icon={props.triggerIcon} />
+          : <span class="app-select-trigger-label">{selectedLabel()}</span>}
         {props.suffix}
         <ProductIcon icon="chevron-down" class="app-select-trigger-chevron" />
       </button>

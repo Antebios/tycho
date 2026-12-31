@@ -27,7 +27,9 @@ Settings open with `Ctrl+,`. Everything here is stored per profile.
 Check the profile name in the header. **Jump to section** navigates within
 long categories. **Toolbars** groups Main, Workspace and Pane. The Workspace
 row is off by default. Reorder or hide its four display groups alongside
-custom actions without changing the Layout popover. All tabs share a draft;
+custom actions without changing the Layout popover. **Icons only** shows a
+distinct icon for each group. Hover to see the control and its current value,
+or choose **Icons and labels** to keep both visible. All tabs share a draft;
 [preview and apply changes](13-commands-and-menus.md#customize-a-toolbar)
 without running commands or approving programs.
 

@@ -564,6 +564,35 @@ test("workspace toolbar fills its header and keeps overflow controls visible", a
   await expect(toolbar.getByRole("group")).toHaveCount(4);
   await expect(more).toHaveCount(0);
 
+  const icons = toolbar.locator(".workspace-toolbar-group .tycho-icon:not(.app-select-trigger-chevron)");
+  await expect(icons).toHaveCount(4);
+  const artwork = await icons.evaluateAll(nodes => nodes.map(node => node.innerHTML));
+  expect(new Set(artwork).size).toBe(4);
+  await expect(toolbar).toHaveText("");
+  const density = toolbar.getByRole("button", { name: "Row density" });
+  await density.click();
+  const comfortable = page.getByRole("option", { name: "Comfortable" });
+  expect(await comfortable.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await comfortable.click();
+  await expect(density).toHaveAttribute("title", "Row density: Comfortable");
+  await expect(density).toHaveAccessibleDescription("Comfortable");
+
+  await openSettings(page);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Toolbars" }).click();
+  await settings.getByRole("tab", { name: "Workspace" }).click();
+  const preview = settings.getByRole("group", { name: "Workspace Toolbar draft preview" });
+  await expect(preview).not.toContainText("Density");
+  expect(await preview.locator(".tycho-icon").evaluateAll(nodes => nodes.map(node => node.innerHTML))).toEqual(artwork);
+  await settings.getByLabel("Workspace toolbar button display").click();
+  await page.getByRole("option", { name: "Icons and labels" }).click();
+  await expect(preview).toContainText("Density");
+  await settings.getByRole("button", { name: "Apply", exact: true }).click();
+  await settings.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(icons).toHaveCount(4);
+  await expect(toolbar).toContainText("Density");
+  await expect(density).toHaveText("Comfortable");
+
   await page.setViewportSize({ width: 600, height: 900 });
   await expect(more).toBeVisible();
   await more.click();

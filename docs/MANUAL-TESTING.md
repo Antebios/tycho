@@ -559,7 +559,7 @@ Verify **Help → About** shows the locked CompareCraft version and revision.
       Keep an edit unsaved, compare a second pair and verify both tabs
       survive. Check Undo, hidden dirty indicators, profile and downgrade
       protection, quit cancellation and the workspace tab's × while active
-      and hidden. Verify Files alone at startup and after closing the last
+      and hidden. Verify no central tab row at startup or after closing the last
       comparison with × or Ctrl+W. Reopen from the Activity Bar. Check the controls
       disappear outside Full and do not change folder tab state.
 - [ ] Compare the desktop reports to CompareCraft on the same saved files

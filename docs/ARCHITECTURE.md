@@ -254,7 +254,7 @@ the Tycho host to `ComparisonDesktop.tsx`. Its allowlist admits the
 original selection and files chosen through Tycho's native dialogs.
 `compareCraftWorkspace.ts` owns the central Files / CompareCraft selection
 and the Activity Bar toggle. Full starts with Files alone, keeps the listers
-mounted, adds the editor tab on first use and makes the inactive surface
+mounted, shows the central tab row only while the workbench is open and makes the inactive surface
 inert without removing it. The Tycho host enables `tabSingleCloseWindow`
 so the final comparison requests workspace close, not application quit.
 This preserves both layouts, file selection, desktop buffers and undo.

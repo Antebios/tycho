@@ -4,6 +4,7 @@ import { commandRegistry } from "../state/commandRegistry";
 import { packagedLuaStore } from "../state/packagedLuaStore";
 import { personalLuaStore } from "../state/personalLuaStore";
 import type { Command } from "../utils/commandRegistryHelpers";
+import { toolbarCommandRequirement } from "../utils/toolbarActions";
 import {
   MAIN_TOOLBAR_COMMANDS,
   PANE_ACTION_BAR_COMMANDS,
@@ -19,16 +20,6 @@ function suggested(command: Command, surface: ToolbarSurface): boolean {
     return /^view\.(fileLister\.|density|controlLayout\.|controlVisibility\.)/.test(command.id);
   const suggestions = surface === "paneActionBar" ? PANE_ACTION_BAR_COMMANDS : MAIN_TOOLBAR_COMMANDS;
   return suggestions.some(({ id }) => id === command.id);
-}
-
-function unavailable(command: Command): string {
-  if (command.when?.() !== false) return "";
-  if (/^panes\.(copy|move)/.test(command.id)) return "Split the view and select items in the source pane.";
-  if (/^(view\.(swapPanes|mirrorPane|focusOtherPane)|panes\.selectSameNames)$/.test(command.id))
-    return "Requires split view.";
-  if (/^edit\.(copy|moveTo|cut|delete|duplicate|rename)/.test(command.id))
-    return "Check the focused pane selection.";
-  return "Unavailable in the current context.";
 }
 
 function pluginCommands() {
@@ -62,11 +53,15 @@ function CommandFields(props: {
       .map((command) => ({
         ...command,
         suggested: suggested(command, props.surface),
-        reason: unavailable(command),
       }))
       .sort((a, b) => Number(b.suggested) - Number(a.suggested) || a.label.localeCompare(b.label));
   });
-  const selected = createMemo(() => commands().find(({ id }) => id === props.commandId));
+  const commandHint = createMemo(() => {
+    const command = commands().find(({ id }) => id === props.commandId);
+    if (!command) return "Command is hidden or not registered.";
+    if (command.when?.() !== false) return "Ready to run.";
+    return command.toolbarPicker?.()?.hint ?? toolbarCommandRequirement(command);
+  });
   const matches = createMemo(() => {
     const query = search().trim().toLowerCase();
     return commands().filter(({ label, category, id }) =>
@@ -85,7 +80,6 @@ function CommandFields(props: {
         command.category,
         command.label,
         command.keybinding,
-        command.reason ? "Unavailable now" : null,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -131,8 +125,7 @@ function CommandFields(props: {
       </label>
       <Show when={props.commandId}>
         <span class="settings-dialog-hint">
-          {props.commandId} ·{" "}
-          {selected()?.reason || (selected() ? "Available" : "Command is hidden or not registered.")}
+          {props.commandId} · {commandHint()}
         </span>
       </Show>
     </>
@@ -154,7 +147,7 @@ function PluginFields(props: {
     if (!command || !options().some(({ value }) => value === props.commandId)) {
       return "This command is not loaded. Enable or reload its provider to use it.";
     }
-    return [command.keybinding, unavailable(command)].filter(Boolean).join(" · ");
+    return [command.keybinding, command.when?.() === false && toolbarCommandRequirement(command)].filter(Boolean).join(" · ");
   });
   return (
     <>

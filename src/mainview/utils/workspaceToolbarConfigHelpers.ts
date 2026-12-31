@@ -5,6 +5,7 @@ import {
   type MainToolbarItem,
   type MainToolbarButtonItem,
 } from "./mainToolbarConfigHelpers";
+import type { ProductIconId } from "./productIconIds";
 
 export type WorkspaceToolbarGroupId =
   | "controlLayout"
@@ -15,11 +16,12 @@ export type WorkspaceToolbarGroupId =
 export const WORKSPACE_TOOLBAR_GROUPS: ReadonlyArray<{
   id: WorkspaceToolbarGroupId;
   label: string;
+  icon: ProductIconId;
 }> = [
-  { id: "controlLayout", label: "Control layout" },
-  { id: "controlVisibility", label: "Control visibility" },
-  { id: "newTabOrganization", label: "New-tab organization" },
-  { id: "density", label: "Density" },
+  { id: "controlLayout", label: "Control layout", icon: "layout" },
+  { id: "controlVisibility", label: "Control visibility", icon: "eye" },
+  { id: "newTabOrganization", label: "New-tab organization", icon: "multiple-windows" },
+  { id: "density", label: "Density", icon: "list-flat" },
 ];
 
 export interface WorkspaceToolbarConfig {
@@ -37,15 +39,15 @@ const defaultOrder: WorkspaceToolbarGroupId[] = [
   "newTabOrganization",
 ];
 
-// Only the editor sees group rows as buttons. Persist explicit slots; never
-// send display controls to the command registry or native execution.
+// Persist only group slots, not the presentation metadata or command IDs.
 function groupRow(id: WorkspaceToolbarGroupId, hidden: WorkspaceToolbarGroupId[]): MainToolbarButtonItem {
+  const group = WORKSPACE_TOOLBAR_GROUPS.find((entry) => entry.id === id)!;
   return {
     kind: "button",
     id: `group.${id}`,
     enabled: !hidden.includes(id),
-    label: WORKSPACE_TOOLBAR_GROUPS.find((group) => group.id === id)!.label,
-    icon: "layout",
+    label: group.label,
+    icon: group.icon,
     action: { kind: "tychoCommand", commandId: `group.${id}` },
   };
 }

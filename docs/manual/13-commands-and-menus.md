@@ -137,7 +137,10 @@ equivalent is `Shift+F10`. **Open full editor** brings the same draft to
 without losing changes. You can also edit hidden bars here.
 
 1. Choose **Tycho command** and search by name, category or ID. Enter picks
-   the first match. Set a label and choose a theme-aware icon. For a fixed
+   the first match. You can assign a command before it can run. For example,
+   **Clear Selection** becomes active when you select items. The hint below
+   **Command** explains what the button needs. Set a label and choose a
+   theme-aware icon. For a fixed
    path, choose **Folder** to navigate the focused pane or **Document** to
    open an ordinary file with the default application.
 2. For an external editor, choose **Program (Executable)** and browse for

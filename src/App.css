@@ -730,6 +730,11 @@ html[data-density="spacious"] {
   min-width: 96px;
 }
 
+.app-select-trigger.workspace-toolbar-icon-select {
+  gap: 2px;
+  padding: 3px 4px;
+}
+
 .workspace-toolbar-split {
   gap: 2px;
   border: 1px solid var(--outline);

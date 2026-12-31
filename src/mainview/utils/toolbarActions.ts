@@ -14,6 +14,45 @@ import {
 import { workspaceGroup } from "./workspaceToolbarConfigHelpers";
 import { executeToolbarExecutable, executableForCurrentPlatform } from "./toolbarExecutableActions";
 import { isTauriRuntime } from "./tauri";
+import type { Command } from "./commandRegistryHelpers";
+
+export function toolbarCommandRequirement(command: Command): string {
+  if (/^panes\.(copy|move)/.test(command.id)) return "Split the view and select items in the source pane.";
+  if (/^(view\.(swapPanes|mirrorPane|focusOtherPane)|panes\.selectSameNames)$/.test(command.id))
+    return "Requires split view.";
+  if (/^edit\.(copy|moveTo|cut|delete|duplicate|rename)/.test(command.id) ||
+      ["selection.clear", "selection.sameExtension", "file.openWith", "file.reviewSelection"].includes(command.id))
+    return "Select one or more items in the focused pane.";
+  switch (command.id) {
+    case "compare.text":
+    case "compare.table":
+    case "compare.hex":
+    case "compare.picture":
+      return "Use Standard or Full comparison and select two files or choose them on the desktop.";
+    case "compare.files":
+    case "panes.quickCompareFiles":
+    case "compare.default":
+      return "Select two files or choose them in the desktop app.";
+    case "panes.compareFolders": return "Open two folders or choose them in the desktop app.";
+    case "panes.compareFiles": return "Select one file in each pane.";
+    case "compare.samePane": return "Select two files in the focused pane.";
+    case "compare.sameName": return "Open two panes and select a file in the focused pane.";
+    case "compare.selectedFolders": return "Select one folder in each pane.";
+    case "compare.patch": return "Select a .patch or .diff file in Standard or Full comparison.";
+    case "compare.mark": return "Select a file to mark for comparison.";
+    case "compare.marked": return "Mark one file, then select a different file.";
+    case "compare.clearMark": return "Mark a file for comparison first.";
+    case "panes.exitComparison": return "Start a folder comparison first.";
+    case "panes.synchronize": return "Synchronization is not implemented yet.";
+    case "edit.paste": return "Copy or cut items first.";
+    case "edit.undo":
+    case "edit.redo": return "Requires an operation in the activity history.";
+    case "tabs.next":
+    case "tabs.previous": return "Open another folder tab in the focused pane.";
+    case "tabs.openGroup": return "Save a tab group first.";
+    default: return "Command is unavailable in the current context.";
+  }
+}
 
 export function unavailable(action: MainToolbarAction): string | undefined {
   if ("commandId" in action) {
@@ -22,8 +61,9 @@ export function unavailable(action: MainToolbarAction): string | undefined {
       return action.kind === "pluginCommand"
         ? "Plugin command is unavailable until its provider is loaded."
         : "Command is unavailable.";
-    if (command.when?.() === false || command.visible?.() === false)
-      return "Command is unavailable in the current context.";
+    if (command.visible?.() === false) return "Command is hidden in the current context.";
+    if (command.when?.() === false && !(action.kind === "tychoCommand" && command.toolbarPicker?.()))
+      return toolbarCommandRequirement(command);
   } else {
     if (action.kind === "executable") {
       if (!executableForCurrentPlatform(action.executables))
@@ -86,7 +126,7 @@ export function dispatchToolbar(
       folderComparisonStore.setSummaryOpen(!folderComparisonStore.summaryOpen());
       return;
     }
-    commandRegistry.execute(action.commandId, {
+    const ran = commandRegistry.execute(action.commandId, {
       modifierKeys: slot
         .split("+")
         .filter(
@@ -94,6 +134,7 @@ export function dispatchToolbar(
             key === "control" || key === "shift" || key === "alt" || key === "meta",
         ),
     });
+    if (!ran && action.kind === "tychoCommand") commandRegistry.get(action.commandId)?.toolbarPicker?.()?.run();
   } else if ("path" in action) void openPath(action);
   else {
     const config = editor.live(surface);
